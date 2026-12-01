@@ -24,6 +24,7 @@ Một kênh realtime dùng chung cho theo dõi vị trí, chat khách–thợ, c
 3. Thành công: server đưa socket vào `user:{userId}`, rồi gửi `realtime.ready`.
 4. Muốn theo dõi booking hoặc ticket, client gửi `booking.watch` / `ticket.watch`. Server hỏi hàm kiểm tra quyền, được phép thì mới cho vào phòng.
 5. Khi nối lại, server tự cho vào phòng `user`; client phải gửi lại `*.watch`. Sự kiện phát trong lúc mất kết nối không được gửi bù, client tải lại dữ liệu qua REST (HC-87 cần theo quy tắc này).
+6. Sau `connect_error`, `socket.io-client` không tự thử lại. Client phải gọi lại `connect()`: gặp `INTERNAL` thì giãn dần khoảng cách giữa các lần thử, gặp `UNAUTHENTICATED` thì làm mới access token trước.
 
 ```mermaid
 sequenceDiagram
@@ -45,6 +46,8 @@ sequenceDiagram
 ### Ghi chú triển khai
 
 - `RedisIoAdapter extends IoAdapter`, dùng `@socket.io/redis-adapter`. Hai kết nối pub/sub tạo bằng `duplicate()` từ client `REDIS`, đóng khi app tắt. Server cũng chỉ bật transport `websocket`.
+- `@socket.io/redis-adapter` không `await` lệnh publish và subscribe, nên lỗi của các lệnh này phải được bắt và ghi log, nếu không tiến trình API sẽ sập. Kết nối publish giữ giới hạn thử lại của client `REDIS` (không dồn sự kiện trong bộ nhớ khi Redis sập); kết nối subscribe chờ đến khi Redis hoạt động lại. Khi tắt app dùng `disconnect()`, vì `quit()` treo khi Redis đang sập.
+- Khi Redis sập: socket đang mở vẫn giữ, sự kiện chỉ tới socket cùng replica và **mất** với replica khác (client không được báo); handshake mới bị từ chối với `INTERNAL`.
 - Gắn adapter trong `configureApp` (`bootstrap.ts`) để `main.ts` và e2e dùng chung cấu hình.
 - Nginx đã cấu hình `/socket.io/`, không cần sửa.
 - Thêm dependency: `@nestjs/websockets`, `@nestjs/platform-socket.io` (cùng major với NestJS trong repo), `socket.io`, `@socket.io/redis-adapter`. Dev dependency: `socket.io-client`.
@@ -73,6 +76,9 @@ Các mục ghi _(mới)_ chưa có trong `realtime.ts`.
 | Server → Client | `realtime.pong` _(mới)_  | –                            | `{ servedBy }` (replica nhận ping)        | –                                            |
 
 - Lỗi handshake: client nhận `connect_error`, với `error.data = { code, message }`.
+- Namespace mặc định `/` từ chối mọi kết nối.
+- Một kết nối gửi lại `CONNECT` khi lần trước còn đang xác thực thì bị ngắt (nếu không, Socket.IO tạo thêm một socket cho mỗi lần gửi).
+- `realtime.ping` là sự kiện phát tán duy nhất mà client kích hoạt được, nên giới hạn 1 lần mỗi giây cho mỗi người dùng, tính chung mọi replica. Ping vượt giới hạn không được trả lời.
 - Lỗi `*.watch`: trả qua ack. Handler tự parse bằng schema trong `shared` và đổi `AppException` thành `WatchAck`, không dựa vào pipe và filter của HTTP.
 - Các `ServerEvent` đã có (`booking.status_changed`, `technician.location`, `notification.created`, `dispatch.offer`) giữ nguyên. HC-24 chỉ cung cấp cách phát.
 
@@ -85,8 +91,10 @@ export const Room = {
   ticket: (id: string) => `ticket:${id}`,
 };
 
-export const watchBookingSchema = z.object({ bookingId: z.uuid() }).strict();
-export const watchTicketSchema = z.object({ ticketId: z.uuid() }).strict();
+// Chuyển về chữ thường: tên phòng phân biệt hoa thường, UUID trong database thì không
+const roomId = z.uuid().toLowerCase();
+export const watchBookingSchema = z.object({ bookingId: roomId }).strict();
+export const watchTicketSchema = z.object({ ticketId: roomId }).strict();
 
 export type WatchAck = { ok: true } | { ok: false; code: ErrorCode; message: string };
 
@@ -113,7 +121,7 @@ Sửa luôn comment đầu file: server nằm ở `modules/realtime` (gói 3), k
 
 ## 5. Dữ liệu
 
-Không thêm model hay migration. Socket.IO quản lý phòng, Redis adapter chuyển sự kiện giữa các replica; không tự giữ state dùng chung trong bộ nhớ. Danh sách checker là cấu hình trong code, giống nhau ở mọi replica.
+Không thêm model hay migration. Socket.IO quản lý phòng, Redis adapter chuyển sự kiện giữa các replica; không tự giữ state dùng chung trong bộ nhớ. Giới hạn ping dùng khóa Redis `realtime:ping:{userId}`, sống 1 giây. Danh sách checker là cấu hình trong code, giống nhau ở mọi replica.
 
 ## 6. Quy tắc nghiệp vụ & chống bypass
 
@@ -134,20 +142,25 @@ Việc về sau: [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 11 giao cho `rea
 
 ## 8. Kiểm thử
 
-- **Unit:** registry (chưa đăng ký thì từ chối); xác thực handshake (đổi lỗi thành `connect_error`); handler `*.watch` (payload sai, bị từ chối, được phép, checker lỗi); `RealtimeService` phát đúng phòng.
+- **Unit:** registry (chưa đăng ký thì từ chối); xác thực handshake (đổi lỗi thành `connect_error`, chặn `CONNECT` lặp); handler `*.watch` (payload sai, bị từ chối, được phép, checker lỗi); giới hạn ping; `RealtimeService` phát đúng phòng; adapter khi không nối được Redis (publish lỗi không làm sập, vẫn tắt được).
 - **E2E** (`backend/test/realtime.e2e-spec.ts`, cần `pnpm infra:up`; test kiểm tra theo `code`):
 
-| Ca                                                           | Kết quả mong đợi                                |
-| ------------------------------------------------------------ | ----------------------------------------------- |
-| Không có token, token sai, token hết hạn, phiên đã đăng xuất | `connect_error` `UNAUTHENTICATED`               |
-| Token hợp lệ                                                 | Nhận `realtime.ready` và sự kiện của chính mình |
-| Phát cho người dùng A                                        | Người dùng B không nhận                         |
-| `*.watch` khi chưa đăng ký checker                           | `NOT_FOUND`                                     |
-| Xem booking hoặc ticket của người khác (IDOR)                | `NOT_FOUND`, không nhận sự kiện                 |
-| Sai vai trò (checker stub, ví dụ KTV không được gán)         | `NOT_FOUND`                                     |
-| Payload thừa field hoặc ID không phải UUID                   | `VALIDATION_FAILED`                             |
-| Đúng quyền                                                   | `ok: true`, nhận sự kiện của phòng              |
-| 2 app instance dùng chung Redis, client nối A, phát từ B     | Client ở A nhận được                            |
+| Ca                                                           | Kết quả mong đợi                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------- |
+| Không có token, token sai, token hết hạn, phiên đã đăng xuất | `connect_error` `UNAUTHENTICATED`                       |
+| Token hợp lệ                                                 | Nhận `realtime.ready` và sự kiện của chính mình         |
+| Phát cho người dùng A                                        | Người dùng B không nhận                                 |
+| `*.watch` khi chưa đăng ký checker                           | `NOT_FOUND`                                             |
+| Xem booking hoặc ticket của người khác (IDOR)                | `NOT_FOUND`, không nhận sự kiện                         |
+| Sai vai trò (checker stub, ví dụ KTV không được gán)         | `NOT_FOUND`                                             |
+| Payload thừa field hoặc ID không phải UUID                   | `VALIDATION_FAILED`                                     |
+| Đúng quyền                                                   | `ok: true`, nhận sự kiện của phòng                      |
+| 2 app instance dùng chung Redis, client nối A, phát từ B     | Client ở A nhận được                                    |
+| Nối vào namespace `/`, hoặc dùng long-polling                | `connect_error`                                         |
+| Gửi `CONNECT` lặp trên một kết nối                           | Bị ngắt, không có socket nào vào phòng                  |
+| ID viết hoa                                                  | `ok: true`, vẫn nhận sự kiện của phòng                  |
+| `realtime.ping`                                              | Chỉ socket của người gửi nhận; tối đa 1 `pong` mỗi giây |
+| Tắt app khi còn client kết nối, rồi phát thêm sự kiện        | Tắt được, tiến trình không lỗi                          |
 
 - **Kiểm tra trên stack** (tiêu chí "Xong khi"), script `backend/scripts/realtime-cross-replica.ts`:
   1. Đăng ký một tài khoản qua `http://localhost:8080`, mở 2 socket cho tài khoản này.
@@ -156,14 +169,16 @@ Việc về sau: [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 11 giao cho `rea
 
 ## 9. Câu hỏi mở
 
-| #   | Câu hỏi                                                                                        | Đề xuất                                                                                                                                 | Ai chốt       |
-| --- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| 1   | `realtime.ts` có phòng `technician:{technicianId}`, HC-24 không yêu cầu. Giữ hay bỏ?           | Bỏ: `Booking.technicianId` là user ID của KTV nên phòng `user` đã đủ                                                                    | Lead, gói 2   |
-| 2   | Ai được vào phòng `booking`?                                                                   | Như mục 4.1; xét thêm thời hạn KTV được xem dữ liệu khách (TEC-4: từ `ASSIGNED` đến 24 giờ sau `COMPLETED`)                             | Gói 1         |
-| 3   | Ai được vào phòng `ticket`?                                                                    | Người tạo và `ADMIN` (hiện chỉ có 3 vai trò)                                                                                            | Gói 3 (HC-59) |
-| 4   | Sau khi đã kết nối, token hết hạn hoặc phiên bị thu hồi thì socket vẫn sống                    | Trong HC-24: ngắt socket khi access token hết hạn. Ngắt ngay khi đăng xuất hoặc khóa tài khoản: làm ticket riêng vì phải sửa `identity` | Lead, gói 4   |
-| 5   | Đổi KTV thì socket của KTV cũ vẫn ở trong phòng `booking`                                      | Thêm `RealtimeService.removeFromBooking(userId, bookingId)` (dùng `socketsLeave`) để `booking` hoặc `dispatch` gọi                      | Gói 1, gói 2  |
-| 6   | Ticket nào làm phần phát sự kiện từ `worker`?                                                  | Ticket đầu tiên cần đến, ví dụ HC-44                                                                                                    | Gói 3         |
-| 7   | Có thêm `realtime.ready`, `realtime.ping`, `realtime.pong` vào hợp đồng để kiểm tra 2 replica? | Có                                                                                                                                      | Lead          |
-| 8   | DoD: transaction/audit/outbox và ảnh so sánh màn hình có áp dụng cho HC-24?                    | Không áp dụng: không đổi trạng thái, không có màn hình                                                                                  | Lead          |
-| 9   | Quy trình nhóm yêu cầu ADR khi có module mới hoặc hợp đồng liên module. HC-24 có cần?          | ADR ngắn cho hợp đồng quyền vào phòng, cập nhật sơ đồ trong `system-design.md` (Redis adapter đã có ADR-0005)                           | Lead          |
+| #   | Câu hỏi                                                                                                                                                                                 | Đề xuất                                                                                                                                                                                                                                                    | Ai chốt       |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| 1   | `realtime.ts` có phòng `technician:{technicianId}`, HC-24 không yêu cầu. Giữ hay bỏ?                                                                                                    | Bỏ: `Booking.technicianId` là user ID của KTV nên phòng `user` đã đủ                                                                                                                                                                                       | Lead, gói 2   |
+| 2   | Ai được vào phòng `booking`?                                                                                                                                                            | Như mục 4.1; xét thêm thời hạn KTV được xem dữ liệu khách (TEC-4: từ `ASSIGNED` đến 24 giờ sau `COMPLETED`)                                                                                                                                                | Gói 1         |
+| 3   | Ai được vào phòng `ticket`?                                                                                                                                                             | Người tạo và `ADMIN` (hiện chỉ có 3 vai trò)                                                                                                                                                                                                               | Gói 3 (HC-59) |
+| 4   | Sau khi đã kết nối, token hết hạn hoặc phiên bị thu hồi thì socket vẫn sống                                                                                                             | Trong HC-24: ngắt socket khi access token hết hạn. Ngắt ngay khi đăng xuất hoặc khóa tài khoản: làm ticket riêng vì phải sửa `identity`. Lưu ý: socket của phiên đã bị thu hồi hiện vẫn `*.watch` được phòng mới, vì phiên chỉ được kiểm tra lúc handshake | Lead, gói 4   |
+| 5   | Đổi KTV thì socket của KTV cũ vẫn ở trong phòng `booking`                                                                                                                               | Thêm `RealtimeService.removeFromBooking(userId, bookingId)` (dùng `socketsLeave`) để `booking` hoặc `dispatch` gọi                                                                                                                                         | Gói 1, gói 2  |
+| 6   | Ticket nào làm phần phát sự kiện từ `worker`?                                                                                                                                           | Ticket đầu tiên cần đến, ví dụ HC-44                                                                                                                                                                                                                       | Gói 3         |
+| 7   | Có thêm `realtime.ready`, `realtime.ping`, `realtime.pong` vào hợp đồng để kiểm tra 2 replica?                                                                                          | Có                                                                                                                                                                                                                                                         | Lead          |
+| 8   | DoD: transaction/audit/outbox và ảnh so sánh màn hình có áp dụng cho HC-24?                                                                                                             | Không áp dụng: không đổi trạng thái, không có màn hình                                                                                                                                                                                                     | Lead          |
+| 9   | Quy trình nhóm yêu cầu ADR khi có module mới hoặc hợp đồng liên module. HC-24 có cần?                                                                                                   | ADR ngắn cho hợp đồng quyền vào phòng, cập nhật sơ đồ trong `system-design.md` (Redis adapter đã có ADR-0005)                                                                                                                                              | Lead          |
+| 10  | Chưa giới hạn số socket mỗi người dùng, Nginx chưa giới hạn `/socket.io/` (`limit_req` chỉ áp cho `/api/`), kích thước gói đang để mặc định 1 MB. Giới hạn bao nhiêu?                   | Chốt số socket tối đa mỗi người dùng; thêm `limit_conn` / `limit_req` trong Nginx; giảm `maxHttpBufferSize` sau khi biết cỡ tin nhắn chat                                                                                                                  | Lead, gói 4   |
+| 11  | `*.watch` chưa giới hạn tần suất (mặc định của Nest: 1000 lượt xử lý đồng thời mỗi sự kiện trên một socket). Khi checker thật query database, một client có thể làm cạn connection pool | Giới hạn trước khi `booking` / `support` đăng ký checker thật                                                                                                                                                                                              | Gói 1, gói 3  |
