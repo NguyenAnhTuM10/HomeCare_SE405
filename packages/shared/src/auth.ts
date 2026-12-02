@@ -35,6 +35,14 @@ export const registerSchema = z
   .strict();
 export type RegisterInput = z.infer<typeof registerSchema>;
 
+/** Admin clears an account's temporary brute-force lock; the reason lands in the audit log. */
+export const clearLoginLockSchema = z
+  .object({
+    reason: z.string().trim().min(3, 'Vui lòng nhập lý do').max(300),
+  })
+  .strict();
+export type ClearLoginLockInput = z.infer<typeof clearLoginLockSchema>;
+
 /** Mobile clients send the refresh token in the body; web clients use the httpOnly cookie. */
 export const refreshSchema = z
   .object({
