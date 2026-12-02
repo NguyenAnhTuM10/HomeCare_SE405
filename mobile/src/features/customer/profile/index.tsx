@@ -1,0 +1,16 @@
+import { ScreenPlaceholder } from '@/components/ScreenPlaceholder';
+import { SignOutCard } from '@/components/SignOutCard';
+
+/** HC-32 · Hồ sơ khách hàng, địa chỉ, thiết bị. */
+export default function CustomerProfileScreen() {
+  return (
+    <ScreenPlaceholder
+      eyebrow="Profile domain"
+      title="Hồ sơ người dùng"
+      description="Quản lý thông tin cá nhân, địa chỉ, bảo mật và ưu tiên phục vụ."
+      ticket="HC-32"
+    >
+      <SignOutCard />
+    </ScreenPlaceholder>
+  );
+}

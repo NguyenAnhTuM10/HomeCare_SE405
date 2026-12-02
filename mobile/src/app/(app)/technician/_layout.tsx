@@ -1,0 +1,62 @@
+import { Tabs } from 'expo-router';
+import {
+  BriefcaseBusiness,
+  ClipboardCheck,
+  ClipboardList,
+  Navigation,
+  UserRound,
+} from 'lucide-react-native';
+
+/** First tab the technician sees. */
+export const unstable_settings = { anchor: 'dashboard' };
+
+/** Prototype technician navigation (sidebar) becomes the phone's bottom tab bar. */
+export default function TechnicianLayout() {
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: '#0284c7',
+        tabBarInactiveTintColor: '#64748b',
+        tabBarStyle: { backgroundColor: '#ffffff', borderTopColor: '#e2e8f0' },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+      }}
+    >
+      <Tabs.Screen
+        name="dashboard"
+        options={{
+          title: 'Tổng quan',
+          tabBarIcon: ({ color }) => <BriefcaseBusiness size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="jobs"
+        options={{
+          title: 'Công việc',
+          tabBarIcon: ({ color }) => <ClipboardList size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="location"
+        options={{
+          title: 'Vị trí',
+          tabBarIcon: ({ color }) => <Navigation size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="reports"
+        options={{
+          title: 'Báo cáo',
+          tabBarIcon: ({ color }) => <ClipboardCheck size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Hồ sơ',
+          tabBarIcon: ({ color }) => <UserRound size={22} color={color} />,
+        }}
+      />
+    </Tabs>
+  );
+}
