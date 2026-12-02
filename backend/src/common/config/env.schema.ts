@@ -24,7 +24,11 @@ export const envSchema = z
           .map((o) => o.trim())
           .filter(Boolean),
       ),
-    /** Number of reverse-proxy hops to trust for X-Forwarded-For (1 behind Nginx). */
+    /**
+     * Number of reverse-proxy hops to trust for X-Forwarded-For (1 behind Nginx).
+     * Production behind Nginx MUST set 1: with 0 every request carries the proxy address, so the
+     * per-IP login lockout would hit all users at once (docs/specs/identity-login-lockout.md).
+     */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 
     DATABASE_URL: z.string().min(1),

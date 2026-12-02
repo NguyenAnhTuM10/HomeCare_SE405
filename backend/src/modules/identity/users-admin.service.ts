@@ -3,9 +3,11 @@ import type { UserRole, UserStatus } from '@homecare/shared';
 import { AuditService } from '../../common/audit/audit.service';
 import { AppException } from '../../common/http/app.exception';
 import type { RequestMeta } from '../../common/http/request-meta';
+import { OutboxService } from '../../common/outbox/outbox.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { Prisma } from '../../generated/prisma/client';
 import type { AuthenticatedUser } from './identity.types';
+import { LoginThrottleService } from './login-throttle.service';
 import { TokenService } from './token.service';
 
 export interface AdminUserView {
@@ -18,6 +20,15 @@ export interface AdminUserView {
   technicianCode: string | null;
   lastLoginAt: Date | null;
   createdAt: Date;
+  /** Temporarily locked by failed logins (Redis lockout), independent of `status`. */
+  loginLocked: boolean;
+}
+
+export interface ClearLoginLockResult {
+  userId: string;
+  /** False when the account had no active lock to remove. */
+  cleared: boolean;
+  loginLocked: false;
 }
 
 export interface Page<T> {
@@ -45,6 +56,8 @@ export class UsersAdminService {
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
     private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
+    private readonly loginThrottle: LoginThrottleService,
   ) {}
 
   async list(query: {
@@ -77,7 +90,15 @@ export class UsersAdminService {
       }),
       this.prisma.user.count({ where }),
     ]);
-    return { items, page: query.page, pageSize: query.pageSize, total };
+    const lockStates = await Promise.all(
+      items.map((user) => this.loginThrottle.isLockedForUser(user)),
+    );
+    return {
+      items: items.map((user, index) => ({ ...user, loginLocked: lockStates[index] ?? false })),
+      page: query.page,
+      pageSize: query.pageSize,
+      total,
+    };
   }
 
   /** Locking a user immediately kills all their sessions on every replica. */
@@ -93,9 +114,14 @@ export class UsersAdminService {
     }
     const existing = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true },
+      select: { id: true, email: true, technicianCode: true },
     });
     if (!existing) throw AppException.notFound('Không tìm thấy người dùng');
+
+    // Unlocking must also lift the temporary brute-force lock, otherwise the admin's "Mở khóa"
+    // leaves the account answering 429 for another 15 minutes.
+    const loginLockCleared =
+      status === 'ACTIVE' ? await this.loginThrottle.clearForUser(existing) : false;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.update({
@@ -111,7 +137,7 @@ export class UsersAdminService {
           actorId: actor.id,
           actorRole: actor.role,
           ip: meta.ip,
-          metadata: { reason },
+          metadata: { reason, loginLockCleared },
         },
         tx,
       );
@@ -121,6 +147,51 @@ export class UsersAdminService {
     if (status === 'LOCKED') {
       await this.tokens.revokeAllSessions(userId, 'account_locked');
     }
-    return updated;
+    return {
+      ...updated,
+      loginLocked: loginLockCleared ? false : await this.loginThrottle.isLockedForUser(existing),
+    };
+  }
+
+  /**
+   * "Gỡ khóa tạm": removes the failed-login lock of an ACTIVE account. The counters live in Redis,
+   * so they are cleared first and the admin action is then recorded (audit + outbox) atomically.
+   */
+  async clearLoginLock(
+    actor: AuthenticatedUser,
+    userId: string,
+    reason: string,
+    meta: RequestMeta,
+  ): Promise<ClearLoginLockResult> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, technicianCode: true },
+    });
+    if (!user) throw AppException.notFound('Không tìm thấy người dùng');
+
+    const cleared = await this.loginThrottle.clearForUser(user);
+
+    await this.prisma.$transaction(async (tx) => {
+      await this.audit.record(
+        {
+          action: 'admin.login_lock_cleared',
+          entityType: 'user',
+          entityId: user.id,
+          actorId: actor.id,
+          actorRole: actor.role,
+          ip: meta.ip,
+          metadata: { reason, cleared },
+        },
+        tx,
+      );
+      await this.outbox.enqueue(tx, {
+        type: 'identity.login_lock_cleared',
+        aggregateType: 'user',
+        aggregateId: user.id,
+        payload: { userId: user.id, reason, cleared },
+      });
+    });
+
+    return { userId: user.id, cleared, loginLocked: false };
   }
 }
