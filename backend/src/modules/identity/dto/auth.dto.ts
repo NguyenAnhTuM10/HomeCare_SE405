@@ -1,4 +1,11 @@
-import { UserRole, UserStatus, loginSchema, refreshSchema, registerSchema } from '@homecare/shared';
+import {
+  UserRole,
+  UserStatus,
+  clearLoginLockSchema,
+  loginSchema,
+  refreshSchema,
+  registerSchema,
+} from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
@@ -27,3 +34,5 @@ export const updateUserStatusSchema = z
   })
   .strict();
 export class UpdateUserStatusDto extends createZodDto(updateUserStatusSchema) {}
+
+export class ClearLoginLockDto extends createZodDto(clearLoginLockSchema) {}
