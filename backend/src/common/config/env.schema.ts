@@ -37,6 +37,8 @@ export const envSchema = z
     THROTTLE_DISABLED: bool.default(false),
     /** Worker: how often the outbox relay polls, in ms */
     OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1000),
+    /** Realtime: most Socket.IO connections one user may hold at once, across all replicas */
+    REALTIME_MAX_SOCKETS_PER_USER: z.coerce.number().int().positive().default(5),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {

@@ -8,7 +8,12 @@ import type { ErrorCode } from './errors';
  * Clients connect with `transports: ['websocket']` and send the access JWT in `auth.token`.
  * A refused handshake raises `connect_error` with `error.data = { code, message }`, and
  * socket.io-client does not retry it: call `connect()` again, with backoff for INTERNAL, or after
- * refreshing the access token for UNAUTHENTICATED.
+ * refreshing the access token for UNAUTHENTICATED. RATE_LIMITED means the user already holds the
+ * maximum number of sockets (5 by default): close one, or wait, before connecting again.
+ *
+ * The token is only checked in the handshake, so the server closes the socket when the access
+ * token expires. The client may see `transport close` and reconnect on its own; either way it must
+ * send a fresh token (refresh first), or the handshake fails with UNAUTHENTICATED.
  *
  * Rooms joined by the server (clients can never join rooms themselves):
  *   user:{userId}              personal notifications; joined on connect
@@ -16,6 +21,8 @@ import type { ErrorCode } from './errors';
  *   ticket:{ticketId}          after `ticket.watch`, if the support module's checker allows it
  *   technician:{technicianId}  not implemented (open question 1 in the spec)
  * Rooms are lost on disconnect: after reconnecting, clients send `*.watch` again.
+ * `*.watch` is limited per socket (5 in flight, 20 per 10 s): over the limit the ack is
+ * `{ ok: false, code: 'RATE_LIMITED' }`.
  */
 export const RealtimeNamespace = '/realtime';
 

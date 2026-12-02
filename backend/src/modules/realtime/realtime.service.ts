@@ -22,6 +22,15 @@ export class RealtimeService {
     this.emit(Room.ticket(ticketId), event, payload);
   }
 
+  /**
+   * Takes every socket of the user, on all replicas, out of the booking room: they stop receiving
+   * its events. For when the user loses access (technician reassigned, booking cancelled); the
+   * module that owns the booking calls it. Does nothing if they were not in the room.
+   */
+  removeFromBooking(userId: string, bookingId: string): void {
+    this.gateway.namespace.in(Room.user(userId)).socketsLeave(Room.booking(bookingId));
+  }
+
   private emit(room: string, event: ServerEvent, payload: object): void {
     this.gateway.namespace.to(room).emit(event, payload);
   }

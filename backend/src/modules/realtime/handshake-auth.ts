@@ -23,6 +23,7 @@ export function handshakeAuth(tokens: Pick<TokenService, 'verifyAccessToken'>, l
     try {
       const claims = await tokens.verifyAccessToken(socket.handshake.auth.token);
       socket.data.user = { id: claims.sub, role: claims.role, sessionId: claims.sid };
+      socket.data.tokenExpiresAt = claims.exp * 1000;
       next();
     } catch (error) {
       const data = toSocketError(error, logger);

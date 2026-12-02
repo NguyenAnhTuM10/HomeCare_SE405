@@ -1,5 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type Redis from 'ioredis';
+import type { Namespace } from 'socket.io';
+import type { AppConfig } from '../../common/config/app-config';
 import type { TokenService } from '../identity';
 import { RealtimeGateway } from './realtime.gateway';
 import type { RealtimeSocket } from './realtime.types';
@@ -8,20 +10,60 @@ import { RoomAccessRegistry } from './room-access.registry';
 const user = { id: 'user-1', role: 'CUSTOMER' as const, sessionId: 'session-1' };
 const resourceId = '0193a1b2-0000-7000-8000-000000000001';
 
-function setup() {
+function setup({ tokens = {}, maxSockets = 5 }: { tokens?: object; maxSockets?: number } = {}) {
   const rooms = new RoomAccessRegistry();
   const redis = { set: jest.fn().mockResolvedValue('OK') };
-  const gateway = new RealtimeGateway({} as TokenService, rooms, redis as unknown as Redis);
-  const socket = { data: { user }, join: jest.fn(), emit: jest.fn() };
-  return { rooms, gateway, redis, socket, asSocket: socket as unknown as RealtimeSocket };
+  const config = { get: jest.fn().mockReturnValue(maxSockets) };
+  const gateway = new RealtimeGateway(
+    tokens as TokenService,
+    rooms,
+    redis as unknown as Redis,
+    config as unknown as AppConfig,
+  );
+  const socket = {
+    data: { user, tokenExpiresAt: Date.now() + 60_000 },
+    join: jest.fn(),
+    emit: jest.fn(),
+    once: jest.fn(),
+    disconnect: jest.fn(),
+  };
+  return { rooms, gateway, redis, config, socket, asSocket: socket as unknown as RealtimeSocket };
 }
 
 describe('RealtimeGateway', () => {
   beforeEach(() => {
+    jest.useFakeTimers();
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('registers the handshake check first, then the per-user socket cap that needs its user', async () => {
+    const verifyAccessToken = jest
+      .fn()
+      .mockResolvedValue({ sub: 'user-1', role: 'CUSTOMER', sid: 'session-1', exp: 2_000_000_000 });
+    const { gateway, config } = setup({ tokens: { verifyAccessToken }, maxSockets: 2 });
+    const use = jest.fn();
+    const fetchSockets = jest.fn().mockResolvedValue([{}, {}]);
+    const namespace = { use, in: jest.fn().mockReturnValue({ fetchSockets }) };
+
+    gateway.afterInit(namespace as unknown as Namespace);
+
+    expect(config.get).toHaveBeenCalledWith('REALTIME_MAX_SOCKETS_PER_USER');
+    expect(use).toHaveBeenCalledTimes(2);
+    // Run them in the order they were registered, as Socket.IO does
+    const [authenticate, limitConnections] = use.mock.calls.map(([middleware]) => middleware);
+    const joining = { conn: { close: jest.fn() }, handshake: { auth: { token: 't' } }, data: {} };
+    const authenticated = jest.fn();
+    const limited = jest.fn();
+    await authenticate(joining, authenticated);
+    await limitConnections(joining, limited);
+    expect(authenticated).toHaveBeenCalledWith();
+    expect(limited.mock.calls[0][0].data).toMatchObject({ code: 'RATE_LIMITED' });
+  });
 
   it('joins the user room before announcing ready', async () => {
     const { gateway, socket, asSocket } = setup();
@@ -33,6 +75,41 @@ describe('RealtimeGateway', () => {
     expect(socket.join.mock.invocationCallOrder[0]).toBeLessThan(
       socket.emit.mock.invocationCallOrder[0]!,
     );
+  });
+
+  describe('token expiry', () => {
+    it('closes the connection when the token expires', async () => {
+      const { gateway, socket, asSocket } = setup();
+      socket.data.tokenExpiresAt = Date.now() + 60_000;
+
+      await gateway.handleConnection(asSocket);
+
+      jest.advanceTimersByTime(59_999);
+      expect(socket.disconnect).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1);
+      expect(socket.disconnect).toHaveBeenCalledWith(true);
+    });
+
+    it('closes the connection at once when the token has already expired', async () => {
+      const { gateway, socket, asSocket } = setup();
+      socket.data.tokenExpiresAt = Date.now() - 5_000;
+
+      await gateway.handleConnection(asSocket);
+      jest.advanceTimersByTime(0);
+
+      expect(socket.disconnect).toHaveBeenCalledWith(true);
+    });
+
+    it('does nothing at expiry for a socket that has already disconnected', async () => {
+      const { gateway, socket, asSocket } = setup();
+      await gateway.handleConnection(asSocket);
+
+      expect(socket.once).toHaveBeenCalledWith('disconnect', expect.any(Function));
+      socket.once.mock.calls[0][1]();
+      jest.advanceTimersByTime(120_000);
+
+      expect(socket.disconnect).not.toHaveBeenCalled();
+    });
   });
 
   it.each([
@@ -105,6 +182,52 @@ describe('RealtimeGateway', () => {
       expect(ack).toMatchObject({ ok: false, code: 'INTERNAL' });
       expect(JSON.stringify(ack)).not.toContain('database is down');
       expect(socket.join).not.toHaveBeenCalled();
+    });
+
+    it('answers RATE_LIMITED, without asking the checker, while five calls are in flight', async () => {
+      const { rooms, gateway, asSocket } = setup();
+      const finish: Array<(allowed: boolean) => void> = [];
+      const checker = jest.fn(() => new Promise<boolean>((resolve) => finish.push(resolve)));
+      rooms.register(kind, checker);
+
+      const inFlight = Array.from({ length: 5 }, () =>
+        gateway[handler](asSocket, { [key]: resourceId }),
+      );
+      const ack = await gateway[handler](asSocket, { [key]: resourceId });
+
+      expect(ack).toMatchObject({ ok: false, code: 'RATE_LIMITED' });
+      expect(checker).toHaveBeenCalledTimes(5);
+      finish.forEach((resolve) => resolve(true));
+      await Promise.all(inFlight);
+    });
+
+    it('frees the slot when the checker fails', async () => {
+      const { rooms, gateway, asSocket } = setup();
+      rooms.register(kind, async () => {
+        throw new Error('database is down');
+      });
+
+      const acks = [];
+      for (let i = 0; i < 6; i++)
+        acks.push(await gateway[handler](asSocket, { [key]: resourceId }));
+
+      expect(acks.map((ack) => ('code' in ack ? ack.code : 'ok'))).toEqual(
+        Array(6).fill('INTERNAL'),
+      );
+    });
+
+    it('counts malformed payloads too, and accepts calls again after 10 seconds', async () => {
+      const { rooms, gateway, asSocket } = setup();
+      rooms.register(kind, async () => true);
+
+      for (let i = 0; i < 20; i++) await gateway[handler](asSocket, undefined);
+      expect(await gateway[handler](asSocket, { [key]: resourceId })).toMatchObject({
+        ok: false,
+        code: 'RATE_LIMITED',
+      });
+
+      jest.advanceTimersByTime(10_000);
+      expect(await gateway[handler](asSocket, { [key]: resourceId })).toEqual({ ok: true });
     });
   });
 });

@@ -16,4 +16,17 @@ describe('RealtimeService', () => {
     expect(to).toHaveBeenCalledWith(room);
     expect(emit).toHaveBeenCalledWith('notification.created', { title: 'x' });
   });
+
+  it('removeFromBooking takes the sockets of the user room out of the booking room', () => {
+    const socketsLeave = jest.fn();
+    const inRoom = jest.fn().mockReturnValue({ socketsLeave });
+    const service = new RealtimeService({
+      namespace: { in: inRoom },
+    } as unknown as RealtimeGateway);
+
+    service.removeFromBooking('user-1', 'booking-1');
+
+    expect(inRoom).toHaveBeenCalledWith('user:user-1');
+    expect(socketsLeave).toHaveBeenCalledWith('booking:booking-1');
+  });
 });

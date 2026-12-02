@@ -23,13 +23,16 @@ import {
 } from '@homecare/shared';
 import Redis from 'ioredis';
 import type { Namespace } from 'socket.io';
+import { AppConfig } from '../../common/config/app-config';
 import { AppException } from '../../common/http/app.exception';
 import { REDIS } from '../../infra/redis/redis.module';
 import { TokenService } from '../identity';
+import { connectionLimit } from './connection-limit';
 import { handshakeAuth } from './handshake-auth';
 import type { RealtimeSocket } from './realtime.types';
 import { RoomAccessRegistry } from './room-access.registry';
 import { toSocketError } from './socket-error';
+import { WatchLimiter } from './watch-limiter';
 
 const PING_COOLDOWN_MS = 1000;
 
@@ -37,6 +40,7 @@ const PING_COOLDOWN_MS = 1000;
 export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   private readonly logger = new Logger(RealtimeGateway.name);
   private readonly instance = hostname();
+  private readonly watchLimiter = new WatchLimiter();
 
   @WebSocketServer()
   readonly namespace: Namespace;
@@ -45,13 +49,19 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     private readonly tokens: TokenService,
     private readonly rooms: RoomAccessRegistry,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly config: AppConfig,
   ) {}
 
   afterInit(namespace: Namespace): void {
+    // Order matters: the connection limit needs the user that handshakeAuth sets
     namespace.use(handshakeAuth(this.tokens, this.logger));
+    namespace.use(
+      connectionLimit(namespace, this.config.get('REALTIME_MAX_SOCKETS_PER_USER'), this.logger),
+    );
   }
 
   async handleConnection(socket: RealtimeSocket): Promise<void> {
+    this.disconnectAtTokenExpiry(socket);
     await socket.join(Room.user(socket.data.user.id));
     const ready: RealtimeReadyEvent = { servedBy: this.instance };
     socket.emit(ServerEvent.READY, ready);
@@ -86,13 +96,37 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     this.namespace.to(Room.user(socket.data.user.id)).emit(ServerEvent.PONG, pong);
   }
 
+  /**
+   * The token was only checked in the handshake, so a socket would otherwise outlive it. Closing
+   * the transport (`disconnect(true)`) frees the connection; the client then has to connect again
+   * with a fresh token.
+   */
+  private disconnectAtTokenExpiry(socket: RealtimeSocket): void {
+    const timer = setTimeout(
+      () => socket.disconnect(true),
+      Math.max(0, socket.data.tokenExpiresAt - Date.now()),
+    );
+    // A pending timer must not keep the process alive on shutdown
+    timer.unref();
+    socket.once('disconnect', () => clearTimeout(timer));
+  }
+
   /** `resourceId` is undefined when the payload did not match the schema. */
   private async watch(
     socket: RealtimeSocket,
     kind: RoomKind,
     resourceId: string | undefined,
   ): Promise<WatchAck> {
+    // Taken before validating: malformed payloads count too
+    const release = this.watchLimiter.take(socket);
     try {
+      if (!release) {
+        throw new AppException(
+          'RATE_LIMITED',
+          'Thao tác quá nhanh, vui lòng thử lại sau',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
       if (!resourceId) {
         throw new AppException('VALIDATION_FAILED', 'Dữ liệu không hợp lệ', HttpStatus.BAD_REQUEST);
       }
@@ -104,6 +138,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       return { ok: true };
     } catch (error) {
       return { ok: false, ...toSocketError(error, this.logger) };
+    } finally {
+      release?.();
     }
   }
 }

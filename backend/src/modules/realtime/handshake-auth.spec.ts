@@ -15,10 +15,10 @@ describe('handshakeAuth', () => {
     logged = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
   });
 
-  it('takes the user from the verified token', async () => {
+  it('takes the user and the token expiry from the verified token', async () => {
     const verifyAccessToken = jest
       .fn()
-      .mockResolvedValue({ sub: 'user-1', role: 'TECHNICIAN', sid: 'session-1' });
+      .mockResolvedValue({ sub: 'user-1', role: 'TECHNICIAN', sid: 'session-1', exp: 1_800_000 });
     const socket = fakeSocket('good-token');
     const next = jest.fn();
 
@@ -26,6 +26,7 @@ describe('handshakeAuth', () => {
 
     expect(verifyAccessToken).toHaveBeenCalledWith('good-token');
     expect(socket.data.user).toEqual({ id: 'user-1', role: 'TECHNICIAN', sessionId: 'session-1' });
+    expect(socket.data.tokenExpiresAt).toBe(1_800_000_000);
     expect(next).toHaveBeenCalledWith();
   });
 
@@ -53,7 +54,7 @@ describe('handshakeAuth', () => {
     expect(conn.close).toHaveBeenCalledTimes(1);
     expect(repeatedNext).toHaveBeenCalledWith(expect.any(Error));
     expect(verifyAccessToken).toHaveBeenCalledTimes(1);
-    finish({ sub: 'user-1', role: 'CUSTOMER', sid: 'session-1' });
+    finish({ sub: 'user-1', role: 'CUSTOMER', sid: 'session-1', exp: 1_800_000 });
     await first;
   });
 
