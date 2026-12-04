@@ -18,11 +18,27 @@ export class TechnicianService {
     if (!profile) throw AppException.notFound('Không tìm thấy hồ sơ kỹ thuật viên');
 
     const includeOffers = !query.status || query.status === 'OFFERED';
-    const bookingStatuses = query.status
+    const requestedBookingStatuses = query.status
       ? query.status === 'OFFERED'
         ? []
         : [query.status as TechnicianBookingStatus]
       : [...activeStatuses, ...terminalStatuses];
+
+    // HC-18 extends BookingStatus. During rollout, a technician API instance can start before
+    // the enum migration has reached its database, so only pass labels currently present in PG.
+    // Once HC-18 is deployed the query naturally includes ARRIVED and WORK_DONE as well.
+    const persistedStatuses = requestedBookingStatuses.length
+      ? await this.prisma.$queryRaw<{ status: string }[]>`
+          SELECT e.enumlabel AS status
+          FROM pg_type t
+          JOIN pg_enum e ON e.enumtypid = t.oid
+          WHERE t.typname = 'BookingStatus'
+        `
+      : [];
+    const availableStatuses = new Set(persistedStatuses.map(({ status }) => status));
+    const bookingStatuses = requestedBookingStatuses.filter((status) =>
+      availableStatuses.has(status),
+    );
 
     const [offers, bookings] = await Promise.all([
       includeOffers && !profile.dispatchSuspended
