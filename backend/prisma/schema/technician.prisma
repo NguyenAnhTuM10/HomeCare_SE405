@@ -8,6 +8,9 @@ model TechnicianProfile {
   rating          Float           @default(5)
   completedJobs   Int             @default(0) @map("completed_jobs")
   isOnline        Boolean         @default(false) @map("is_online")
+  /// Dispatch ledger suspension is independent from identity User.status.
+  dispatchSuspended Boolean       @default(false) @map("dispatch_suspended")
+  dispatchVersion   Int           @default(0) @map("dispatch_version")
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -15,8 +18,24 @@ model TechnicianProfile {
   bookings Booking[]
   offers   DispatchOffer[]
   reports  JobReport[]
+  dispatchHistory TechnicianDispatchHistory[]
 
   @@map("technician_profiles")
+}
+
+/// Local, append-only projection history for dispatch-ledger suspension events.
+model TechnicianDispatchHistory {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  technicianId  String   @map("technician_id") @db.Uuid
+  version       Int
+  suspended     Boolean
+  reason        String?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  technician TechnicianProfile @relation(fields: [technicianId], references: [userId], onDelete: Cascade)
+
+  @@index([technicianId, createdAt])
+  @@map("technician_dispatch_history")
 }
 
 /// Completion evidence. Photos live in object storage (MinIO/S3); only object keys are stored.

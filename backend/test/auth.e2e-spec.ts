@@ -77,6 +77,88 @@ describe('Identity (e2e)', () => {
     await request(http).get(`${API}/auth/me`).set('Authorization', 'Bearer not-a-jwt').expect(401);
   });
 
+  it('denies technician job data to a customer role', async () => {
+    const customer = await registerMobile();
+    const denied = await request(http)
+      .get(`${API}/technician/jobs`)
+      .set('Authorization', `Bearer ${customer.accessToken}`)
+      .expect(403);
+    expect(denied.body.code).toBe('FORBIDDEN');
+  });
+
+  it('requires authentication for technician job data', async () => {
+    const denied = await request(http).get(`${API}/technician/jobs`).expect(401);
+    expect(denied.body.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('returns only bookings assigned to the authenticated technician', async () => {
+    const customer = await registerMobile();
+    const service = await prisma.service.create({
+      data: {
+        code: `TEST-${unique()}`,
+        domain: 'CLEANING',
+        title: 'Dọn dẹp kiểm thử',
+        description: 'Dịch vụ kiểm thử e2e',
+        basePrice: 100_000,
+        durationMin: 60,
+      },
+    });
+    const createTechnician = async () => {
+      const email = `tech-${unique()}@homecare.test`;
+      const user = await prisma.user.create({
+        data: {
+          email,
+          fullName: 'Kỹ thuật viên kiểm thử',
+          role: 'TECHNICIAN',
+          passwordHash: await app.get(PasswordService).hash(PASSWORD),
+          technicianProfile: { create: {} },
+        },
+      });
+      const auth = await loginMobile(email);
+      return { id: user.id, token: (auth.body as AuthResponse).accessToken };
+    };
+    const [assignedTech, otherTech] = await Promise.all([createTechnician(), createTechnician()]);
+    const booking = await prisma.booking.create({
+      data: {
+        code: `HC-${unique()}`,
+        customerId: customer.user.id,
+        technicianId: assignedTech.id,
+        serviceId: service.id,
+        addressSnapshot: {
+          label: 'Nhà',
+          line1: '12 Đường A',
+          ward: 'Phường 1',
+          district: 'Quận 1',
+          city: 'TP.HCM',
+          phone: '0900000000',
+          email: 'customer@example.com',
+        },
+        lat: 10.77,
+        lng: 106.7,
+        scheduledStart: new Date(Date.now() + 60 * 60 * 1000),
+        scheduledEnd: new Date(Date.now() + 2 * 60 * 60 * 1000),
+        status: 'ASSIGNED',
+        paymentMethod: 'CASH',
+        subtotal: 100_000,
+        total: 100_000,
+      },
+    });
+
+    const otherJobs = await request(http)
+      .get(`${API}/technician/jobs`)
+      .set('Authorization', `Bearer ${otherTech.token}`)
+      .expect(200);
+    expect(otherJobs.body).toEqual([]);
+
+    const ownJobs = await request(http)
+      .get(`${API}/technician/jobs`)
+      .set('Authorization', `Bearer ${assignedTech.token}`)
+      .expect(200);
+    expect(ownJobs.body.map((job: { id: string }) => job.id)).toContain(booking.id);
+    expect(JSON.stringify(ownJobs.body)).not.toContain('0900000000');
+    expect(JSON.stringify(ownJobs.body)).not.toContain('customer@example.com');
+  });
+
   it('never leaks framework error text such as the requested route', async () => {
     const unknown = await request(http).get(`${API}/does-not-exist`).expect(404);
     expect(unknown.body).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
