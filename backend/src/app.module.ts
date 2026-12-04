@@ -12,13 +12,14 @@ import { AllExceptionsFilter } from './common/http/all-exceptions.filter';
 import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
+import { NotificationsModule } from './modules/notifications';
 import { RealtimeModule } from './modules/realtime';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
  * Business modules are added to `imports` as each owner builds them:
  *   ProfileModule (TV1), CatalogModule/BookingModule/DispatchModule (TV2),
- *   PaymentsModule (TV3), TechnicianModule/TrackingModule/NotificationsModule (TV4).
+ *   PaymentsModule (TV3), TechnicianModule/TrackingModule (TV4).
  */
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { RealtimeModule } from './modules/realtime';
     }),
     IdentityModule,
     RealtimeModule,
+    NotificationsModule,
   ],
   controllers: [HealthController, MetricsController],
   providers: [
