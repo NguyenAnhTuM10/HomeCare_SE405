@@ -8,15 +8,35 @@
 //   WHERE (status IN ('ASSIGNED','EN_ROUTE','IN_PROGRESS'));
 
 enum BookingStatus {
-  PENDING_PAYMENT
-  CONFIRMED_CASH
-  PAID
+  PENDING_DISPATCH
   ASSIGNED
   EN_ROUTE
+  ARRIVED
   IN_PROGRESS
+  WORK_DONE
   COMPLETED
   CANCELLED
-  EXPIRED
+}
+
+enum BookingPaymentStatus {
+  UNPAID
+  PAID
+}
+
+enum CancelReasonCode {
+  CUSTOMER_CHANGED_MIND
+  NO_TECHNICIAN
+  CUSTOMER_NO_SHOW
+  TECHNICIAN_UNAVAILABLE
+  ADMIN_ACTION
+  OTHER
+}
+
+enum BookingActorKind {
+  CUSTOMER
+  TECHNICIAN
+  ADMIN
+  SYSTEM
 }
 
 enum PaymentMethod {
@@ -25,30 +45,34 @@ enum PaymentMethod {
 }
 
 model Booking {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  code           String        @unique
-  customerId     String        @map("customer_id") @db.Uuid
-  technicianId   String?       @map("technician_id") @db.Uuid
-  serviceId      String        @map("service_id") @db.Uuid
+  id                    String               @id @default(uuid(7)) @db.Uuid
+  code                  String               @unique
+  customerId            String               @map("customer_id") @db.Uuid
+  technicianId          String?              @map("technician_id") @db.Uuid
+  serviceId             String               @map("service_id") @db.Uuid
   /// Address copied at booking time so later edits don't rewrite history
-  addressSnapshot Json         @map("address_snapshot")
-  lat            Float
-  lng            Float
-  scheduledStart DateTime      @map("scheduled_start") @db.Timestamptz(3)
-  scheduledEnd   DateTime      @map("scheduled_end") @db.Timestamptz(3)
-  status         BookingStatus @default(PENDING_PAYMENT)
-  paymentMethod  PaymentMethod @map("payment_method")
-  subtotal       Int
-  addOnTotal     Int           @default(0) @map("add_on_total")
-  discount       Int           @default(0)
-  platformFee    Int           @default(0) @map("platform_fee")
-  total          Int
-  voucherCode    String?       @map("voucher_code")
-  note           String?
-  version        Int           @default(0)
-  cancelReason   String?       @map("cancel_reason")
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  addressSnapshot       Json                 @map("address_snapshot")
+  lat                   Float
+  lng                   Float
+  scheduledStart        DateTime             @map("scheduled_start") @db.Timestamptz(3)
+  scheduledEnd          DateTime             @map("scheduled_end") @db.Timestamptz(3)
+  status                BookingStatus        @default(PENDING_DISPATCH)
+  paymentMethod         PaymentMethod?       @map("payment_method")
+  paymentStatus         BookingPaymentStatus @default(UNPAID) @map("payment_status")
+  cancelReasonCode      CancelReasonCode?    @map("cancel_reason_code")
+  preferredTechnicianId String?              @map("preferred_technician_id") @db.Uuid
+  deviceId              String?              @map("device_id") @db.Uuid
+  subtotal              Int
+  addOnTotal            Int                  @default(0) @map("add_on_total")
+  discount              Int                  @default(0)
+  platformFee           Int                  @default(0) @map("platform_fee")
+  total                 Int
+  voucherCode           String?              @map("voucher_code")
+  note                  String?
+  version               Int                  @default(0)
+  cancelReason          String?              @map("cancel_reason")
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   customer      User                   @relation("BookingCustomer", fields: [customerId], references: [id])
   technician    TechnicianProfile?     @relation(fields: [technicianId], references: [userId])
@@ -79,14 +103,15 @@ model BookingAddOn {
 }
 
 model BookingStatusHistory {
-  id        String         @id @default(uuid(7)) @db.Uuid
-  bookingId String         @map("booking_id") @db.Uuid
+  id        String            @id @default(uuid(7)) @db.Uuid
+  bookingId String            @map("booking_id") @db.Uuid
   from      BookingStatus?
   to        BookingStatus
-  actorId   String?        @map("actor_id") @db.Uuid
-  actorRole UserRole?      @map("actor_role")
+  actorId   String?           @map("actor_id") @db.Uuid
+  actorRole BookingActorKind? @map("actor_role")
+  metadata  Json?
   reason    String?
-  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
