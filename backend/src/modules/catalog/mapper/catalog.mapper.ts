@@ -13,7 +13,13 @@ import type {
   RepairUrgency,
   Service,
   Voucher,
-} from '../../generated/prisma/client';
+} from '../../../generated/prisma/client';
+
+/**
+ * Layer mapper của catalog (HC-17, PR #37): chuyển dòng Prisma (row) thành DTO gửi cho app (Mapper pattern).
+ * Hàm thuần, không DB. Được CatalogService gọi sau khi repository trả row.
+ * Whitelist: chỉ trường được liệt kê mới ra khỏi server, nên thêm cột mới vào DB không tự lộ ra API.
+ */
 
 /** Pure row -> app DTO functions. Anything not listed here never leaves the server. */
 
@@ -38,6 +44,8 @@ export const toAddOnView = (row: AddOn): AddOnView => ({
   price: row.price,
 });
 
+// Cố ý KHÔNG đưa `id`, `usedCount`, `usageLimit` ra ngoài: app không cần, và lộ số lượt đã dùng/còn lại giúp
+// người ngoài đoán mức độ phổ biến của mã hoặc dò mã gần hết. Server vẫn tự kiểm lượt khi áp voucher (D).
 export const toVoucherView = (row: Voucher): VoucherView => ({
   code: row.code,
   discountType: row.discountType,
@@ -55,7 +63,12 @@ export const toRepairUrgencyView = (row: RepairUrgency): RepairUrgencyView => ({
   etaLabel: row.etaLabel,
 });
 
-/** Typed view over the key/value settings table. */
+/**
+ * Typed view over the key/value settings table.
+ * Giá trị cấu hình theo docs/specs/luong-nghiep-vu.md mục 10 (phí dịch vụ F = 15.000đ, bảo hành 7 ngày mặc định
+ * đề xuất; seed đang dùng 14 ngày khớp mock). `repairWarrantyRateBp` là điểm cơ bản (basis point: 800 = 8%)
+ * kiểu số nguyên, để tính tiền bằng phép nhân/chia số nguyên, tránh sai số số thực (0.08 * giá).
+ */
 export interface PricingSettings {
   platformFee: number;
   repairDiagnosticFee: number;
@@ -65,6 +78,7 @@ export interface PricingSettings {
 
 export const toPricingSettings = (rows: CatalogSetting[]): PricingSettings => {
   const byKey = new Map(rows.map((r) => [r.key, r.value]));
+  // Thiếu một khóa cấu hình = lỗi triển khai (chưa seed), phải nổ to thay vì lặng lẽ dùng 0 và báo giá sai.
   const required = (key: CatalogSetting['key']): number => {
     const value = byKey.get(key);
     if (value === undefined) throw new Error(`Catalog setting ${key} is missing; run the seed`);
@@ -78,6 +92,7 @@ export const toPricingSettings = (rows: CatalogSetting[]): PricingSettings => {
   };
 };
 
+// Gói dữ liệu cho màn đặt lịch: F (phí sàn, mục 3 của spec) + add-on (vào G) + voucher (tạo D).
 export const toBookingOptions = (
   settings: PricingSettings,
   addOns: AddOn[],
@@ -88,6 +103,7 @@ export const toBookingOptions = (
   vouchers: vouchers.map(toVoucherView),
 });
 
+// Gói dữ liệu cho màn sửa chữa: phí kiểm tra (vào G), bảo hành, mức khẩn cấp và phòng (chỉ gửi nhãn).
 export const toRepairOptions = (
   settings: PricingSettings,
   urgencies: RepairUrgency[],

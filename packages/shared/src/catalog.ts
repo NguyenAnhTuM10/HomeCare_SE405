@@ -1,6 +1,12 @@
+/**
+ * Hợp đồng catalog giữa server và app (HC-17, PR #37): schema zod cho query và kiểu DTO của
+ * GET /services, /booking-options, /repair-options. Server (controller/mapper) và app cùng import file này,
+ * nên đổi hình dạng response ở một chỗ thì cả hai phía báo lỗi biên dịch. Không chứa logic.
+ */
 import { z } from 'zod';
 import { ServiceDomain } from './enums';
 
+// Schema validate query. `.strict()`: tham số lạ bị từ chối (400) thay vì lặng lẽ bỏ qua.
 /** `GET /services?domain=` — strict: unknown query params are rejected. */
 export const listServicesQuerySchema = z
   .object({
@@ -9,8 +15,10 @@ export const listServicesQuerySchema = z
   .strict();
 export type ListServicesQuery = z.infer<typeof listServicesQuerySchema>;
 
+// Kiểu giảm giá: FIXED = trừ số tiền cố định (VND), PERCENT = trừ theo % (có trần `maxDiscount`).
 export type DiscountType = 'FIXED' | 'PERCENT';
 
+// Dịch vụ như app thấy. Giá `basePrice` là một phần của G (mục 3 spec); server vẫn tự tính lại khi đặt lịch.
 /** Money is always Int VND. */
 export interface ServiceView {
   id: string;
@@ -45,6 +53,7 @@ export interface VoucherView {
   endsAt: string;
 }
 
+// Dữ liệu cho màn đặt lịch: F + add-on + voucher. T = G + F - D do server tính, app chỉ hiển thị tham khảo.
 export interface BookingOptionsResponse {
   /** Fixed platform service fee F, shown from the first quote */
   platformFee: number;
@@ -52,6 +61,7 @@ export interface BookingOptionsResponse {
   vouchers: VoucherView[];
 }
 
+// Một mức khẩn cấp của sửa chữa; `fee` là phụ phí cộng vào G (VND nguyên).
 export interface RepairUrgencyView {
   id: string;
   code: string;
@@ -60,9 +70,11 @@ export interface RepairUrgencyView {
   etaLabel: string;
 }
 
+// Dữ liệu cho màn sửa chữa. `rooms` chỉ là nhãn hiển thị, không cần id.
 export interface RepairOptionsResponse {
   diagnosticFee: number;
   /** Warranty rate in basis points (800 = 8%) — integer to avoid float money maths */
+  // Điểm cơ bản (1 bp = 0,01%): lưu số nguyên để tiền không dính sai số số thực.
   warrantyRateBp: number;
   warrantyDays: number;
   urgencyLevels: RepairUrgencyView[];

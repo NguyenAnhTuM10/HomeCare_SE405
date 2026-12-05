@@ -1,6 +1,6 @@
-import { AppException } from '../../common/http/app.exception';
-import type { Voucher } from '../../generated/prisma/client';
-import type { CatalogRepository } from './catalog.repository';
+import { AppException } from '../../../common/http/app.exception';
+import type { Voucher } from '../../../generated/prisma/client';
+import type { CatalogRepository } from '../repository/catalog.repository';
 import { CatalogService } from './catalog.service';
 
 const voucher = (over: Partial<Voucher>): Voucher => ({

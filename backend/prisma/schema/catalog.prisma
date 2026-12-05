@@ -1,12 +1,14 @@
 // Module: catalog — owner TV2
 // Service catalogue and pricing inputs. Prices are ALWAYS computed server-side from these rows.
 
+// Nhóm dịch vụ: vệ sinh / sửa chữa / thiết bị. App dùng để lọc `GET /services?domain=`.
 enum ServiceDomain {
   CLEANING
   REPAIR
   APPLIANCE
 }
 
+// Bảng dịch vụ. `basePrice` (VND nguyên) là nền của G; chỉ bán khi `isActive`. UUID v7 theo quy ước dự án.
 model Service {
   id            String        @id @default(uuid(7)) @db.Uuid
   code          String        @unique
@@ -16,6 +18,8 @@ model Service {
   basePrice     Int           @map("base_price")
   durationMin   Int           @map("duration_min")
   isActive      Boolean       @default(true) @map("is_active")
+  // Các cột mới của HC-17: dữ liệu trình bày để màn hình app khớp bản mock (phụ đề, khu vực bao gồm, nhãn ETA/nhu cầu,
+  // thứ tự hiển thị). Có default nên migration không phá dữ liệu cũ (expand, tương thích ngược).
   // Presentation fields for the app (added in 20261205110000_catalog_options)
   subtitle      String        @default("")
   includedAreas String[]      @default([]) @map("included_areas")
@@ -31,6 +35,7 @@ model Service {
   @@map("services")
 }
 
+// Dịch vụ cộng thêm khi đặt vệ sinh; giá cộng vào G.
 model AddOn {
   id       String  @id @default(uuid(7)) @db.Uuid
   code     String  @unique
@@ -48,6 +53,8 @@ enum DiscountType {
   PERCENT
 }
 
+// Mã giảm giá D, do sàn tài trợ (spec mục 3). Hiệu lực `startsAt <= now < endsAt`; `usageLimit` null = không giới hạn.
+// `usedCount` chỉ server dùng để chặn quá lượt, không xuất ra app.
 model Voucher {
   id           String       @id @default(uuid(7)) @db.Uuid
   code         String       @unique
@@ -94,6 +101,8 @@ enum CatalogSettingKey {
   REPAIR_WARRANTY_DAYS
 }
 
+// Bảng khóa-giá trị có kiểu (khóa là enum nên gõ sai tên khóa bị DB từ chối). Thay cho hằng số rải trong code:
+// admin đổi phí F hay bảo hành mà không cần deploy. Mặc định đề xuất ở spec mục 10.
 model CatalogSetting {
   key       CatalogSettingKey @id
   value     Int

@@ -294,12 +294,14 @@ const services: Array<{
   },
 ];
 
+// Dữ liệu catalog (HC-17, PR #37): giá trị lấy đúng từ bản mock của frontend để app mới hiển thị y như prototype.
 const addOns = [
   { code: 'photo-report', label: 'Báo cáo ảnh trước/sau', price: 20_000 },
   { code: 'warranty-14d', label: 'Bảo hành mở rộng 14 ngày', price: 45_000 },
   { code: 'priority', label: 'Ưu tiên kỹ thuật viên gần nhất', price: 30_000 },
 ];
 
+// Phụ phí khẩn cấp và ETA khớp mock (0 / 65.000 / 140.000đ).
 const repairUrgencies = [
   { code: 'normal', label: 'Tiêu chuẩn', fee: 0, etaLabel: 'Trong ngày', sortOrder: 10 },
   { code: 'priority', label: 'Ưu tiên', fee: 65_000, etaLabel: '2 giờ', sortOrder: 20 },
@@ -310,6 +312,7 @@ const repairRooms = ['Phòng khách', 'Bếp', 'Nhà tắm', 'Phòng ngủ', 'Ba
   (label, i) => ({ label, sortOrder: (i + 1) * 10 }),
 );
 
+// Khớp mock: phí sàn F 15.000đ, phí kiểm tra 45.000đ, bảo hành 8% trong 14 ngày (spec mục 10 chỉ là mặc định đề xuất).
 // Rates in basis points (800 = 8%), amounts in VND.
 const catalogSettings: Record<CatalogSettingKey, number> = {
   PLATFORM_FEE: 15_000,
@@ -427,6 +430,8 @@ async function main(): Promise<void> {
   }
 
   // ---- catalog ----
+  // Mọi bản ghi catalog dùng upsert theo khóa duy nhất (code/label/key): chạy `db:seed` nhiều lần không tạo trùng
+  // và vẫn cập nhật giá trị mới (seed idempotent).
   for (const s of services) {
     await prisma.service.upsert({ where: { code: s.code }, update: s, create: s });
   }
@@ -448,6 +453,7 @@ async function main(): Promise<void> {
       create: { key, value },
     });
   }
+  // Voucher dùng `update: {}` để chạy lại seed không reset `usedCount` đã tăng trong lúc dev.
   await prisma.voucher.upsert({
     where: { code: 'HOMECARE10' },
     update: {},

@@ -12,7 +12,7 @@ import type {
   RepairUrgency,
   Service,
   Voucher,
-} from '../../generated/prisma/client';
+} from '../../../generated/prisma/client';
 
 const service: Service = {
   id: '0190a000-0000-7000-8000-000000000001',

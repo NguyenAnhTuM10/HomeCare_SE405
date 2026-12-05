@@ -1,3 +1,7 @@
+/**
+ * Kiểm thử e2e catalog (HC-17, PR #37): gọi HTTP thật tới 4 route, kiểm tra bắt buộc đăng nhập, lọc dịch vụ ngừng bán,
+ * lọc voucher hết hạn/hết lượt, và response không lộ trường nội bộ. Dữ liệu test gắn `tag` ngẫu nhiên để không đụng seed.
+ */
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type {
@@ -127,6 +131,7 @@ describe('Catalog (e2e)', () => {
     await app.close();
   });
 
+  // Ca bị từ chối: không có token thì cả 4 route phải 401 (deny by default, không route nào public).
   describe('authentication', () => {
     it.each([
       '/services',
@@ -168,6 +173,7 @@ describe('Catalog (e2e)', () => {
       expect(items.some((s) => s.code === `c-${tag}`)).toBe(false);
     });
 
+    // Zod .strict(): giá trị domain sai hoặc tham số lạ đều bị chặn ở biên, không xuống DB.
     it('rejects an unknown domain and unknown query params with 400 VALIDATION_FAILED', async () => {
       const bad = await get('/services?domain=XYZ').expect(400);
       expect(bad.body.code).toBe('VALIDATION_FAILED');
@@ -182,6 +188,7 @@ describe('Catalog (e2e)', () => {
       expect(res.body).toMatchObject({ id: cleaningId, code: `c-${tag}`, basePrice: 180_000 });
     });
 
+    // Dịch vụ ngừng bán trả cùng 404 với id không tồn tại, để không lộ việc nó từng có.
     it('404 CATALOG_SERVICE_NOT_FOUND for unknown or inactive services', async () => {
       for (const id of ['0190a000-0000-7000-8000-0000000000ff', inactiveId]) {
         const res = await get(`/services/${id}`).expect(404);
@@ -195,6 +202,7 @@ describe('Catalog (e2e)', () => {
   });
 
   describe('GET /booking-options', () => {
+    // FULL = hết lượt, OLD = đã hết hạn, NEW = chưa bắt đầu: cả ba phải bị ẩn; mã OK hiện và không lộ usedCount/usageLimit.
     it('returns the platform fee, active add-ons and only redeemable vouchers', async () => {
       const res = await get('/booking-options').expect(200);
       const body = res.body as BookingOptionsResponse;
@@ -220,6 +228,7 @@ describe('Catalog (e2e)', () => {
   });
 
   describe('GET /repair-options', () => {
+    // Mức khẩn cấp phải đúng thứ tự sortOrder (0 -> 65.000 -> 140.000đ); bảo hành là bp nguyên (800 = 8%).
     it('returns fees, warranty config, urgency levels and rooms', async () => {
       const res = await get('/repair-options').expect(200);
       const body = res.body as RepairOptionsResponse;
