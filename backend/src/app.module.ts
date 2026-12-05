@@ -1,6 +1,6 @@
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { Module } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { TerminusModule } from '@nestjs/terminus';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import Redis from 'ioredis';
@@ -9,6 +9,7 @@ import { AppConfig } from './common/config/app-config';
 import { CoreModule } from './common/core.module';
 import { HealthController } from './common/health/health.controller';
 import { AllExceptionsFilter } from './common/http/all-exceptions.filter';
+import { IdempotencyInterceptor } from './common/http/idempotency';
 import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
@@ -46,6 +47,9 @@ import { TechnicianModule } from './modules/technician';
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    // Đăng ký interceptor idempotency TOÀN CỤC; nó chỉ hoạt động trên route có @Idempotent(scope).
+    // Chạy sau các Guard nên đã có req.user để gắn key theo user.
+    { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
   ],
 })
 export class AppModule {}
