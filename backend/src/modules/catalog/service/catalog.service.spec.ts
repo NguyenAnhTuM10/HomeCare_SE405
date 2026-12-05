@@ -58,3 +58,111 @@ describe('CatalogService', () => {
     );
   });
 });
+
+// HC-29: use case quote. Repository được mock; công thức đã có test riêng ở domain/quote.calculator.spec.ts,
+// nên ở đây chỉ kiểm phần điều phối: 404, đổi lỗi domain sang AppException 400, và đọc dữ liệu đúng.
+describe('CatalogService.quote', () => {
+  const now = new Date('2026-06-15T00:00:00Z');
+  const ID = (n: number) => `0190a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+  const settings = [
+    { key: 'PLATFORM_FEE', value: 15_000 },
+    { key: 'REPAIR_DIAGNOSTIC_FEE', value: 100_000 },
+    { key: 'REPAIR_WARRANTY_RATE_BP', value: 800 },
+    { key: 'REPAIR_WARRANTY_DAYS', value: 14 },
+  ];
+  const cleaningService = { id: ID(1), domain: 'CLEANING', title: 'Vệ sinh', basePrice: 180_000 };
+  const build = (repo: Record<string, jest.Mock>) =>
+    new CatalogService({
+      findSettings: jest.fn().mockResolvedValue(settings),
+      ...repo,
+    } as unknown as CatalogRepository);
+
+  it('computes CLEANING with add-ons and a FIXED voucher (G 245000, D 30000, T 230000)', async () => {
+    const service = build({
+      findActiveServiceById: jest.fn().mockResolvedValue(cleaningService),
+      findActiveAddOnsByIds: jest.fn().mockResolvedValue([
+        { id: ID(10), label: 'A', price: 20_000 },
+        { id: ID(11), label: 'B', price: 45_000 },
+      ]),
+      findVoucherByCode: jest
+        .fn()
+        .mockResolvedValue(voucher({ code: 'OK', value: 30_000, minOrder: 150_000 })),
+    });
+    const q = await service.quote(
+      { serviceId: ID(1), addOnIds: [ID(10), ID(11)], voucherCode: 'OK' },
+      now,
+    );
+    expect(q).toMatchObject({
+      serviceAmount: 245_000,
+      platformFee: 15_000,
+      discount: 30_000,
+      total: 230_000,
+    });
+  });
+
+  it('throws CATALOG_SERVICE_NOT_FOUND (404) for a missing or inactive service', async () => {
+    const service = build({ findActiveServiceById: jest.fn().mockResolvedValue(null) });
+    await expect(service.quote({ serviceId: ID(1), addOnIds: [] }, now)).rejects.toMatchObject({
+      code: 'CATALOG_SERVICE_NOT_FOUND',
+      status: 404,
+    });
+  });
+
+  it('maps domain errors to AppException 400 keeping the code', async () => {
+    const repair = { id: ID(2), domain: 'REPAIR', title: 'Sửa', basePrice: 1 };
+    const appliance = { id: ID(3), domain: 'APPLIANCE', title: 'Máy lạnh', basePrice: 1 };
+    const cases: Array<[Record<string, jest.Mock>, object, string]> = [
+      // REPAIR thiếu urgencyId
+      [
+        { findActiveServiceById: jest.fn().mockResolvedValue(repair) },
+        { serviceId: ID(2), addOnIds: [] },
+        'QUOTE_OPTION_INVALID',
+      ],
+      // add-on không tồn tại/đã tắt (repo trả thiếu)
+      [
+        {
+          findActiveServiceById: jest.fn().mockResolvedValue(cleaningService),
+          findActiveAddOnsByIds: jest.fn().mockResolvedValue([]),
+        },
+        { serviceId: ID(1), addOnIds: [ID(10)] },
+        'QUOTE_OPTION_INVALID',
+      ],
+      // mã voucher không tồn tại
+      [
+        {
+          findActiveServiceById: jest.fn().mockResolvedValue(cleaningService),
+          findVoucherByCode: jest.fn().mockResolvedValue(null),
+        },
+        { serviceId: ID(1), addOnIds: [], voucherCode: 'NOPE' },
+        'VOUCHER_INVALID',
+      ],
+      // APPLIANCE
+      [
+        { findActiveServiceById: jest.fn().mockResolvedValue(appliance) },
+        { serviceId: ID(3), addOnIds: [] },
+        'QUOTE_DOMAIN_UNSUPPORTED',
+      ],
+    ];
+    for (const [repo, body, code] of cases) {
+      const error: unknown = await build(repo)
+        .quote(body as never, now)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(AppException);
+      expect(error).toMatchObject({ code, status: 400 });
+    }
+  });
+
+  it('skips add-on/urgency/voucher reads when the client did not send them', async () => {
+    const findActiveAddOnsByIds = jest.fn();
+    const findVoucherByCode = jest.fn();
+    const service = build({
+      findActiveServiceById: jest.fn().mockResolvedValue(cleaningService),
+      findActiveAddOnsByIds,
+      findVoucherByCode,
+    });
+    const q = await service.quote({ serviceId: ID(1), addOnIds: [] }, now);
+    expect(q.total).toBe(195_000);
+    expect(findActiveAddOnsByIds).not.toHaveBeenCalled();
+    expect(findVoucherByCode).not.toHaveBeenCalled();
+  });
+});
