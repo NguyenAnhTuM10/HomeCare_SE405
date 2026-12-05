@@ -11,6 +11,9 @@ import { PasswordService } from '../src/modules/identity/password.service';
 const API = '/api/v1';
 const PASSWORD = 'Secret123';
 const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+/** Each run (and each test) gets its own client IP, so Redis lockout counters never leak between them. */
+const run = Math.floor(Math.random() * 200) + 20;
+const ipOf = (n: number) => `198.18.${run}.${n}`;
 
 describe('Identity (e2e)', () => {
   let app: NestExpressApplication;
@@ -27,11 +30,11 @@ describe('Identity (e2e)', () => {
     return res.body as AuthResponse;
   };
 
-  const loginMobile = async (identifier: string, password = PASSWORD) =>
-    request(http)
-      .post(`${API}/auth/login`)
-      .set('x-client-type', 'mobile')
-      .send({ identifier, password });
+  const loginMobile = (identifier: string, password = PASSWORD, ip?: string) => {
+    const req = request(http).post(`${API}/auth/login`).set('x-client-type', 'mobile');
+    if (ip) req.set('X-Forwarded-For', ip);
+    return req.send({ identifier, password });
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -146,16 +149,88 @@ describe('Identity (e2e)', () => {
     expect(res.body.details).toEqual(expect.any(Array));
   });
 
-  it('locks out an identifier after 5 wrong passwords, even for the right one', async () => {
+  it('locks out one (account, IP) pair after 5 wrong passwords, not the owner on other IPs', async () => {
     const { user } = await registerMobile();
+    const attackerIp = ipOf(10);
     for (let i = 0; i < 5; i += 1) {
-      const res = await loginMobile(user.email!, 'WrongPass1');
+      const res = await loginMobile(user.email!, 'WrongPass1', attackerIp);
       expect(res.status).toBe(401);
       expect(res.body.code).toBe('AUTH_INVALID_CREDENTIALS');
     }
-    const locked = await loginMobile(user.email!);
+    // The attacker's own pair is locked, even with the right password ...
+    const locked = await loginMobile(user.email!, PASSWORD, attackerIp);
     expect(locked.status).toBe(429);
     expect(locked.body.code).toBe('RATE_LIMITED');
+
+    // ... but the real owner, on their own address, still signs in: no cross-IP denial of service.
+    await loginMobile(user.email!, PASSWORD, ipOf(11)).expect(200);
+  });
+
+  it('lets an admin remove the temporary login lock, with audit + outbox', async () => {
+    const { user } = await registerMobile();
+    const attackerIp = ipOf(20);
+    for (let i = 0; i < 5; i += 1) await loginMobile(user.email!, 'WrongPass1', attackerIp);
+    await loginMobile(user.email!, PASSWORD, attackerIp).expect(429);
+
+    const listed = await request(http)
+      .get(`${API}/admin/users?q=${encodeURIComponent(user.email!)}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(listed.body.items[0]).toMatchObject({ id: user.id, loginLocked: true });
+
+    const cleared = await request(http)
+      .post(`${API}/admin/users/${user.id}/login-lock/clear`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'Người dùng báo bị khóa tạm nhầm' })
+      .expect(200);
+    expect(cleared.body).toMatchObject({ userId: user.id, cleared: true, loginLocked: false });
+
+    // The very pair that was locked can sign in again immediately.
+    await loginMobile(user.email!, PASSWORD, attackerIp).expect(200);
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { entityId: user.id, action: 'admin.login_lock_cleared' },
+    });
+    expect(audit?.metadata).toMatchObject({ reason: 'Người dùng báo bị khóa tạm nhầm' });
+    const event = await prisma.outboxEvent.findFirst({
+      where: { aggregateId: user.id, type: 'identity.login_lock_cleared' },
+    });
+    expect(event).not.toBeNull();
+  });
+
+  it('clears the temporary lock when an admin unlocks the account', async () => {
+    const { user } = await registerMobile();
+    const clientIp = ipOf(30);
+    for (let i = 0; i < 5; i += 1) await loginMobile(user.email!, 'WrongPass1', clientIp);
+    await loginMobile(user.email!, PASSWORD, clientIp).expect(429);
+
+    const setStatus = (status: 'LOCKED' | 'ACTIVE') =>
+      request(http)
+        .patch(`${API}/admin/users/${user.id}/status`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ status, reason: 'Khách hàng gọi tổng đài báo khóa nhầm' })
+        .expect(200);
+
+    await setStatus('LOCKED');
+    await setStatus('ACTIVE');
+    await loginMobile(user.email!, PASSWORD, clientIp).expect(200);
+  });
+
+  it('keeps non-admins out of the login-lock admin routes', async () => {
+    const { user, accessToken } = await registerMobile();
+    const res = await request(http)
+      .post(`${API}/admin/users/${user.id}/login-lock/clear`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ reason: 'Tôi tự mở khóa cho mình' })
+      .expect(403);
+    expect(res.body.code).toBe('FORBIDDEN');
+
+    const invalid = await request(http)
+      .post(`${API}/admin/users/${user.id}/login-lock/clear`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'Lý do hợp lệ', extra: 'unexpected' })
+      .expect(400);
+    expect(invalid.body.code).toBe('VALIDATION_FAILED');
   });
 
   it('rotates refresh tokens and kills the session when an old token is replayed', async () => {

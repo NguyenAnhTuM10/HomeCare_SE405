@@ -15,6 +15,8 @@ interface AdminUser {
   technicianCode: string | null;
   lastLoginAt: string | null;
   createdAt: string;
+  /** Temporarily locked after repeated wrong passwords (independent of `status`). */
+  loginLocked: boolean;
 }
 
 interface Page<T> {
@@ -39,6 +41,8 @@ export function AdminUsersPage() {
   const [page, setPage] = useState(1);
   const [pending, setPending] = useState<AdminUser | null>(null);
   const [reason, setReason] = useState('');
+  const [unlock, setUnlock] = useState<AdminUser | null>(null);
+  const [unlockReason, setUnlockReason] = useState('');
 
   const users = useQuery({
     queryKey: ['admin', 'users', { q, role, page }],
@@ -58,6 +62,19 @@ export function AdminUsersPage() {
     onSuccess: () => {
       setPending(null);
       setReason('');
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+    },
+  });
+
+  const clearLoginLock = useMutation({
+    mutationFn: (input: { id: string; reason: string }) =>
+      api(`/admin/users/${input.id}/login-lock/clear`, {
+        method: 'POST',
+        body: { reason: input.reason },
+      }),
+    onSuccess: () => {
+      setUnlock(null);
+      setUnlockReason('');
       void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
     },
   });
@@ -132,32 +149,52 @@ export function AdminUsersPage() {
                   >
                     {u.status === 'ACTIVE' ? 'Hoạt động' : 'Đã khóa'}
                   </span>
+                  {u.loginLocked && (
+                    <span className="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">
+                      Khóa tạm
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-slate-500">
                   {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : '—'}
                 </td>
                 <td className="px-4 py-3 text-right">
-                  {u.id !== me?.id && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPending(u);
-                        setReason('');
-                        setStatus.reset();
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50"
-                    >
-                      {u.status === 'ACTIVE' ? (
-                        <>
-                          <Lock size={14} /> Khóa
-                        </>
-                      ) : (
-                        <>
-                          <Unlock size={14} /> Mở khóa
-                        </>
-                      )}
-                    </button>
-                  )}
+                  <div className="flex justify-end gap-2">
+                    {u.loginLocked && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUnlock(u);
+                          setUnlockReason('');
+                          clearLoginLock.reset();
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                      >
+                        <Unlock size={14} /> Gỡ khóa tạm
+                      </button>
+                    )}
+                    {u.id !== me?.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPending(u);
+                          setReason('');
+                          setStatus.reset();
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50"
+                      >
+                        {u.status === 'ACTIVE' ? (
+                          <>
+                            <Lock size={14} /> Khóa
+                          </>
+                        ) : (
+                          <>
+                            <Unlock size={14} /> Mở khóa
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -189,6 +226,55 @@ export function AdminUsersPage() {
           </button>
         </div>
       </div>
+
+      {unlock && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-bold">Gỡ khóa tạm tài khoản {unlock.fullName}</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Tài khoản đang bị khóa tạm 15 phút do nhập sai mật khẩu nhiều lần. Gỡ khóa để người
+              dùng đăng nhập lại ngay.
+            </p>
+            <label className="mt-4 block text-sm font-semibold">
+              Lý do (bắt buộc, được ghi vào audit log)
+              <textarea
+                value={unlockReason}
+                onChange={(e) => setUnlockReason(e.target.value)}
+                rows={3}
+                className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm font-normal"
+              />
+            </label>
+            {clearLoginLock.error && (
+              <p className="mt-2 text-sm font-semibold text-rose-600">
+                {clearLoginLock.error instanceof ApiError
+                  ? clearLoginLock.error.message
+                  : 'Có lỗi xảy ra'}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setUnlock(null)}
+                className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={unlockReason.trim().length < 3 || clearLoginLock.isPending}
+                onClick={() => clearLoginLock.mutate({ id: unlock.id, reason: unlockReason })}
+                className="rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                Xác nhận
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {pending && (
         <div
