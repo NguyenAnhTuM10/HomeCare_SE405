@@ -2,6 +2,7 @@ import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { BookingOptionsResponse, RepairOptionsResponse, ServiceView } from '@homecare/shared';
 import { ListServicesQueryDto } from '../dto/catalog.dto';
+import { Authenticated } from '../../../common/http/authenticated.decorator';
 import { CatalogService } from '../service/catalog.service';
 
 /**
@@ -12,6 +13,9 @@ import { CatalogService } from '../service/catalog.service';
  * (deny by default: guard JWT toàn cục chặn). Không có `@Roles()` vì danh mục dịch vụ không nhạy cảm theo vai trò.
  * Các route đều GET, chỉ đọc, nên không cần `@Idempotent` (chỉ POST tạo tiền mới cần).
  */
+// Khai báo rõ "chỉ cần đăng nhập" cho cả controller: từ khi `dev` bật deny-by-default ở RolesGuard,
+// route không có @Public/@Authenticated/@Roles sẽ bị 403 và test route-access fail.
+@Authenticated()
 @ApiTags('catalog')
 @ApiBearerAuth()
 @Controller()
