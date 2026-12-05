@@ -14,6 +14,7 @@ import { IdempotencyInterceptor } from './common/http/idempotency';
 import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
+import { QueueDemoModule } from './modules/queue-demo';
 import { RealtimeModule } from './modules/realtime';
 import { TechnicianModule } from './modules/technician';
 
@@ -39,6 +40,8 @@ import { TechnicianModule } from './modules/technician';
     BookingModule,
     IdentityModule,
     RealtimeModule,
+    // Producer side only: the Worker is never started in the api role
+    QueueDemoModule,
     TechnicianModule,
   ],
   controllers: [HealthController, MetricsController],
