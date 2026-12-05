@@ -14,6 +14,7 @@ import { REDIS } from './infra/redis/redis.module';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { QueueDemoModule } from './modules/queue-demo';
 import { RealtimeModule } from './modules/realtime';
+import { TechnicianModule } from './modules/technician';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
@@ -38,6 +39,7 @@ import { RealtimeModule } from './modules/realtime';
     RealtimeModule,
     // Producer side only: the Worker is never started in the api role
     QueueDemoModule,
+    TechnicianModule,
   ],
   controllers: [HealthController, MetricsController],
   providers: [

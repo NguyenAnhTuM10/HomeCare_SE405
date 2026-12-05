@@ -3,6 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { CoreModule } from './common/core.module';
 import { OutboxRelay } from './common/outbox/outbox.relay';
 import { QueueDemoModule } from './modules/queue-demo';
+import { TechnicianModule } from './modules/technician';
 
 /**
  * Example consumer. TODO(TV4): replace with NotificationsModule listeners
@@ -27,7 +28,7 @@ class IdentityEventsLogger {
 @Module({
   // Each module that owns processors is imported here; the WorkerHost (CoreModule) starts them.
   // Process worker phải import module nào có processor thì job của module đó mới được xử lý.
-  imports: [CoreModule, QueueDemoModule],
+  imports: [CoreModule, QueueDemoModule, TechnicianModule],
   providers: [OutboxRelay, IdentityEventsLogger],
 })
 export class WorkerModule {}
