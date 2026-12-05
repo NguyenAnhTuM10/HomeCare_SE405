@@ -59,11 +59,14 @@ export class TokenService {
     return this.jwt.signAsync(claims);
   }
 
-  /** Verifies signature, expiry, issuer/audience and that the session was not revoked. */
-  async verifyAccessToken(token: string): Promise<AccessTokenClaims> {
-    let claims: AccessTokenClaims;
+  /**
+   * Verifies signature, expiry, issuer/audience and that the session was not revoked.
+   * `exp` (epoch seconds) is always present: `verifyAsync` rejects a token without it.
+   */
+  async verifyAccessToken(token: string): Promise<AccessTokenClaims & { exp: number }> {
+    let claims: AccessTokenClaims & { exp: number };
     try {
-      claims = await this.jwt.verifyAsync<AccessTokenClaims>(token);
+      claims = await this.jwt.verifyAsync<AccessTokenClaims & { exp: number }>(token);
     } catch {
       throw AppException.unauthenticated('Phiên đăng nhập đã hết hạn');
     }

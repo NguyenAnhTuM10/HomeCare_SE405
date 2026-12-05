@@ -5,6 +5,12 @@ name: CodeQL
 # To re-enable (public repo or Code Security turned on), restore these triggers:
 #   pull_request/push on [main, dev] and schedule cron '0 3 * * 1'.
 on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+  schedule:
+    - cron: '0 3 * * 1'
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,156 @@
+import { z } from 'zod';
+
+export const technicianBookingStatusSchema = z.enum([
+  'ASSIGNED',
+  'EN_ROUTE',
+  'ARRIVED',
+  'IN_PROGRESS',
+  'WORK_DONE',
+  'COMPLETED',
+  'CANCELLED',
+]);
+export type TechnicianBookingStatus = z.infer<typeof technicianBookingStatusSchema>;
+
+/** Technician job-list filters. Unknown keys are rejected at the API boundary. */
+export const technicianJobsQuerySchema = z
+  .object({
+    status: z.union([z.literal('OFFERED'), technicianBookingStatusSchema]).optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(25),
+    /** Booking id of the last item from the previous page. */
+    cursor: z.uuid().optional(),
+  })
+  .strict();
+export type TechnicianJobsQuery = z.infer<typeof technicianJobsQuerySchema>;
+
+/** Public response contract intentionally has no phone/email fields. */
+export const technicianJobSchema = z
+  .object({
+    id: z.uuid(),
+    code: z.string(),
+    status: z.union([z.literal('OFFERED'), technicianBookingStatusSchema]),
+    scheduledStart: z.iso.datetime(),
+    scheduledEnd: z.iso.datetime(),
+    serviceName: z.string(),
+    distanceM: z.number().nonnegative().nullable(),
+    offerExpiresAt: z.iso.datetime().nullable(),
+    customer: z
+      .object({
+        fullName: z.string().nullable(),
+        ward: z.string().nullable(),
+        district: z.string().nullable(),
+        address: z
+          .object({
+            label: z.string().optional(),
+            line1: z.string().optional(),
+            ward: z.string().optional(),
+            district: z.string().optional(),
+            city: z.string().optional(),
+          })
+          .strict()
+          .nullable(),
+      })
+      .strict(),
+  })
+  .strict();
+export type TechnicianJob = z.infer<typeof technicianJobSchema>;
+
+export const technicianJobTransitionSchema = z
+  .object({
+    to: z.enum(['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'PENDING_DISPATCH', 'CANCELLED']),
+    cancelReasonCode: z.literal('CUSTOMER_NO_SHOW').optional(),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict()
+  .superRefine((request, context) => {
+    if (request.to === 'PENDING_DISPATCH' && !request.reason?.trim()) {
+      context.addIssue({ code: 'custom', path: ['reason'], message: 'Cần có lý do bỏ việc' });
+    }
+    if (!['PENDING_DISPATCH', 'CANCELLED'].includes(request.to) && request.reason !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['reason'],
+        message: 'Lý do chỉ dùng khi bỏ việc hoặc báo khách vắng',
+      });
+    }
+    if (request.to === 'CANCELLED' && request.cancelReasonCode !== 'CUSTOMER_NO_SHOW') {
+      context.addIssue({
+        code: 'custom',
+        path: ['cancelReasonCode'],
+        message: 'KTV chỉ được báo khách vắng mặt',
+      });
+    }
+    if (request.to !== 'CANCELLED' && request.cancelReasonCode !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['cancelReasonCode'],
+        message: 'Mã lý do chỉ dùng khi hủy công việc',
+      });
+    }
+  });
+/** Only state-machine transitions that are initiated by the technician API. */
+export type TechnicianJobTransition = z.infer<typeof technicianJobTransitionSchema>;
+
+/** HC-72 will verify these opaque object keys against MinIO; reject URLs and traversal segments. */
+const technicianPhotoObjectKeySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(512)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_./-]*$/)
+  .refine((key) => !key.split('/').includes('..'));
+
+export const technicianJobReportRequestSchema = z
+  .object({
+    beforePhotoKey: technicianPhotoObjectKeySchema,
+    afterPhotoKey: technicianPhotoObjectKeySchema,
+    note: z.string().trim().max(2000).optional(),
+  })
+  .strict()
+  .refine((report) => report.beforePhotoKey !== report.afterPhotoKey, {
+    path: ['afterPhotoKey'],
+    message: 'Ảnh trước và ảnh sau phải là hai ảnh khác nhau',
+  });
+export type TechnicianJobReportRequest = z.infer<typeof technicianJobReportRequestSchema>;
+
+export const technicianJobActionResponseSchema = z
+  .object({
+    bookingId: z.uuid(),
+    status: z.enum([
+      'PENDING_DISPATCH',
+      'ASSIGNED',
+      'EN_ROUTE',
+      'ARRIVED',
+      'IN_PROGRESS',
+      'WORK_DONE',
+      'COMPLETED',
+      'CANCELLED',
+    ]),
+    version: z.number().int(),
+  })
+  .strict();
+export type TechnicianJobActionResponse = z.infer<typeof technicianJobActionResponseSchema>;
+
+export const technicianJobReportResponseSchema = z
+  .object({
+    bookingId: z.uuid(),
+    status: z.literal('WORK_DONE'),
+    version: z.number().int(),
+    beforePhotoKey: z.string(),
+    afterPhotoKey: z.string(),
+    note: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+  })
+  .strict();
+export type TechnicianJobReportResponse = z.infer<typeof technicianJobReportResponseSchema>;
+
+export const technicianDispatchSuspensionEventSchema = z
+  .object({
+    technicianId: z.uuid(),
+    /** Monotonic sequence from the suspension ledger prevents stale event replay. */
+    version: z.number().int().positive(),
+    reason: z.string().max(500).optional(),
+  })
+  .strict();
+export type TechnicianDispatchSuspensionEvent = z.infer<
+  typeof technicianDispatchSuspensionEventSchema
+>;

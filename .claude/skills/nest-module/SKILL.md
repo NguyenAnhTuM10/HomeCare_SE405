@@ -5,23 +5,30 @@ description: How to add or extend a business module in the HomeCare NestJS modul
 
 # Adding a NestJS module the HomeCare way
 
-Reference implementation: `backend/src/modules/identity/` — copy its shape.
+Reference implementation: `backend/src/modules/catalog/` (layered). Full guide (Vietnamese): `docs/architecture/module-layout.md`.
 
-## Layout
+## Layout (Spring-style layers; create only the folders you need)
 
 ```
 backend/src/modules/<name>/
   index.ts                 # PUBLIC API — the only file other modules may import
   <name>.module.ts
-  <name>.controller.ts     # thin: parse input, call service, return DTO
-  <name>.service.ts        # business rules, transactions, ownership checks
-  <name>.state.ts          # (if the module has a lifecycle) transition table, pure + unit-tested
-  dto/<name>.dto.ts        # createZodDto(schemaFromShared)
-  <name>.service.spec.ts   # unit tests next to the code
+  controller/              # thin: declare access, parse input, call ONE service method
+  dto/                     # createZodDto(schemaFromShared)
+  service/                 # use cases: $transaction, call domain + repository, audit + outbox
+  domain/                  # pure rules (state table, policies) — no @nestjs/*, Prisma or Redis
+  repository/              # the ONLY place that uses PrismaService; every method takes `tx?` last
+  mapper/                  # row -> response, pure
+  client/                  # calls other modules through their index.ts (port + adapter while missing)
+  listener/  processor/    # outbox event handlers / BullMQ jobs (worker role)
+  **/*.spec.ts             # unit tests next to the file they test
 backend/prisma/schema/<name>.prisma   # owned by the module owner
 backend/test/<name>.e2e-spec.ts       # real Postgres + Redis
 packages/shared/src/<name>.ts          # zod schemas + types the clients also use
 ```
+
+Every route declares exactly one of `@Public()` (+ `PUBLIC_ROUTES`), `@Authenticated()` or `@Roles(...)`.
+User-owned reads go through `repository.findOwnedById(id, userId)` (404 otherwise). Money-creating POSTs use `@Idempotent('<scope>')`.
 
 Then add the module to `imports` in `backend/src/app.module.ts` (and to `worker.module.ts` if it has event handlers or jobs).
 

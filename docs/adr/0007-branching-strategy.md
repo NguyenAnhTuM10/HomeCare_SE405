@@ -50,6 +50,16 @@ Công cụ ép quy tắc:
 
 Phát hành: khi `dev` ổn định trên staging (cuối mỗi phase hoặc trước buổi demo), một người mở PR `dev → main`, ghi tóm tắt thay đổi; sau khi merge thì gắn tag `vX.Y.Z` trên `main`.
 
+**Kiểu merge** (cập nhật 05/12/2026, ruleset trên GitHub ép đúng như bảng):
+
+| PR                                      | Kiểu merge       | Vì sao                                                                        |
+| --------------------------------------- | ---------------- | ----------------------------------------------------------------------------- |
+| `feat/*`, `fix/*`, `chore/*` → `dev`    | **Squash**       | Mỗi tính năng là một commit gọn trên `dev`                                    |
+| Release `dev → main`, `hotfix/* → main` | **Merge commit** | `main` giữ nguyên lịch sử của `dev`; release sau không conflict               |
+| Đồng bộ `main → dev` (sau hotfix)       | **Merge commit** | Ghi commit hotfix vào lịch sử `dev`; squash sẽ làm mất đúng thông tin cần ghi |
+
+Release #20 và #24 đã vào `main` bằng squash nên `main` lệch khỏi `dev` và lần release kế tiếp conflict ở docs; PR #42 đã merge `main` ngược vào `dev` để sửa. Đừng squash release nữa.
+
 ## Phương án đã loại
 
 - **Trunk-based (chỉ `main` + feature flag):** nhanh nhất, nhưng cần feature flag và kỷ luật test cao. Nhóm sinh viên chưa có staging tách biệt nên rủi ro làm hỏng bản demo.

@@ -17,5 +17,7 @@ export function applyTestEnv(): void {
   process.env.THROTTLE_DISABLED = 'true';
   process.env.LOG_LEVEL = 'error';
   process.env.REDIS_URL ??= 'redis://localhost:6379';
+  // Keeps queue keys of a test run apart from dev data in the same Redis
+  process.env.QUEUE_PREFIX ??= `homecare-test-${process.pid}`;
   process.env.JWT_ACCESS_SECRET ??= 'test-access-secret-that-is-long-enough-123';
 }

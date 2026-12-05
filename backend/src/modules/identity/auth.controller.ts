@@ -5,6 +5,7 @@ import type { AuthResponse, AuthUser } from '@homecare/shared';
 import type { CookieOptions, Request, Response } from 'express';
 import { AppConfig } from '../../common/config/app-config';
 import { AppException } from '../../common/http/app.exception';
+import { Authenticated } from '../../common/http/authenticated.decorator';
 import { Public } from '../../common/http/public.decorator';
 import { requestMeta } from '../../common/http/request-meta';
 import { AuthService, IssuedTokens } from './auth.service';
@@ -71,6 +72,9 @@ export class AuthController {
     }
   }
 
+  // Đăng xuất: ai đăng nhập cũng làm được, không phân biệt vai trò -> @Authenticated (không phải @Public,
+  // vì phải biết user/session nào để thu hồi).
+  @Authenticated()
   @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
   @Post('logout')
@@ -83,6 +87,8 @@ export class AuthController {
     res.clearCookie(REFRESH_COOKIE, this.cookieOptions());
   }
 
+  // Đăng xuất mọi thiết bị: cần biết user hiện tại để thu hồi tất cả session của chính họ.
+  @Authenticated()
   @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
   @Post('logout-all')
@@ -95,6 +101,8 @@ export class AuthController {
     res.clearCookie(REFRESH_COOKIE, this.cookieOptions());
   }
 
+  // Xem hồ sơ của chính mình: mọi vai trò đều dùng, danh tính lấy từ token (không nhận id từ client).
+  @Authenticated()
   @ApiBearerAuth()
   @Get('me')
   me(@CurrentUser() user: AuthenticatedUser): Promise<AuthUser> {
