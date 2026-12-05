@@ -1,7 +1,12 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { BookingOptionsResponse, RepairOptionsResponse, ServiceView } from '@homecare/shared';
-import { ListServicesQueryDto } from '../dto/catalog.dto';
+import type {
+  BookingOptionsResponse,
+  QuoteResponse,
+  RepairOptionsResponse,
+  ServiceView,
+} from '@homecare/shared';
+import { ListServicesQueryDto, QuoteRequestDto } from '../dto/catalog.dto';
 import { Authenticated } from '../../../common/http/authenticated.decorator';
 import { CatalogService } from '../service/catalog.service';
 
@@ -11,7 +16,8 @@ import { CatalogService } from '../service/catalog.service';
  *
  * Ai được gọi: mọi người dùng ĐÃ đăng nhập (khách, KTV, admin). Không có `@Public()` nên khách vãng lai nhận 401
  * (deny by default: guard JWT toàn cục chặn). Không có `@Roles()` vì danh mục dịch vụ không nhạy cảm theo vai trò.
- * Các route đều GET, chỉ đọc, nên không cần `@Idempotent` (chỉ POST tạo tiền mới cần).
+ * Các route GET chỉ đọc nên không cần `@Idempotent`. HC-29: `POST /quotes` cũng không cần `Idempotency-Key` vì nó
+ * KHÔNG tạo tiền và không ghi DB (chỉ tính toán); gọi lại bao nhiêu lần cũng cùng kết quả.
  */
 // Khai báo rõ "chỉ cần đăng nhập" cho cả controller: từ khi `dev` bật deny-by-default ở RolesGuard,
 // route không có @Public/@Authenticated/@Roles sẽ bị 403 và test route-access fail.
@@ -44,5 +50,13 @@ export class CatalogController {
   @Get('repair-options')
   getRepairOptions(): Promise<RepairOptionsResponse> {
     return this.catalog.getRepairOptions();
+  }
+
+  // HC-29: báo giá phía server (T = G + F - D). POST vì có body, nhưng không tạo tài nguyên nên trả 200 (không phải 201).
+  // Body đã qua zod strict (QuoteRequestDto): client chỉ gửi ID/mã voucher, không gửi được tiền.
+  @Post('quotes')
+  @HttpCode(200)
+  quote(@Body() body: QuoteRequestDto): Promise<QuoteResponse> {
+    return this.catalog.quote(body);
   }
 }

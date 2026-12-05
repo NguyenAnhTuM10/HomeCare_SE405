@@ -60,6 +60,10 @@ return this.prisma.$transaction(async (tx) => {
 3. **POST tạo tiền** (đặt lịch, tạo thanh toán) gắn `@Idempotent('<scope>')`: client gửi header `Idempotency-Key`; gửi lại cùng key thì nhận lại kết quả cũ, không tạo bản ghi thứ hai.
 4. Client chỉ gửi id; giá, trạng thái, chủ sở hữu do server quyết định. Input qua zod `.strict()`.
 
+## Design pattern
+
+Dùng design pattern GoF thì gắn comment `// [GoF: <Tên>] <một câu vì sao>` ngay tại chỗ và thêm một dòng vào bảng trong [`design-patterns.md`](design-patterns.md) trong cùng PR. Tìm lại bằng `grep -rn "\[GoF:" backend/src`.
+
 ## Thêm một module mới
 
 1. Tạo thư mục theo cây trên (chỉ thư mục cần dùng), `<tên>.module.ts`, `index.ts`.
