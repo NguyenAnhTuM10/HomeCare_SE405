@@ -4,10 +4,12 @@
  * AuditService/OutboxService/PrismaService đến từ module dùng chung (common) nên không khai báo lại ở đây.
  */
 import { Module } from '@nestjs/common';
+import { BookingQueryService } from './service/booking-query.service';
 import { BookingTransitionService } from './service/booking-transition.service';
 import { BookingRepository } from './repository/booking.repository';
 @Module({
-  providers: [BookingRepository, BookingTransitionService],
-  exports: [BookingTransitionService],
+  providers: [BookingRepository, BookingTransitionService, BookingQueryService],
+  // BookingQueryService: hàm đọc cho module khác (HC-35); BookingTransitionService: đổi trạng thái.
+  exports: [BookingTransitionService, BookingQueryService],
 })
 export class BookingModule {}

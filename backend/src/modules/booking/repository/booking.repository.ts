@@ -26,6 +26,32 @@ export class BookingRepository {
     return (tx ?? this.prisma).booking.findFirst({ where: { id, customerId } });
   }
 
+  // Khóa bi quan (row lock) dòng booking tới hết transaction của caller: SELECT ... FOR UPDATE.
+  // Dùng khi module khác (vd technician, HC-35) cần đọc ngữ cảnh rồi quyết định trong cùng transaction:
+  // request song song trên cùng booking phải chờ, nên không ai đọc được trạng thái cũ giữa chừng.
+  // Bắt buộc có tx: khóa ngoài transaction sẽ nhả ngay sau câu lệnh, vô nghĩa.
+  async lockById(id: string, tx: DbClient): Promise<void> {
+    await tx.$queryRaw`SELECT 1 FROM "bookings" WHERE "id" = ${id}::uuid FOR UPDATE`;
+  }
+
+  // Đọc gọn các field module khác cần để chuẩn bị chuyển trạng thái (HC-35), không trả cả dòng booking
+  // (địa chỉ, giá… không phải việc của họ). `service.domain` đọc qua quan hệ Prisma tới bảng services của
+  // catalog: cả booking và catalog đều thuộc gói 1. TODO: đổi sang CatalogService khi #37 đã merge.
+  findWorkflowContext(id: string, tx?: DbClient) {
+    return (tx ?? this.prisma).booking.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        status: true,
+        technicianId: true,
+        customerId: true,
+        version: true,
+        scheduledStart: true,
+        service: { select: { domain: true } },
+      },
+    });
+  }
+
   // Như findById nhưng ném lỗi nếu không có; dùng sau khi đã chắc chắn tồn tại (đọc lại bản mới sau khi update).
   getById(id: string, tx?: DbClient): Promise<Booking> {
     return (tx ?? this.prisma).booking.findUniqueOrThrow({ where: { id } });

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { bookingStatusChangedSchema, type BookingStatus } from '@homecare/shared';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/common/prisma/prisma.service';
-import { BookingTransitionService } from '../src/modules/booking';
+import { BookingQueryService, BookingTransitionService } from '../src/modules/booking';
 import { BookingRepository } from '../src/modules/booking/repository/booking.repository';
 
 describe('Booking transitions (real database)', () => {
@@ -344,5 +344,27 @@ describe('Booking transitions (real database)', () => {
     });
     expect((await repo.findOwnedById(b.id, owner.id))?.id).toBe(b.id);
     expect(await repo.findOwnedById(b.id, randomUUID())).toBeNull();
+  });
+
+  // Hàm đọc cho module khác (HC-35): đọc ngữ cảnh có khóa dòng rồi chuyển trạng thái trong CÙNG transaction.
+  it('getWorkflowContext reads a locked context inside the caller transaction', async () => {
+    const query = app.get(BookingQueryService);
+    const b = await create('ASSIGNED');
+    const result = await db.$transaction(async (tx) => {
+      const ctx = await query.getWorkflowContext(b.id, tx);
+      expect(ctx).toMatchObject({
+        bookingId: b.id,
+        status: 'ASSIGNED',
+        technicianId,
+        customerId,
+        version: 0,
+        serviceDomain: 'CLEANING',
+      });
+      return service.transition(b.id, 'EN_ROUTE', { kind: 'TECHNICIAN', id: technicianId }, {}, tx);
+    });
+    expect(result.status).toBe('EN_ROUTE');
+    await expect(
+      db.$transaction((tx) => query.getWorkflowContext(randomUUID(), tx)),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
