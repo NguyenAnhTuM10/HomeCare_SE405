@@ -18,6 +18,7 @@ export const ErrorCode = {
   AUTH_REFRESH_REUSED: 'AUTH_REFRESH_REUSED',
 
   CATALOG_SERVICE_NOT_FOUND: 'CATALOG_SERVICE_NOT_FOUND',
+  TECHNICIAN_PROFILE_MISSING: 'TECHNICIAN_PROFILE_MISSING',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
