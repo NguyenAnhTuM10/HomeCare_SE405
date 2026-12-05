@@ -5,6 +5,7 @@ import { RedisModule } from '../infra/redis/redis.module';
 import { AuditService } from './audit/audit.service';
 import { AppConfig } from './config/app-config';
 import { validateEnv } from './config/env.schema';
+import { IdempotencyStore } from './http/idempotency';
 import { LoggerModule } from './logger/logger.module';
 import { OutboxService } from './outbox/outbox.service';
 import { PrismaService } from './prisma/prisma.service';
@@ -22,7 +23,8 @@ import { PrismaService } from './prisma/prisma.service';
     RedisModule,
     EventEmitterModule.forRoot({ wildcard: false }),
   ],
-  providers: [AppConfig, PrismaService, AuditService, OutboxService],
-  exports: [AppConfig, PrismaService, AuditService, OutboxService],
+  // IdempotencyStore nằm trong shared kernel (CoreModule) để interceptor toàn cục dùng được ở mọi module.
+  providers: [AppConfig, PrismaService, AuditService, OutboxService, IdempotencyStore],
+  exports: [AppConfig, PrismaService, AuditService, OutboxService, IdempotencyStore],
 })
 export class CoreModule {}
