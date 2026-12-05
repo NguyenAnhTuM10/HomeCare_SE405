@@ -1,3 +1,4 @@
+import { BookingModule } from './modules/booking';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
@@ -11,8 +12,10 @@ import { HealthController } from './common/health/health.controller';
 import { AllExceptionsFilter } from './common/http/all-exceptions.filter';
 import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
+import { CatalogModule } from './modules/catalog';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { RealtimeModule } from './modules/realtime';
+import { TechnicianModule } from './modules/technician';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
@@ -33,8 +36,11 @@ import { RealtimeModule } from './modules/realtime';
         skipIf: () => !config.isProduction && config.get('THROTTLE_DISABLED'),
       }),
     }),
+    BookingModule,
     IdentityModule,
+    CatalogModule,
     RealtimeModule,
+    TechnicianModule,
   ],
   controllers: [HealthController, MetricsController],
   providers: [

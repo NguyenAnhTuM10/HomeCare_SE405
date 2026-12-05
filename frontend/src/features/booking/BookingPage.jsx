@@ -158,6 +158,7 @@ export default function BookingApp() {
   const [selectedTime, setSelectedTime] = useState("");
   const [selectedTechnician, setSelectedTechnician] = useState(null);
   const [bookedTechnicians, setBookedTechnicians] = useState([]);
+  const [eligibleTechnicianIds, setEligibleTechnicianIds] = useState(null);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [selectedAddOns, setSelectedAddOns] = useState([]);
   const [keyword, setKeyword] = useState("");
@@ -291,17 +292,23 @@ export default function BookingApp() {
 
   const suggestedTechnicians = useMemo(() => {
     return selectedService
-      ? technicians.filter((technician) => technician.domains?.includes(selectedService.domain))
+      ? technicians.filter(
+          (technician) =>
+            technician.domains?.includes(selectedService.domain) &&
+            eligibleTechnicianIds?.includes(technician.id),
+        )
       : [];
-  }, [selectedService, technicians]);
+  }, [eligibleTechnicianIds, selectedService, technicians]);
 
   const availableTechnicians = useMemo(
-    () => suggestedTechnicians.filter((technician) => !bookedTechnicians.includes(technician.name)),
+    () =>
+      suggestedTechnicians.filter((technician) => !bookedTechnicians.includes(technician.name)),
     [bookedTechnicians, suggestedTechnicians]
   );
 
   const selectedTechnicianBusy = selectedTechnician
-    ? bookedTechnicians.includes(selectedTechnician.name)
+    ? !eligibleTechnicianIds?.includes(selectedTechnician.id) ||
+      bookedTechnicians.includes(selectedTechnician.name)
     : false;
 
   const addOnTotal = addOns
@@ -312,28 +319,69 @@ export default function BookingApp() {
   const total = Math.max((selectedService?.price || 0) + addOnTotal + platformFee - discount, 0);
 
   useEffect(() => {
+    if (availabilityLoading || eligibleTechnicianIds === null) return;
     const nextTechnician = availableTechnicians[0] || suggestedTechnicians[0] || null;
     setSelectedTechnician((current) =>
-      current && suggestedTechnicians.some((technician) => technician.id === current.id) && !bookedTechnicians.includes(current.name)
+      current &&
+        suggestedTechnicians.some((technician) => technician.id === current.id) &&
+        !bookedTechnicians.includes(current.name)
         ? current
         : nextTechnician
     );
-  }, [availableTechnicians, bookedTechnicians, suggestedTechnicians]);
+  }, [
+    availabilityLoading,
+    availableTechnicians,
+    bookedTechnicians,
+    eligibleTechnicianIds,
+    suggestedTechnicians,
+  ]);
 
   useEffect(() => {
-    setAvailabilityLoading(true);
+    if (!selectedService?.id || !selectedDate || !selectedTime || !address.trim()) {
+      setEligibleTechnicianIds(null);
+      setBookedTechnicians([]);
+      setAvailabilityLoading(false);
+      return;
+    }
 
-    apiFetch(`/technician-availability?time=${encodeURIComponent(selectedScheduleTime)}`, {
-    })
-      .then((response) => (response.ok ? response.json() : Promise.reject()))
+    const scheduledStart = new Date(`${selectedDate}T${selectedTime}:00+07:00`);
+    const leadTime = scheduledStart.getTime() - Date.now();
+    if (
+      Number.isNaN(scheduledStart.getTime()) ||
+      leadTime < 2 * 60 * 60 * 1000 ||
+      leadTime > 30 * 24 * 60 * 60 * 1000
+    ) {
+      setEligibleTechnicianIds([]);
+      setBookedTechnicians([]);
+      setAvailabilityLoading(false);
+      return;
+    }
+
+    setAvailabilityLoading(true);
+    const query = new URLSearchParams({
+      serviceId: selectedService.id,
+      area: address.trim(),
+      scheduledStart: scheduledStart.toISOString(),
+    });
+
+    apiFetch(`/technician-availability?${query.toString()}`)
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Không thể kiểm tra lịch kỹ thuật viên.");
+        return data;
+      })
       .then((data) => {
         setBookedTechnicians(Array.isArray(data.bookedTechnicians) ? data.bookedTechnicians : []);
+        setEligibleTechnicianIds(
+          Array.isArray(data.eligibleTechnicianIds) ? data.eligibleTechnicianIds : [],
+        );
       })
       .catch((error) => {
+        setEligibleTechnicianIds([]);
         setLoadError(error instanceof Error ? error.message : "Không thể kiểm tra lịch kỹ thuật viên.");
       })
       .finally(() => setAvailabilityLoading(false));
-  }, [selectedScheduleTime]);
+  }, [address, selectedDate, selectedService?.id, selectedTime]);
 
   useEffect(() => {
     setServicePage(1);
@@ -354,6 +402,10 @@ export default function BookingApp() {
   const confirmBooking = async () => {
     if (!selectedService || !selectedTechnician || !selectedTime || !address.trim()) {
       setToast("Vui lòng chọn dịch vụ, giờ hẹn, kỹ thuật viên và nhập địa chỉ.");
+      return;
+    }
+    if (availabilityLoading || selectedTechnicianBusy) {
+      setToast("Kỹ thuật viên không còn trống lịch. Vui lòng chọn khung giờ hoặc người khác.");
       return;
     }
 
@@ -645,7 +697,7 @@ export default function BookingApp() {
                     return (
                       <button
                         key={technician.id}
-                        disabled={busy}
+                        disabled={availabilityLoading || busy}
                         onClick={() => setSelectedTechnician(technician)}
                         className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3 text-left transition ${
                           busy

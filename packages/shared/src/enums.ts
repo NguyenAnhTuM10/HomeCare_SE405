@@ -16,24 +16,16 @@ export const UserStatus = {
 } as const;
 export type UserStatus = (typeof UserStatus)[keyof typeof UserStatus];
 
-/**
- * Booking lifecycle. Transitions are enforced server-side only
- * (backend/src/modules/booking/booking.state.ts — owner: TV2).
- *
- * PENDING_PAYMENT -> PAID -> ASSIGNED -> EN_ROUTE -> IN_PROGRESS -> COMPLETED
- * CONFIRMED_CASH  ---------^ (cash is collected on completion)
- * any pre-EN_ROUTE state -> CANCELLED ; PENDING_PAYMENT -> EXPIRED
- */
+/** Dispatch -> assigned -> en route -> arrived -> work -> payment -> completed. */
 export const BookingStatus = {
-  PENDING_PAYMENT: 'PENDING_PAYMENT',
-  CONFIRMED_CASH: 'CONFIRMED_CASH',
-  PAID: 'PAID',
+  PENDING_DISPATCH: 'PENDING_DISPATCH',
   ASSIGNED: 'ASSIGNED',
   EN_ROUTE: 'EN_ROUTE',
+  ARRIVED: 'ARRIVED',
   IN_PROGRESS: 'IN_PROGRESS',
+  WORK_DONE: 'WORK_DONE',
   COMPLETED: 'COMPLETED',
   CANCELLED: 'CANCELLED',
-  EXPIRED: 'EXPIRED',
 } as const;
 export type BookingStatus = (typeof BookingStatus)[keyof typeof BookingStatus];
 
@@ -59,3 +51,19 @@ export const ServiceDomain = {
   APPLIANCE: 'APPLIANCE',
 } as const;
 export type ServiceDomain = (typeof ServiceDomain)[keyof typeof ServiceDomain];
+
+export const BookingPaymentStatus = {
+  UNPAID: 'UNPAID',
+  PAID: 'PAID',
+} as const;
+export type BookingPaymentStatus = (typeof BookingPaymentStatus)[keyof typeof BookingPaymentStatus];
+
+export const CancelReasonCode = {
+  CUSTOMER_CHANGED_MIND: 'CUSTOMER_CHANGED_MIND',
+  NO_TECHNICIAN: 'NO_TECHNICIAN',
+  CUSTOMER_NO_SHOW: 'CUSTOMER_NO_SHOW',
+  TECHNICIAN_UNAVAILABLE: 'TECHNICIAN_UNAVAILABLE',
+  ADMIN_ACTION: 'ADMIN_ACTION',
+  OTHER: 'OTHER',
+} as const;
+export type CancelReasonCode = (typeof CancelReasonCode)[keyof typeof CancelReasonCode];
