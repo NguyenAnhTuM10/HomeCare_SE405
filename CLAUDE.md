@@ -51,7 +51,7 @@ Reference implementation for all of the above: `backend/src/modules/identity` + 
 - **Clients.** Customers and technicians use the Expo app (`mobile/`); the web is for admins only. The web customer/technician screens (`frontend/src/features`, `layouts/CustomerLayout.jsx`, still on mock data in `frontend/src/mocks`) are **frozen**: do not wire or edit them; they stay, with `legacy/`, as the UI reference. Design endpoints for the app; they do not have to match the mock shapes.
 - **UI = the prototype.** App screens match the prototype at least 90% (colours, fonts, icons, wording; phone layout allowed). Never upgrade Tailwind (3.4.19) or lucide (1.71.0) on web or app. New web screens (admin console) reuse the same visual language.
 - Code, identifiers, commits: English. UI text, user-facing error messages, docs: Vietnamese.
-- Branches: start from `dev`, name `feat/<module>-<topic>` / `fix/...` / `chore/...`, open the PR **into `dev`** (staging). Only a release PR `dev → main` or `hotfix/*` may target `main` (CI job "Branch policy" enforces it). See ADR-0007.
+- Branches: start from `dev`, name `feat/<module>-<topic>` / `fix/...` / `chore/...`, open the PR **into `dev`** (staging). Only a release PR `dev → main` or `hotfix/*` may target `main` (CI job "Branch policy" enforces it). Merge method: feature PRs into `dev` are **squashed**; release `dev → main`, `hotfix/*` and `main → dev` syncs use a **merge commit** (never squash a release, or `main` drifts from `dev`). See ADR-0007.
 - Conventional Commits; PR template checklist must be satisfied. No AI co-author trailers in commits.
 - Money = `Int` VND. Ids = UUID v7. Times = `timestamptz`.
 - Web: access token in memory only (`frontend/src/lib/api-client.ts`); never localStorage.
