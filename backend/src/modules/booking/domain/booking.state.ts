@@ -140,6 +140,9 @@ export function requireNoShowReason({ ctx }: TransitionGuardInput): void {
   if (ctx.cancelReasonCode !== 'CUSTOMER_NO_SHOW') guardFailed();
 }
 
+// [Không phải GoF State] Đây là state machine dạng BẢNG (luật là dữ liệu + hàm guard), không phải GoF State
+// (mỗi trạng thái một class). Chọn dạng bảng vì: luật nằm một chỗ, đối chiếu từng dòng với spec
+// luong-nghiep-vu mục 4 được, và unit test duyệt cả bảng dễ hơn nhiều class rời.
 // STATE TABLE pattern: toàn bộ luật chuyển trạng thái là dữ liệu (mảng), không phải chuỗi if/else rải rác.
 // Chuyển trạng thái nào không có dòng ở đây thì bị từ chối (deny by default). Bảng gốc: luong-nghiep-vu.md mục 4.
 export const transitionRules: readonly TransitionRule[] = [

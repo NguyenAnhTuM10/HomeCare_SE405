@@ -129,6 +129,9 @@ function repairServiceAmount(input: QuoteInput): ServiceAmount {
   };
 }
 
+// [GoF: Strategy] Họ thuật toán = cách tính G theo nhóm dịch vụ. Context = `computeQuote` (chọn strategy
+// theo `input.service.domain` rồi gọi); ConcreteStrategy = `cleaningServiceAmount` và `repairServiceAmount`.
+// Vì sao: thêm nhóm dịch vụ chỉ thêm một hàm + một dòng map, không sửa `computeQuote`.
 // [QUAN TRỌNG] Strategy pattern: mỗi nhóm dịch vụ một hàm tính G. Thêm nhóm mới = thêm một dòng ở đây,
 // không sửa computeQuote. Nhóm không có trong map (APPLIANCE, spec chưa định nghĩa giá) bị từ chối thay vì
 // tự bịa công thức.
