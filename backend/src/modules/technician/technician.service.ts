@@ -79,7 +79,10 @@ export class TechnicianService implements OnModuleInit {
               technicianId,
               status: 'PENDING',
               expiresAt: { gt: now },
-              ...(cursorDate ? { booking: { ...afterCursor } } : {}),
+              booking: {
+                status: 'PENDING_DISPATCH',
+                ...(cursorDate ? afterCursor : {}),
+              },
             },
             include: {
               booking: { include: { service: { select: { title: true } } } },
@@ -134,7 +137,12 @@ export class TechnicianService implements OnModuleInit {
   ): Promise<{ scheduledStart: Date } | null> {
     const pendingOffer = {
       offers: {
-        some: { technicianId, status: 'PENDING' as const, expiresAt: { gt: new Date() } },
+        some: {
+          technicianId,
+          status: 'PENDING' as const,
+          expiresAt: { gt: new Date() },
+          booking: { status: 'PENDING_DISPATCH' as const },
+        },
       },
     };
     const visibleToFilter =
