@@ -54,7 +54,15 @@ describe('Technician jobs (e2e)', () => {
   const createBooking = async (
     options: {
       technicianId?: string;
-      status?: 'ASSIGNED' | 'COMPLETED' | 'CANCELLED';
+      status?:
+        | 'PENDING_DISPATCH'
+        | 'ASSIGNED'
+        | 'EN_ROUTE'
+        | 'ARRIVED'
+        | 'IN_PROGRESS'
+        | 'WORK_DONE'
+        | 'COMPLETED'
+        | 'CANCELLED';
       scheduledStart?: Date;
       completedAt?: Date;
     } = {},
@@ -100,6 +108,18 @@ describe('Technician jobs (e2e)', () => {
 
   const jobs = (token: string, query = '') =>
     request(http).get(`${API}/technician/jobs${query}`).set('Authorization', `Bearer ${token}`);
+
+  const transition = (token: string, bookingId: string, body: object) =>
+    request(http)
+      .put(`${API}/technician/jobs/${bookingId}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+
+  const report = (token: string, bookingId: string, body: object) =>
+    request(http)
+      .post(`${API}/technician/jobs/${bookingId}/report`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -154,9 +174,9 @@ describe('Technician jobs (e2e)', () => {
 
   it('returns only pending, unexpired offers with offer-level customer details', async () => {
     const technician = await createTechnician();
-    const valid = await createBooking();
-    const expired = await createBooking();
-    const accepted = await createBooking();
+    const valid = await createBooking({ status: 'PENDING_DISPATCH' });
+    const expired = await createBooking({ status: 'PENDING_DISPATCH' });
+    const accepted = await createBooking({ status: 'PENDING_DISPATCH' });
     await prisma.dispatchOffer.createMany({
       data: [
         {
@@ -238,5 +258,232 @@ describe('Technician jobs (e2e)', () => {
     const page2 = await jobs(technician.token, `?limit=1&cursor=${page1.body[0].id}`).expect(200);
     expect(page2.body.map((job: { id: string }) => job.id)).toEqual([second.id]);
     await jobs(technician.token, `?status=COMPLETED&cursor=${page1.body[0].id}`).expect(404);
+  });
+
+  it('changes job status through the booking state machine and writes history, audit and outbox', async () => {
+    const technician = await createTechnician();
+    const otherTechnician = await createTechnician();
+    const booking = await createBooking({ technicianId: technician.id });
+
+    await transition(technician.token, booking.id, { to: 'IN_PROGRESS' })
+      .expect(400)
+      .then((response) => expect(response.body.code).toBe('BOOKING_INVALID_TRANSITION'));
+    await transition(technician.token, booking.id, { to: 'WORK_DONE' }).expect(400);
+    await transition(otherTechnician.token, booking.id, { to: 'EN_ROUTE' })
+      .expect(403)
+      .then((response) => expect(response.body.code).toBe('BOOKING_TRANSITION_FORBIDDEN'));
+    const customer = await registerCustomer();
+    await transition(customer.accessToken, booking.id, { to: 'EN_ROUTE' }).expect(403);
+
+    await transition(technician.token, booking.id, { to: 'EN_ROUTE' })
+      .expect(200)
+      .then((response) => expect(response.body).toMatchObject({ status: 'EN_ROUTE', version: 1 }));
+    await transition(technician.token, booking.id, { to: 'ARRIVED' })
+      .expect(200)
+      .then((response) => expect(response.body).toMatchObject({ status: 'ARRIVED', version: 2 }));
+    await transition(technician.token, booking.id, { to: 'IN_PROGRESS' })
+      .expect(200)
+      .then((response) =>
+        expect(response.body).toMatchObject({ status: 'IN_PROGRESS', version: 3 }),
+      );
+
+    const history = await prisma.bookingStatusHistory.findMany({
+      where: { bookingId: booking.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(history.map(({ to }) => to)).toEqual(['EN_ROUTE', 'ARRIVED', 'IN_PROGRESS']);
+    expect(history[1].metadata).toMatchObject({ manualArrival: true });
+    expect(
+      await prisma.auditLog.count({ where: { entityType: 'booking', entityId: booking.id } }),
+    ).toBe(3);
+    expect(
+      await prisma.outboxEvent.count({
+        where: {
+          aggregateType: 'booking',
+          aggregateId: booking.id,
+          type: 'booking.status_changed',
+        },
+      }),
+    ).toBe(3);
+  });
+
+  it('accepts only the technician own active offer and records assignment atomically', async () => {
+    const technician = await createTechnician();
+    const otherTechnician = await createTechnician();
+    const booking = await createBooking({ status: 'PENDING_DISPATCH' });
+    const missingOffer = await transition(technician.token, booking.id, { to: 'ASSIGNED' }).expect(
+      409,
+    );
+    expect(missingOffer.body.code).toBe('BOOKING_INVALID_TRANSITION');
+
+    const offer = await prisma.dispatchOffer.create({
+      data: {
+        bookingId: booking.id,
+        technicianId: technician.id,
+        status: 'PENDING',
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    const siblingOffer = await prisma.dispatchOffer.create({
+      data: {
+        bookingId: booking.id,
+        technicianId: otherTechnician.id,
+        status: 'PENDING',
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+
+    const response = await transition(technician.token, booking.id, { to: 'ASSIGNED' }).expect(200);
+    expect(response.body).toMatchObject({ status: 'ASSIGNED', version: 1 });
+    expect(await prisma.dispatchOffer.findUniqueOrThrow({ where: { id: offer.id } })).toMatchObject(
+      {
+        status: 'ACCEPTED',
+        respondedAt: expect.any(Date),
+      },
+    );
+    expect(
+      await prisma.dispatchOffer.findUniqueOrThrow({ where: { id: siblingOffer.id } }),
+    ).toMatchObject({ status: 'EXPIRED' });
+    const staleOfferJobs = await jobs(otherTechnician.token, '?status=OFFERED').expect(200);
+    expect(staleOfferJobs.body.map((job: { id: string }) => job.id)).not.toContain(booking.id);
+    expect(await prisma.bookingStatusHistory.count({ where: { bookingId: booking.id } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { entityId: booking.id } })).toBe(1);
+    expect(await prisma.outboxEvent.count({ where: { aggregateId: booking.id } })).toBe(1);
+  });
+
+  it('serializes two technicians concurrently accepting offers for one booking', async () => {
+    const firstTechnician = await createTechnician();
+    const secondTechnician = await createTechnician();
+    const booking = await createBooking({ status: 'PENDING_DISPATCH' });
+    await prisma.dispatchOffer.createMany({
+      data: [firstTechnician, secondTechnician].map(({ id }) => ({
+        bookingId: booking.id,
+        technicianId: id,
+        status: 'PENDING' as const,
+        expiresAt: new Date(Date.now() + 60_000),
+      })),
+    });
+
+    const responses = await Promise.all(
+      [firstTechnician, secondTechnician].map(({ token }) =>
+        transition(token, booking.id, { to: 'ASSIGNED' }).then((response) => ({
+          status: response.status,
+          body: response.body,
+        })),
+      ),
+    );
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(await prisma.booking.findUniqueOrThrow({ where: { id: booking.id } })).toMatchObject({
+      status: 'ASSIGNED',
+      version: 1,
+    });
+    expect(await prisma.bookingStatusHistory.count({ where: { bookingId: booking.id } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { entityId: booking.id } })).toBe(1);
+    expect(await prisma.outboxEvent.count({ where: { aggregateId: booking.id } })).toBe(1);
+  });
+
+  it('requires two distinct object keys, moves only IN_PROGRESS to WORK_DONE, and rejects duplicate reports', async () => {
+    const technician = await createTechnician();
+    const otherTechnician = await createTechnician();
+    const assigned = await createBooking({
+      technicianId: technician.id,
+      scheduledStart: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    const inProgress = await createBooking({
+      technicianId: technician.id,
+      status: 'IN_PROGRESS',
+      scheduledStart: new Date(Date.now() + 4 * 60 * 60 * 1000),
+    });
+    const reportBody = {
+      beforePhotoKey: `technician-jobs/${technician.id}/${inProgress.id}/before/photo.jpg`,
+      afterPhotoKey: `technician-jobs/${technician.id}/${inProgress.id}/after/photo.jpg`,
+      note: 'Đã thay linh kiện và kiểm tra hoạt động.',
+    };
+
+    await report(technician.token, assigned.id, reportBody)
+      .expect(409)
+      .then((response) => expect(response.body.code).toBe('BOOKING_INVALID_TRANSITION'));
+    await report(otherTechnician.token, inProgress.id, reportBody)
+      .expect(403)
+      .then((response) => expect(response.body.code).toBe('FORBIDDEN'));
+    await report(technician.token, inProgress.id, {
+      ...reportBody,
+      afterPhotoKey: reportBody.beforePhotoKey,
+    }).expect(400);
+    await report(technician.token, inProgress.id, {
+      beforePhotoKey: reportBody.beforePhotoKey,
+    }).expect(400);
+    await report(technician.token, inProgress.id, {
+      ...reportBody,
+      beforePhotoKey: `technician-jobs/${technician.id}/${assigned.id}/before/photo.jpg`,
+    }).expect(400);
+    await report(technician.token, inProgress.id, {
+      ...reportBody,
+      privateContact: '0900000000',
+    }).expect(400);
+
+    const response = await report(technician.token, inProgress.id, reportBody).expect(201);
+    expect(response.body).toMatchObject({
+      bookingId: inProgress.id,
+      status: 'WORK_DONE',
+      version: 1,
+      beforePhotoKey: reportBody.beforePhotoKey,
+      afterPhotoKey: reportBody.afterPhotoKey,
+    });
+    expect(await prisma.booking.findUniqueOrThrow({ where: { id: inProgress.id } })).toMatchObject({
+      status: 'WORK_DONE',
+      version: 1,
+    });
+    expect(await prisma.jobReport.count({ where: { bookingId: inProgress.id } })).toBe(1);
+    expect(await prisma.bookingStatusHistory.count({ where: { bookingId: inProgress.id } })).toBe(
+      1,
+    );
+    expect(await prisma.auditLog.count({ where: { entityId: inProgress.id } })).toBe(1);
+    expect(await prisma.outboxEvent.count({ where: { aggregateId: inProgress.id } })).toBe(1);
+
+    const duplicate = await report(technician.token, inProgress.id, reportBody).expect(409);
+    expect(duplicate.body.code).toBe('TECHNICIAN_REPORT_ALREADY_EXISTS');
+    expect(await prisma.jobReport.count({ where: { bookingId: inProgress.id } })).toBe(1);
+  });
+
+  it('rejects repair start until a quote decision is available', async () => {
+    const technician = await createTechnician();
+    const repairService = await prisma.service.create({
+      data: {
+        code: `REPAIR-${unique()}`,
+        domain: 'REPAIR',
+        title: 'Sửa chữa kiểm thử',
+        description: 'Cần báo giá',
+        basePrice: 100_000,
+        durationMin: 60,
+      },
+    });
+    const scheduledStart = new Date(Date.now() + 60 * 60 * 1000);
+    const booking = await prisma.booking.create({
+      data: {
+        code: `HC-${unique()}`,
+        customerId,
+        technicianId: technician.id,
+        serviceId: repairService.id,
+        addressSnapshot: {},
+        lat: 10.77,
+        lng: 106.7,
+        scheduledStart,
+        scheduledEnd: new Date(scheduledStart.getTime() + 60 * 60 * 1000),
+        status: 'ARRIVED',
+        subtotal: 100_000,
+        total: 100_000,
+      },
+    });
+
+    const response = await transition(technician.token, booking.id, { to: 'IN_PROGRESS' }).expect(
+      400,
+    );
+    expect(response.body.code).toBe('BOOKING_GUARD_FAILED');
+    expect(await prisma.booking.findUniqueOrThrow({ where: { id: booking.id } })).toMatchObject({
+      status: 'ARRIVED',
+      version: 0,
+    });
+    expect(await prisma.bookingStatusHistory.count({ where: { bookingId: booking.id } })).toBe(0);
   });
 });
