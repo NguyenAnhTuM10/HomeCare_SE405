@@ -1,28 +1,92 @@
+import { z } from 'zod';
+import type { UserRole } from './enums';
+import type { ErrorCode } from './errors';
+
 /**
- * Socket.IO contract (owner: TV4 — tracking/notifications).
- * Server: backend/src/modules/tracking. Namespace: /realtime.
- * Auth: client sends the access JWT in `auth.token` during the handshake.
+ * Socket.IO contract (owner: package 3 — realtime, notifications, support, assistant).
+ * Server: backend/src/modules/realtime. Namespace: /realtime. Spec: docs/specs/realtime.md.
+ * Clients connect with `transports: ['websocket']` and send the access JWT in `auth.token`.
+ * A refused handshake raises `connect_error` with `error.data = { code, message }`, and
+ * socket.io-client does not retry it: call `connect()` again, with backoff for INTERNAL, or after
+ * refreshing the access token for UNAUTHENTICATED. RATE_LIMITED means the user already holds the
+ * maximum number of sockets (5 by default): close one, or wait, before connecting again.
+ *
+ * The token is only checked in the handshake, so the server closes the socket when the access
+ * token expires. The client may see `transport close` and reconnect on its own; either way it must
+ * send a fresh token (refresh first), or the handshake fails with UNAUTHENTICATED.
  *
  * Rooms joined by the server (clients can never join rooms themselves):
- *   user:{userId}            personal notifications
- *   booking:{bookingId}      everyone allowed to watch a booking (customer, assigned technician, admins)
- *   technician:{technicianId}
+ *   user:{userId}              personal notifications; joined on connect
+ *   booking:{bookingId}        after `booking.watch`, if the booking module's checker allows it
+ *   ticket:{ticketId}          after `ticket.watch`, if the support module's checker allows it
+ *   technician:{technicianId}  not implemented (open question 1 in the spec)
+ * Rooms are lost on disconnect: after reconnecting, clients send `*.watch` again.
+ * `*.watch` is limited per socket (5 in flight, 20 per 10 s): over the limit the ack is
+ * `{ ok: false, code: 'RATE_LIMITED' }`.
  */
 export const RealtimeNamespace = '/realtime';
 
 export const ServerEvent = {
+  /** Sent once the handshake is accepted and the socket is in its `user` room */
+  READY: 'realtime.ready',
+  /** Answer to `realtime.ping`, sent to the caller's `user` room */
+  PONG: 'realtime.pong',
   BOOKING_STATUS_CHANGED: 'booking.status_changed',
   TECHNICIAN_LOCATION: 'technician.location',
   NOTIFICATION_CREATED: 'notification.created',
   DISPATCH_OFFER: 'dispatch.offer',
 } as const;
+export type ServerEvent = (typeof ServerEvent)[keyof typeof ServerEvent];
 
 export const ClientEvent = {
   /** Technician app -> server, throttled server-side */
   LOCATION_UPDATE: 'technician.location.update',
-  /** Customer/admin asks to watch a booking; server checks ownership before joining the room */
+  /** Ask to watch a booking; the server checks access before joining the room. Acked: `WatchAck` */
   WATCH_BOOKING: 'booking.watch',
+  /** Same as `booking.watch`, for a support ticket */
+  WATCH_TICKET: 'ticket.watch',
+  /** No payload. Used to check that events cross API replicas. At most one per user per second;
+   * extra pings get no answer */
+  PING: 'realtime.ping',
 } as const;
+
+export const Room = {
+  user: (id: string) => `user:${id}`,
+  booking: (id: string) => `booking:${id}`,
+  ticket: (id: string) => `ticket:${id}`,
+};
+
+// Lower-cased because room names are case-sensitive while database UUIDs are not
+const roomId = z.uuid().toLowerCase();
+
+export const watchBookingSchema = z.object({ bookingId: roomId }).strict();
+export type WatchBookingPayload = z.infer<typeof watchBookingSchema>;
+
+export const watchTicketSchema = z.object({ ticketId: roomId }).strict();
+export type WatchTicketPayload = z.infer<typeof watchTicketSchema>;
+
+export type WatchAck = { ok: true } | { ok: false; code: ErrorCode; message: string };
+
+export type RoomKind = 'booking' | 'ticket';
+
+/**
+ * Decides whether a user may join a room. Implemented by the module that owns the resource.
+ * Return false both for "does not exist" and "not yours": the client gets NOT_FOUND either way.
+ */
+export type RoomAccessChecker = (
+  user: { id: string; role: UserRole },
+  resourceId: string,
+) => Promise<boolean>;
+
+export interface RealtimeReadyEvent {
+  /** Hostname of the API replica holding this socket */
+  servedBy: string;
+}
+
+export interface RealtimePongEvent {
+  /** Hostname of the API replica that received the ping */
+  servedBy: string;
+}
 
 export interface LocationUpdatePayload {
   bookingId: string;

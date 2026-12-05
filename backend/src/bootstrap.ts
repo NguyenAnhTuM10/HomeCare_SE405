@@ -7,11 +7,13 @@ import helmet from 'helmet';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppConfig } from './common/config/app-config';
 import { httpMetricsMiddleware } from './common/metrics/metrics';
+import { RedisIoAdapter } from './modules/realtime';
 
 export const API_PREFIX = 'api/v1';
 
 /**
- * HTTP pipeline shared by main.ts and the e2e tests, so tests exercise the real configuration.
+ * HTTP and WebSocket setup shared by main.ts and the e2e tests, so tests exercise the real
+ * configuration.
  */
 export function configureApp(app: NestExpressApplication): void {
   const config = app.get(AppConfig);
@@ -43,6 +45,9 @@ export function configureApp(app: NestExpressApplication): void {
     credentials: true,
     exposedHeaders: ['x-request-id', 'x-served-by'],
   });
+
+  // Socket.IO events reach clients on every replica through Redis
+  app.useWebSocketAdapter(new RedisIoAdapter(app));
 
   app.setGlobalPrefix(API_PREFIX, {
     exclude: [

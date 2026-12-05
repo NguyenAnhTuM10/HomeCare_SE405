@@ -12,6 +12,7 @@ import { AllExceptionsFilter } from './common/http/all-exceptions.filter';
 import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
+import { RealtimeModule } from './modules/realtime';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
@@ -33,6 +34,7 @@ import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
       }),
     }),
     IdentityModule,
+    RealtimeModule,
   ],
   controllers: [HealthController, MetricsController],
   providers: [
