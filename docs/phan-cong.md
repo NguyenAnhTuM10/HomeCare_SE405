@@ -15,12 +15,12 @@
 
 ## 2. Bốn gói
 
-| Gói                                    | Người  | Luồng sở hữu                                                                                                          | Module                                                            | Seminar                                                               | Điểm (đợt 1 / 2 / 3)  |
-| -------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------- |
-| **1 — Đặt lịch & Thanh toán**          | Lead   | Khách chọn dịch vụ → báo giá → đặt → trả tiền (qua app / tiền mặt) → hoàn tiền; sổ cái thu nhập thợ; CI/CD, release   | `catalog`, `booking`, `payments`, `payment-sandbox`, hàng đợi job | Mobile Payment & Fintech                                              | **75** (29 / 30 / 16) |
-| **2 — Điều phối & Vận hành thợ**       | (chọn) | Điều phối → thợ nhận → đi → đến → báo giá tại chỗ → làm → báo xong; đặt lại thợ quen; đo tải                          | `dispatch`, `technician`, `tracking`, lưu ảnh                     | Location-based (điều phối theo khoảng cách, GPS, geofence)            | **70** (23 / 28 / 19) |
-| **3 — Giao tiếp: Realtime, AI & CSKH** | (chọn) | Thông báo, chat khách–thợ, trợ lý AI đặt lịch, bot + chat hỗ trợ, ticket, khiếu nại; tunnel dev                       | `realtime`, `notifications`, `support`, `assistant`               | WebSocket / Realtime, Load balancer (realtime chéo máy), ChatBot / AI | **68** (23 / 27 / 18) |
-| **4 — Tài khoản, Ngôi nhà & Gợi ý**    | (chọn) | Đăng ký, đăng nhập, vân tay → hồ sơ, địa chỉ, thiết bị, tem QR, nhắc bảo trì → gợi ý theo ngữ cảnh; màn admin quản lý | `identity`, `profile`, `recommendation`, khung app                | Authentication & Authorization, QR code, Location-based (gợi ý)       | **70** (28 / 26 / 16) |
+| Gói                                    | Người             | Luồng sở hữu                                                                                                          | Module                                                            | Seminar                                                               | Điểm (đợt 1 / 2 / 3)  |
+| -------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------- |
+| **1 — Đặt lịch & Thanh toán**          | Lead              | Khách chọn dịch vụ → báo giá → đặt → trả tiền (qua app / tiền mặt) → hoàn tiền; sổ cái thu nhập thợ; CI/CD, release   | `catalog`, `booking`, `payments`, `payment-sandbox`, hàng đợi job | Mobile Payment & Fintech                                              | **75** (29 / 30 / 16) |
+| **2 — Điều phối & Vận hành thợ**       | Huỳnh Thị Anh Thư | Điều phối → thợ nhận → đi → đến → báo giá tại chỗ → làm → báo xong; đặt lại thợ quen; đo tải                          | `dispatch`, `technician`, `tracking`, lưu ảnh                     | Location-based (điều phối theo khoảng cách, GPS, geofence)            | **70** (23 / 28 / 19) |
+| **3 — Giao tiếp: Realtime, AI & CSKH** | Nguyen Thuc Bao   | Thông báo, chat khách–thợ, trợ lý AI đặt lịch, bot + chat hỗ trợ, ticket, khiếu nại; tunnel dev                       | `realtime`, `notifications`, `support`, `assistant`               | WebSocket / Realtime, Load balancer (realtime chéo máy), ChatBot / AI | **68** (23 / 27 / 18) |
+| **4 — Tài khoản, Ngôi nhà & Gợi ý**    | Nguyễn Minh Khôi  | Đăng ký, đăng nhập, vân tay → hồ sơ, địa chỉ, thiết bị, tem QR, nhắc bảo trì → gợi ý theo ngữ cảnh; màn admin quản lý | `identity`, `profile`, `recommendation`, khung app                | Authentication & Authorization, QR code, Location-based (gợi ý)       | **70** (28 / 26 / 16) |
 
 Điểm không tính việc _(nếu kịp)_ và việc chung. Gói 1 nặng nhất vì kèm CI/CD và release; nếu trễ, HC-107 chuyển sang gói 4 trước.
 
@@ -144,12 +144,13 @@ Ticket nào **đã có người làm dở** thì người đó làm xong và mer
 | `/technicians`, `/technician-availability`, `/technician/me`, `/technician/dashboard`, `/technician/jobs`, `/technician/location` | 2   |
 | `/profile`, `/profile-options`, `/devices`, `/reminders`, `/dashboard`                                                            | 4   |
 
-## 10. Hiện trạng ngày 28/11
+## 10. Hiện trạng ngày 05/12
 
-- Trên `dev` mới có docs (PR #23, #25) và seed tài khoản đọc từ env; chưa có code nghiệp vụ nào được merge.
-- Backend: chỉ module `identity` là thật. Schema Prisma đã có bảng nhưng chưa có API; chưa cài BullMQ, Socket.IO, MinIO client, SDK Claude.
-- Mobile: Expo Router + NativeWind và một màn chờ; HC-15 chưa xong.
+- Backend trên `dev`: `identity` và `realtime` (HC-24, PR #27: Socket.IO gateway + Redis adapter) là thật. Schema Prisma đã có bảng nghiệp vụ nhưng chưa có API; chưa cài BullMQ, MinIO client, SDK Claude.
+- Đang mở: PR #33 (gói 4, HC-15 khung app + HC-16 khóa tạm), PR #35 (gói 2, HC-30 API thợ, chờ HC-18).
+- Mobile trên `dev`: Expo Router + NativeWind và một màn chờ; HC-15 đang ở PR #33.
 - Web admin: chỉ màn Người dùng là thật.
+- Quá mốc merge (mục 7): HC-15, HC-18, HC-17, HC-21, HC-33, HC-86.
 - CI trên `dev` và `main` xanh; `main` chưa có tag.
 
 ## 11. Sau MVP (làm khi xong phạm vi trên)
