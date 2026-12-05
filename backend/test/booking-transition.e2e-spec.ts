@@ -19,6 +19,7 @@ describe('Booking transitions (real database)', () => {
   let customerId: string;
   let technicianId: string;
   let serviceId: string;
+  let bookingSlot = 0;
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication({ logger: false });
@@ -59,23 +60,30 @@ describe('Booking transitions (real database)', () => {
   afterAll(async () => {
     await app?.close();
   });
-  const create = (status: BookingStatus = 'ASSIGNED') =>
-    db.booking.create({
+  const create = (
+    status: BookingStatus = 'ASSIGNED',
+    startOffsetHours?: number,
+    assignedTechnicianId = technicianId,
+  ) => {
+    const slot = bookingSlot++;
+    const scheduledStart = new Date(Date.now() + (startOffsetHours ?? 4 + slot * 4) * 3600000);
+    return db.booking.create({
       data: {
         code: randomUUID(),
         customerId,
-        technicianId,
+        technicianId: assignedTechnicianId,
         serviceId,
         status,
         addressSnapshot: {},
         lat: 0,
         lng: 0,
-        scheduledStart: new Date(Date.now() + 7200000),
-        scheduledEnd: new Date(Date.now() + 10800000),
+        scheduledStart,
+        scheduledEnd: new Date(scheduledStart.getTime() + 15 * 60000),
         subtotal: 100000,
         total: 100000,
       },
     });
+  };
   const counts = (id: string) =>
     Promise.all([
       db.bookingStatusHistory.count({ where: { bookingId: id } }),
@@ -84,7 +92,7 @@ describe('Booking transitions (real database)', () => {
     ]);
   // Một lần chuyển hợp lệ phải ghi đúng 1 history + 1 audit + 1 outbox; outbox payload sai dạng (trường lạ) bị schema strict từ chối.
   it('atomically writes one history, audit and strict outbox payload', async () => {
-    const b = await create();
+    const b = await create('ASSIGNED', 2);
     expect(
       await service.transition(b.id, 'EN_ROUTE', { kind: 'TECHNICIAN', id: technicianId }, {}),
     ).toMatchObject({ status: 'EN_ROUTE', version: 1 });
@@ -112,7 +120,7 @@ describe('Booking transitions (real database)', () => {
   });
   // Hai request cùng version chạy song song: đúng một thắng, một nhận BOOKING_VERSION_CONFLICT, không ghi trùng (khóa lạc quan).
   it('rejects concurrent writes from the same version', async () => {
-    const b = await create();
+    const b = await create('ASSIGNED', 2.25);
     const results = await Promise.allSettled(
       [1, 2].map(() =>
         service.transition(
@@ -140,7 +148,7 @@ describe('Booking transitions (real database)', () => {
   });
   // Nếu caller lỗi sau khi service đã ghi (cùng tx), mọi bảng phải rollback cùng nhau.
   it('rolls back every write on caller failure', async () => {
-    const b = await create();
+    const b = await create('ASSIGNED', 2.5);
     await expect(
       db.$transaction(async (tx) => {
         await service.transition(
@@ -349,18 +357,37 @@ describe('Booking transitions (real database)', () => {
   // Hàm đọc cho module khác (HC-35): đọc ngữ cảnh có khóa dòng rồi chuyển trạng thái trong CÙNG transaction.
   it('getWorkflowContext reads a locked context inside the caller transaction', async () => {
     const query = app.get(BookingQueryService);
-    const b = await create('ASSIGNED');
+    const isolatedTechnicianId = (
+      await db.user.create({
+        data: {
+          email: randomUUID() + '@test.local',
+          fullName: 'Isolated technician',
+          passwordHash: 'unused',
+          role: 'TECHNICIAN',
+        },
+      })
+    ).id;
+    await db.technicianProfile.create({
+      data: { userId: isolatedTechnicianId, skills: ['CLEANING'], serviceAreas: [] },
+    });
+    const b = await create('ASSIGNED', 2, isolatedTechnicianId);
     const result = await db.$transaction(async (tx) => {
       const ctx = await query.getWorkflowContext(b.id, tx);
       expect(ctx).toMatchObject({
         bookingId: b.id,
         status: 'ASSIGNED',
-        technicianId,
+        technicianId: isolatedTechnicianId,
         customerId,
         version: 0,
         serviceDomain: 'CLEANING',
       });
-      return service.transition(b.id, 'EN_ROUTE', { kind: 'TECHNICIAN', id: technicianId }, {}, tx);
+      return service.transition(
+        b.id,
+        'EN_ROUTE',
+        { kind: 'TECHNICIAN', id: isolatedTechnicianId },
+        {},
+        tx,
+      );
     });
     expect(result.status).toBe('EN_ROUTE');
     await expect(
