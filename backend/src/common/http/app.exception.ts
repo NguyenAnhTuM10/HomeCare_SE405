@@ -23,8 +23,8 @@ export class AppException extends HttpException {
     return new AppException('FORBIDDEN', message, HttpStatus.FORBIDDEN);
   }
 
-  static notFound(message = 'Không tìm thấy dữ liệu') {
-    return new AppException('NOT_FOUND', message, HttpStatus.NOT_FOUND);
+  static notFound(message = 'Không tìm thấy dữ liệu', code: ErrorCode = 'NOT_FOUND') {
+    return new AppException(code, message, HttpStatus.NOT_FOUND);
   }
 
   static conflict(code: ErrorCode, message: string) {
