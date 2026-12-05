@@ -1,5 +1,12 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import type { TechnicianBookingStatus, TechnicianJob, TechnicianJobsQuery } from '@homecare/shared';
+import type {
+  ServiceDomain,
+  TechnicianBookingStatus,
+  TechnicianJob,
+  TechnicianJobsQuery,
+  TechnicianPublic,
+  TechniciansQuery,
+} from '@homecare/shared';
 import type { BookingStatus } from '../../generated/prisma/enums';
 import { AppException } from '../../common/http/app.exception';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -126,6 +133,34 @@ export class TechnicianService implements OnModuleInit {
       .slice(0, query.limit);
   }
 
+  async listPublicTechnicians(query: TechniciansQuery): Promise<TechnicianPublic[]> {
+    const profiles = await this.findProfileRows(query.skill);
+    return profiles
+      .filter((profile) => !query.area || matchesArea(query.area, profile.serviceAreas))
+      .map((profile) => toTechnicianPublic(profile))
+      .slice(0, query.limit);
+  }
+
+  /** Public module API consumed by booking availability; profile and identity tables stay here. */
+  async findEligibleTechnicians(skill: ServiceDomain, area: string): Promise<TechnicianPublic[]> {
+    const profiles = await this.findProfileRows(skill);
+    return profiles
+      .filter((profile) => matchesArea(area, profile.serviceAreas))
+      .map((profile) => toTechnicianPublic(profile));
+  }
+
+  private findProfileRows(skill?: ServiceDomain) {
+    return this.prisma.technicianProfile.findMany({
+      where: {
+        dispatchSuspended: false,
+        ...(skill ? { skills: { has: skill } } : {}),
+        user: { is: { status: 'ACTIVE' } },
+      },
+      include: { user: { select: { fullName: true } } },
+      orderBy: [{ rating: 'desc' }, { completedJobs: 'desc' }, { createdAt: 'asc' }],
+    });
+  }
+
   private async resolveCursor(
     technicianId: string,
     cursor: string,
@@ -150,6 +185,63 @@ export class TechnicianService implements OnModuleInit {
     if (!booking) throw AppException.notFound('Không tìm thấy vị trí phân trang');
     return booking;
   }
+}
+
+function toTechnicianPublic(profile: {
+  userId: string;
+  skills: ServiceDomain[];
+  serviceAreas: string[];
+  experienceYears: number;
+  rating: number;
+  completedJobs: number;
+  user: { fullName: string };
+}): TechnicianPublic {
+  const specialtyLabels: Record<ServiceDomain, string> = {
+    CLEANING: 'Vệ sinh',
+    REPAIR: 'Sửa chữa',
+    APPLIANCE: 'Thiết bị gia dụng',
+  };
+  return {
+    id: profile.userId,
+    name: profile.user.fullName,
+    domains: profile.skills,
+    specialty: profile.skills.map((skill) => specialtyLabels[skill]).join(' & '),
+    distance: null,
+    area: profile.serviceAreas.join(', '),
+    experience: `${profile.experienceYears} năm kinh nghiệm`,
+    jobs: profile.completedJobs,
+    skills: profile.skills,
+    serviceAreas: profile.serviceAreas,
+    experienceYears: profile.experienceYears,
+    rating: profile.rating,
+    completedJobs: profile.completedJobs,
+  };
+}
+
+function normalizeArea(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('vi')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function containsArea(address: string, serviceArea: string): boolean {
+  if (!address || !serviceArea) return false;
+  return (
+    address === serviceArea ||
+    address.startsWith(`${serviceArea} `) ||
+    address.endsWith(` ${serviceArea}`) ||
+    address.includes(` ${serviceArea} `)
+  );
+}
+
+function matchesArea(address: string, serviceAreas: string[]): boolean {
+  const normalizedAddress = normalizeArea(address);
+  return serviceAreas.some((serviceArea) =>
+    containsArea(normalizedAddress, normalizeArea(serviceArea)),
+  );
 }
 
 export type BookingForJob = {

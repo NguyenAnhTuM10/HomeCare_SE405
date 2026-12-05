@@ -1,6 +1,7 @@
 import type { Booking } from '../../generated/prisma/client';
 import { Injectable } from '@nestjs/common';
 import { bookingStatusChangedSchema, type BookingStatus } from '@homecare/shared';
+import { Prisma } from '../../generated/prisma/client';
 import { AuditService } from '../../common/audit/audit.service';
 import { AppException } from '../../common/http/app.exception';
 import { OutboxService } from '../../common/outbox/outbox.service';
@@ -22,9 +23,21 @@ export class BookingTransitionService {
     ctx: TransitionContext,
     tx?: DbClient,
   ): Promise<Booking> {
-    return tx
+    const transition = tx
       ? this.apply(tx, bookingId, to, actor, ctx)
       : this.prisma.$transaction((client) => this.apply(client, bookingId, to, actor, ctx));
+    return transition.catch((error: unknown) => {
+      if (
+        isTechnicianOverlapViolation(error) ||
+        (to === 'ASSIGNED' && ctx.technicianId !== undefined && isConcurrentWriteConflict(error))
+      ) {
+        throw AppException.conflict(
+          'BOOKING_TECHNICIAN_UNAVAILABLE',
+          'Kỹ thuật viên đã có lịch trong khung giờ này',
+        );
+      }
+      throw error;
+    });
   }
 
   private async apply(
@@ -115,4 +128,15 @@ export class BookingTransitionService {
       'Lịch đặt đã thay đổi, vui lòng tải lại',
     );
   }
+}
+
+function isTechnicianOverlapViolation(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2004') {
+    return false;
+  }
+  return JSON.stringify(error.meta ?? {}).includes('bookings_technician_time_no_overlap');
+}
+
+function isConcurrentWriteConflict(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2039';
 }

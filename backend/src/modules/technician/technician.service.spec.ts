@@ -1,5 +1,6 @@
-import { toTechnicianJob, type BookingForJob } from './technician.service';
 import { technicianJobSchema } from '@homecare/shared';
+import type { PrismaService } from '../../common/prisma/prisma.service';
+import { toTechnicianJob, TechnicianService, type BookingForJob } from './technician.service';
 
 const booking: BookingForJob = {
   id: '01936b2f-0000-7000-8000-000000000001',
@@ -72,5 +73,46 @@ describe('technician job privacy', () => {
     expect(job.customer.address).toBeNull();
     expect(job.customer.ward).toBe('Phường 1');
     expect(job.customer.district).toBe('Quận 1');
+  });
+});
+
+describe('technician directory', () => {
+  it('filters by skill and accent-insensitive service area and returns only public fields', async () => {
+    const profile = {
+      userId: '01936b2f-0000-7000-8000-000000000001',
+      skills: ['CLEANING'] as const,
+      serviceAreas: ['Quận 4'],
+      experienceYears: 3,
+      rating: 4.8,
+      completedJobs: 82,
+      user: { fullName: 'Kỹ thuật viên mẫu' },
+    };
+    const findMany = jest.fn().mockResolvedValue([profile]);
+    const prisma = { technicianProfile: { findMany } } as unknown as PrismaService;
+    const service = new TechnicianService(prisma);
+
+    const [technician] = await service.listPublicTechnicians({
+      skill: 'CLEANING',
+      area: '12 Nguyễn Văn Linh, QUAN 4',
+      limit: 25,
+    });
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          dispatchSuspended: false,
+          skills: { has: 'CLEANING' },
+          user: { is: { status: 'ACTIVE' } },
+        },
+      }),
+    );
+    expect(technician).toMatchObject({
+      id: profile.userId,
+      name: 'Kỹ thuật viên mẫu',
+      domains: ['CLEANING'],
+      serviceAreas: ['Quận 4'],
+      jobs: 82,
+    });
+    expect(JSON.stringify(technician)).not.toMatch(/phone|email/i);
   });
 });

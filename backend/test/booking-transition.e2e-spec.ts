@@ -16,6 +16,7 @@ describe('Booking transitions (real database)', () => {
   let customerId: string;
   let technicianId: string;
   let serviceId: string;
+  let bookingSlot = 0;
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication({ logger: false });
@@ -56,8 +57,10 @@ describe('Booking transitions (real database)', () => {
   afterAll(async () => {
     await app?.close();
   });
-  const create = (status: BookingStatus = 'ASSIGNED') =>
-    db.booking.create({
+  const create = (status: BookingStatus = 'ASSIGNED', startOffsetHours?: number) => {
+    const slot = bookingSlot++;
+    const start = new Date(Date.now() + (startOffsetHours ?? 4 + slot * 4) * 60 * 60_000);
+    return db.booking.create({
       data: {
         code: randomUUID(),
         customerId,
@@ -67,12 +70,13 @@ describe('Booking transitions (real database)', () => {
         addressSnapshot: {},
         lat: 0,
         lng: 0,
-        scheduledStart: new Date(Date.now() + 7200000),
-        scheduledEnd: new Date(Date.now() + 10800000),
+        scheduledStart: start,
+        scheduledEnd: new Date(start.getTime() + 15 * 60_000),
         subtotal: 100000,
         total: 100000,
       },
     });
+  };
   const counts = (id: string) =>
     Promise.all([
       db.bookingStatusHistory.count({ where: { bookingId: id } }),
@@ -80,7 +84,7 @@ describe('Booking transitions (real database)', () => {
       db.outboxEvent.count({ where: { aggregateId: id, type: 'booking.status_changed' } }),
     ]);
   it('atomically writes one history, audit and strict outbox payload', async () => {
-    const b = await create();
+    const b = await create('ASSIGNED', 2);
     expect(
       await service.transition(b.id, 'EN_ROUTE', { kind: 'TECHNICIAN', id: technicianId }, {}),
     ).toMatchObject({ status: 'EN_ROUTE', version: 1 });
@@ -107,7 +111,7 @@ describe('Booking transitions (real database)', () => {
     ).toBe(false);
   });
   it('rejects concurrent writes from the same version', async () => {
-    const b = await create();
+    const b = await create('ASSIGNED', 2.25);
     const results = await Promise.allSettled(
       [1, 2].map(() =>
         service.transition(
@@ -133,7 +137,7 @@ describe('Booking transitions (real database)', () => {
     expect((await db.booking.findUniqueOrThrow({ where: { id: b.id } })).version).toBe(0);
   });
   it('rolls back every write on caller failure', async () => {
-    const b = await create();
+    const b = await create('ASSIGNED', 2.5);
     await expect(
       db.$transaction(async (tx) => {
         await service.transition(

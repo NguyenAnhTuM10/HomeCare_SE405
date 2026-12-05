@@ -1,11 +1,6 @@
 // Modules: booking + dispatch — owner TV2
 // State machine lives in src/modules/booking/booking.state.ts. `version` enables optimistic locking.
-// TODO(TV2): add a raw-SQL migration with a GiST exclusion constraint so one technician can never
-// hold two active bookings whose [scheduled_start, scheduled_end) ranges overlap:
-//   CREATE EXTENSION IF NOT EXISTS btree_gist;
-//   ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap EXCLUDE USING gist (
-//     technician_id WITH =, tstzrange(scheduled_start, scheduled_end) WITH &&)
-//   WHERE (status IN ('ASSIGNED','EN_ROUTE','IN_PROGRESS'));
+// The GiST exclusion constraint for technician assignments is installed in the HC-31 migration.
 
 enum BookingStatus {
   PENDING_DISPATCH
