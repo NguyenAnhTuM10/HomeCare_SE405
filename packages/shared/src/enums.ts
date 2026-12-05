@@ -16,6 +16,8 @@ export const UserStatus = {
 } as const;
 export type UserStatus = (typeof UserStatus)[keyof typeof UserStatus];
 
+// Trạng thái booking theo docs/specs/luong-nghiep-vu.md mục 4. Phải khớp enum BookingStatus trong backend/prisma/schema/booking.prisma.
+// Bản cũ (PENDING_PAYMENT, CONFIRMED_CASH, PAID, EXPIRED) đã bỏ vì khách trả khi xong việc (ADR-0009).
 /** Dispatch -> assigned -> en route -> arrived -> work -> payment -> completed. */
 export const BookingStatus = {
   PENDING_DISPATCH: 'PENDING_DISPATCH',
@@ -52,12 +54,14 @@ export const ServiceDomain = {
 } as const;
 export type ServiceDomain = (typeof ServiceDomain)[keyof typeof ServiceDomain];
 
+// Trạng thái thanh toán của chính booking (tách khỏi PaymentStatus của từng giao dịch): UNPAID khi đặt, PAID khi COMPLETED.
 export const BookingPaymentStatus = {
   UNPAID: 'UNPAID',
   PAID: 'PAID',
 } as const;
 export type BookingPaymentStatus = (typeof BookingPaymentStatus)[keyof typeof BookingPaymentStatus];
 
+// Mã lý do hủy bắt buộc khi sang CANCELLED (mục 4 và 5.7): dùng để tính phí hủy và thống kê. CUSTOMER_NO_SHOW là mã duy nhất KTV được dùng khi hủy ở ARRIVED.
 export const CancelReasonCode = {
   CUSTOMER_CHANGED_MIND: 'CUSTOMER_CHANGED_MIND',
   NO_TECHNICIAN: 'NO_TECHNICIAN',

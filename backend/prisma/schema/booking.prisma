@@ -1,5 +1,6 @@
 // Modules: booking + dispatch — owner TV2
-// State machine lives in src/modules/booking/booking.state.ts. `version` enables optimistic locking.
+// State machine lives in src/modules/booking/domain/booking.state.ts. `version` enables optimistic locking.
+// (HC-18, PR #36) Trạng thái và luật chuyển: docs/specs/luong-nghiep-vu.md mục 4, ADR-0009.
 // TODO(TV2): add a raw-SQL migration with a GiST exclusion constraint so one technician can never
 // hold two active bookings whose [scheduled_start, scheduled_end) ranges overlap:
 //   CREATE EXTENSION IF NOT EXISTS btree_gist;
@@ -7,6 +8,7 @@
 //     technician_id WITH =, tstzrange(scheduled_start, scheduled_end) WITH &&)
 //   WHERE (status IN ('ASSIGNED','EN_ROUTE','IN_PROGRESS'));
 
+// 8 trạng thái mới; bản cũ có PENDING_PAYMENT/CONFIRMED_CASH/PAID/EXPIRED đã bỏ (migration 20261205100000 ánh xạ dữ liệu cũ).
 enum BookingStatus {
   PENDING_DISPATCH
   ASSIGNED
@@ -18,11 +20,13 @@ enum BookingStatus {
   CANCELLED
 }
 
+// Booking đã được thu tiền chưa. Đặt lịch xong là UNPAID; sang COMPLETED thì service đặt PAID.
 enum BookingPaymentStatus {
   UNPAID
   PAID
 }
 
+// Lý do hủy dạng mã, để tính phí hủy muộn (mục 5.7) và báo cáo.
 enum CancelReasonCode {
   CUSTOMER_CHANGED_MIND
   NO_TECHNICIAN
@@ -32,6 +36,7 @@ enum CancelReasonCode {
   OTHER
 }
 
+// Ai thực hiện lần chuyển trạng thái; dùng enum thay vì String để DB tự chặn giá trị lạ. Khớp ActorKind trong domain.
 enum BookingActorKind {
   CUSTOMER
   TECHNICIAN
@@ -57,10 +62,15 @@ model Booking {
   scheduledStart        DateTime             @map("scheduled_start") @db.Timestamptz(3)
   scheduledEnd          DateTime             @map("scheduled_end") @db.Timestamptz(3)
   status                BookingStatus        @default(PENDING_DISPATCH)
+  // Nullable từ HC-18: khách chọn cách trả khi việc xong (ADR-0009), không phải lúc đặt.
   paymentMethod         PaymentMethod?       @map("payment_method")
+  // Cột mới (HC-18): UNPAID/PAID, xem enum BookingPaymentStatus.
   paymentStatus         BookingPaymentStatus @default(UNPAID) @map("payment_status")
+  // Cột mới: mã lý do hủy, chỉ có giá trị khi status = CANCELLED (cancelReason giữ ghi chú tự do).
   cancelReasonCode      CancelReasonCode?    @map("cancel_reason_code")
+  // Cột mới: KTV khách muốn chọn (dispatch ưu tiên). Chưa có khóa ngoại để mở rộng sau.
   preferredTechnicianId String?              @map("preferred_technician_id") @db.Uuid
+  // Cột mới: thiết bị cần sửa/bảo trì (gói 4 quản lý thiết bị). Chưa có khóa ngoại ở HC-18.
   deviceId              String?              @map("device_id") @db.Uuid
   subtotal              Int
   addOnTotal            Int                  @default(0) @map("add_on_total")
@@ -69,6 +79,7 @@ model Booking {
   total                 Int
   voucherCode           String?              @map("voucher_code")
   note                  String?
+  // Khóa lạc quan: mỗi lần đổi trạng thái tăng 1; UPDATE kèm WHERE version = ... để chặn hai request ghi đè nhau.
   version               Int                  @default(0)
   cancelReason          String?              @map("cancel_reason")
   createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -108,7 +119,9 @@ model BookingStatusHistory {
   from      BookingStatus?
   to        BookingStatus
   actorId   String?           @map("actor_id") @db.Uuid
+  // Kiểu enum BookingActorKind riêng (trước dùng UserRole, không có SYSTEM nên không ghi được hệ thống).
   actorRole BookingActorKind? @map("actor_role")
+  // Cột mới: payload sự kiện + cờ như manualArrival, để tra cứu/tranh chấp sau này.
   metadata  Json?
   reason    String?
   createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)

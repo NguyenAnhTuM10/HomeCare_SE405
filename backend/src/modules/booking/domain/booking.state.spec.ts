@@ -1,3 +1,5 @@
+// Unit test (không cần DB) cho bảng trạng thái booking: kiểm mọi cặp (from, to, actor) đúng luật
+// ở docs/specs/luong-nghiep-vu.md mục 4, và từng guard từ chối đúng mã lỗi. HC-18, PR #36.
 import { BookingStatus } from '@homecare/shared';
 import { assertTransition, type ActorKind, type TransitionContext } from './booking.state';
 
@@ -52,7 +54,9 @@ const codeOf = (fn: () => void) => {
   }
 };
 describe('booking transition matrix', () => {
+  // Chặn quên cập nhật test khi thêm/bớt trạng thái trong packages/shared.
   it('covers all shared statuses', () => expect(states).toEqual(Object.values(BookingStatus)));
+  // Ma trận đầy đủ 8x8x4: cặp không có trong bảng `allowed` phải bị INVALID_TRANSITION, sai actor phải bị FORBIDDEN (deny by default).
   it.each(
     states.flatMap((from) => states.flatMap((to) => actors.map((kind) => ({ from, to, kind })))),
   )('$from -> $to by $kind', ({ from, to, kind }) => {
@@ -74,6 +78,7 @@ describe('booking transition matrix', () => {
       ),
     ).toBe(expected);
   });
+  // Mỗi dòng: bỏ/thiếu đúng một điều kiện (giờ xuất phát, ownership, lý do, ảnh, thanh toán...) thì guard phải ném đúng mã lỗi.
   it.each([
     [
       'ASSIGNED',
@@ -202,6 +207,7 @@ describe('booking transition matrix', () => {
       ),
     ).toBe(expected);
   });
+  // Biên của luật 3 giờ: đúng 3h trước giờ hẹn vẫn được đi.
   it.each([-30 * 60000, 0, 3 * 3600000])('allows departure at boundary %i', (offset) => {
     expect(() =>
       assertTransition(
@@ -213,6 +219,7 @@ describe('booking transition matrix', () => {
       ),
     ).not.toThrow();
   });
+  // Ngoại lệ hợp lệ: vệ sinh không cần báo giá (BKG-1); hệ thống báo ARRIVED không cần cờ manualArrival.
   it('allows cleaning without quote and system arrival without manual flag', () => {
     expect(() =>
       assertTransition(

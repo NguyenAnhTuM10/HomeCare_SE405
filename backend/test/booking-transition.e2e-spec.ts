@@ -1,3 +1,5 @@
+// E2E với Postgres thật cho BookingTransitionService (HC-18, PR #36): kiểm giao dịch nguyên tử (trạng thái + lịch sử +
+// audit + outbox), khóa lạc quan khi đồng thời, rollback, migration dữ liệu cũ và chống IDOR ở repository.
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -8,6 +10,7 @@ import { bookingStatusChangedSchema, type BookingStatus } from '@homecare/shared
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { BookingTransitionService } from '../src/modules/booking';
+import { BookingRepository } from '../src/modules/booking/repository/booking.repository';
 
 describe('Booking transitions (real database)', () => {
   let app: INestApplication;
@@ -79,6 +82,7 @@ describe('Booking transitions (real database)', () => {
       db.auditLog.count({ where: { entityId: id } }),
       db.outboxEvent.count({ where: { aggregateId: id, type: 'booking.status_changed' } }),
     ]);
+  // Một lần chuyển hợp lệ phải ghi đúng 1 history + 1 audit + 1 outbox; outbox payload sai dạng (trường lạ) bị schema strict từ chối.
   it('atomically writes one history, audit and strict outbox payload', async () => {
     const b = await create();
     expect(
@@ -106,6 +110,7 @@ describe('Booking transitions (real database)', () => {
       bookingStatusChangedSchema.safeParse({ ...(event.payload as object), extra: true }).success,
     ).toBe(false);
   });
+  // Hai request cùng version chạy song song: đúng một thắng, một nhận BOOKING_VERSION_CONFLICT, không ghi trùng (khóa lạc quan).
   it('rejects concurrent writes from the same version', async () => {
     const b = await create();
     const results = await Promise.allSettled(
@@ -124,6 +129,7 @@ describe('Booking transitions (real database)', () => {
     expect(await counts(b.id)).toEqual([1, 1, 1]);
     expect((await db.booking.findUniqueOrThrow({ where: { id: b.id } })).version).toBe(1);
   });
+  // Ca bị từ chối (chuyển không hợp lệ) không được để lại dấu vết nào: 0 history/audit/outbox, version giữ nguyên.
   it('rejected transitions leave no writes', async () => {
     const b = await create();
     await expect(
@@ -132,6 +138,7 @@ describe('Booking transitions (real database)', () => {
     expect(await counts(b.id)).toEqual([0, 0, 0]);
     expect((await db.booking.findUniqueOrThrow({ where: { id: b.id } })).version).toBe(0);
   });
+  // Nếu caller lỗi sau khi service đã ghi (cùng tx), mọi bảng phải rollback cùng nhau.
   it('rolls back every write on caller failure', async () => {
     const b = await create();
     await expect(
@@ -149,6 +156,7 @@ describe('Booking transitions (real database)', () => {
     expect(await counts(b.id)).toEqual([0, 0, 0]);
     expect((await db.booking.findUniqueOrThrow({ where: { id: b.id } })).status).toBe('ASSIGNED');
   });
+  // KTV tự báo ARRIVED (GPS yếu) phải được gắn cờ manualArrival trong metadata (TEC-2).
   it('records manual arrival metadata', async () => {
     const b = await create('EN_ROUTE');
     await service.transition(
@@ -191,6 +199,7 @@ describe('Booking transitions (real database)', () => {
       ),
     ).toMatchObject({ cancelReasonCode: 'CUSTOMER_CHANGED_MIND', version: 3 });
   });
+  // COMPLETED do SYSTEM: paymentStatus thành PAID, history ghi actorId null + actorRole SYSTEM.
   it('sets PAID on system completion', async () => {
     const b = await create('WORK_DONE');
     expect(
@@ -201,6 +210,7 @@ describe('Booking transitions (real database)', () => {
       actorId: null,
     });
   });
+  // Kiểm migration 20261205100000 trên bảng đã có dữ liệu: 4 trạng thái cũ ánh xạ đúng, cột mới có giá trị mặc định.
   it('maps all legacy statuses and defaults on populated tables', async () => {
     const url = new URL(process.env.DATABASE_URL!);
     url.searchParams.set('schema', 'hc18_migration_fixture');
@@ -310,4 +320,29 @@ describe('Booking transitions (real database)', () => {
       await db.$executeRawUnsafe('DROP SCHEMA IF EXISTS hc18_migration_fixture CASCADE');
     }
   }, 60000);
+
+  // IDOR: id đúng nhưng khách khác phải nhận null (controller sẽ trả 404, không lộ sự tồn tại).
+  it('findOwnedById returns the booking only for its customer', async () => {
+    const repo = app.get(BookingRepository);
+    const owner = await db.user.create({
+      data: { email: randomUUID() + '@test.local', fullName: 'Owner', passwordHash: 'unused' },
+    });
+    const b = await db.booking.create({
+      data: {
+        code: randomUUID(),
+        customerId: owner.id,
+        serviceId,
+        status: 'PENDING_DISPATCH',
+        addressSnapshot: {},
+        lat: 0,
+        lng: 0,
+        scheduledStart: new Date(Date.now() + 7200000),
+        scheduledEnd: new Date(Date.now() + 10800000),
+        subtotal: 100000,
+        total: 100000,
+      },
+    });
+    expect((await repo.findOwnedById(b.id, owner.id))?.id).toBe(b.id);
+    expect(await repo.findOwnedById(b.id, randomUUID())).toBeNull();
+  });
 });
