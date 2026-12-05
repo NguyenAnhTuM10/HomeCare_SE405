@@ -12,6 +12,7 @@ import { HealthController } from './common/health/health.controller';
 import { AllExceptionsFilter } from './common/http/all-exceptions.filter';
 import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
+import { CatalogModule } from './modules/catalog';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { RealtimeModule } from './modules/realtime';
 import { TechnicianModule } from './modules/technician';
@@ -37,6 +38,7 @@ import { TechnicianModule } from './modules/technician';
     }),
     BookingModule,
     IdentityModule,
+    CatalogModule,
     RealtimeModule,
     TechnicianModule,
   ],

@@ -4,3 +4,4 @@ export * from './errors';
 export * from './realtime';
 export * from './technician';
 export * from './booking';
+export * from './catalog';
