@@ -1,0 +1,230 @@
+import { BookingStatus } from '@homecare/shared';
+import { assertTransition, type ActorKind, type TransitionContext } from './booking.state';
+
+const states = [
+  'PENDING_DISPATCH',
+  'ASSIGNED',
+  'EN_ROUTE',
+  'ARRIVED',
+  'IN_PROGRESS',
+  'WORK_DONE',
+  'COMPLETED',
+  'CANCELLED',
+] as const;
+const actors: ActorKind[] = ['CUSTOMER', 'TECHNICIAN', 'ADMIN', 'SYSTEM'];
+const allowed: Record<string, ActorKind[]> = {
+  'PENDING_DISPATCH:ASSIGNED': ['TECHNICIAN', 'ADMIN'],
+  'ASSIGNED:PENDING_DISPATCH': ['TECHNICIAN'],
+  'ASSIGNED:EN_ROUTE': ['TECHNICIAN'],
+  'EN_ROUTE:ARRIVED': ['TECHNICIAN', 'SYSTEM'],
+  'ARRIVED:IN_PROGRESS': ['TECHNICIAN'],
+  'IN_PROGRESS:WORK_DONE': ['TECHNICIAN'],
+  'WORK_DONE:COMPLETED': ['SYSTEM'],
+  'PENDING_DISPATCH:CANCELLED': ['CUSTOMER', 'ADMIN', 'SYSTEM'],
+  'ASSIGNED:CANCELLED': ['CUSTOMER', 'ADMIN', 'SYSTEM'],
+  'EN_ROUTE:CANCELLED': ['CUSTOMER', 'ADMIN', 'SYSTEM'],
+  'ARRIVED:CANCELLED': ['CUSTOMER', 'TECHNICIAN', 'ADMIN', 'SYSTEM'],
+};
+const now = new Date('2026-12-05T00:00:00Z');
+const snapshot = (status: BookingStatus) => ({
+  status,
+  customerId: 'C1',
+  technicianId: 'T1',
+  scheduledStart: new Date(now.getTime() + 2 * 3600000),
+});
+const context: TransitionContext = {
+  technicianId: 'T1',
+  dispatchSuspended: false,
+  reason: 'Reason',
+  cancelReasonCode: 'CUSTOMER_NO_SHOW',
+  manualArrival: true,
+  serviceDomain: 'REPAIR',
+  quoteDecided: true,
+  photosComplete: true,
+  paymentConfirmed: true,
+};
+const codeOf = (fn: () => void) => {
+  try {
+    fn();
+    return null;
+  } catch (error) {
+    return (error as { code: string }).code;
+  }
+};
+describe('booking transition matrix', () => {
+  it('covers all shared statuses', () => expect(states).toEqual(Object.values(BookingStatus)));
+  it.each(
+    states.flatMap((from) => states.flatMap((to) => actors.map((kind) => ({ from, to, kind })))),
+  )('$from -> $to by $kind', ({ from, to, kind }) => {
+    const permitted = allowed[from + ':' + to];
+    const expected = !permitted
+      ? 'BOOKING_INVALID_TRANSITION'
+      : permitted.includes(kind)
+        ? null
+        : 'BOOKING_TRANSITION_FORBIDDEN';
+    expect(
+      codeOf(() =>
+        assertTransition(
+          snapshot(from),
+          to,
+          { kind, id: kind === 'TECHNICIAN' ? 'T1' : 'C1' },
+          context,
+          now,
+        ),
+      ),
+    ).toBe(expected);
+  });
+  it.each([
+    [
+      'ASSIGNED',
+      'EN_ROUTE',
+      'TECHNICIAN',
+      { scheduledStart: new Date(now.getTime() + 4 * 3600000) },
+      {},
+      'BOOKING_GUARD_FAILED',
+    ],
+    [
+      'ASSIGNED',
+      'EN_ROUTE',
+      'TECHNICIAN',
+      { scheduledStart: new Date(now.getTime() + 3 * 3600000 + 1) },
+      {},
+      'BOOKING_GUARD_FAILED',
+    ],
+    ['ASSIGNED', 'PENDING_DISPATCH', 'TECHNICIAN', {}, { reason: ' ' }, 'BOOKING_REASON_REQUIRED'],
+    [
+      'PENDING_DISPATCH',
+      'CANCELLED',
+      'CUSTOMER',
+      {},
+      { cancelReasonCode: undefined },
+      'BOOKING_REASON_REQUIRED',
+    ],
+    [
+      'ASSIGNED',
+      'EN_ROUTE',
+      'TECHNICIAN',
+      { technicianId: 'T2' },
+      {},
+      'BOOKING_TRANSITION_FORBIDDEN',
+    ],
+    ['ASSIGNED', 'CANCELLED', 'CUSTOMER', { customerId: 'C2' }, {}, 'BOOKING_TRANSITION_FORBIDDEN'],
+    [
+      'EN_ROUTE',
+      'ARRIVED',
+      'TECHNICIAN',
+      {},
+      { manualArrival: undefined },
+      'BOOKING_TRANSITION_FORBIDDEN',
+    ],
+    [
+      'PENDING_DISPATCH',
+      'ASSIGNED',
+      'ADMIN',
+      {},
+      { technicianId: undefined },
+      'BOOKING_GUARD_FAILED',
+    ],
+    [
+      'PENDING_DISPATCH',
+      'ASSIGNED',
+      'TECHNICIAN',
+      {},
+      { technicianId: 'T2' },
+      'BOOKING_TRANSITION_FORBIDDEN',
+    ],
+    [
+      'PENDING_DISPATCH',
+      'ASSIGNED',
+      'ADMIN',
+      {},
+      { dispatchSuspended: true },
+      'BOOKING_GUARD_FAILED',
+    ],
+    [
+      'PENDING_DISPATCH',
+      'ASSIGNED',
+      'ADMIN',
+      {},
+      { dispatchSuspended: undefined },
+      'BOOKING_GUARD_FAILED',
+    ],
+    [
+      'ARRIVED',
+      'IN_PROGRESS',
+      'TECHNICIAN',
+      {},
+      { quoteDecided: undefined },
+      'BOOKING_GUARD_FAILED',
+    ],
+    [
+      'ARRIVED',
+      'IN_PROGRESS',
+      'TECHNICIAN',
+      {},
+      { serviceDomain: undefined },
+      'BOOKING_GUARD_FAILED',
+    ],
+    [
+      'IN_PROGRESS',
+      'WORK_DONE',
+      'TECHNICIAN',
+      {},
+      { photosComplete: undefined },
+      'BOOKING_GUARD_FAILED',
+    ],
+    [
+      'WORK_DONE',
+      'COMPLETED',
+      'SYSTEM',
+      {},
+      { paymentConfirmed: undefined },
+      'BOOKING_GUARD_FAILED',
+    ],
+    [
+      'ARRIVED',
+      'CANCELLED',
+      'TECHNICIAN',
+      {},
+      { cancelReasonCode: 'OTHER' },
+      'BOOKING_GUARD_FAILED',
+    ],
+  ] as const)('rejects guard %s -> %s (%s) %#', (from, to, kind, patch, ctx, expected) => {
+    expect(
+      codeOf(() =>
+        assertTransition(
+          { ...snapshot(from), ...patch },
+          to,
+          { kind, id: kind === 'TECHNICIAN' ? 'T1' : 'C1' },
+          { ...context, ...ctx },
+          now,
+        ),
+      ),
+    ).toBe(expected);
+  });
+  it.each([-30 * 60000, 0, 3 * 3600000])('allows departure at boundary %i', (offset) => {
+    expect(() =>
+      assertTransition(
+        { ...snapshot('ASSIGNED'), scheduledStart: new Date(now.getTime() + offset) },
+        'EN_ROUTE',
+        { kind: 'TECHNICIAN', id: 'T1' },
+        context,
+        now,
+      ),
+    ).not.toThrow();
+  });
+  it('allows cleaning without quote and system arrival without manual flag', () => {
+    expect(() =>
+      assertTransition(
+        snapshot('ARRIVED'),
+        'IN_PROGRESS',
+        { kind: 'TECHNICIAN', id: 'T1' },
+        { serviceDomain: 'CLEANING' },
+        now,
+      ),
+    ).not.toThrow();
+    expect(() =>
+      assertTransition(snapshot('EN_ROUTE'), 'ARRIVED', { kind: 'SYSTEM' }, {}, now),
+    ).not.toThrow();
+  });
+});
