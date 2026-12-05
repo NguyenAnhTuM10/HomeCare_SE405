@@ -1,3 +1,4 @@
+import { BookingModule } from './modules/booking';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
@@ -35,6 +36,7 @@ import { TechnicianModule } from './modules/technician';
         skipIf: () => !config.isProduction && config.get('THROTTLE_DISABLED'),
       }),
     }),
+    BookingModule,
     IdentityModule,
     RealtimeModule,
     TechnicianModule,
