@@ -2,6 +2,7 @@ import { Injectable, Logger, Module } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { CoreModule } from './common/core.module';
 import { OutboxRelay } from './common/outbox/outbox.relay';
+import { TechnicianModule } from './modules/technician';
 
 /**
  * Example consumer. TODO(TV4): replace with NotificationsModule listeners
@@ -24,7 +25,7 @@ class IdentityEventsLogger {
  * maintenance reminders) are added here.
  */
 @Module({
-  imports: [CoreModule],
+  imports: [CoreModule, TechnicianModule],
   providers: [OutboxRelay, IdentityEventsLogger],
 })
 export class WorkerModule {}

@@ -14,6 +14,7 @@ import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { RealtimeModule } from './modules/realtime';
+import { TechnicianModule } from './modules/technician';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
@@ -37,6 +38,7 @@ import { RealtimeModule } from './modules/realtime';
     BookingModule,
     IdentityModule,
     RealtimeModule,
+    TechnicianModule,
   ],
   controllers: [HealthController, MetricsController],
   providers: [
