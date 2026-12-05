@@ -20,6 +20,9 @@ const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
  */
 
 // Controller giả chỉ dùng trong test: đếm số lần handler thật sự chạy (`runs`) để chứng minh "chỉ chạy một lần".
+/** Thời gian handler test giữ request ở trạng thái "đang xử lý" (ca 2 request đồng thời). */
+const SLOW_HANDLER_MS = 250;
+
 @Controller('test-idempotency')
 class TestIdempotencyController {
   runs = 0;
@@ -31,13 +34,15 @@ class TestIdempotencyController {
   @Post('charge')
   async charge(
     @CurrentUser() user: AuthenticatedUser,
-    @Body() body: { tag: string; amount: number; delayMs?: number; shouldFail?: boolean },
+    @Body() body: { tag: string; amount: number; slow?: boolean; shouldFail?: boolean },
   ) {
     this.runs += 1;
     const run = this.runs;
 
-    if (body.delayMs) {
-      await new Promise((resolve) => setTimeout(resolve, body.delayMs));
+    // Độ trễ cố định trong code (không lấy từ body) để giữ request đầu "đang xử lý" khi test chạy song song;
+    // lấy số ms từ request sẽ bị CodeQL coi là cho phép người gọi tự đặt thời gian chờ (js/resource-exhaustion).
+    if (body.slow) {
+      await new Promise((resolve) => setTimeout(resolve, SLOW_HANDLER_MS));
     }
 
     if (body.shouldFail) {
@@ -227,7 +232,7 @@ describe('Idempotency (e2e)', () => {
   it('handles concurrent requests with the same key: one executes, the other gets 409 IDEMPOTENCY_IN_PROGRESS or replay', async () => {
     const key = `idem-conc-${unique()}`;
     const tag = `conc-${unique()}`;
-    const payload = { tag, amount: 80_000, delayMs: 250 };
+    const payload = { tag, amount: 80_000, slow: true };
 
     const req1 = request(http)
       .post(`${API}/test-idempotency/charge`)
