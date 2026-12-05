@@ -2,6 +2,7 @@ import { Injectable, Logger, Module } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { CoreModule } from './common/core.module';
 import { OutboxRelay } from './common/outbox/outbox.relay';
+import { QueueDemoModule } from './modules/queue-demo';
 
 /**
  * Example consumer. TODO(TV4): replace with NotificationsModule listeners
@@ -20,11 +21,12 @@ class IdentityEventsLogger {
 
 /**
  * Root module for the `worker` role: no HTTP traffic, not behind the load balancer.
- * Runs the outbox relay now; later BullMQ processors (payment expiry, dispatch offer timeouts,
- * maintenance reminders) are added here.
+ * Runs the outbox relay and the BullMQ processors (payment expiry, dispatch offer timeouts,
+ * maintenance reminders: import the owning module here, see docs/specs/queue.md).
  */
 @Module({
-  imports: [CoreModule],
+  // Each module that owns processors is imported here; the WorkerHost (CoreModule) starts them.
+  imports: [CoreModule, QueueDemoModule],
   providers: [OutboxRelay, IdentityEventsLogger],
 })
 export class WorkerModule {}

@@ -12,6 +12,7 @@ import { AllExceptionsFilter } from './common/http/all-exceptions.filter';
 import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
+import { QueueDemoModule } from './modules/queue-demo';
 import { RealtimeModule } from './modules/realtime';
 
 /**
@@ -35,6 +36,8 @@ import { RealtimeModule } from './modules/realtime';
     }),
     IdentityModule,
     RealtimeModule,
+    // Producer side only: the Worker is never started in the api role
+    QueueDemoModule,
   ],
   controllers: [HealthController, MetricsController],
   providers: [
