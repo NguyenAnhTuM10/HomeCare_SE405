@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { technicianDispatchSuspensionEventSchema } from '@homecare/shared';
 import { AuditService } from '../../common/audit/audit.service';
@@ -8,6 +8,8 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 /** Local projection of HC-107 ledger events. It never changes identity User.status. */
 @Injectable()
 export class TechnicianDispatchEventsHandler {
+  private readonly logger = new Logger(TechnicianDispatchEventsHandler.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -25,7 +27,22 @@ export class TechnicianDispatchEventsHandler {
   }
 
   private async apply(payload: unknown, suspended: boolean): Promise<void> {
-    const event = technicianDispatchSuspensionEventSchema.parse(payload);
+    const compatiblePayload = isRecord(payload)
+      ? {
+          technicianId: payload.technicianId,
+          version: payload.version,
+          reason: payload.reason,
+        }
+      : payload;
+    const parsed = technicianDispatchSuspensionEventSchema.safeParse(compatiblePayload);
+    if (!parsed.success) {
+      this.logger.warn(
+        `Invalid technician dispatch event; keeping it retryable: ${parsed.error.message}`,
+      );
+      // Keep the outbox item retryable so the relay can park it and alert after its retry budget.
+      throw new Error('Invalid technician dispatch event payload');
+    }
+    const event = parsed.data;
     await this.prisma.$transaction(async (tx) => {
       const updated = await tx.technicianProfile.updateMany({
         where: { userId: event.technicianId, dispatchVersion: { lt: event.version } },
@@ -74,4 +91,8 @@ export class TechnicianDispatchEventsHandler {
       });
     });
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

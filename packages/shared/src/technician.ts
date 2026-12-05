@@ -15,6 +15,9 @@ export type TechnicianBookingStatus = z.infer<typeof technicianBookingStatusSche
 export const technicianJobsQuerySchema = z
   .object({
     status: z.union([z.literal('OFFERED'), technicianBookingStatusSchema]).optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(25),
+    /** Booking id of the last item from the previous page. */
+    cursor: z.uuid().optional(),
   })
   .strict();
 export type TechnicianJobsQuery = z.infer<typeof technicianJobsQuerySchema>;
@@ -35,7 +38,16 @@ export const technicianJobSchema = z
         fullName: z.string().nullable(),
         ward: z.string().nullable(),
         district: z.string().nullable(),
-        address: z.record(z.string(), z.unknown()).nullable(),
+        address: z
+          .object({
+            label: z.string().optional(),
+            line1: z.string().optional(),
+            ward: z.string().optional(),
+            district: z.string().optional(),
+            city: z.string().optional(),
+          })
+          .strict()
+          .nullable(),
       })
       .strict(),
   })

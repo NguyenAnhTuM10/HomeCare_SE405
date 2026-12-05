@@ -18,3 +18,6 @@ CREATE TABLE "technician_dispatch_history" (
 
 CREATE INDEX "technician_dispatch_history_technician_id_created_at_idx"
 ON "technician_dispatch_history"("technician_id", "created_at");
+
+CREATE UNIQUE INDEX "technician_dispatch_history_technician_id_version_key"
+ON "technician_dispatch_history"("technician_id", "version");

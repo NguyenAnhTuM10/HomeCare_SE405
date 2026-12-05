@@ -1,23 +1,23 @@
 // Modules: technician + tracking + notifications — owner TV4
 
 model TechnicianProfile {
-  userId          String          @id @map("user_id") @db.Uuid
-  skills         ServiceDomain[]
-  serviceAreas    String[]        @map("service_areas")
-  experienceYears Int             @default(0) @map("experience_years")
-  rating          Float           @default(5)
-  completedJobs   Int             @default(0) @map("completed_jobs")
-  isOnline        Boolean         @default(false) @map("is_online")
+  userId            String          @id @map("user_id") @db.Uuid
+  skills            ServiceDomain[]
+  serviceAreas      String[]        @map("service_areas")
+  experienceYears   Int             @default(0) @map("experience_years")
+  rating            Float           @default(5)
+  completedJobs     Int             @default(0) @map("completed_jobs")
+  isOnline          Boolean         @default(false) @map("is_online")
   /// Dispatch ledger suspension is independent from identity User.status.
-  dispatchSuspended Boolean       @default(false) @map("dispatch_suspended")
-  dispatchVersion   Int           @default(0) @map("dispatch_version")
-  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  dispatchSuspended Boolean         @default(false) @map("dispatch_suspended")
+  dispatchVersion   Int             @default(0) @map("dispatch_version")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bookings Booking[]
-  offers   DispatchOffer[]
-  reports  JobReport[]
+  user            User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings        Booking[]
+  offers          DispatchOffer[]
+  reports         JobReport[]
   dispatchHistory TechnicianDispatchHistory[]
 
   @@map("technician_profiles")
@@ -25,15 +25,16 @@ model TechnicianProfile {
 
 /// Local, append-only projection history for dispatch-ledger suspension events.
 model TechnicianDispatchHistory {
-  id            String   @id @default(uuid(7)) @db.Uuid
-  technicianId  String   @map("technician_id") @db.Uuid
-  version       Int
-  suspended     Boolean
-  reason        String?
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id           String   @id @default(uuid(7)) @db.Uuid
+  technicianId String   @map("technician_id") @db.Uuid
+  version      Int
+  suspended    Boolean
+  reason       String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   technician TechnicianProfile @relation(fields: [technicianId], references: [userId], onDelete: Cascade)
 
+  @@unique([technicianId, version])
   @@index([technicianId, createdAt])
   @@map("technician_dispatch_history")
 }

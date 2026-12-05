@@ -1,4 +1,5 @@
 import { toTechnicianJob, type BookingForJob } from './technician.service';
+import { technicianJobSchema } from '@homecare/shared';
 
 const booking: BookingForJob = {
   id: '01936b2f-0000-7000-8000-000000000001',
@@ -45,6 +46,13 @@ describe('technician job privacy', () => {
     });
     expect(JSON.stringify(job)).not.toContain('0900000000');
     expect(JSON.stringify(job)).not.toContain('customer@example.com');
+    expect(technicianJobSchema.parse(job)).toEqual(job);
+    expect(() =>
+      technicianJobSchema.parse({
+        ...job,
+        customer: { ...job.customer, address: { phone: '0900000000' } },
+      }),
+    ).toThrow();
   });
 
   it.each(['ARRIVED', 'WORK_DONE'])('keeps customer details while assigned in %s', (status) => {
