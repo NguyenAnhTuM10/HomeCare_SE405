@@ -1,3 +1,7 @@
+/**
+ * Kiểm chứng hàng đợi job (HC-86, PR #38): chỉ worker xử lý job, retry, chống chạy trùng theo jobId,
+ * payload sai fail ngay, và endpoint demo (401/403/202, health). Cần Redis (pnpm infra:up).
+ */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { Injectable, type INestApplication } from '@nestjs/common';
@@ -63,6 +67,7 @@ async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs = 
   }
 }
 
+// Dựng một app Nest tối giản với role giả lập, để so sánh hành vi api và worker trong cùng test.
 async function createApp(role: 'api' | 'worker'): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [CoreModule, QueueModule.registerQueue({ name: QUEUE })],
@@ -100,6 +105,7 @@ describe('Job queue (e2e)', () => {
   });
 
   describe('worker role gate', () => {
+    // Quan trọng nhất của PR: replica api không được xử lý job (job vẫn nằm trong hàng chờ).
     it('starts no BullMQ worker in the api role and leaves jobs waiting', async () => {
       const app = await createApp('api');
       apps.push(app);
@@ -137,6 +143,7 @@ describe('Job queue (e2e)', () => {
       backoff: { type: 'fixed' as const, delay: 50 },
     });
 
+    // Lỗi tạm thời: ném lỗi -> BullMQ retry theo backoff -> lần 3 thành công (lần 1, 2, 3).
     it('retries a transient failure with backoff and then succeeds', async () => {
       const app = await createApp('worker');
       apps.push(app);
@@ -153,6 +160,7 @@ describe('Job queue (e2e)', () => {
       expect(await (await queue.getJob(id))?.getState()).toBe('completed');
     });
 
+    // Idempotent theo jobId: enqueue hai lần cùng id chỉ chạy `handle` một lần.
     it('runs handle once when the same jobId is enqueued twice', async () => {
       const app = await createApp('worker');
       apps.push(app);
@@ -169,6 +177,7 @@ describe('Job queue (e2e)', () => {
       expect(processor.calls).toHaveLength(1);
     });
 
+    // Payload sai -> UnrecoverableError: failed ngay ở attempt 1, `handle` không bao giờ được gọi.
     it('fails a job with an invalid payload immediately, without retrying', async () => {
       const app = await createApp('worker');
       apps.push(app);
@@ -197,6 +206,7 @@ describe('Job queue (e2e)', () => {
       ).rejects.toThrow();
     });
 
+    // Một job lỗi không được làm sập worker; job sau vẫn được xử lý.
     it('survives a failing job and keeps processing the next ones', async () => {
       const app = await createApp('worker');
       apps.push(app);
@@ -271,6 +281,7 @@ describe('Queue demo endpoint (e2e)', () => {
 
   const body = () => ({ key: randomUUID(), message: 'hello' });
 
+  // Ca bị từ chối: không token -> 401, token khách hàng (không phải ADMIN) -> 403.
   it('rejects anonymous callers (401) and non-admins (403)', async () => {
     await request(http).post(`${API}/admin/queue/demo-ping`).send(body()).expect(401);
     await request(http)
@@ -280,6 +291,7 @@ describe('Queue demo endpoint (e2e)', () => {
       .expect(403);
   });
 
+  // Gửi cùng key hai lần vẫn chỉ có đúng một job chờ trong queue.
   it('accepts a demo ping from an admin and enqueues one job per key', async () => {
     const payload = body();
     const send = () =>
@@ -310,6 +322,7 @@ describe('Queue demo endpoint (e2e)', () => {
       .expect(400);
   });
 
+  // /health/ready phải có chỉ báo `queue` (xem `HealthController.queue`).
   it('reports the queue connection in the readiness probe', async () => {
     const ready = await request(http).get('/health/ready').expect(200);
     expect(ready.body.info).toMatchObject({ queue: { status: 'up' } });

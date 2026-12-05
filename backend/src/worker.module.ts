@@ -26,6 +26,7 @@ class IdentityEventsLogger {
  */
 @Module({
   // Each module that owns processors is imported here; the WorkerHost (CoreModule) starts them.
+  // Process worker phải import module nào có processor thì job của module đó mới được xử lý.
   imports: [CoreModule, QueueDemoModule],
   providers: [OutboxRelay, IdentityEventsLogger],
 })

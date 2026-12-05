@@ -21,6 +21,8 @@ import { PrismaService } from './prisma/prisma.service';
     ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
     LoggerModule,
     RedisModule,
+    // Hàng đợi job (HC-86): nạp ở kernel nên cả api (để enqueue) lẫn worker (để xử lý) đều có;
+    // WorkerHost bên trong tự bật Worker chỉ khi APP_ROLE=worker.
     QueueModule.forRoot(),
     EventEmitterModule.forRoot({ wildcard: false }),
   ],

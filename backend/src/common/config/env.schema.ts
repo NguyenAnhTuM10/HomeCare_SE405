@@ -38,6 +38,7 @@ export const envSchema = z
     /** Worker: how often the outbox relay polls, in ms */
     OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1000),
     /** Redis key prefix of every BullMQ queue (separates environments sharing one Redis) */
+    // Hai biến của hàng đợi job (HC-86): tiền tố khóa Redis và số lần thử mặc định. Cả hai có mặc định nên không bắt buộc cấu hình.
     QUEUE_PREFIX: z.string().min(1).default('homecare'),
     /** Attempts per job (first run + retries) unless a queue overrides it; backoff is exponential from 1s */
     QUEUE_DEFAULT_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),

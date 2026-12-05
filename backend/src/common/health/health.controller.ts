@@ -57,6 +57,9 @@ export class HealthController {
     }
   }
 
+  // Probe readiness của hàng đợi (HC-86): PING bằng connection riêng của BullMQ. Redis queue hỏng thì
+  // /health/ready trả lỗi và Nginx ngừng chuyển request tới replica này. Dùng connection BullMQ,
+  // không dùng REDIS thường, để phát hiện đúng lỗi của kênh queue.
   private async queue() {
     const probe = this.indicators.check('queue');
     try {

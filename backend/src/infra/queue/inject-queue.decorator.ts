@@ -1,3 +1,6 @@
+/**
+ * Decorator viết tắt để inject `Queue` đã đăng ký bằng `registerQueue` (HC-86, PR #38).
+ */
 import { Inject } from '@nestjs/common';
 import { getQueueToken } from './queue.constants';
 

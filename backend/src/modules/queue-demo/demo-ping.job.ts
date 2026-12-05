@@ -1,3 +1,7 @@
+/**
+ * Khai báo job `demo.ping` của module ví dụ (HC-86, PR #38): tên queue, tên job, schema payload.
+ * Controller (enqueue) và processor (xử lý) cùng dùng hợp đồng này.
+ */
 import { z } from 'zod';
 import { defineJob } from '../../infra/queue';
 
