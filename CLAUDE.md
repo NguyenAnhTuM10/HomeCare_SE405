@@ -37,21 +37,20 @@ pnpm obs:up                  # + Prometheus :9090, Grafana :3001
 
 1. **Module boundaries.** Business code lives in `backend/src/modules/<module>/`. Other modules import it **only via its `index.ts`**; `common/` + `infra/` (shared kernel) never import modules. ESLint enforces this. Never query another module's tables — call its service or consume its events.
 2. **Server is the source of truth.** Clients send ids, never prices/amounts/status/owner ids. Prices are computed from catalog rows; status changes go through the module's state table (`<module>.state.ts`).
-3. **Auth by default.** Global guards: Throttler → JwtAuthGuard → RolesGuard. Use `@Public()` only deliberately, `@Roles(...)` for privileged routes, `@CurrentUser()` for the caller. Every query on user-owned data filters by owner (IDOR).
+3. **Auth by default.** Global guards: Throttler → JwtAuthGuard → RolesGuard. Every route declares exactly one of `@Public()` (also listed in `PUBLIC_ROUTES`), `@Authenticated()` or `@Roles(...)`; an undeclared route is refused (403) and fails the route-inventory test. `@CurrentUser()` for the caller. User-owned data is read through `findOwnedById(id, userId)` and answers 404 for other people's rows (IDOR). Money-creating POSTs use `@Idempotent('<scope>')`.
 4. **Validation.** zod schemas (`.strict()`) in `packages/shared`, used via `createZodDto`. Errors: throw `AppException` with an `ErrorCode`; clients branch on `code`.
 5. **Consistency.** State change + history + `AuditService.record(..., tx)` + `OutboxService.enqueue(tx, ...)` in one `prisma.$transaction`. Event handlers are idempotent (at-least-once). Money-creating POSTs need `Idempotency-Key`.
 6. **Stateless replicas.** No in-memory state that must be shared (sessions, rate limits, socket rooms): use Postgres/Redis. Socket.IO uses the Redis adapter, clients `transports: ['websocket']`.
 7. **Migrations** are backward compatible (expand → migrate → contract); never edit a merged migration.
 8. **Secrets** never in code, logs or commits. `.env` is git-ignored; production refuses dev secrets.
 
-Reference implementation for all of the above: `backend/src/modules/identity` + `backend/test/auth.e2e-spec.ts`.
+**Module layout (Spring-style layers): [docs/architecture/module-layout.md](docs/architecture/module-layout.md).** New modules use `controller/ dto/ service/ domain/ repository/ mapper/ client/ listener/ processor/` (only the folders they need); only `repository/` touches Prisma. Reference: `backend/src/modules/catalog`. Older modules (`identity`, `realtime`) keep their flat layout until their owners move them.
 
 ## Conventions
 
 - **Clients.** Customers and technicians use the Expo app (`mobile/`); the web is for admins only. The web customer/technician screens (`frontend/src/features`, `layouts/CustomerLayout.jsx`, still on mock data in `frontend/src/mocks`) are **frozen**: do not wire or edit them; they stay, with `legacy/`, as the UI reference. Design endpoints for the app; they do not have to match the mock shapes.
 - **UI = the prototype.** App screens match the prototype at least 90% (colours, fonts, icons, wording; phone layout allowed). Never upgrade Tailwind (3.4.19) or lucide (1.71.0) on web or app. New web screens (admin console) reuse the same visual language.
-- Code, identifiers, commits: English. UI text, user-facing error messages, docs: Vietnamese.
-- Branches: start from `dev`, name `feat/<module>-<topic>` / `fix/...` / `chore/...`, open the PR **into `dev`** (staging). Only a release PR `dev → main` or `hotfix/*` may target `main` (CI job "Branch policy" enforces it). See ADR-0007.
+- Code, identifiers, commits: English. UI text, user-facing error messages, docs: Vietnamese.- Branches: start from `dev`, name `feat/<module>-<topic>` / `fix/...` / `chore/...`, open the PR **into `dev`** (staging). Only a release PR `dev → main` or `hotfix/*` may target `main` (CI job "Branch policy" enforces it). See ADR-0007.
 - Conventional Commits; PR template checklist must be satisfied. No AI co-author trailers in commits.
 - Money = `Int` VND. Ids = UUID v7. Times = `timestamptz`.
 - Web: access token in memory only (`frontend/src/lib/api-client.ts`); never localStorage.
