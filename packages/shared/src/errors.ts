@@ -16,6 +16,8 @@ export const ErrorCode = {
   AUTH_ACCOUNT_LOCKED: 'AUTH_ACCOUNT_LOCKED',
   AUTH_REFRESH_INVALID: 'AUTH_REFRESH_INVALID',
   AUTH_REFRESH_REUSED: 'AUTH_REFRESH_REUSED',
+
+  CATALOG_SERVICE_NOT_FOUND: 'CATALOG_SERVICE_NOT_FOUND',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
