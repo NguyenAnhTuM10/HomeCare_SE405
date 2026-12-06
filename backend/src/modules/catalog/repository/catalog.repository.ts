@@ -14,6 +14,7 @@ import type {
  * Layer repository của catalog (HC-17, PR #37, Repository pattern): chỗ DUY NHẤT trong module nói chuyện với Prisma
  * (quy tắc module-layout), nên đổi cách lưu dữ liệu chỉ sửa ở đây, service/controller không biết ORM.
  * Chỉ đọc, trả về row thô; chuyển thành DTO là việc của mapper. Được CatalogService gọi.
+ * HC-29: thêm 3 hàm đọc cho báo giá (add-on theo danh sách id, mức khẩn theo id, voucher theo mã).
  */
 
 /** The only place in the catalog module that talks to Prisma. Returns raw rows, never DTOs. */
@@ -36,6 +37,23 @@ export class CatalogRepository {
 
   findActiveAddOns(): Promise<AddOn[]> {
     return this.prisma.addOn.findMany({ where: { isActive: true }, orderBy: { price: 'asc' } });
+  }
+
+  // HC-29: chỉ add-on ĐANG BÁN theo danh sách id. Id không tồn tại hoặc đã tắt đơn giản là không có trong kết quả;
+  // domain so số lượng tìm thấy với số id yêu cầu để phát hiện.
+  findActiveAddOnsByIds(ids: string[]): Promise<AddOn[]> {
+    return this.prisma.addOn.findMany({ where: { id: { in: ids }, isActive: true } });
+  }
+
+  // HC-29: một mức khẩn đang áp dụng; đã tắt hoặc sai id đều trả null.
+  findActiveRepairUrgencyById(id: string): Promise<RepairUrgency | null> {
+    return this.prisma.repairUrgency.findFirst({ where: { id, isActive: true } });
+  }
+
+  // HC-29: tìm voucher theo mã, KHÔNG lọc thời gian/lượt dùng ở đây: để domain (isVoucherRedeemable) quyết định
+  // và báo đúng lý do (hết hạn/hết lượt). `code` là unique, so khớp đúng như lưu (phân biệt hoa/thường theo DB).
+  findVoucherByCode(code: string): Promise<Voucher | null> {
+    return this.prisma.voucher.findUnique({ where: { code } });
   }
 
   /**
