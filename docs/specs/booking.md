@@ -32,6 +32,23 @@ await transitions.transition(
 
 Actor lấy từ danh tính đã xác thực; SYSTEM chỉ dành cho tác vụ nội bộ. Context do service server tạo, không bind từ request. Khi có tx, lỗi phải được truyền ra để caller rollback; khi không có tx, service tự mở transaction. expectedVersion tùy chọn giúp caller từ chối dữ liệu cũ; updateMany luôn kiểm tra version đọc trong transaction.
 
+### Truy vấn cho module khác
+
+Technician availability (HC-31) import `BookingQueryService` từ `modules/booking/index.ts` để lấy danh sách KTV đang bận theo hợp đồng HC-33 vòng 1.
+
+```ts
+findTechnicianIdsWithOverlappingBookings(
+  technicianIds: string[],
+  scheduledStart: Date,
+  scheduledEnd: Date,
+  tx?: DbClient,
+): Promise<string[]>
+```
+
+Kết quả gồm các ID duy nhất trong danh sách ứng viên có booking ở trạng thái `ASSIGNED`, `EN_ROUTE`, `ARRIVED`, `IN_PROGRESS` hoặc `WORK_DONE`. Hai khung giờ nửa mở `[bắt đầu, kết thúc)` giao nhau khi giờ bắt đầu của booking nhỏ hơn giờ kết thúc cần kiểm và giờ kết thúc của booking lớn hơn giờ bắt đầu cần kiểm. Hai lịch chỉ chạm mốc giờ có thể đặt nối tiếp nhau. [Luồng nghiệp vụ, mục 4 và 5.3 (BKG-4)](luong-nghiep-vu.md)
+
+Danh sách ứng viên rỗng trả `[]` ngay. Khi có ứng viên, giờ kết thúc phải sau giờ bắt đầu, nếu sai trả `AppException` 400 với mã `VALIDATION_FAILED`.
+
 ## 5. Dữ liệu
 
 Migration 20261205100000_booking_state_machine thay enum BookingStatus: PENDING_PAYMENT/CONFIRMED_CASH/PAID → PENDING_DISPATCH; EXPIRED → CANCELLED, áp dụng cả lịch sử. Thêm paymentStatus (UNPAID mặc định), cancelReasonCode, preferredTechnicianId, deviceId; paymentMethod nullable. Hai UUID mới không có FK sang module khác.
