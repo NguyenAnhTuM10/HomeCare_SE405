@@ -1,7 +1,8 @@
 import type { INestApplicationContext } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
+import { IoAdapter } from '@nestjs/platform-socket.io';
 import Redis, { RedisOptions } from 'ioredis';
-import { RedisIoAdapter } from './redis-io.adapter';
+import { MAX_SOCKET_PACKET_BYTES, RedisIoAdapter } from './redis-io.adapter';
 
 /** Real ioredis clients pointed at a port nothing listens on: a Redis outage. */
 describe('RedisIoAdapter while Redis is unreachable', () => {
@@ -46,5 +47,19 @@ describe('RedisIoAdapter while Redis is unreachable', () => {
     void sub!.psubscribe('pattern*');
 
     await expect(adapter.dispose()).resolves.toBeUndefined();
+  });
+
+  it('caps the size of packets clients may send', () => {
+    const server = { adapter: jest.fn(), use: jest.fn() };
+    const create = jest
+      .spyOn(IoAdapter.prototype, 'createIOServer')
+      .mockReturnValue(server as never);
+
+    adapter.createIOServer(0, {});
+
+    expect(create).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({ maxHttpBufferSize: MAX_SOCKET_PACKET_BYTES }),
+    );
   });
 });
