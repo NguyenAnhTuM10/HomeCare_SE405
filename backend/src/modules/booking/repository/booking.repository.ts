@@ -1,12 +1,12 @@
 /**
  * Layer repository (HC-18, HC-33): REPOSITORY pattern, nơi duy nhất của module booking chạm Prisma.
- * BookingCommandService (tạo booking), BookingQueryService (đọc, gồm lịch bận HC-31 và thanh toán HC-36) và
+ * BookingCommandService (tạo), BookingQueryService (danh sách, chi tiết, lịch bận HC-31, thanh toán HC-36) và
  * BookingTransitionService gọi vào đây. Có tx thì chạy trong transaction của caller để ghi đồng bộ với
  * lịch sử, audit và outbox; không có tx thì dùng client thường.
  */
 import { Injectable } from '@nestjs/common';
 import type { BookingStatus } from '@homecare/shared';
-import type { Booking, Prisma } from '../../../generated/prisma/client';
+import { Prisma, type Booking } from '../../../generated/prisma/client';
 import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES, type ActorKind } from '../domain/booking.state';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 
@@ -14,6 +14,28 @@ const detailRelations = {
   addOns: { orderBy: { addOnId: 'asc' } },
 } as const satisfies Prisma.BookingInclude;
 export type BookingDetailRow = Prisma.BookingGetPayload<{ include: typeof detailRelations }>;
+
+// Repository chỉ chọn trường cho thẻ lịch và serviceId để service tra tên qua catalog.
+export type BookingListRow = Pick<
+  Booking,
+  | 'id'
+  | 'code'
+  | 'status'
+  | 'paymentStatus'
+  | 'serviceId'
+  | 'scheduledStart'
+  | 'scheduledEnd'
+  | 'addressSnapshot'
+  | 'total'
+  | 'createdAt'
+>;
+
+type BookingPageCriteria = {
+  statuses: readonly BookingStatus[];
+  order: 'asc' | 'desc';
+  limit: number;
+  cursor?: string;
+};
 
 @Injectable()
 export class BookingRepository {
@@ -30,6 +52,50 @@ export class BookingRepository {
       where: { id, customerId },
       include: detailRelations,
     });
+  }
+
+  async findOwnedPage(
+    customerId: string,
+    { statuses, order, limit, cursor }: BookingPageCriteria,
+    tx?: DbClient,
+  ): Promise<BookingListRow[] | null> {
+    const tabStatuses = Prisma.join(
+      statuses.map((status) => Prisma.sql`${status}::"BookingStatus"`),
+    );
+    const direction = order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    const comparison = order === 'asc' ? Prisma.sql`>=` : Prisma.sql`<=`;
+
+    // [QUAN TRỌNG] Tìm cursor theo đúng khách và tab (CLAUDE.md quy tắc 3, chống IDOR).
+    // Keyset so cặp (giờ, id) thay vì dịch vị trí theo offset. ID giữ thứ tự khi trùng giờ hẹn.
+    // Giải cursor và đọc trang trong cùng câu SQL để dùng chung snapshot kể cả khi lịch đang đổi tab.
+    const fromCursor = cursor
+      ? Prisma.sql`AND (booking.scheduled_start, booking.id) ${comparison} (
+          SELECT anchor.scheduled_start, anchor.id
+          FROM bookings AS anchor
+          WHERE anchor.id = ${cursor}::uuid
+            AND anchor.customer_id = ${customerId}::uuid
+            AND anchor.status IN (${tabStatuses})
+        )`
+      : Prisma.empty;
+
+    // [QUAN TRỌNG] WHERE luôn lọc customer_id, kể cả trang có cursor (CLAUDE.md quy tắc 3).
+    // Đọc thêm một mục để biết còn trang sau. Nếu có cursor thì đọc kèm mốc ở đầu để xác nhận mốc hợp lệ.
+    const rows = await (tx ?? this.prisma).$queryRaw<BookingListRow[]>`
+      SELECT booking.id, booking.code, booking.status, booking.payment_status AS "paymentStatus",
+             booking.service_id AS "serviceId", booking.scheduled_start AS "scheduledStart",
+             booking.scheduled_end AS "scheduledEnd", booking.address_snapshot AS "addressSnapshot",
+             booking.total, booking.created_at AS "createdAt"
+      FROM bookings AS booking
+      WHERE booking.customer_id = ${customerId}::uuid
+        AND booking.status IN (${tabStatuses})
+        ${fromCursor}
+      ORDER BY booking.scheduled_start ${direction}, booking.id ${direction}
+      LIMIT ${limit + 1 + (cursor ? 1 : 0)}
+    `;
+
+    // Cursor hợp lệ ở cuối tab vẫn có dòng mốc. Bỏ mốc để trang kế tiếp không lặp lại lịch.
+    if (!cursor) return rows;
+    return rows.length === 0 ? null : rows.slice(1);
   }
 
   // Đọc theo id, không lọc chủ sở hữu: chỉ dùng nội bộ (service/job hệ thống), KHÔNG dùng cho request của khách.

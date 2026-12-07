@@ -1,14 +1,96 @@
 // Unit test BookingQueryService (HC-18, PR #36): khóa dòng trước khi đọc, trả object phẳng, 404 khi không có.
-// HC-33 vòng 1: kiểm hợp đồng đọc lịch bận cho HC-31 bằng Repository giả lập.
+// HC-33: kiểm lịch bận cho HC-31 và số lượt đọc khi phân trang lịch của khách bằng mock.
 import { HttpStatus } from '@nestjs/common';
+import { BookingStatus, type ListBookingsQuery } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import type { CatalogService } from '../../catalog';
-import type { BookingRepository } from '../repository/booking.repository';
+import type { BookingListRow, BookingRepository } from '../repository/booking.repository';
 import { BookingQueryService } from './booking-query.service';
 
 // HC-33 thêm catalog cho chi tiết HTTP; hai ca đọc ngữ cảnh nội bộ vẫn chỉ cần booking repository.
 const catalog = {} as CatalogService;
+
+describe('BookingQueryService.listOwned', () => {
+  const start = new Date('2026-12-06T08:00:00Z');
+  const cleaning = { id: 's1', title: 'Vệ sinh', domain: 'CLEANING' as const };
+  const repair = { id: 's2', title: 'Sửa chữa', domain: 'REPAIR' as const };
+  const query: ListBookingsQuery = { tab: 'upcoming', limit: 3 };
+
+  // Cùng một dịch vụ xuất hiện nhiều lần để phát hiện cách tra từng booking thay vì tra theo lô.
+  function bookingRow(id: string, serviceId: string = cleaning.id): BookingListRow {
+    return {
+      id,
+      serviceId,
+      code: `HC-${id}`,
+      status: 'PENDING_DISPATCH',
+      paymentStatus: 'UNPAID',
+      scheduledStart: start,
+      scheduledEnd: new Date('2026-12-06T09:00:00Z'),
+      addressSnapshot: { label: 'Nhà', line1: '12 Nguyễn Du', district: 'Quận 1' },
+      total: 180_000,
+      createdAt: start,
+    };
+  }
+
+  function setup(rows: BookingListRow[] | null) {
+    const findOwnedPage = jest.fn(async () => rows);
+    const getServiceSummaries = jest.fn(async () => [repair, cleaning]);
+    const bookings = { findOwnedPage } as unknown as BookingRepository;
+    const catalog = { getServiceSummaries } as unknown as CatalogService;
+    return {
+      service: new BookingQueryService(bookings, catalog),
+      findOwnedPage,
+      getServiceSummaries,
+    };
+  }
+
+  // Mỗi trang đọc booking một lần và chỉ tra catalog theo ID duy nhất của các mục thực trả.
+  it('reads one owned page and batches only the services shown on that page', async () => {
+    const { service, findOwnedPage, getServiceSummaries } = setup([
+      bookingRow('b1'),
+      bookingRow('b2', repair.id),
+      { ...bookingRow('b3'), addressSnapshot: {} },
+      bookingRow('b4', 'lookahead-service'),
+    ]);
+
+    const result = await service.listOwned('c1', query);
+
+    expect(findOwnedPage).toHaveBeenCalledTimes(1);
+    expect(findOwnedPage).toHaveBeenCalledWith('c1', {
+      statuses: [BookingStatus.PENDING_DISPATCH, BookingStatus.ASSIGNED],
+      order: 'asc',
+      limit: query.limit,
+    });
+    expect(getServiceSummaries).toHaveBeenCalledTimes(1);
+    expect(getServiceSummaries).toHaveBeenCalledWith([cleaning.id, repair.id]);
+    expect(result.nextCursor).toBe('b3');
+    expect(result.items.map(({ id, service }) => [id, service.id])).toEqual([
+      ['b1', cleaning.id],
+      ['b2', repair.id],
+      ['b3', cleaning.id],
+    ]);
+    expect(result.items[0]?.address).toEqual({ label: 'Nhà', line1: '12 Nguyễn Du' });
+    expect(result.items[2]?.address).toEqual({ label: null, line1: null });
+  });
+
+  // Trang rỗng kết thúc phân trang và không cần tra dịch vụ.
+  it('returns an empty page without querying catalog', async () => {
+    const { service, getServiceSummaries } = setup([]);
+    await expect(service.listOwned('c1', query)).resolves.toEqual({ items: [], nextCursor: null });
+    expect(getServiceSummaries).not.toHaveBeenCalled();
+  });
+
+  // Cursor ngoài phạm vi được trả cùng lỗi 400 và dừng trước bước đọc catalog (chống IDOR).
+  it('rejects an invalid cursor without querying catalog', async () => {
+    const { service, getServiceSummaries } = setup(null);
+    await expect(service.listOwned('c1', { ...query, cursor: 'b1' })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      status: HttpStatus.BAD_REQUEST,
+    });
+    expect(getServiceSummaries).not.toHaveBeenCalled();
+  });
+});
 
 describe('BookingQueryService.getWorkflowContext', () => {
   const tx = {} as DbClient;

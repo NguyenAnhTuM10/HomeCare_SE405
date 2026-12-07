@@ -1,22 +1,25 @@
 /**
  * Layer service (HC-18, HC-33): các use case ĐỌC booking, cho BookingController và module khác qua index.ts.
  * Tách khỏi BookingTransitionService (chỉ lo đổi trạng thái) và BookingCommandService (tạo) để mỗi service một việc.
- * Ai gọi: BookingController (chi tiết của khách, HC-33); technician/dispatch (HC-35) đọc ngữ cảnh trước khi chuyển
+ * Ai gọi: BookingController (danh sách và chi tiết của khách, HC-33); technician/dispatch (HC-35) đọc ngữ cảnh trước khi chuyển
  * trạng thái trong CÙNG transaction; support (HC-45: chat); technician availability (HC-31) đọc lịch bận của KTV.
  * HC-36: payments đọc tổng và quyền sở hữu từ đây, khóa booking khi mở giao dịch.
- * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho màn chi tiết).
+ * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết).
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   ErrorCode,
+  TAB_STATUSES,
   type BookingDetail,
+  type BookingListResponse,
   type BookingStatus,
+  type ListBookingsQuery,
   type ServiceDomain,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
-import { toBookingDetail } from '../mapper/booking.mapper';
+import { toBookingDetail, toBookingListItem } from '../mapper/booking.mapper';
 import { BookingRepository } from '../repository/booking.repository';
 
 /** What another module needs to prepare a booking transition — nothing more (no address, no prices). */
@@ -63,6 +66,44 @@ export class BookingQueryService {
   // HC-36: đọc chi tiết payment chỉ cần xác minh quyền, không cần lấy giá hoặc khóa booking.
   async isOwnedByCustomer(bookingId: string, customerId: string): Promise<boolean> {
     return (await this.bookings.findOwnedPaymentContext(bookingId, customerId)) !== null;
+  }
+
+  async listOwned(customerId: string, query: ListBookingsQuery): Promise<BookingListResponse> {
+    // Tab đang xử lý ưu tiên giờ hẹn sớm nhất; tab đã kết thúc ưu tiên lịch gần đây nhất.
+    const order = query.tab === 'upcoming' || query.tab === 'active' ? 'asc' : 'desc';
+    const rows = await this.bookings.findOwnedPage(customerId, {
+      statuses: TAB_STATUSES[query.tab],
+      order,
+      limit: query.limit,
+      cursor: query.cursor,
+    });
+
+    // Cursor không tồn tại, khác khách hoặc khác tab có cùng lỗi để không lộ sự tồn tại (chống IDOR).
+    if (!rows) {
+      throw new AppException(
+        ErrorCode.VALIDATION_FAILED,
+        'Vị trí phân trang không hợp lệ',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (rows.length === 0) return { items: [], nextCursor: null };
+
+    // Mục đọc dư chỉ dùng để biết còn trang. Tra catalog một lần cho các ID duy nhất sẽ trả (quy tắc 1).
+    const page = rows.slice(0, query.limit);
+    const serviceIds = [...new Set(page.map((row) => row.serviceId))];
+    const summaries = await this.catalog.getServiceSummaries(serviceIds);
+    const summaryById = new Map(summaries.map((summary) => [summary.id, summary]));
+    const items = page.map((row) => {
+      const summary = summaryById.get(row.serviceId);
+      // Khóa ngoại bảo đảm có dịch vụ. Nếu dữ liệu đổi giữa hai lượt đọc, báo lỗi thay vì trả thiếu lịch.
+      if (!summary) throw AppException.notFound('Không tìm thấy dịch vụ của lịch đặt');
+      return toBookingListItem(row, summary);
+    });
+
+    return {
+      items,
+      nextCursor: rows.length > query.limit ? items[items.length - 1].id : null,
+    };
   }
 
   // CLAUDE.md quy tắc 3: thiếu hoặc không sở hữu đều trả 404 để người khác không dò được id booking.

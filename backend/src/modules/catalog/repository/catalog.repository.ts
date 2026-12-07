@@ -13,9 +13,12 @@ import type {
 /**
  * Layer repository của catalog (HC-17, PR #37, Repository pattern): chỗ DUY NHẤT trong module nói chuyện với Prisma
  * (quy tắc module-layout), nên đổi cách lưu dữ liệu chỉ sửa ở đây, service/controller không biết ORM.
- * CatalogService gọi để đọc dữ liệu báo giá (HC-29) và giữ lượt voucher trong transaction đặt lịch (HC-33).
+ * CatalogService gọi để đọc dữ liệu báo giá (HC-29), tóm tắt dịch vụ và giữ lượt voucher (HC-33).
  * Repository trả dữ liệu thô hoặc số dòng cập nhật để service xử lý nghiệp vụ.
  */
+
+// Danh sách và chi tiết booking cùng cần đúng ba trường để nhận diện dịch vụ (HC-33).
+const serviceSummarySelect = { id: true, title: true, domain: true } as const;
 
 /** The only place in the catalog module that talks to Prisma. Returns raw rows, never DTOs. */
 @Injectable()
@@ -39,7 +42,15 @@ export class CatalogRepository {
   getServiceSummary(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).service.findUniqueOrThrow({
       where: { id },
-      select: { id: true, title: true, domain: true },
+      select: serviceSummarySelect,
+    });
+  }
+
+  // Gom các ID của trang vào một truy vấn để tránh N+1 và vẫn đọc được dịch vụ đã ngừng bán.
+  getServiceSummaries(ids: string[], tx?: DbClient) {
+    return (tx ?? this.prisma).service.findMany({
+      where: { id: { in: ids } },
+      select: serviceSummarySelect,
     });
   }
 

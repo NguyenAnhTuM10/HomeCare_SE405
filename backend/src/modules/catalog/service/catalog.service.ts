@@ -22,7 +22,7 @@ import { computeQuote, QuoteError } from '../domain/quote.calculator';
 
 /**
  * Layer service của catalog (HC-17, HC-29, HC-33): CatalogController gọi các use case đọc và báo giá.
- * Booking gọi qua index.ts để dùng chung báo giá, đọc thông tin dịch vụ và giữ lượt voucher.
+ * Booking gọi qua index.ts để báo giá, đọc tóm tắt một dịch vụ hoặc theo lô và giữ lượt voucher.
  * Service điều phối CatalogRepository, Policy và Mapper theo CLAUDE.md quy tắc 1.
  */
 @Injectable()
@@ -80,6 +80,11 @@ export class CatalogService {
   // Chi tiết booking dùng thông tin catalog ngay cả khi dịch vụ không còn nhận đặt (HC-33).
   getServiceSummary(id: string) {
     return this.repo.getServiceSummary(id);
+  }
+
+  // Danh sách booking đọc theo lô qua CatalogService để catalog giữ quyền truy vấn bảng dịch vụ.
+  getServiceSummaries(ids: string[]) {
+    return this.repo.getServiceSummaries(ids);
   }
 
   // BKG-2: báo giá đã kiểm voucher bằng Policy, còn giữ lượt phải xác nhận bằng kết quả UPDATE trong tx của booking.
