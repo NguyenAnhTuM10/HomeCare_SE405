@@ -35,6 +35,10 @@ export const ServerEvent = {
   TECHNICIAN_LOCATION: 'technician.location',
   NOTIFICATION_CREATED: 'notification.created',
   DISPATCH_OFFER: 'dispatch.offer',
+  /** New booking chat message (`ChatMessage`), sent to both participants' `user` rooms */
+  CHAT_MESSAGE_CREATED: 'chat.message_created',
+  /** Read receipt (`ChatReadEvent`), sent to both participants' `user` rooms */
+  CHAT_READ: 'chat.read',
 } as const;
 export type ServerEvent = (typeof ServerEvent)[keyof typeof ServerEvent];
 
