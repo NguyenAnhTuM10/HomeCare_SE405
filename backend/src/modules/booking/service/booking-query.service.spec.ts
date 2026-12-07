@@ -3,8 +3,12 @@
 import { HttpStatus } from '@nestjs/common';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
+import type { CatalogService } from '../../catalog';
 import type { BookingRepository } from '../repository/booking.repository';
 import { BookingQueryService } from './booking-query.service';
+
+// HC-33 thêm catalog cho chi tiết HTTP; hai ca đọc ngữ cảnh nội bộ vẫn chỉ cần booking repository.
+const catalog = {} as CatalogService;
 
 describe('BookingQueryService.getWorkflowContext', () => {
   const tx = {} as DbClient;
@@ -29,7 +33,7 @@ describe('BookingQueryService.getWorkflowContext', () => {
         return found;
       }),
     } as unknown as BookingRepository;
-    return { service: new BookingQueryService(repo), repo, calls };
+    return { service: new BookingQueryService(repo, catalog), repo, calls };
   }
 
   // Mặc định khóa dòng TRƯỚC khi đọc, trong transaction của caller.
@@ -71,7 +75,7 @@ describe('BookingQueryService.getChatContext', () => {
 
   function setup(found: object | null) {
     const repo = { findChatContext: jest.fn(async () => found) } as unknown as BookingRepository;
-    return new BookingQueryService(repo);
+    return new BookingQueryService(repo, catalog);
   }
 
   it('returns who is in the chat and when the booking ended', async () => {
@@ -121,7 +125,10 @@ describe('BookingQueryService.findTechnicianIdsWithOverlappingBookings', () => {
   function setup(overlappingTechnicianIds: string[] = []) {
     const findTechnicianIdsWithOverlappingBookings = jest.fn(async () => overlappingTechnicianIds);
     const repo = { findTechnicianIdsWithOverlappingBookings } as unknown as BookingRepository;
-    return { service: new BookingQueryService(repo), findTechnicianIdsWithOverlappingBookings };
+    return {
+      service: new BookingQueryService(repo, catalog),
+      findTechnicianIdsWithOverlappingBookings,
+    };
   }
 
   // Hết ứng viên sau khi lọc thì trả ngay, tránh một lượt truy vấn DB.

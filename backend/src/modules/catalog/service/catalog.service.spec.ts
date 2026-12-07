@@ -70,14 +70,21 @@ describe('CatalogService.quote', () => {
     { key: 'REPAIR_WARRANTY_RATE_BP', value: 800 },
     { key: 'REPAIR_WARRANTY_DAYS', value: 14 },
   ];
-  const cleaningService = { id: ID(1), domain: 'CLEANING', title: 'Vệ sinh', basePrice: 180_000 };
+  const cleaningService = {
+    id: ID(1),
+    domain: 'CLEANING',
+    title: 'Vệ sinh',
+    basePrice: 180_000,
+    durationMin: 75,
+  };
   const build = (repo: Record<string, jest.Mock>) =>
     new CatalogService({
       findSettings: jest.fn().mockResolvedValue(settings),
       ...repo,
     } as unknown as CatalogRepository);
 
-  it('computes CLEANING with add-ons and a FIXED voucher (G 245000, D 30000, T 230000)', async () => {
+  // HC-33: giá và thời lượng dùng để tạo booking phải lấy từ cùng dữ liệu của báo giá.
+  it('computes CLEANING and includes the server-side snapshots for booking', async () => {
     const service = build({
       findActiveServiceById: jest.fn().mockResolvedValue(cleaningService),
       findActiveAddOnsByIds: jest.fn().mockResolvedValue([
@@ -97,6 +104,14 @@ describe('CatalogService.quote', () => {
       platformFee: 15_000,
       discount: 30_000,
       total: 230_000,
+      booking: {
+        service: { id: ID(1), domain: 'CLEANING', title: 'Vệ sinh' },
+        durationMin: 75,
+        addOns: [
+          { addOnId: ID(10), price: 20_000 },
+          { addOnId: ID(11), price: 45_000 },
+        ],
+      },
     });
   });
 
