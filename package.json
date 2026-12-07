@@ -13,6 +13,7 @@
     "dev": "pnpm --parallel --filter @homecare/shared --filter @homecare/backend --filter @homecare/frontend dev",
     "dev:backend": "pnpm --filter @homecare/backend dev",
     "dev:frontend": "pnpm --filter @homecare/frontend dev",
+    "sandbox:dev": "pnpm --filter @homecare/payment-sandbox dev",
     "build": "pnpm -r build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

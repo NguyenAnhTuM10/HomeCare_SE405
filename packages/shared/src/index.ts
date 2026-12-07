@@ -7,3 +7,5 @@ export * from './booking';
 export * from './catalog';
 export * from './technician';
 export * from './notifications';
+// HC-19 và HC-36 dùng chung chữ ký VNPay theo ADR-0003.
+export * from './vnpay';
