@@ -16,13 +16,16 @@ export function readPaymentRequest(
   query: URLSearchParams,
   config: SandboxConfig,
 ): PaymentRequest | undefined {
-  const params: Record<string, string> = {};
   // [QUAN TRỌNG] Mỗi khóa VNPay chỉ có một giá trị để bên ký và bên đọc hiểu giống nhau.
+  // Gom vào Map rồi mới tạo object bằng Object.fromEntries: tên khóa do người dùng gửi không bao giờ được
+  // gán trực tiếp vào object thường, nên không thể ghi đè prototype (CodeQL js/remote-property-injection).
+  const entries = new Map<string, string>();
   for (const [key, value] of query) {
     if (!key.startsWith('vnp_')) continue;
-    if (Object.hasOwn(params, key)) return undefined;
-    params[key] = value;
+    if (entries.has(key)) return undefined;
+    entries.set(key, value);
   }
+  const params: Record<string, string> = Object.fromEntries(entries);
   if (!verifyVnpSignature(params, config.hashSecret)) return undefined;
 
   const {
