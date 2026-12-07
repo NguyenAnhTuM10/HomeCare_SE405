@@ -20,10 +20,10 @@ Khách tạo booking ở PENDING_DISPATCH. KTV nhận, đi, đến, làm, báo x
 
 ## 4. API (hợp đồng)
 
-| Method | Path | Vai trò | Request | Response |
-| ------ | ---- | ------- | ------- | -------- |
-| POST | `/bookings` | `CUSTOMER` | Header `Idempotency-Key`. Body `createBookingRequestSchema` strict gồm `serviceId`, `addOnIds?` mặc định `[]`, `urgencyId?`, `addressId`, `scheduledStart` ISO datetime, `voucherCode?`, `preferredTechnicianId?`, `note?`. | 201 `BookingDetail` |
-| GET | `/bookings/:id` | `CUSTOMER` | `id` UUID trên path. | 200 `BookingDetail` |
+| Method | Path            | Vai trò    | Request                                                                                                                                                                                                                     | Response            |
+| ------ | --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| POST   | `/bookings`     | `CUSTOMER` | Header `Idempotency-Key`. Body `createBookingRequestSchema` strict gồm `serviceId`, `addOnIds?` mặc định `[]`, `urgencyId?`, `addressId`, `scheduledStart` ISO datetime, `voucherCode?`, `preferredTechnicianId?`, `note?`. | 201 `BookingDetail` |
+| GET    | `/bookings/:id` | `CUSTOMER` | `id` UUID trên path.                                                                                                                                                                                                        | 200 `BookingDetail` |
 
 `BookingDetail` gồm `id`, `code`, `status`, `paymentStatus`, `service` (`id`, `title`, `domain`), `scheduledStart`, `scheduledEnd`, `addressSnapshot`, `addOns` (`addOnId`, `price`), `serviceAmount`, `platformFee`, `discount`, `total`, `voucherCode`, `note`, `createdAt`. Thời điểm trả theo ISO UTC.
 
