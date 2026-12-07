@@ -1,12 +1,12 @@
 /**
  * Layer repository (HC-18, PR #36): REPOSITORY pattern, nơi duy nhất của module booking chạm Prisma.
- * BookingTransitionService gọi vào đây; domain không biết gì về DB. Mỗi hàm nhận tx? tùy chọn:
+ * BookingTransitionService và BookingQueryService (HC-33 vòng 1) gọi vào đây. Các hàm nhận tx? tùy chọn:
  * có tx thì chạy trong transaction của caller (đọc + ghi cùng một ảnh nhất quán), không có thì dùng client thường.
  */
 import { Injectable } from '@nestjs/common';
 import type { BookingStatus } from '@homecare/shared';
 import type { Booking, Prisma } from '../../../generated/prisma/client';
-import type { ActorKind } from '../domain/booking.state';
+import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES, type ActorKind } from '../domain/booking.state';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 
 /** The only place in the booking module that talks to Prisma. */
@@ -24,6 +24,30 @@ export class BookingRepository {
   // trả 404 chứ không phải 403: 403 sẽ lộ "id này có tồn tại", 404 thì kẻ dò id không phân biệt được (chống IDOR).
   findOwnedById(id: string, customerId: string, tx?: DbClient): Promise<Booking | null> {
     return (tx ?? this.prisma).booking.findFirst({ where: { id, customerId } });
+  }
+
+  async findTechnicianIdsWithOverlappingBookings(
+    technicianIds: string[],
+    scheduledStart: Date,
+    scheduledEnd: Date,
+    tx?: DbClient,
+  ): Promise<string[]> {
+    // [QUAN TRỌNG] BKG-4: lọc lịch giữ chỗ theo khoảng nửa mở [bắt đầu, kết thúc).
+    // Hai bất đẳng thức nghiêm ngặt cho phép đặt hai lịch nối tiếp tại cùng một mốc giờ.
+    // Repository chỉ lấy ID phân biệt để bên gọi đếm mỗi KTV bận một lần.
+    const rows = await (tx ?? this.prisma).booking.findMany({
+      where: {
+        technicianId: { in: technicianIds },
+        status: { in: [...TECHNICIAN_OCCUPYING_BOOKING_STATUSES] },
+        scheduledStart: { lt: scheduledEnd },
+        scheduledEnd: { gt: scheduledStart },
+      },
+      select: { technicianId: true },
+      distinct: ['technicianId'],
+    });
+
+    // Prisma vẫn dùng kiểu nullable của cột; bộ lọc `in` chỉ khớp các ID được truyền vào.
+    return rows.map(({ technicianId }) => technicianId).filter((id) => id !== null);
   }
 
   // Khóa bi quan (row lock) dòng booking tới hết transaction của caller: SELECT ... FOR UPDATE.

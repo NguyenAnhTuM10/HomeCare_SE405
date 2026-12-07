@@ -1,4 +1,6 @@
 // Unit test BookingQueryService (HC-18, PR #36): khóa dòng trước khi đọc, trả object phẳng, 404 khi không có.
+// HC-33 vòng 1: kiểm hợp đồng đọc lịch bận cho HC-31 bằng Repository giả lập.
+import { HttpStatus } from '@nestjs/common';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import type { BookingRepository } from '../repository/booking.repository';
@@ -109,5 +111,63 @@ describe('BookingQueryService.getChatContext', () => {
 
   it('answers null, not 404, when the booking does not exist', async () => {
     await expect(setup(null).getChatContext('missing')).resolves.toBeNull();
+  });
+});
+
+describe('BookingQueryService.findTechnicianIdsWithOverlappingBookings', () => {
+  const scheduledStart = new Date('2026-12-10T09:00:00Z');
+  const scheduledEnd = new Date('2026-12-10T10:00:00Z');
+
+  function setup(overlappingTechnicianIds: string[] = []) {
+    const findTechnicianIdsWithOverlappingBookings = jest.fn(async () => overlappingTechnicianIds);
+    const repo = { findTechnicianIdsWithOverlappingBookings } as unknown as BookingRepository;
+    return { service: new BookingQueryService(repo), findTechnicianIdsWithOverlappingBookings };
+  }
+
+  // Hết ứng viên sau khi lọc thì trả ngay, tránh một lượt truy vấn DB.
+  it('returns an empty list without querying the repository', async () => {
+    const { service, findTechnicianIdsWithOverlappingBookings } = setup();
+    await expect(
+      service.findTechnicianIdsWithOverlappingBookings([], scheduledStart, scheduledEnd),
+    ).resolves.toEqual([]);
+    expect(findTechnicianIdsWithOverlappingBookings).not.toHaveBeenCalled();
+  });
+
+  // Khoảng rỗng hoặc đảo chiều trả lỗi 400 ngay tại service, trước khi gọi Repository.
+  it.each([scheduledStart, new Date('2026-12-10T08:00:00Z')])(
+    'rejects an invalid end time (%s) with a 400 AppException',
+    async (end) => {
+      const { service, findTechnicianIdsWithOverlappingBookings } = setup();
+      const result = service.findTechnicianIdsWithOverlappingBookings(['t1'], scheduledStart, end);
+
+      await expect(result).rejects.toBeInstanceOf(AppException);
+      await expect(result).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+        status: HttpStatus.BAD_REQUEST,
+      });
+      expect(findTechnicianIdsWithOverlappingBookings).not.toHaveBeenCalled();
+    },
+  );
+
+  // Giữ nguyên bộ lọc và transaction của bên gọi, trả mỗi KTV bận đúng một lần.
+  it('forwards the arguments and transaction and returns unique ids', async () => {
+    const { service, findTechnicianIdsWithOverlappingBookings } = setup(['t1', 't1', 't2']);
+    const technicianIds = ['t1', 't2', 't3'];
+    const tx = {} as DbClient;
+
+    await expect(
+      service.findTechnicianIdsWithOverlappingBookings(
+        technicianIds,
+        scheduledStart,
+        scheduledEnd,
+        tx,
+      ),
+    ).resolves.toEqual(['t1', 't2']);
+    expect(findTechnicianIdsWithOverlappingBookings).toHaveBeenCalledWith(
+      technicianIds,
+      scheduledStart,
+      scheduledEnd,
+      tx,
+    );
   });
 });

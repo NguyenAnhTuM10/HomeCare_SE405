@@ -1,10 +1,20 @@
 /**
  * Layer domain (HC-18, PR #36): bảng trạng thái (State table) của booking, thuần logic, không đụng DB.
  * Mô tả luật ở docs/specs/luong-nghiep-vu.md mục 4 và ADR-0009 (khách trả khi việc xong).
- * BookingTransitionService gọi assertTransition() trước khi ghi; file này không gọi ai khác ngoài AppException.
+ * BookingTransitionService gọi assertTransition() trước khi ghi; BookingRepository đọc nhóm trạng thái giữ lịch (HC-33 vòng 1).
  */
 import type { BookingStatus, CancelReasonCode, ServiceDomain } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
+
+// Theo docs/specs/luong-nghiep-vu.md mục 4 và 5.3 (BKG-4), lịch đã gán chiếm khung giờ của KTV.
+// WORK_DONE vẫn giữ khung giờ đã đặt vì booking còn chờ xác nhận thanh toán để hoàn tất.
+export const TECHNICIAN_OCCUPYING_BOOKING_STATUSES: readonly BookingStatus[] = [
+  'ASSIGNED',
+  'EN_ROUTE',
+  'ARRIVED',
+  'IN_PROGRESS',
+  'WORK_DONE',
+];
 
 // Bốn loại người thực hiện: khách, KTV, admin, hệ thống (job/IPN/geofence). Khớp enum BookingActorKind trong DB.
 export type ActorKind = 'CUSTOMER' | 'TECHNICIAN' | 'ADMIN' | 'SYSTEM';

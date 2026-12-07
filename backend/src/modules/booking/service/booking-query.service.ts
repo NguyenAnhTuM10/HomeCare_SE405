@@ -1,12 +1,12 @@
 /**
  * Layer service (HC-18, PR #36): các truy vấn ĐỌC của module booking cho module khác dùng qua `index.ts`.
  * Tách khỏi BookingTransitionService (chỉ lo GHI/đổi trạng thái) để mỗi service một việc.
- * Ai gọi: module technician/dispatch của gói 2 (HC-35: thợ đổi trạng thái, nhận offer) trước khi gọi
- * BookingTransitionService.transition(...) trong CÙNG transaction; module support của gói 3 (HC-45: chat
- * khách–thợ). Gọi xuống: BookingRepository.
+ * Ai gọi: technician/dispatch của gói 2 (HC-35) đọc ngữ cảnh trước khi chuyển trạng thái trong CÙNG transaction;
+ * support của gói 3 (HC-45: chat khách–thợ); technician availability (HC-31) đọc lịch bận của KTV.
+ * Gọi xuống: BookingRepository.
  */
-import { Injectable } from '@nestjs/common';
-import type { BookingStatus, ServiceDomain } from '@homecare/shared';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { ErrorCode, type BookingStatus, type ServiceDomain } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { BookingRepository } from '../repository/booking.repository';
@@ -38,6 +38,35 @@ export interface BookingChatContext {
 @Injectable()
 export class BookingQueryService {
   constructor(private readonly bookings: BookingRepository) {}
+
+  async findTechnicianIdsWithOverlappingBookings(
+    technicianIds: string[],
+    scheduledStart: Date,
+    scheduledEnd: Date,
+    tx?: DbClient,
+  ): Promise<string[]> {
+    // Khi HC-31 đã lọc hết ứng viên, trả ngay vì không có KTV nào cần kiểm lịch.
+    if (technicianIds.length === 0) return [];
+
+    // Kiểm tra khoảng giờ có độ dài dương ở service để Repository chỉ chịu trách nhiệm đọc DB.
+    if (!(scheduledStart < scheduledEnd)) {
+      throw new AppException(
+        ErrorCode.VALIDATION_FAILED,
+        'Giờ kết thúc phải sau giờ bắt đầu',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    // HC-31 gọi qua index.ts. BookingRepository giữ truy vấn của bảng booking trong module chủ
+    // theo CLAUDE.md quy tắc 1, rồi service bảo đảm hợp đồng trả mỗi KTV bận đúng một lần.
+    const overlappingTechnicianIds = await this.bookings.findTechnicianIdsWithOverlappingBookings(
+      technicianIds,
+      scheduledStart,
+      scheduledEnd,
+      tx,
+    );
+    return [...new Set(overlappingTechnicianIds)];
+  }
 
   /**
    * Ngữ cảnh để module khác chuẩn bị chuyển trạng thái booking.
