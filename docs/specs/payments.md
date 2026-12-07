@@ -1,16 +1,16 @@
-# Spec — Thanh toán qua cổng thử
+# Spec — Thanh toán qua cổng thử và tiền mặt
 
-- Module payments · Gói 1 · HC-36 đã duyệt
-- Liên quan [ADR-0003](../adr/0003-mock-vnpay-gateway.md), [ADR-0009](../adr/0009-thanh-toan-khi-hoan-thanh-va-so-cai-ktv.md), [luồng nghiệp vụ mục 5.6 và PAY-7](luong-nghiep-vu.md#56-thanh-toán-và-hoàn-tất) và [hợp đồng cổng thử](payment-sandbox.md)
+- Module payments · Gói 1 · HC-36 và HC-105
+- Liên quan [ADR-0003](../adr/0003-mock-vnpay-gateway.md), [ADR-0009](../adr/0009-thanh-toan-khi-hoan-thanh-va-so-cai-ktv.md), [luồng nghiệp vụ mục 5.6, PAY-6 và PAY-7](luong-nghiep-vu.md#56-thanh-toán-và-hoàn-tất) và [hợp đồng cổng thử](payment-sandbox.md)
 
 ## 1. Mục tiêu
 
-Khách trả tổng tiền đã chốt sau khi công việc hoàn thành. Hệ thống ghi nhận mỗi khoản thu một lần và tự hoàn tất lịch đặt từ IPN đã xác thực.
+Khách trả tổng tiền đã chốt sau khi công việc hoàn thành. Hệ thống ghi nhận khoản thu một lần và hoàn tất lịch từ IPN đã xác thực hoặc kết quả xác nhận tiền mặt theo PAY-6.
 
 ## 2. Phạm vi
 
-- Trong phạm vi gồm tạo và đọc giao dịch, xử lý IPN sandbox, hết hạn sau 15 phút và thử lại.
-- Ngoài phạm vi gồm tiền mặt (HC-105), sổ cái và thu nhập KTV (HC-57/HC-77), hoàn tiền (HC-62), nợ khách (HC-106), màn hình thanh toán (HC-38), cổng VNPay thật và lưu thẻ.
+- HC-36 gồm tạo và đọc giao dịch, xử lý IPN sandbox, hết hạn sau 15 phút và thử lại. HC-105 bổ sung xác nhận tiền mặt hai phía và tự xác nhận sau 24 giờ.
+- Các ticket riêng phụ trách thông báo cho khách, mở khiếu nại (HC-63), sổ cái và thu nhập KTV (HC-57/HC-77), hoàn tiền (HC-62), nợ khách (HC-106), màn hình thanh toán (HC-38), cổng VNPay thật và lưu thẻ.
 
 ## 3. Luồng người dùng
 
@@ -60,11 +60,11 @@ Mỗi lần nhận được ghi `PaymentEvent` trước khi tra payment. Bảng 
 
 ## 5. Dữ liệu
 
-Dùng `Payment` và `PaymentEvent` hiện có. `txnRef` là 24 ký tự hex viết hoa, duy nhất theo ràng buộc DB và vừa trường mục đích VietQR. Quyền đọc dựa trên chủ booking qua BookingQueryService. Payload IPN lưu các trường đối chiếu đã lọc và cờ xác thực. Chữ ký không được lưu vào nhật ký. Khoản thu thành công ghi `paidAt` theo đồng hồ server và lưu `vnp_TransactionNo`.
+Dùng `Payment` và `PaymentEvent` hiện có. Với cổng, `txnRef` là 24 ký tự hex viết hoa, duy nhất theo ràng buộc DB và vừa trường mục đích VietQR. Quyền đọc dựa trên chủ booking qua BookingQueryService. Payload IPN lưu các trường đối chiếu đã lọc và cờ xác thực. Chữ ký không được lưu vào nhật ký. Khoản thu qua cổng thành công ghi `paidAt` theo đồng hồ server và lưu `vnp_TransactionNo`.
 
 ## 6. Quy tắc nghiệp vụ và chống bypass
 
-- Theo PAY-7, booking phải ở `WORK_DONE`, chưa `PAID` và có tổng dương theo hợp đồng sandbox. Lệnh tạo khóa booking của khách trước khi đọc giao dịch chờ còn hạn. Các request song song dùng chung lượt đó.
+- Theo PAY-7, booking phải ở `WORK_DONE`, chưa `PAID` và có tổng dương theo hợp đồng sandbox. Lệnh tạo khóa booking của khách trước khi đọc giao dịch chờ còn hạn. Các request song song dùng chung lượt đó. Checkout trả `409 PAYMENT_NOT_ALLOWED` trong lúc tiền mặt còn `PENDING`.
 - IPN hợp lệ khóa booking rồi khóa payment theo cùng thứ tự với luồng tạo. Thành công cập nhật trạng thái, lịch sử booking, audit và outbox trong một transaction theo ADR-0009.
 - `VNPAY_RETURN_URL` chỉ là đích hiển thị của trình duyệt. Sau khi quay về, app đọc trạng thái qua API có kiểm tra quyền sở hữu.
 - Lượt trả hết hiệu lực đúng 15 phút sau khi tạo. Worker lấy hạn tuyệt đối từ sự kiện đã commit và đặt job Redis `payment.expire`. Job chỉ đổi `PENDING` đã tới hạn thành `EXPIRED` và ghi audit một lần. Booking tiếp tục ở `WORK_DONE` để khách mở lượt mới. IPN đến muộn bị từ chối cả khi job chưa cập nhật dòng.
@@ -83,4 +83,43 @@ Dùng `Payment` và `PaymentEvent` hiện có. `txnRef` là 24 ký tự hex vi�
 ## 9. Câu hỏi mở
 
 - HC-38 sẽ chọn địa chỉ returnUrl chính thức và cách app giữ `paymentId` để đọc kết quả.
-- Chốt nghiệp vụ cho booking có tổng bằng 0 và quy trình đối soát giao dịch cổng báo thu sau mốc hết hạn trước khi triển khai cổng thật.
+- Chốt cách xử lý booking có tổng bằng 0 qua cổng và quy trình đối soát giao dịch cổng báo thu sau mốc hết hạn trước khi triển khai cổng thật.
+
+## 10. Tiền mặt (HC-105)
+
+Khi booking ở `WORK_DONE` và `UNPAID`, KTV được gán báo đã thu tổng `T` từ `Booking.total`. Lệnh này ghi một `Payment` với `method=CASH`, `provider=cash`, mã tham chiếu nội bộ duy nhất và trạng thái `PENDING`. Khách chính chủ trả lời đã trả hoặc chưa trả. Hệ thống xử lý hai phía theo ADR-0009 mục 2 và PAY-6.
+
+### API
+
+Cả hai lệnh POST yêu cầu JWT và `Idempotency-Key`, kiểm body bằng schema strict. Phản hồi gồm `paymentId, bookingId, status, amount, paidAt, expiresAt`. Số tiền tính bằng VND nguyên, thời gian là ISO 8601 UTC. `GET /api/v1/payments/:id` trả chi tiết tiền mặt cho khách chính chủ theo cùng hợp đồng ở mục 4.
+
+| Method | Path                              | Quyền           | Body                                 | Thành công |
+| ------ | --------------------------------- | --------------- | ------------------------------------ | ---------- |
+| POST   | `/api/v1/payments/cash/collected` | KTV được gán    | `{ bookingId: uuid }`                | `201`      |
+| POST   | `/api/v1/payments/cash/confirm`   | Khách chính chủ | `{ bookingId: uuid, paid: boolean }` | `200`      |
+
+Thiếu JWT trả `401 UNAUTHENTICATED`, sai vai trò trả `403 FORBIDDEN`, lịch không tồn tại hoặc không thuộc người gọi trả `404 NOT_FOUND`. Thiếu hoặc sai key trả `400 IDEMPOTENCY_KEY_REQUIRED`; sai body, gồm cả việc gửi `amount`, trả `400 VALIDATION_FAILED`. Lịch chưa đủ điều kiện, chưa có khoản tiền mặt để xác nhận hoặc đang có giao dịch cổng còn hạn trả `409 PAYMENT_NOT_ALLOWED`. Giao dịch cổng đã qua hạn cho phép báo thu tiền mặt kể cả khi job hết hạn của cổng chưa cập nhật trạng thái.
+
+### Trạng thái và mốc tự xác nhận
+
+| Tác nhân và thao tác                  | Payment     | Booking              | Sự kiện                  |
+| ------------------------------------- | ----------- | -------------------- | ------------------------ |
+| KTV báo đã thu lần đầu                | `PENDING`   | `WORK_DONE / UNPAID` | `payment.cash_collected` |
+| Khách xác nhận `paid=true`            | `SUCCEEDED` | `COMPLETED / PAID`   | `payment.cash_confirmed` |
+| Khách phủ nhận `paid=false`           | `FAILED`    | `WORK_DONE / UNPAID` | `payment.cash_disputed`  |
+| Job đến hạn và khoản tiền mặt còn chờ | `SUCCEEDED` | `COMPLETED / PAID`   | `payment.cash_confirmed` |
+
+- Dùng `Payment.expiresAt` làm mốc tự xác nhận, đúng 24 giờ kể từ lúc KTV báo đã thu. Mốc này tính riêng với thời hạn báo chưa thu được tiền của PAY-3. Listener đọc `autoConfirmAt` từ Outbox sau commit và đặt job `payment.cash_auto_confirm` trong queue `payments-cash` với định danh theo payment.
+- Job xét `PENDING CASH` và mốc hạn dưới khóa booking → payment, cùng thứ tự với API và IPN. Khi phản hồi và job đến đồng thời, giao dịch chốt trước giữ kết quả. Audit tự xác nhận có `actorId` và `actorRole` bằng `null`, metadata chứa `reason: AUTO_CONFIRM_TIMEOUT`; lịch sử booking ghi actor `SYSTEM`.
+- Gửi lại cùng key nhận phản hồi đã lưu. Key mới khi báo thu đang `PENDING` nhận cùng payment và cùng mốc hạn. Key mới khi xác nhận nhận kết quả đã chốt. Job chạy lại, job gặp khoản đã chốt và các lần xác nhận lặp đều bỏ qua ghi audit và Outbox. Sau khi khách phủ nhận, lệnh báo thu tiền mặt mới trả `409` để giữ kết quả chờ HC-63.
+- Cả IPN lẫn job `payment.expire` chỉ xử lý `GATEWAY`. Thanh toán thành công ghi `paidAt`, booking, lịch sử, audit và Outbox trong cùng transaction.
+
+### Hợp đồng sự kiện
+
+| Sự kiện                  | Payload                                                   | Bên nhận                                                     |
+| ------------------------ | --------------------------------------------------------- | ------------------------------------------------------------ |
+| `payment.cash_collected` | `paymentId, bookingId, customerId, amount, autoConfirmAt` | Worker đặt job 24 giờ. Gói 3 có thể dùng để thông báo khách. |
+| `payment.cash_confirmed` | `paymentId, bookingId, technicianId, amount, paidAt`      | HC-77 dùng `amount` là `T` để ghi `+E − T` khả dụng ngay.    |
+| `payment.cash_disputed`  | `paymentId, bookingId, customerId, technicianId`          | HC-63 thuộc gói 3 dùng để mở khiếu nại.                      |
+
+Outbox có thể phát lại. HC-63 và HC-77 dùng `paymentId` để chống mở khiếu nại hoặc ghi sổ trùng. E2E kiểm phân quyền, xung đột phương thức, gửi lặp, rollback, job 24 giờ và cách ly với IPN/job hết hạn.

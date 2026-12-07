@@ -1,5 +1,5 @@
 /**
- * Layer service HC-36: tạo và đọc giao dịch của khách từ PaymentsController.
+ * Layer service HC-36/HC-105: mở checkout qua cổng và đọc giao dịch của khách.
  * BookingQueryService cấp quyền và tổng tiền; Repository, Audit và Outbox dùng chung transaction.
  */
 import { randomBytes } from 'node:crypto';
@@ -15,6 +15,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { BookingQueryService } from '../../booking';
+import { toPaymentDetail } from '../mapper/payment.mapper';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-provider';
 import { PaymentRepository } from '../repository/payment.repository';
 
@@ -50,9 +51,14 @@ export class PaymentService {
         throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt chưa đủ điều kiện thanh toán');
       }
 
-      // Khóa booking vẫn giữ: kể cả hai Idempotency-Key khác nhau chỉ có một lượt thanh toán còn hạn.
+      // PAY-6: giữ một phương thức đang xử lý dưới khóa booking, kể cả khi job 24 giờ chưa chạy.
+      if ((await this.payments.findLatestCash(bookingId, tx))?.status === 'PENDING') {
+        throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt đang chờ xác nhận tiền mặt');
+      }
+
+      // Khóa booking vẫn giữ: kể cả hai Idempotency-Key khác nhau chỉ có một lượt qua cổng còn hạn.
       const now = new Date();
-      const active = await this.payments.findActive(bookingId, now, tx);
+      const active = await this.payments.findActiveGateway(bookingId, now, tx);
       if (active) return { payment: active, bookingCode: booking.code };
 
       const payment = await this.payments.create(
@@ -116,12 +122,6 @@ export class PaymentService {
       throw AppException.notFound('Không tìm thấy giao dịch');
     }
 
-    return {
-      bookingId: payment.bookingId,
-      status: payment.status,
-      amount: payment.amount,
-      paidAt: payment.paidAt?.toISOString() ?? null,
-      expiresAt: payment.expiresAt.toISOString(),
-    };
+    return toPaymentDetail(payment);
   }
 }

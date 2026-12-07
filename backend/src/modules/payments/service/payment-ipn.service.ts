@@ -102,7 +102,8 @@ export class PaymentIpnService {
   }
 
   private async lockPayment(txnRef: string, tx: DbClient) {
-    const payment = await this.payments.findByReference(txnRef, this.provider.name, tx);
+    // HC-105: phương thức CASH nằm ngoài cả tra cứu IPN và quyết định của cổng.
+    const payment = await this.payments.findGatewayByReference(txnRef, this.provider.name, tx);
     if (!payment) return null;
 
     // Khóa booking trước payment như luồng tạo. IPN lặp và khách mở lượt mới phải đợi nhau;

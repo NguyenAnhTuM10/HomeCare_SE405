@@ -1,6 +1,6 @@
 /**
- * Layer Repository HC-36: truy vấn Payment và PaymentEvent qua Prisma.
- * Các service truyền transaction hiện tại để ghi trạng thái, audit và Outbox nguyên tử.
+ * Layer Repository HC-36/HC-105: truy vấn Payment và PaymentEvent qua Prisma.
+ * Service cổng và tiền mặt truyền transaction để ghi trạng thái, audit và Outbox nguyên tử.
  */
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
@@ -14,16 +14,26 @@ export class PaymentRepository {
     return (tx ?? this.prisma).payment.findUnique({ where: { id } });
   }
 
-  // CLAUDE.md quy tắc 1: chỉ lấy khóa ngoại từ Payment; BookingQueryService đảm nhiệm quyền sở hữu.
-  findByReference(txnRef: string, provider: string, tx?: DbClient) {
-    return (tx ?? this.prisma).payment.findUnique({ where: { txnRef, provider } });
+  // HC-105: đối chiếu cả phương thức và provider để IPN không khóa hoặc gắn log vào tiền mặt.
+  findGatewayByReference(txnRef: string, provider: string, tx?: DbClient) {
+    return (tx ?? this.prisma).payment.findUnique({
+      where: { txnRef, provider, method: 'GATEWAY' },
+    });
   }
 
   // ADR-0009: lần trả tiền cũ đã hết hạn không ngăn khách thử lại, kể cả khi job chưa chạy.
-  findActive(bookingId: string, now: Date, tx?: DbClient) {
+  findActiveGateway(bookingId: string, now: Date, tx?: DbClient) {
     return (tx ?? this.prisma).payment.findFirst({
-      where: { bookingId, status: 'PENDING', expiresAt: { gt: now } },
+      where: { bookingId, method: 'GATEWAY', status: 'PENDING', expiresAt: { gt: now } },
       orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // PAY-6: giữ cả kết quả cuối để yêu cầu lặp trả lại quyết định đã lưu dù dùng key mới.
+  findLatestCash(bookingId: string, tx: DbClient) {
+    return tx.payment.findFirst({
+      where: { bookingId, method: 'CASH' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
   }
 
@@ -31,7 +41,7 @@ export class PaymentRepository {
     return (tx ?? this.prisma).payment.create({ data });
   }
 
-  // ADR-0003: đọc lại dưới row lock để IPN không ra quyết định từ snapshot trước lúc job hết hạn ghi.
+  // ADR-0003/PAY-6: đọc lại dưới row lock để IPN và xác nhận tiền mặt chỉ xét trạng thái mới nhất.
   async lockById(id: string, tx: DbClient) {
     await tx.$queryRaw`SELECT 1 FROM "payments" WHERE "id" = ${id}::uuid FOR UPDATE`;
     return this.findById(id, tx);
@@ -41,10 +51,10 @@ export class PaymentRepository {
     return (tx ?? this.prisma).payment.update({ where: { id }, data });
   }
 
-  // Một UPDATE có điều kiện phân xử với IPN và các lần chạy lại của BullMQ.
-  expireIfDue(id: string, now: Date, tx?: DbClient) {
-    return (tx ?? this.prisma).payment.updateMany({
-      where: { id, status: 'PENDING', expiresAt: { lte: now } },
+  // HC-105: expiresAt của CASH là hạn tự xác nhận. Chỉ GATEWAY được hết hạn qua UPDATE này.
+  expireGatewayIfDue(id: string, now: Date, tx: DbClient) {
+    return tx.payment.updateMany({
+      where: { id, method: 'GATEWAY', status: 'PENDING', expiresAt: { lte: now } },
       data: { status: 'EXPIRED' },
     });
   }
