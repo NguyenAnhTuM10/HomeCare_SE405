@@ -1,10 +1,11 @@
 /**
- * Unit test HC-36 gọi policy IPN thuần để kiểm tra thứ tự từ chối theo ADR-0003.
+ * Unit test HC-36/HC-105 kiểm thứ tự từ chối IPN và ranh giới giữa cổng với tiền mặt.
  */
 import { decideIpn, type IpnParams } from './payment-ipn';
 
 const now = new Date('2026-12-07T12:00:00Z');
 const pending = {
+  method: 'GATEWAY',
   status: 'PENDING',
   amount: 150_000,
   expiresAt: new Date(now.getTime() + 1),
@@ -24,6 +25,11 @@ describe('decideIpn', () => {
     expect(decideIpn(null, null, false, now)).toEqual({ code: '99' });
     expect(decideIpn(null, params, false, now)).toEqual({ code: '97' });
     expect(decideIpn(null, params, true, now)).toEqual({ code: '01' });
+  });
+
+  // HC-105: chữ ký hợp lệ và đúng số tiền vẫn không cho cổng quyết định một khoản tiền mặt.
+  it('treats a cash payment as unknown to the gateway', () => {
+    expect(decideIpn({ ...pending, method: 'CASH' }, params, true, now)).toEqual({ code: '01' });
   });
 
   // [QUAN TRỌNG] Kiểm số tiền trước trạng thái cuối, kể cả khi cổng gửi lại.

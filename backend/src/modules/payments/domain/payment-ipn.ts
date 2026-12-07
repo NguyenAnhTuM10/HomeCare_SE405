@@ -1,11 +1,12 @@
 /**
- * Layer domain HC-36: policy thuần xác định kết quả IPN theo ADR-0003 và ADR-0009.
+ * Layer domain HC-36/HC-105: policy thuần cho IPN, chỉ cổng được quyết định kết quả theo ADR-0003.
  * PaymentIpnService truyền snapshot đã khóa cùng kết quả xác minh từ provider.
  */
 import {
   VNP_AMOUNT_MULTIPLIER,
   VNP_IPN_RESPONSE_CODE,
   VNP_RESPONSE_CODE,
+  type PaymentMethod,
   type PaymentStatus,
   type VnpIpnResponseCode,
 } from '@homecare/shared';
@@ -23,6 +24,7 @@ export const ipnParamsSchema = z.object({
 export type IpnParams = z.infer<typeof ipnParamsSchema>;
 
 interface IpnPayment {
+  method: PaymentMethod;
   amount: number;
   status: PaymentStatus;
   expiresAt: Date;
@@ -42,8 +44,8 @@ export function decideIpn(
   if (!params) return { code: VNP_IPN_RESPONSE_CODE.UNKNOWN_ERROR };
   if (!signatureValid) return { code: VNP_IPN_RESPONSE_CODE.INVALID_SIGNATURE };
 
-  // Chỉ IPN đã xác thực mới được biết hệ thống có giao dịch theo txnRef hay không.
-  if (!payment) return { code: VNP_IPN_RESPONSE_CODE.NOT_FOUND };
+  // PAY-6: khoản tiền mặt chỉ có thể được xác nhận qua luồng riêng, kể cả IPN ký đúng.
+  if (!payment || payment.method !== 'GATEWAY') return { code: VNP_IPN_RESPONSE_CODE.NOT_FOUND };
 
   // [QUAN TRỌNG] PAY-7: so số tiền đã lưu theo đơn vị VNPay trước cả nhánh gửi lặp.
   if (Number(params.vnp_Amount) !== payment.amount * VNP_AMOUNT_MULTIPLIER) {

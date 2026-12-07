@@ -1,6 +1,6 @@
 /**
  * Layer repository (HC-18, HC-33): REPOSITORY pattern, nơi duy nhất của module booking chạm Prisma.
- * BookingCommandService (tạo), BookingQueryService (danh sách, chi tiết, lịch bận HC-31, thanh toán HC-36) và
+ * BookingCommandService (tạo), BookingQueryService (danh sách, chi tiết, lịch bận HC-31, thanh toán HC-36/HC-105) và
  * BookingTransitionService gọi vào đây. Có tx thì chạy trong transaction của caller để ghi đồng bộ với
  * lịch sử, audit và outbox; không có tx thì dùng client thường.
  */
@@ -14,6 +14,18 @@ const detailRelations = {
   addOns: { orderBy: { addOnId: 'asc' } },
 } as const satisfies Prisma.BookingInclude;
 export type BookingDetailRow = Prisma.BookingGetPayload<{ include: typeof detailRelations }>;
+
+// HC-105: ngữ cảnh thanh toán chỉ gồm giá đã chốt, trạng thái và hai bên của lịch.
+export type BookingCashPaymentContext = Pick<
+  Booking,
+  'status' | 'paymentStatus' | 'total' | 'customerId' | 'technicianId'
+>;
+export type BookingCashPaymentActor =
+  { kind: 'CUSTOMER' | 'TECHNICIAN'; id: string } | { kind: 'SYSTEM' };
+const cashPaymentOwnerColumn = {
+  CUSTOMER: Prisma.sql`"customer_id"`,
+  TECHNICIAN: Prisma.sql`"technician_id"`,
+};
 
 // Repository chỉ chọn trường cho thẻ lịch và serviceId để service tra tên qua catalog.
 export type BookingListRow = Pick<
@@ -156,6 +168,21 @@ export class BookingRepository {
       where: { id, customerId },
       select: { status: true, paymentStatus: true, total: true, code: true },
     });
+  }
+
+  // [QUAN TRỌNG] HC-105, CLAUDE.md quy tắc 3: lọc đúng khách/KTV ngay khi khóa.
+  // Đọc và khóa trong cùng câu lệnh để không dùng một phân công vừa đổi mà chưa khóa.
+  async lockCashPaymentContext(id: string, actor: BookingCashPaymentActor, tx: DbClient) {
+    const filter =
+      actor.kind === 'SYSTEM'
+        ? Prisma.empty
+        : Prisma.sql`AND ${cashPaymentOwnerColumn[actor.kind]} = ${actor.id}::uuid`;
+    const [booking] = await tx.$queryRaw<BookingCashPaymentContext[]>`
+      SELECT "status", "payment_status" AS "paymentStatus", "total",
+             "customer_id" AS "customerId", "technician_id" AS "technicianId"
+      FROM "bookings" WHERE "id" = ${id}::uuid ${filter}
+      FOR UPDATE`;
+    return booking ?? null;
   }
 
   // Đọc gọn các field module khác cần để chuẩn bị chuyển trạng thái (HC-35), không trả cả dòng booking

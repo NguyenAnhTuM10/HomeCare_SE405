@@ -3,7 +3,7 @@
  * Tách khỏi BookingTransitionService (chỉ lo đổi trạng thái) và BookingCommandService (tạo) để mỗi service một việc.
  * Ai gọi: BookingController (danh sách và chi tiết của khách, HC-33); technician/dispatch (HC-35) đọc ngữ cảnh trước khi chuyển
  * trạng thái trong CÙNG transaction; support (HC-45: chat); technician availability (HC-31) đọc lịch bận của KTV.
- * HC-36: payments đọc tổng và quyền sở hữu từ đây, khóa booking khi mở giao dịch.
+ * HC-36/HC-105: payments đọc tổng, chính chủ và KTV được gán qua khóa dòng booking.
  * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết).
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -20,7 +20,11 @@ import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
 import { toBookingDetail, toBookingListItem } from '../mapper/booking.mapper';
-import { BookingRepository } from '../repository/booking.repository';
+import {
+  BookingRepository,
+  type BookingCashPaymentActor,
+  type BookingCashPaymentContext,
+} from '../repository/booking.repository';
 
 /** What another module needs to prepare a booking transition — nothing more (no address, no prices). */
 export interface BookingWorkflowContext {
@@ -59,6 +63,18 @@ export class BookingQueryService {
     if (tx) await this.bookings.lockOwnedById(bookingId, customerId, tx);
 
     const booking = await this.bookings.findOwnedPaymentContext(bookingId, customerId, tx);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return booking;
+  }
+
+  // [QUAN TRỌNG] CLAUDE.md quy tắc 1 và 3: API chỉ thấy lịch thuộc người gọi;
+  // worker dùng SYSTEM cho giao dịch đã nhận từ Outbox, luôn khóa trước khi xét payment.
+  async getCashPaymentContext(
+    bookingId: string,
+    actor: BookingCashPaymentActor,
+    tx: DbClient,
+  ): Promise<BookingCashPaymentContext> {
+    const booking = await this.bookings.lockCashPaymentContext(bookingId, actor, tx);
     if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
     return booking;
   }

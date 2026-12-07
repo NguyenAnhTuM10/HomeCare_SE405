@@ -1,6 +1,6 @@
 /**
- * E2E HC-36 gọi HTTP thật và kiểm tra PostgreSQL, Outbox cùng job Redis.
- * IPN được ký bằng helper shared và cùng bộ trường với sandbox theo ADR-0003.
+ * E2E HC-36/HC-105 gọi HTTP thật và kiểm tra PostgreSQL, Outbox cùng job Redis.
+ * Kiểm IPN theo ADR-0003 và xác nhận hai bên tiền mặt theo PAY-6.
  */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
@@ -9,13 +9,14 @@ import {
   verifyVnpSignature,
   type BookingPaymentStatus,
   type BookingStatus,
+  type CashPaymentResponse,
   type CreatePaymentResponse,
   type UserRole,
 } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test } from '@nestjs/testing';
-import type { Queue } from 'bullmq';
+import { Test, type TestingModule } from '@nestjs/testing';
+import type { Job, Queue } from 'bullmq';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
@@ -26,12 +27,15 @@ import { PrismaService } from '../src/common/prisma/prisma.service';
 import { getQueueToken, jobIdOf, WorkerHost } from '../src/infra/queue';
 import { TokenService } from '../src/modules/identity';
 import { PaymentsWorkerModule } from '../src/modules/payments';
+import { CASH_AUTO_CONFIRM } from '../src/modules/payments/processor/cash-auto-confirm.job';
+import { CashAutoConfirmProcessor } from '../src/modules/payments/processor/cash-auto-confirm.processor';
 import { PAYMENT_EXPIRY } from '../src/modules/payments/processor/payment-expiry.job';
 import { PaymentExpiryProcessor } from '../src/modules/payments/processor/payment-expiry.processor';
 
 const PAYMENTS_PATH = '/api/v1/payments';
 const TOTAL = 215_000;
 const EXPIRY_MS = 15 * 60_000;
+const CASH_AUTO_CONFIRM_MS = 24 * 60 * 60_000;
 const payDateFormat = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Ho_Chi_Minh',
   year: 'numeric',
@@ -51,7 +55,9 @@ describe('Payments API (e2e)', () => {
   let ownerId: string;
   let ownerToken: string;
   let otherToken: string;
+  let technicianId: string;
   let technicianToken: string;
+  let otherTechnicianToken: string;
   let serviceId: string;
   let transactionNo = 360_000;
 
@@ -81,7 +87,14 @@ describe('Payments API (e2e)', () => {
     ownerId = owner.id;
     ownerToken = owner.token;
     otherToken = (await actor('CUSTOMER')).token;
-    technicianToken = (await actor('TECHNICIAN')).token;
+    // HC-105: cả hai đều có quyền KTV, chỉ một người được gán qua TechnicianProfile.
+    const assignedTechnician = await actor('TECHNICIAN');
+    technicianId = assignedTechnician.id;
+    technicianToken = assignedTechnician.token;
+    otherTechnicianToken = (await actor('TECHNICIAN')).token;
+    await prisma.technicianProfile.create({
+      data: { userId: technicianId, skills: ['CLEANING'], serviceAreas: [] },
+    });
     const service = await prisma.service.create({
       data: {
         code: `hc36-${randomUUID()}`,
@@ -103,6 +116,7 @@ describe('Payments API (e2e)', () => {
   const seedBooking = (
     status: BookingStatus = 'WORK_DONE',
     paymentStatus: BookingPaymentStatus = 'UNPAID',
+    assignedTechnicianId?: string,
   ) =>
     prisma.booking.create({
       data: {
@@ -119,6 +133,7 @@ describe('Payments API (e2e)', () => {
         total: TOTAL,
         status,
         paymentStatus,
+        technicianId: assignedTechnicianId,
       },
     });
 
@@ -456,5 +471,400 @@ describe('Payments API (e2e)', () => {
       await queue.remove(jobId);
       await worker.close();
     }
+  });
+
+  describe('cash payments (HC-105)', () => {
+    const seedCashBooking = (status?: BookingStatus, paymentStatus?: BookingPaymentStatus) =>
+      seedBooking(status, paymentStatus, technicianId);
+
+    // Dùng key mới mặc định để ca lặp kiểm cả chốt nghiệp vụ sau lớp idempotency HTTP.
+    const postCash = (
+      action: 'collected' | 'confirm',
+      body: Record<string, unknown>,
+      {
+        token = action === 'collected' ? technicianToken : ownerToken,
+        key = randomUUID(),
+      }: { token?: string | null; key?: string | null } = {},
+    ) => {
+      const call = request(http).post(`${PAYMENTS_PATH}/cash/${action}`).send(body);
+      if (token) call.set('Authorization', `Bearer ${token}`);
+      if (key) call.set('Idempotency-Key', key);
+      return call;
+    };
+    const collect = async (bookingId: string): Promise<CashPaymentResponse> =>
+      (await postCash('collected', { bookingId }).expect(201)).body as CashPaymentResponse;
+    const confirm = (bookingId: string, paid: boolean) =>
+      postCash('confirm', { bookingId, paid }).expect(200);
+
+    // AC1: role, phân công, body strict, key và trạng thái phải hợp lệ trước khi tạo giao dịch.
+    it('requires the assigned technician, idempotency key, strict body and a payable booking', async () => {
+      const { id: bookingId } = await seedCashBooking();
+      await postCash('collected', { bookingId }, { token: null }).expect(401);
+      await postCash('collected', { bookingId }, { token: ownerToken }).expect(403);
+      await postCash('collected', { bookingId }, { token: otherTechnicianToken }).expect(404);
+      await postCash('collected', { bookingId: randomUUID() }).expect(404);
+      const noKey = await postCash('collected', { bookingId }, { key: null }).expect(400);
+      expect(noKey.body.code).toBe('IDEMPOTENCY_KEY_REQUIRED');
+      const amount = await postCash('collected', { bookingId, amount: 1 }).expect(400);
+      expect(amount.body.code).toBe('VALIDATION_FAILED');
+      for (const booking of [
+        await seedCashBooking('IN_PROGRESS'),
+        await seedCashBooking('WORK_DONE', 'PAID'),
+      ]) {
+        const response = await postCash('collected', { bookingId: booking.id }).expect(409);
+        expect(response.body.code).toBe('PAYMENT_NOT_ALLOWED');
+        expect(await prisma.payment.count({ where: { bookingId: booking.id } })).toBe(0);
+      }
+      expect(await prisma.payment.count({ where: { bookingId } })).toBe(0);
+    });
+
+    // AC2: hai key song song cùng thấy một khoản tiền chờ. Một mình KTV không thể kết thúc lịch.
+    it('stores the server amount once and keeps WORK_DONE after concurrent collection', async () => {
+      const booking = await seedCashBooking();
+      const [first, second] = await Promise.all([collect(booking.id), collect(booking.id)]);
+      expect(first).toEqual(second);
+      const payment = await prisma.payment.findUniqueOrThrow({ where: { id: first.paymentId } });
+      expect(payment).toMatchObject({
+        method: 'CASH',
+        provider: 'cash',
+        amount: TOTAL,
+        status: 'PENDING',
+      });
+      expect(payment.expiresAt.getTime() - payment.createdAt.getTime()).toBe(CASH_AUTO_CONFIRM_MS);
+      expect(await prisma.booking.findUnique({ where: { id: booking.id } })).toMatchObject({
+        status: 'WORK_DONE',
+        paymentStatus: 'UNPAID',
+        version: 0,
+      });
+      expect(await prisma.payment.count({ where: { bookingId: booking.id } })).toBe(1);
+      expect(await prisma.auditLog.findMany({ where: { entityId: payment.id } })).toMatchObject([
+        { action: 'payment.cash_collected', actorId: technicianId, actorRole: 'TECHNICIAN' },
+      ]);
+      expect(
+        await prisma.outboxEvent.findMany({ where: { aggregateId: payment.id } }),
+      ).toMatchObject([
+        {
+          type: 'payment.cash_collected',
+          payload: {
+            paymentId: payment.id,
+            bookingId: booking.id,
+            customerId: ownerId,
+            amount: TOTAL,
+            autoConfirmAt: first.expiresAt,
+          },
+        },
+      ]);
+      const read = await get(payment.id).expect(200);
+      expect(read.body).toEqual({
+        bookingId: booking.id,
+        status: 'PENDING',
+        amount: TOTAL,
+        paidAt: null,
+        expiresAt: first.expiresAt,
+      });
+      await get(payment.id, otherToken).expect(404);
+    });
+
+    // Một booking chỉ dùng một phương thức đang chờ, kể cả khi hai request cạnh tranh dưới khóa.
+    it('rejects the other payment method while an attempt is active', async () => {
+      const { id: bookingId } = await seedCashBooking();
+      const [checkout, cash] = await Promise.all([
+        post(bookingId),
+        postCash('collected', { bookingId }),
+      ]);
+      expect([checkout.status, cash.status].sort()).toEqual([201, 409]);
+      expect((checkout.status === 409 ? checkout : cash).body.code).toBe('PAYMENT_NOT_ALLOWED');
+      expect(await prisma.payment.count({ where: { bookingId } })).toBe(1);
+
+      const gatewayFirst = await seedCashBooking();
+      const payment = await create(gatewayFirst.id);
+      await postCash('collected', { bookingId: gatewayFirst.id }).expect(409);
+      await prisma.payment.update({
+        where: { id: payment.paymentId },
+        data: { expiresAt: new Date() },
+      });
+      await collect(gatewayFirst.id);
+      await post(gatewayFirst.id).expect(409);
+    });
+
+    // AC3: không ai xác nhận thay chính chủ. Câu trả lời chỉ được nhận sau khi KTV báo đã thu.
+    it('rejects unauthorized confirmation, invalid input and confirmation before collection', async () => {
+      const { id: bookingId } = await seedCashBooking();
+      const body = { bookingId, paid: true };
+      const missing = await postCash('confirm', body).expect(409);
+      expect(missing.body.code).toBe('PAYMENT_NOT_ALLOWED');
+      await collect(bookingId);
+      await postCash('confirm', body, { token: null }).expect(401);
+      await postCash('confirm', body, { token: technicianToken }).expect(403);
+      await postCash('confirm', body, { token: otherToken }).expect(404);
+      const noKey = await postCash('confirm', body, { key: null }).expect(400);
+      expect(noKey.body.code).toBe('IDEMPOTENCY_KEY_REQUIRED');
+      for (const invalidBody of [
+        { ...body, amount: 1 },
+        { ...body, paid: 'true' },
+      ]) {
+        const invalid = await postCash('confirm', invalidBody).expect(400);
+        expect(invalid.body.code).toBe('VALIDATION_FAILED');
+      }
+      expect(await prisma.payment.findFirst({ where: { bookingId } })).toMatchObject({
+        status: 'PENDING',
+      });
+    });
+
+    // [QUAN TRỌNG] AC3: hai xác nhận đồng thời và bấm lại chỉ tạo một sự kiện cho HC-77.
+    it('completes and marks the booking paid once across concurrent and repeated confirmations', async () => {
+      const { id: bookingId } = await seedCashBooking();
+      const { paymentId } = await collect(bookingId);
+      const [first, second] = await Promise.all([
+        confirm(bookingId, true),
+        confirm(bookingId, true),
+      ]);
+      expect(first.body).toEqual(second.body);
+      expect((await confirm(bookingId, false)).body).toEqual(first.body);
+      const saved = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+      expect(saved).toMatchObject({ status: 'SUCCEEDED', paidAt: expect.any(Date) });
+      expect(first.body).toMatchObject({
+        paymentId,
+        status: 'SUCCEEDED',
+        paidAt: saved.paidAt?.toISOString(),
+      });
+      expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
+        status: 'COMPLETED',
+        paymentStatus: 'PAID',
+        version: 1,
+      });
+      expect(await prisma.bookingStatusHistory.findMany({ where: { bookingId } })).toMatchObject([
+        { from: 'WORK_DONE', to: 'COMPLETED', actorRole: 'SYSTEM' },
+      ]);
+      const where = { entityId: paymentId, action: 'payment.cash_confirmed' };
+      expect(await prisma.auditLog.findMany({ where })).toMatchObject([
+        { actorId: ownerId, actorRole: 'CUSTOMER' },
+      ]);
+      expect(
+        await prisma.auditLog.count({
+          where: { entityId: bookingId, action: 'booking.status_changed' },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.outboxEvent.findMany({
+          where: { aggregateId: paymentId, type: 'payment.cash_confirmed' },
+        }),
+      ).toMatchObject([
+        {
+          payload: {
+            paymentId,
+            bookingId,
+            technicianId,
+            amount: TOTAL,
+            paidAt: saved.paidAt?.toISOString(),
+          },
+        },
+      ]);
+    });
+
+    // AC4: phủ nhận giữ lịch WORK_DONE và phát đúng một yêu cầu giao HC-63.
+    it('records one cash dispute across repeated answers and blocks another cash collection', async () => {
+      const { id: bookingId } = await seedCashBooking();
+      const { paymentId } = await collect(bookingId);
+      const first = await confirm(bookingId, false);
+      expect(first.body).toMatchObject({ paymentId, status: 'FAILED', paidAt: null });
+      expect((await confirm(bookingId, true)).body).toEqual(first.body);
+      await postCash('collected', { bookingId }).expect(409);
+      expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
+        status: 'WORK_DONE',
+        paymentStatus: 'UNPAID',
+        version: 0,
+      });
+      expect(await prisma.bookingStatusHistory.count({ where: { bookingId } })).toBe(0);
+      expect(
+        await prisma.auditLog.findMany({
+          where: { entityId: paymentId, action: 'payment.cash_disputed' },
+        }),
+      ).toMatchObject([{ actorId: ownerId, actorRole: 'CUSTOMER' }]);
+      expect(
+        await prisma.outboxEvent.findMany({
+          where: { aggregateId: paymentId, type: { not: 'payment.cash_collected' } },
+        }),
+      ).toMatchObject([
+        {
+          type: 'payment.cash_disputed',
+          payload: { paymentId, bookingId, customerId: ownerId, technicianId },
+        },
+      ]);
+    });
+
+    // AC3: lỗi Outbox sau khi đã ghi booking phải rollback cả khoản thu, lịch sử và audit.
+    it('rolls back confirmation on outbox failure and allows retrying with the same key', async () => {
+      const { id: bookingId } = await seedCashBooking();
+      const { paymentId } = await collect(bookingId);
+      const outbox = app.get(OutboxService);
+      const enqueue = outbox.enqueue.bind(outbox);
+      const failure = jest.spyOn(outbox, 'enqueue').mockImplementation((tx, event) => {
+        if (event.type === 'payment.cash_confirmed')
+          return Promise.reject(new Error('outbox unavailable'));
+        return enqueue(tx, event);
+      });
+      const body = { bookingId, paid: true };
+      const key = randomUUID();
+      try {
+        await postCash('confirm', body, { key }).expect(500);
+      } finally {
+        failure.mockRestore();
+      }
+      expect((await get(paymentId).expect(200)).body).toMatchObject({
+        status: 'PENDING',
+        paidAt: null,
+      });
+      expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
+        status: 'WORK_DONE',
+        paymentStatus: 'UNPAID',
+        version: 0,
+      });
+      expect(await prisma.bookingStatusHistory.count({ where: { bookingId } })).toBe(0);
+      expect(
+        await prisma.auditLog.count({
+          where: {
+            entityId: { in: [bookingId, paymentId] },
+            action: { not: 'payment.cash_collected' },
+          },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.outboxEvent.count({
+          where: {
+            aggregateId: { in: [bookingId, paymentId] },
+            type: { not: 'payment.cash_collected' },
+          },
+        }),
+      ).toBe(0);
+      await postCash('confirm', body, { key }).expect(200);
+    });
+
+    describe('auto-confirm worker', () => {
+      let worker: TestingModule;
+      let queue: Queue;
+
+      beforeAll(async () => {
+        // Giữ listener và queue thật; gọi processor trực tiếp để kiểm các mốc giờ xác định.
+        worker = await Test.createTestingModule({ imports: [CoreModule, PaymentsWorkerModule] })
+          .overrideProvider(WorkerHost)
+          .useValue({})
+          .compile();
+        await worker.init();
+        queue = worker.get<Queue>(getQueueToken(CASH_AUTO_CONFIRM.queueName));
+      });
+
+      afterAll(async () => {
+        await worker?.close();
+      });
+
+      const withCashJob = async (paymentId: string, run: (job: Job) => Promise<void>) => {
+        const event = await prisma.outboxEvent.findFirstOrThrow({
+          where: { aggregateId: paymentId, type: 'payment.cash_collected' },
+        });
+        const jobId = jobIdOf(CASH_AUTO_CONFIRM.name, paymentId);
+        try {
+          const events = worker.get(EventEmitter2);
+          await events.emitAsync(event.type, event.payload);
+          await events.emitAsync(event.type, event.payload);
+          const job = await queue.getJob(jobId);
+          if (!job) throw new Error('Không tìm thấy job xác nhận tiền mặt');
+          await run(job);
+        } finally {
+          await queue.remove(jobId);
+        }
+      };
+
+      // AC5: relay gửi lặp giữ một job, trước hạn không chốt và đến hạn chỉ SYSTEM xác nhận một lần.
+      it('auto-confirms a pending cash payment once after its absolute deadline', async () => {
+        const { id: bookingId } = await seedCashBooking();
+        const payment = await collect(bookingId);
+        await withCashJob(payment.paymentId, async (job) => {
+          expect(await job.getState()).toBe('delayed');
+          expect(Math.abs(job.timestamp + job.delay - Date.parse(payment.expiresAt))).toBeLessThan(
+            1000,
+          );
+          const processor = worker.get(CashAutoConfirmProcessor);
+          await processor.process(job);
+          expect((await get(payment.paymentId).expect(200)).body.status).toBe('PENDING');
+          await prisma.payment.update({
+            where: { id: payment.paymentId },
+            data: { expiresAt: new Date() },
+          });
+          await Promise.all([processor.process(job), processor.process(job)]);
+          expect((await confirm(bookingId, false)).body.status).toBe('SUCCEEDED');
+          expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
+            status: 'COMPLETED',
+            paymentStatus: 'PAID',
+            version: 1,
+          });
+          expect(
+            await prisma.auditLog.findMany({
+              where: { entityId: payment.paymentId, action: 'payment.cash_confirmed' },
+            }),
+          ).toMatchObject([
+            { actorId: null, actorRole: null, metadata: { reason: 'AUTO_CONFIRM_TIMEOUT' } },
+          ]);
+          expect(
+            await prisma.outboxEvent.count({
+              where: { aggregateId: payment.paymentId, type: 'payment.cash_confirmed' },
+            }),
+          ).toBe(1);
+        });
+      });
+
+      // AC5: job đến hạn không thay câu trả lời đã commit của khách dù là đồng ý hay phủ nhận.
+      it.each([
+        [true, 'SUCCEEDED'],
+        [false, 'FAILED'],
+      ] as const)('leaves the recorded answer %s in state %s', async (paid, status) => {
+        const { id: bookingId } = await seedCashBooking();
+        const { paymentId } = await collect(bookingId);
+        await confirm(bookingId, paid);
+        await withCashJob(paymentId, async (job) => {
+          await prisma.payment.update({
+            where: { id: paymentId },
+            data: { expiresAt: new Date() },
+          });
+          await worker.get(CashAutoConfirmProcessor).process(job);
+          expect((await get(paymentId).expect(200)).body.status).toBe(status);
+          expect(await prisma.outboxEvent.count({ where: { aggregateId: paymentId } })).toBe(2);
+          expect(await prisma.auditLog.count({ where: { entityId: paymentId } })).toBe(2);
+        });
+      });
+
+      // AC5: thử cả job hết hạn và IPN ký đúng khi dữ liệu cũ có hình dạng tham chiếu cổng.
+      it('isolates cash from gateway callbacks and expiry even with a gateway-shaped reference', async () => {
+        const { id: bookingId } = await seedCashBooking();
+        const { paymentId } = await collect(bookingId);
+        const gateway = await create((await seedBooking()).id);
+        const txnRef = randomUUID().replaceAll('-', '').slice(0, 24);
+        await prisma.payment.update({
+          where: { id: paymentId },
+          data: { txnRef, provider: 'mock-vnpay', expiresAt: new Date() },
+        });
+        const response = await ipn(callbackFor(gateway.paymentUrl, { vnp_TxnRef: txnRef }));
+        expect(response.body.RspCode).toBe('01');
+        const expiryQueue = worker.get<Queue>(getQueueToken(PAYMENT_EXPIRY.queueName));
+        const expiryJobId = jobIdOf(PAYMENT_EXPIRY.name, paymentId);
+        const job = await expiryQueue.add(
+          PAYMENT_EXPIRY.name,
+          { paymentId },
+          { jobId: expiryJobId },
+        );
+        try {
+          await worker.get(PaymentExpiryProcessor).process(job);
+          expect((await get(paymentId).expect(200)).body.status).toBe('PENDING');
+          expect(
+            await prisma.auditLog.count({
+              where: { entityId: paymentId, action: 'payment.expired' },
+            }),
+          ).toBe(0);
+          expect(await prisma.paymentEvent.count({ where: { paymentId } })).toBe(0);
+        } finally {
+          await expiryQueue.remove(expiryJobId);
+        }
+      });
+    });
   });
 });
