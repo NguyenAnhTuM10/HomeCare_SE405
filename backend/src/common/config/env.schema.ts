@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
+// HC-36: địa chỉ mở cổng và quay về là URL HTTP(S) tuyệt đối theo hợp đồng sandbox.
+const httpUrl = z.url({ protocol: /^https?$/ });
 
 /**
  * Every environment variable the API reads. The process refuses to start when one is invalid,
@@ -33,6 +35,21 @@ export const envSchema = z
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
     COOKIE_SECURE: bool.default(false),
 
+    // ADR-0003: backend và sandbox dùng cùng mã merchant và khóa HMAC; cấu hình sai dừng lúc khởi động.
+    // Có mặc định cho máy dev để `pnpm dev` của cả nhóm chạy ngay sau khi pull, không phải tự điền khóa.
+    // Khóa mặc định bắt đầu bằng `dev-` nên kiểm tra production bên dưới vẫn từ chối nó (quy tắc 8).
+    VNPAY_PROVIDER: z.enum(['mock-vnpay']).default('mock-vnpay'),
+    VNPAY_TMN_CODE: z
+      .string()
+      .regex(/^[A-Za-z0-9]{8}$/)
+      .default('HCDEMO01'),
+    VNPAY_HASH_SECRET: z
+      .string()
+      .refine((value) => value.trim().length > 0, 'Thiếu khóa HMAC VNPay')
+      .default('dev-local-vnpay-secret'),
+    VNPAY_PAYMENT_URL: httpUrl.default('http://127.0.0.1:4100/paymentv2/vpcpay.html'),
+    VNPAY_RETURN_URL: httpUrl.default('http://127.0.0.1:3020/'),
+
     /** Disables rate limiting (e2e tests only). Ignored in production. */
     THROTTLE_DISABLED: bool.default(false),
     /** Worker: how often the outbox relay polls, in ms */
@@ -52,6 +69,14 @@ export const envSchema = z
           code: 'custom',
           path: ['JWT_ACCESS_SECRET'],
           message: 'Development JWT secret must not be used in production',
+        });
+      }
+      // CLAUDE.md quy tắc 8: khóa mẫu dùng thử không được mang sang production.
+      if (/^\s*dev-/i.test(env.VNPAY_HASH_SECRET)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['VNPAY_HASH_SECRET'],
+          message: 'Development VNPay secret must not be used in production',
         });
       }
       if (!env.COOKIE_SECURE) {

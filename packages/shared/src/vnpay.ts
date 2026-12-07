@@ -1,5 +1,5 @@
 /** Shared kernel của HC-19, dùng chung giao thức VNPay 2.1 theo ADR-0003.
- * Cổng giả lập và backend HC-36 gọi các hàm ký, xác minh trong môi trường Node. */
+ * Cổng giả lập và backend HC-36 gọi các hàm ký, xác minh trong Node và dùng chung mã giao thức. */
 
 export type VnpParams = Readonly<Record<string, string | undefined>>;
 
@@ -14,6 +14,36 @@ export const VNP_RESPONSE_CODE = {
 } as const;
 
 export type VnpResponseCode = (typeof VNP_RESPONSE_CODE)[keyof typeof VNP_RESPONSE_CODE];
+
+// HC-36: mã merchant xác nhận tiếp nhận IPN độc lập với kết quả thu tiền của cổng.
+export const VNP_IPN_RESPONSE_CODE = {
+  CONFIRMED: '00',
+  NOT_FOUND: '01',
+  ALREADY_CONFIRMED: '02',
+  INVALID_AMOUNT: '04',
+  INVALID_SIGNATURE: VNP_RESPONSE_CODE.INVALID_SIGNATURE,
+  UNKNOWN_ERROR: '99',
+} as const;
+
+export type VnpIpnResponseCode = (typeof VNP_IPN_RESPONSE_CODE)[keyof typeof VNP_IPN_RESPONSE_CODE];
+
+export interface VnpIpnResponse {
+  RspCode: VnpIpnResponseCode;
+  Message: string;
+}
+
+// Giữ đúng nội dung phản hồi của mẫu IPN VNPay 2.1 để cổng đọc và quyết định thử lại.
+export const VNP_IPN_RESPONSE_MESSAGE: Readonly<Record<VnpIpnResponseCode, string>> = {
+  '00': 'Confirm Success',
+  '01': 'Order not Found',
+  '02': 'Order already confirmed',
+  '04': 'Invalid Amount',
+  '97': 'Invalid Checksum',
+  '99': 'Unknow error',
+};
+
+// VNPay nhận số tiền nhân 100; các module nghiệp vụ tiếp tục lưu số nguyên VND.
+export const VNP_AMOUNT_MULTIPLIER = 100;
 
 export const VNP_RESPONSE_MESSAGE: Readonly<Record<VnpResponseCode, string>> = {
   '00': 'Giao dịch thành công',

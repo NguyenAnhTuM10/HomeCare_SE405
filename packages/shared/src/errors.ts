@@ -37,6 +37,8 @@ export const ErrorCode = {
   TECHNICIAN_REPORT_ALREADY_EXISTS: 'TECHNICIAN_REPORT_ALREADY_EXISTS',
 
   CHAT_READ_ONLY: 'CHAT_READ_ONLY',
+  // HC-36: booking chưa đủ điều kiện để mở giao dịch theo ADR-0009.
+  PAYMENT_NOT_ALLOWED: 'PAYMENT_NOT_ALLOWED',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

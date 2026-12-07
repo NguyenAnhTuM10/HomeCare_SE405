@@ -3,6 +3,7 @@
  * Tách khỏi BookingTransitionService (chỉ lo đổi trạng thái) và BookingCommandService (tạo) để mỗi service một việc.
  * Ai gọi: BookingController (chi tiết của khách, HC-33); technician/dispatch (HC-35) đọc ngữ cảnh trước khi chuyển
  * trạng thái trong CÙNG transaction; support (HC-45: chat); technician availability (HC-31) đọc lịch bận của KTV.
+ * HC-36: payments đọc tổng và quyền sở hữu từ đây, khóa booking khi mở giao dịch.
  * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho màn chi tiết).
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -48,6 +49,21 @@ export class BookingQueryService {
     private readonly bookings: BookingRepository,
     private readonly catalog: CatalogService,
   ) {}
+
+  // [QUAN TRỌNG] PAY-7: lấy tổng từ booking đã chốt. Với tx của lệnh tạo, khóa dòng
+  // thuộc khách đến khi commit để hai request cùng booking không cùng mở giao dịch.
+  async getPaymentContext(bookingId: string, customerId: string, tx?: DbClient) {
+    if (tx) await this.bookings.lockOwnedById(bookingId, customerId, tx);
+
+    const booking = await this.bookings.findOwnedPaymentContext(bookingId, customerId, tx);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return booking;
+  }
+
+  // HC-36: đọc chi tiết payment chỉ cần xác minh quyền, không cần lấy giá hoặc khóa booking.
+  async isOwnedByCustomer(bookingId: string, customerId: string): Promise<boolean> {
+    return (await this.bookings.findOwnedPaymentContext(bookingId, customerId)) !== null;
+  }
 
   // CLAUDE.md quy tắc 3: thiếu hoặc không sở hữu đều trả 404 để người khác không dò được id booking.
   async getOwnedDetail(id: string, customerId: string): Promise<BookingDetail> {
