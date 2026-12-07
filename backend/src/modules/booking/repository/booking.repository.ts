@@ -1,6 +1,6 @@
 /**
  * Layer repository (HC-18, HC-33): REPOSITORY pattern, nơi duy nhất của module booking chạm Prisma.
- * BookingCommandService (tạo booking), BookingQueryService (đọc, kể cả lịch bận cho HC-31) và
+ * BookingCommandService (tạo booking), BookingQueryService (đọc, gồm lịch bận HC-31 và thanh toán HC-36) và
  * BookingTransitionService gọi vào đây. Có tx thì chạy trong transaction của caller để ghi đồng bộ với
  * lịch sử, audit và outbox; không có tx thì dùng client thường.
  */
@@ -74,6 +74,22 @@ export class BookingRepository {
   // Bắt buộc có tx: khóa ngoài transaction sẽ nhả ngay sau câu lệnh, vô nghĩa.
   async lockById(id: string, tx: DbClient): Promise<void> {
     await tx.$queryRaw`SELECT 1 FROM "bookings" WHERE "id" = ${id}::uuid FOR UPDATE`;
+  }
+
+  // HC-36 khóa theo cả id lẫn khách để request không sở hữu không thể giữ khóa booking.
+  async lockOwnedById(id: string, customerId: string, tx: DbClient): Promise<void> {
+    await tx.$queryRaw`
+      SELECT 1 FROM "bookings"
+      WHERE "id" = ${id}::uuid AND "customer_id" = ${customerId}::uuid
+      FOR UPDATE`;
+  }
+
+  // PAY-7: chỉ chọn dữ liệu dùng để mở checkout; cùng bộ lọc dùng cho kiểm tra chủ giao dịch.
+  findOwnedPaymentContext(id: string, customerId: string, tx?: DbClient) {
+    return (tx ?? this.prisma).booking.findUnique({
+      where: { id, customerId },
+      select: { status: true, paymentStatus: true, total: true, code: true },
+    });
   }
 
   // Đọc gọn các field module khác cần để chuẩn bị chuyển trạng thái (HC-35), không trả cả dòng booking

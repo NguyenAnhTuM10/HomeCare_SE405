@@ -113,7 +113,7 @@ Tham chiếu [đặc tả VNPay 2.1](https://sandbox.vnpayment.vn/apis/docs/than
 
 ## 7. Event
 
-Sandbox phát IPN HTTP theo các kịch bản của ADR-0003. HC-36 xử lý idempotency và phát `payments.payment_succeeded` qua outbox khi cập nhật payment thành công.
+Sandbox phát IPN HTTP theo các kịch bản của ADR-0003. HC-36 xử lý idempotency và phát `payment.succeeded` qua outbox khi cập nhật payment thành công. Chi tiết nằm trong [hợp đồng HC-36](payments.md).
 
 ## 8. Kiểm thử
 

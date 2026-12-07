@@ -18,6 +18,11 @@ x-api-env: &api-env
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-stack-local-only-secret-replace-in-real-deploys-0123456789}
   JWT_ACCESS_TTL_SECONDS: '900'
   REFRESH_TOKEN_TTL_DAYS: '14'
+  # HC-36: truyền khóa từ môi trường đang chạy Compose để API và worker cùng qua kiểm tra env.
+  VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-HCDEMO01}
+  VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-stack-local-only-vnpay-secret-replace-in-real-deploys}
+  VNPAY_PAYMENT_URL: ${VNPAY_PAYMENT_URL:-http://127.0.0.1:4100/paymentv2/vpcpay.html}
+  VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8080/}
   # Browsers treat http://localhost as a secure context, so Secure cookies still work in the demo
   COOKIE_SECURE: 'true'
 

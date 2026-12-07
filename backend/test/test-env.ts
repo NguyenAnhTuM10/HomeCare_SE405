@@ -20,4 +20,8 @@ export function applyTestEnv(): void {
   // Keeps queue keys of a test run apart from dev data in the same Redis
   process.env.QUEUE_PREFIX ??= `homecare-test-${process.pid}`;
   process.env.JWT_ACCESS_SECRET ??= 'test-access-secret-that-is-long-enough-123';
+  // HC-36: tách cấu hình merchant của bộ e2e. Callback test ký bằng đúng khóa của tiến trình test.
+  process.env.VNPAY_TMN_CODE ||= 'HCDEMO01';
+  process.env.VNPAY_HASH_SECRET ||= 'dev-e2e-vnpay-only';
+  process.env.VNPAY_RETURN_URL ||= 'http://localhost:3020/';
 }

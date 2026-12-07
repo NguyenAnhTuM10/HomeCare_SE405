@@ -29,6 +29,8 @@ export const PUBLIC_ROUTES: readonly string[] = [
   'POST /auth/register',
   'POST /auth/login',
   'POST /auth/refresh',
+  // HC-36: sandbox gọi server-to-server, PaymentProvider kiểm chữ ký HMAC theo ADR-0003.
+  'GET /payments/vnpay/ipn',
 ];
 
 interface RouteInventoryRow {

@@ -1,0 +1,28 @@
+/**
+ * Hợp đồng Strategy HC-36 giữa service thanh toán và cổng.
+ * Provider tạo URL checkout và xác thực callback theo giao thức của cổng được cấu hình.
+ */
+import type { IpnParams } from '../domain/payment-ipn';
+
+export const PAYMENT_PROVIDER = Symbol('PAYMENT_PROVIDER');
+
+export interface CheckoutPayment {
+  txnRef: string;
+  amount: number;
+  createdAt: Date;
+  expiresAt: Date;
+  bookingCode: string;
+}
+
+export interface VerifiedCallback {
+  params: IpnParams | null;
+  signatureValid: boolean;
+  payload: Record<string, string>;
+}
+
+// [GoF: Strategy] Service gọi cùng hợp đồng và Nest chọn cách tích hợp cổng theo cấu hình.
+export interface PaymentProvider {
+  readonly name: string;
+  createPaymentUrl(payment: CheckoutPayment, returnUrl: string, ipAddr: string): string;
+  verifyCallback(query: unknown): VerifiedCallback;
+}
