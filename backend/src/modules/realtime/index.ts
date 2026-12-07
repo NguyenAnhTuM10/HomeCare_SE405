@@ -6,3 +6,5 @@ export { RealtimeModule } from './realtime.module';
 export { RealtimeService } from './realtime.service';
 export { RoomAccessRegistry } from './room-access.registry';
 export { RedisIoAdapter } from './redis-io.adapter';
+export { RealtimeEmitterModule } from './realtime-emitter.module';
+export { RealtimeEmitter } from './realtime.emitter';

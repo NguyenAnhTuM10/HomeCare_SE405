@@ -1,0 +1,80 @@
+import type { BookingStatusChanged } from '@homecare/shared';
+import type { NotificationsService } from '../service/notifications.service';
+import { NotificationsListener } from './notifications.listener';
+
+describe('NotificationsListener', () => {
+  const send = jest.fn();
+  const listener = new NotificationsListener({ send } as unknown as NotificationsService);
+  const meta = { eventId: 'e1' };
+  // Same shape as bookingStatusChangedSchema (HC-18)
+  const booking: BookingStatusChanged = {
+    bookingId: '00000000-0000-7000-8000-000000000001',
+    from: 'PENDING_DISPATCH',
+    to: 'ASSIGNED',
+    actorId: 'tech',
+    actorRole: 'TECHNICIAN',
+    version: 2,
+    customerId: 'customer',
+    technicianId: 'tech',
+  };
+
+  beforeEach(() => send.mockReset());
+
+  it('welcomes a new user once per event', async () => {
+    await listener.onUserRegistered({ userId: 'u1', fullName: 'Bảo' }, meta);
+    expect(send).toHaveBeenCalledWith(
+      'u1',
+      'account.welcome',
+      { fullName: 'Bảo' },
+      { dedupeKey: 'e1:u1' },
+    );
+  });
+
+  it('tells both the customer and the technician about an assignment', async () => {
+    await listener.onBookingStatusChanged(booking, meta);
+    expect(send.mock.calls).toEqual([
+      [
+        'customer',
+        'booking.status_changed',
+        { bookingId: booking.bookingId, status: 'ASSIGNED', audience: 'CUSTOMER' },
+        { dedupeKey: 'e1:customer' },
+      ],
+      [
+        'tech',
+        'booking.status_changed',
+        { bookingId: booking.bookingId, status: 'ASSIGNED', audience: 'TECHNICIAN' },
+        { dedupeKey: 'e1:tech' },
+      ],
+    ]);
+  });
+
+  it('tells only the customer that the technician is on the way', async () => {
+    await listener.onBookingStatusChanged(
+      { ...booking, from: 'ASSIGNED', to: 'EN_ROUTE', version: 3 },
+      meta,
+    );
+    expect(send.mock.calls.map(([userId]) => userId)).toEqual(['customer']);
+  });
+
+  it('skips the technician when none is assigned', async () => {
+    await listener.onBookingStatusChanged(
+      {
+        ...booking,
+        to: 'CANCELLED',
+        technicianId: null,
+        actorId: 'customer',
+        actorRole: 'CUSTOMER',
+        reasonCode: 'CUSTOMER_CHANGED_MIND',
+      },
+      meta,
+    );
+    expect(send.mock.calls.map(([userId]) => userId)).toEqual(['customer']);
+  });
+
+  it('lets a failure through so the outbox retries the event', async () => {
+    send.mockRejectedValue(new Error('db down'));
+    await expect(
+      listener.onUserRegistered({ userId: 'u1', fullName: 'Bảo' }, meta),
+    ).rejects.toThrow('db down');
+  });
+});
