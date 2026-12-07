@@ -1,4 +1,4 @@
-// Modules: technician + tracking + notifications — owner TV4
+// Modules: technician + tracking — owner TV4
 
 model TechnicianProfile {
   userId            String          @id @map("user_id") @db.Uuid
@@ -71,20 +71,4 @@ model LocationPing {
   @@index([bookingId, recordedAt])
   @@index([technicianId, recordedAt])
   @@map("location_pings")
-}
-
-model Notification {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  type      String
-  title     String
-  body      String
-  data      Json?
-  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, readAt, createdAt(sort: Desc)])
-  @@map("notifications")
 }

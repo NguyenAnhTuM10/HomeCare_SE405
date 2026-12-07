@@ -1,0 +1,315 @@
+import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test, TestingModule } from '@nestjs/testing';
+import {
+  AuthResponse,
+  BookingStatus,
+  bookingStatusChangedSchema,
+  NotificationPage,
+  NotificationView,
+  RealtimeNamespace,
+  ServerEvent,
+} from '@homecare/shared';
+import { io, Socket } from 'socket.io-client';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/bootstrap';
+import { OutboxRelay } from '../src/common/outbox/outbox.relay';
+import { OutboxService } from '../src/common/outbox/outbox.service';
+import { PrismaService } from '../src/common/prisma/prisma.service';
+import type { Prisma } from '../src/generated/prisma/client';
+import { NotificationsService } from '../src/modules/notifications';
+import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
+import { WorkerModule } from '../src/worker.module';
+
+const API = '/api/v1';
+const PASSWORD = 'Secret123';
+const TIMEOUT_MS = 5000;
+const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+describe('Notifications (e2e)', () => {
+  let app: NestExpressApplication;
+  let worker: TestingModule;
+  let http: Server;
+  let url: string;
+  let prisma: PrismaService;
+  let relay: OutboxRelay;
+  let dispatcher: NotificationDispatcher;
+  const sockets: Socket[] = [];
+
+  beforeAll(async () => {
+    const apiRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = apiRef.createNestApplication<NestExpressApplication>({ logger: false });
+    configureApp(app);
+    await app.listen(0, '127.0.0.1');
+    http = app.getHttpServer() as Server;
+    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
+    prisma = app.get(PrismaService);
+
+    worker = await Test.createTestingModule({ imports: [WorkerModule] }).compile();
+    await worker.init();
+    relay = worker.get(OutboxRelay);
+    dispatcher = worker.get(NotificationDispatcher);
+    // Stop the polling timers: the tests call tick() themselves
+    relay.onApplicationShutdown();
+    dispatcher.onApplicationShutdown();
+  });
+
+  afterEach(() => {
+    sockets.splice(0).forEach((socket) => socket.disconnect());
+  });
+
+  afterAll(async () => {
+    await worker.close();
+    await app.close();
+  });
+
+  /** Runs the worker until the outbox and the pending deliveries are empty */
+  const drain = async () => {
+    for (const job of [relay, dispatcher]) {
+      let handled: number;
+      do handled = await job.tick();
+      while (handled > 0);
+    }
+  };
+
+  const register = async () => {
+    const email = `noti-${unique()}@example.com`;
+    const res = await request(http)
+      .post(`${API}/auth/register`)
+      .set('x-client-type', 'mobile')
+      .send({ fullName: 'Người Dùng Test', email, password: PASSWORD })
+      .expect(201);
+    const body = res.body as AuthResponse;
+    return { id: body.user.id, token: body.accessToken, email };
+  };
+
+  const call = (method: 'get' | 'post' | 'put' | 'delete', path: string, token: string) =>
+    request(http)[method](`${API}/notifications${path}`).auth(token, { type: 'bearer' });
+
+  const list = async (token: string) =>
+    (await call('get', '', token).expect(200)).body as NotificationPage;
+
+  const unread = async (token: string) =>
+    ((await call('get', '/unread-count', token).expect(200)).body as { count: number }).count;
+
+  const emit = (type: string, payload: Prisma.InputJsonObject) =>
+    app.get(OutboxService).enqueue(prisma, {
+      type,
+      aggregateType: 'test',
+      aggregateId: randomUUID(),
+      payload,
+    });
+
+  const nextEvent = <T>(socket: Socket, event: string) =>
+    new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`No "${event}" event`)), TIMEOUT_MS);
+      socket.once(event, (payload: T) => {
+        clearTimeout(timer);
+        resolve(payload);
+      });
+    });
+
+  it('rejects calls without a token', async () => {
+    for (const [method, path] of [
+      ['get', ''],
+      ['get', '/unread-count'],
+      ['post', '/read-all'],
+      ['post', `/${randomUUID()}/read`],
+      ['get', '/preferences'],
+      ['put', '/preferences'],
+      ['put', '/push-token'],
+      ['delete', '/push-token'],
+    ] as const) {
+      const res = await request(http)[method](`${API}/notifications${path}`).expect(401);
+      expect(res.body.code).toBe('UNAUTHENTICATED');
+    }
+  });
+
+  it('welcomes a new user: stored by the worker and pushed to their socket', async () => {
+    const user = await register();
+    const socket = io(`${url}${RealtimeNamespace}`, {
+      auth: { token: user.token },
+      transports: ['websocket'],
+      reconnection: false,
+      forceNew: true,
+    });
+    sockets.push(socket);
+    await nextEvent(socket, ServerEvent.READY);
+    const pushed = nextEvent<NotificationView>(socket, ServerEvent.NOTIFICATION_CREATED);
+
+    await drain();
+
+    const event = await pushed;
+    expect(event).toMatchObject({ type: 'account.welcome', readAt: null });
+    const page = await list(user.token);
+    expect(page).toMatchObject({ page: 1, pageSize: 20, total: 1, items: [event] });
+    expect(await unread(user.token)).toBe(1);
+    await expect(
+      prisma.notificationDelivery.findFirst({ where: { notificationId: event.id } }),
+    ).resolves.toMatchObject({ channel: 'REALTIME', status: 'SENT', attempts: 1 });
+  });
+
+  it('marks as read only for the owner, keeping the first read time', async () => {
+    const owner = await register();
+    const stranger = await register();
+    await drain();
+    const [notification] = (await list(owner.token)).items;
+
+    const refused = await call('post', `/${notification!.id}/read`, stranger.token).expect(404);
+    expect(refused.body.code).toBe('NOT_FOUND');
+    await call('post', '/read-all', stranger.token).expect(204);
+    expect(await unread(owner.token)).toBe(1);
+    expect((await list(stranger.token)).items.map((n) => n.id)).not.toContain(notification!.id);
+
+    await call('post', `/${notification!.id}/read`, owner.token).expect(204);
+    const [first] = (await list(owner.token)).items;
+    expect(first!.readAt).not.toBeNull();
+    await call('post', `/${notification!.id}/read`, owner.token).expect(204);
+    await call('post', '/read-all', owner.token).expect(204);
+    expect((await list(owner.token)).items[0]!.readAt).toBe(first!.readAt);
+    expect(await unread(owner.token)).toBe(0);
+  });
+
+  it('rejects unknown fields and out-of-range paging', async () => {
+    const { token } = await register();
+    const preferences = { visitReminder: true, quote: true, maintenanceDue: true };
+    const refusals = [
+      call('put', '/preferences', token).send({ ...preferences, userId: randomUUID() }),
+      call('put', '/preferences', token).send({ quote: false }),
+      call('put', '/push-token', token).send({ token: 'ExpoPushToken[a]', sessionId: 'x' }),
+      call('get', `?userId=${randomUUID()}`, token),
+      call('get', '?pageSize=101', token),
+      call('post', '/not-a-uuid/read', token),
+    ];
+    for (const refusal of refusals) {
+      const res = await refusal.expect(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+    }
+  });
+
+  it('keeps the three switches per user, all on until changed', async () => {
+    const user = await register();
+    const other = await register();
+    const allOn = { visitReminder: true, quote: true, maintenanceDue: true };
+    expect((await call('get', '/preferences', user.token).expect(200)).body).toEqual(allOn);
+
+    const changed = { visitReminder: false, quote: true, maintenanceDue: false };
+    expect((await call('put', '/preferences', user.token).send(changed).expect(200)).body).toEqual(
+      changed,
+    );
+    expect((await call('get', '/preferences', user.token).expect(200)).body).toEqual(changed);
+    expect((await call('get', '/preferences', other.token).expect(200)).body).toEqual(allOn);
+  });
+
+  it('creates one notification per dedupeKey, also inside the caller transaction', async () => {
+    const user = await register();
+    const service = app.get(NotificationsService);
+    const data = { bookingId: randomUUID() };
+    const count = () =>
+      prisma.notification.count({ where: { userId: user.id, type: 'booking.quote_proposed' } });
+
+    const once = `test:${unique()}`;
+    await service.send(user.id, 'booking.quote_proposed', data, { dedupeKey: once });
+    await service.send(user.id, 'booking.quote_proposed', data, { dedupeKey: once });
+    expect(await count()).toBe(1);
+
+    // A duplicate must not abort the caller's transaction
+    await prisma.$transaction(async (tx) => {
+      await service.send(user.id, 'booking.quote_proposed', data, { dedupeKey: once, tx });
+      await service.send(user.id, 'booking.quote_proposed', data, { tx });
+    });
+    expect(await count()).toBe(2);
+
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await service.send(user.id, 'booking.quote_proposed', data, { tx });
+        throw new Error('rollback');
+      }),
+    ).rejects.toThrow('rollback');
+    expect(await count()).toBe(2);
+  });
+
+  it('tells the customer and the technician about the statuses that concern them', async () => {
+    const customer = await register();
+    const technician = await register();
+    // Same shape as bookingStatusChangedSchema (HC-18): parsing it here keeps the test on the real contract
+    const event = (from: BookingStatus, to: BookingStatus, version: number) =>
+      bookingStatusChangedSchema.parse({
+        bookingId,
+        from,
+        to,
+        actorId: technician.id,
+        actorRole: 'TECHNICIAN',
+        version,
+        technicianId: technician.id,
+        customerId: customer.id,
+      });
+    const bookingId = randomUUID();
+    const titles = async (token: string) =>
+      (await list(token)).items
+        .filter((n) => n.type === 'booking.status_changed')
+        .map((n) => n.title);
+
+    await emit('booking.status_changed', event('PENDING_DISPATCH', 'ASSIGNED', 2));
+    await drain();
+    expect(await titles(customer.token)).toEqual(['Đã có kỹ thuật viên']);
+    expect(await titles(technician.token)).toEqual(['Bạn có đơn mới']);
+    const [assigned] = (await list(customer.token)).items;
+    expect(assigned.data).toEqual({ bookingId, status: 'ASSIGNED', audience: 'CUSTOMER' });
+
+    await emit('booking.status_changed', event('ASSIGNED', 'EN_ROUTE', 3));
+    await emit('booking.status_changed', event('WORK_DONE', 'COMPLETED', 7));
+    await drain();
+    expect(await titles(customer.token)).toEqual(['Kỹ thuật viên đang đến', 'Đã có kỹ thuật viên']);
+    expect(await titles(technician.token)).toEqual(['Bạn có đơn mới']);
+  });
+
+  it('leaves an event unpublished when its handler fails', async () => {
+    await drain();
+    // No such user: storing the notification violates the foreign key
+    const userId = randomUUID();
+    await emit('identity.user_registered', { userId, email: null, fullName: 'Không Tồn Tại' });
+    const event = () =>
+      prisma.outboxEvent.findFirstOrThrow({
+        where: { payload: { path: ['userId'], equals: userId } },
+      });
+
+    await relay.tick();
+
+    const failed = await event();
+    expect(failed).toMatchObject({ publishedAt: null, attempts: 1 });
+    expect(failed.lastError).toBeTruthy();
+    await prisma.outboxEvent.delete({ where: { id: failed.id } });
+  });
+
+  it('keeps one push token per session and moves a token to the newest session', async () => {
+    const user = await register();
+    const login = await request(http)
+      .post(`${API}/auth/login`)
+      .set('x-client-type', 'mobile')
+      .send({ identifier: user.email, password: PASSWORD })
+      .expect(200);
+    const second = (login.body as AuthResponse).accessToken;
+    const token = `ExpoPushToken[${unique()}]`;
+    const rows = () => prisma.pushToken.findMany({ where: { userId: user.id } });
+
+    await call('put', '/push-token', user.token).send({ token }).expect(204);
+    await call('put', '/push-token', user.token).send({ token }).expect(204);
+    const [first] = await rows();
+    expect(await rows()).toHaveLength(1);
+
+    await call('put', '/push-token', second).send({ token }).expect(204);
+    const moved = await rows();
+    expect(moved).toHaveLength(1);
+    expect(moved[0]!.sessionId).not.toBe(first!.sessionId);
+
+    // Removing from the old session leaves the new one alone
+    await call('delete', '/push-token', user.token).expect(204);
+    expect(await rows()).toHaveLength(1);
+    await call('delete', '/push-token', second).expect(204);
+    expect(await rows()).toHaveLength(0);
+  });
+});

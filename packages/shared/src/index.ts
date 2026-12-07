@@ -6,3 +6,4 @@ export * from './realtime';
 export * from './booking';
 export * from './catalog';
 export * from './technician';
+export * from './notifications';
