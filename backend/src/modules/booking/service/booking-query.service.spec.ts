@@ -62,3 +62,52 @@ describe('BookingQueryService.getWorkflowContext', () => {
     await expect(service.getWorkflowContext('missing', tx)).rejects.toBeInstanceOf(AppException);
   });
 });
+
+// HC-45: ngữ cảnh cho chat khách–thợ; endedAt lấy từ lần chuyển sang COMPLETED/CANCELLED gần nhất.
+describe('BookingQueryService.getChatContext', () => {
+  const completedAt = new Date('2026-12-06T09:00:00Z');
+
+  function setup(found: object | null) {
+    const repo = { findChatContext: jest.fn(async () => found) } as unknown as BookingRepository;
+    return new BookingQueryService(repo);
+  }
+
+  it('returns who is in the chat and when the booking ended', async () => {
+    const service = setup({
+      customerId: 'c1',
+      technicianId: 't1',
+      status: 'COMPLETED',
+      statusHistory: [{ createdAt: completedAt }],
+    });
+    await expect(service.getChatContext('b1')).resolves.toEqual({
+      customerId: 'c1',
+      technicianId: 't1',
+      status: 'COMPLETED',
+      endedAt: completedAt,
+    });
+  });
+
+  it('has no end time while the booking is still running', async () => {
+    const service = setup({
+      customerId: 'c1',
+      technicianId: 't1',
+      status: 'IN_PROGRESS',
+      statusHistory: [],
+    });
+    await expect(service.getChatContext('b1')).resolves.toMatchObject({ endedAt: null });
+  });
+
+  it('has no end time when an ended booking has no history row', async () => {
+    const service = setup({
+      customerId: 'c1',
+      technicianId: null,
+      status: 'CANCELLED',
+      statusHistory: [],
+    });
+    await expect(service.getChatContext('b1')).resolves.toMatchObject({ endedAt: null });
+  });
+
+  it('answers null, not 404, when the booking does not exist', async () => {
+    await expect(setup(null).getChatContext('missing')).resolves.toBeNull();
+  });
+});
