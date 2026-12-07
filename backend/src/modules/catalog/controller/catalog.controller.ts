@@ -56,7 +56,9 @@ export class CatalogController {
   // Body đã qua zod strict (QuoteRequestDto): client chỉ gửi ID/mã voucher, không gửi được tiền.
   @Post('quotes')
   @HttpCode(200)
-  quote(@Body() body: QuoteRequestDto): Promise<QuoteResponse> {
-    return this.catalog.quote(body);
+  async quote(@Body() body: QuoteRequestDto): Promise<QuoteResponse> {
+    // Giữ hợp đồng HTTP của HC-29, dữ liệu snapshot HC-33 chỉ dùng ở phía server.
+    const { booking: _booking, ...response } = await this.catalog.quote(body);
+    return response;
   }
 }

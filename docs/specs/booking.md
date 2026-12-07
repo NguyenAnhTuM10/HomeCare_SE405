@@ -1,16 +1,18 @@
-# Spec: Chuyển trạng thái booking
+# Spec: Tạo, xem chi tiết và chuyển trạng thái booking
 
-- Module: booking · Người phụ trách: Gói A · Trạng thái: Đã triển khai HC-18
+- Module: booking · Người phụ trách: Gói A · Ticket: HC-18, HC-33
 - Liên quan: [Luồng nghiệp vụ](luong-nghiep-vu.md), [ADR-0009](../adr/0009-thanh-toan-khi-hoan-thanh-va-so-cai-ktv.md), [ADR-0006](../adr/0006-transactional-outbox.md)
 
 ## 1. Mục tiêu
 
 Chặn nhảy cóc, quay lùi hoặc mở lại booking đã kết thúc; ghi lịch sử, audit và sự kiện cùng trạng thái trong một transaction.
 
+HC-33 cho phép khách xác nhận đặt lịch với giá từ catalog và xem lịch của mình theo id.
+
 ## 2. Phạm vi
 
-Trong phạm vi: state machine, optimistic locking, migration, hợp đồng sự kiện và service nội bộ.
-Ngoài phạm vi: HTTP (HC-33), listener thanh toán (HC-36), xác thực báo giá/ảnh, điều phối và phí hủy.
+HC-18 triển khai state machine và optimistic locking. HC-33 vòng 2 bổ sung HTTP tạo và xem chi tiết booking.
+Danh sách và bộ lọc, kiểm tra khu vực phục vụ, kiểm tra nợ (HC-106), xác minh KTV ưu tiên (HC-103), hủy/đổi lịch (HC-71) và màn hình app thuộc các lượt triển khai khác.
 
 ## 3. Luồng người dùng
 
@@ -18,7 +20,18 @@ Khách tạo booking ở PENDING_DISPATCH. KTV nhận, đi, đến, làm, báo x
 
 ## 4. API (hợp đồng)
 
-Chưa mở HTTP endpoint. Module khác import BookingTransitionService và kiểu từ index.ts của booking rồi gọi:
+| Method | Path            | Vai trò    | Request                                                                                                                                                                                                                     | Response            |
+| ------ | --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| POST   | `/bookings`     | `CUSTOMER` | Header `Idempotency-Key`. Body `createBookingRequestSchema` strict gồm `serviceId`, `addOnIds?` mặc định `[]`, `urgencyId?`, `addressId`, `scheduledStart` ISO datetime, `voucherCode?`, `preferredTechnicianId?`, `note?`. | 201 `BookingDetail` |
+| GET    | `/bookings/:id` | `CUSTOMER` | `id` UUID trên path.                                                                                                                                                                                                        | 200 `BookingDetail` |
+
+`BookingDetail` gồm `id`, `code`, `status`, `paymentStatus`, `service` (`id`, `title`, `domain`), `scheduledStart`, `scheduledEnd`, `addressSnapshot`, `addOns` (`addOnId`, `price`), `serviceAmount`, `platformFee`, `discount`, `total`, `voucherCode`, `note`, `createdAt`. Thời điểm trả theo ISO UTC.
+
+- POST trả 400 `VALIDATION_FAILED` cho body sai hoặc có trường thừa, 400 `IDEMPOTENCY_KEY_REQUIRED` cho key thiếu/sai, 400 `BOOKING_TIME_INVALID` cho giờ ngoài cửa sổ và 400 `VOUCHER_INVALID` cho voucher không hợp lệ hoặc hết lượt. Các lỗi báo giá theo [spec HC-29](quote.md). Địa chỉ vắng mặt hoặc thuộc khách khác trả 404 `NOT_FOUND`. Adapter tạm trả 503 `DEPENDENCY_UNAVAILABLE`.
+- Cả hai route trả 401 cho người chưa đăng nhập và 403 cho vai trò khác. GET trả cùng 404 `NOT_FOUND` khi id không tồn tại hoặc booking thuộc khách khác để chống dò id.
+- Key gắn với khách và scope `booking:create` trong 24 giờ theo interceptor dùng chung. Khi lần đầu hoàn tất, cùng key và cùng body phát lại 201 cùng nội dung. Đổi body hoặc gửi khi lần đầu đang chạy trả 409.
+
+Module khác import `BookingTransitionService` và kiểu từ `index.ts` của booking rồi gọi:
 
 ```ts
 await transitions.transition(
@@ -51,6 +64,8 @@ Danh sách ứng viên rỗng trả `[]` ngay. Khi có ứng viên, giờ kết 
 
 ## 5. Dữ liệu
 
+HC-33 dùng schema hiện tại. Mã đặt lịch có dạng `HC-YYMMDD-XXXXXXXXXXXX`, ngày theo UTC và hậu tố base32 ngẫu nhiên 60 bit. Ràng buộc `UNIQUE` của PostgreSQL bảo vệ tính duy nhất. `addressSnapshot` và tọa độ lấy từ port `OwnedAddressPort`. Dòng add-on giữ giá chốt. `subtotal` lưu `G` từ báo giá, `addOnTotal` tách riêng để đối chiếu các dòng đã nằm trong `G`.
+
 Migration 20261205100000_booking_state_machine thay enum BookingStatus: PENDING_PAYMENT/CONFIRMED_CASH/PAID → PENDING_DISPATCH; EXPIRED → CANCELLED, áp dụng cả lịch sử. Thêm paymentStatus (UNPAID mặc định), cancelReasonCode, preferredTechnicianId, deviceId; paymentMethod nullable. Hai UUID mới không có FK sang module khác.
 
 History dùng BookingActorKind để lưu SYSTEM và metadata JSON cho manualArrival. Audit giữ actorRole null với SYSTEM, lưu vai trò đầy đủ trong metadata. PaymentStatus cũ không được suy diễn từ enum booking: dữ liệu cũ nhận UNPAID theo default yêu cầu.
@@ -58,6 +73,10 @@ History dùng BookingActorKind để lưu SYSTEM và metadata JSON cho manualArr
 Migration thay enum không tương thích với phiên bản ứng dụng cũ; cần triển khai đồng bộ schema và ứng dụng, ngừng writer cũ.
 
 ## 6. Quy tắc nghiệp vụ & chống bypass
+
+- Mục 3 và 5.1 của [luồng nghiệp vụ](luong-nghiep-vu.md) quy định server gọi lại `CatalogService.quote` để chốt `T = G + F − D`. `scheduledStart` cách thời điểm xử lý từ 2 giờ đến 30 ngày, tính cả hai mốc. `scheduledEnd` bằng giờ bắt đầu cộng `durationMin` từ catalog trong cùng lần báo giá.
+- Theo ADR-0009, booking bắt đầu ở `PENDING_DISPATCH`, thanh toán `UNPAID`, `paymentMethod` để trống cho đến khi cần thu tiền. `customerId` lấy từ JWT. `note` được trim và dài tối đa 500 ký tự. `voucherCode` được trim và dài 1–50 ký tự.
+- Theo BKG-2, việc giữ lượt dùng một `UPDATE` có điều kiện theo thời gian và lượt còn lại trong cùng transaction với booking, snapshot add-on, lịch sử `null → PENDING_DISPATCH` của khách, audit và outbox. Khi hai yêu cầu tranh lượt cuối, chỉ một yêu cầu giữ được. Lỗi ghi về sau hoàn tác lượt đã giữ.
 
 | Từ                                            | Đến              | Ai                   | Guard                                                                  |
 | --------------------------------------------- | ---------------- | -------------------- | ---------------------------------------------------------------------- |
@@ -77,14 +96,21 @@ Mã lỗi: BOOKING_INVALID_TRANSITION (cặp trạng thái không tồn tại), 
 
 ## 7. Event
 
+`booking.created` qua transactional outbox chứa `bookingId`, `customerId`, `serviceId`, `scheduledStart`, `scheduledEnd`, `preferredTechnicianId` (có thể `null`). Payload qua schema zod strict trong `packages/shared`. Dispatch và notifications có thể dùng event này sau commit.
+
 booking.status_changed qua outbox: bookingId, from, to, actorId nullable, actorRole, version mới, technicianId nullable, customerId, reasonCode tùy chọn khi hủy. Schema zod strict trong packages/shared. History/audit/outbox cùng transaction; không publish trực tiếp. Chưa có listener; consumer tương lai phải idempotent theo event hoặc booking/version.
 
 ## 8. Kiểm thử
 
 - Unit: toàn bộ 8×8×4 trường hợp từ bảng kỳ vọng độc lập, biên giờ hẹn, guard thiếu, sở hữu, báo tay.
 - E2E: DB thật, history/audit/outbox, tranh chấp version, rollback caller, dữ liệu legacy migration.
+- HC-33: unit kiểm hai biên giờ và thời lượng. E2E kiểm giá từ `/quotes`, chống sửa giá, phát lại key, quyền và IDOR, giữ lượt đồng thời, rollback và adapter mặc định trả 503.
 - Lệnh: pnpm lint, pnpm typecheck, pnpm test, pnpm test:e2e.
 
 ## 9. Câu hỏi mở
+
+- HC-21 sẽ nối `OwnedAddressPort` với `ProfileService.getOwnedAddress` qua `modules/profile/index.ts`. Endpoint tạo trả 503 đến khi có tích hợp này.
+- HC-31 sẽ cung cấp kiểm tra năng lực phục vụ (BKG-4). Cần tích hợp trước khi áp dụng giới hạn số booking cùng khung giờ.
+- BKG-2 còn quy tắc giới hạn voucher theo từng khách và trả lượt khi hủy. Vòng này giữ lượt theo giới hạn tổng của voucher theo phạm vi đã duyệt.
 
 AC3 ghi 9×9 nhưng bảng trạng thái mới có 8 giá trị. Test phủ đúng toàn bộ enum mới (256 tổ hợp). Quy tắc APPLIANCE cần được chốt nếu muốn mở rộng ngoài diễn giải thận trọng hiện tại.

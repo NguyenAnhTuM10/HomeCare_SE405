@@ -1,7 +1,8 @@
 /**
- * Layer repository (HC-18, PR #36): REPOSITORY pattern, nơi duy nhất của module booking chạm Prisma.
- * BookingTransitionService và BookingQueryService (HC-33 vòng 1) gọi vào đây. Các hàm nhận tx? tùy chọn:
- * có tx thì chạy trong transaction của caller (đọc + ghi cùng một ảnh nhất quán), không có thì dùng client thường.
+ * Layer repository (HC-18, HC-33): REPOSITORY pattern, nơi duy nhất của module booking chạm Prisma.
+ * BookingCommandService (tạo booking), BookingQueryService (đọc, kể cả lịch bận cho HC-31) và
+ * BookingTransitionService gọi vào đây. Có tx thì chạy trong transaction của caller để ghi đồng bộ với
+ * lịch sử, audit và outbox; không có tx thì dùng client thường.
  */
 import { Injectable } from '@nestjs/common';
 import type { BookingStatus } from '@homecare/shared';
@@ -9,10 +10,27 @@ import type { Booking, Prisma } from '../../../generated/prisma/client';
 import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES, type ActorKind } from '../domain/booking.state';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 
-/** The only place in the booking module that talks to Prisma. */
+const detailRelations = {
+  addOns: { orderBy: { addOnId: 'asc' } },
+} as const satisfies Prisma.BookingInclude;
+export type BookingDetailRow = Prisma.BookingGetPayload<{ include: typeof detailRelations }>;
+
 @Injectable()
 export class BookingRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  // Lưu giá add-on ngay khi đặt (mục 3, 5.1) để chi tiết vẫn đúng khi catalog đổi giá.
+  create(data: Prisma.BookingUncheckedCreateInput, tx?: DbClient): Promise<BookingDetailRow> {
+    return (tx ?? this.prisma).booking.create({ data, include: detailRelations });
+  }
+
+  // Lọc id và chủ sở hữu ngay trong WHERE để hai trường hợp thiếu và không sở hữu đều trả 404 (chống IDOR).
+  findOwnedDetail(id: string, customerId: string, tx?: DbClient): Promise<BookingDetailRow | null> {
+    return (tx ?? this.prisma).booking.findUnique({
+      where: { id, customerId },
+      include: detailRelations,
+    });
+  }
 
   // Đọc theo id, không lọc chủ sở hữu: chỉ dùng nội bộ (service/job hệ thống), KHÔNG dùng cho request của khách.
   findById(id: string, tx?: DbClient): Promise<Booking | null> {
@@ -116,11 +134,11 @@ export class BookingRepository {
     return result.count;
   }
 
-  // Thêm một dòng lịch sử (append-only, không bao giờ sửa/xóa). Gọi cùng tx với update để khớp trạng thái.
+  // Lịch sử append-only dùng chung cho tạo và đổi trạng thái. HC-33 dùng from = null cho mốc khởi tạo (mục 4).
   addStatusHistory(
     data: {
       bookingId: string;
-      from: BookingStatus;
+      from: BookingStatus | null;
       to: BookingStatus;
       actorId: string | null;
       actorRole: ActorKind;

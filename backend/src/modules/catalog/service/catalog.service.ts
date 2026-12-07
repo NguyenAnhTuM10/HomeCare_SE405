@@ -8,6 +8,7 @@ import type {
   ServiceView,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
+import type { DbClient } from '../../../common/prisma/prisma.service';
 import { CatalogRepository } from '../repository/catalog.repository';
 import {
   PricingSettings,
@@ -20,13 +21,9 @@ import { isVoucherRedeemable } from '../domain/catalog.policy';
 import { computeQuote, QuoteError } from '../domain/quote.calculator';
 
 /**
- * Layer service của catalog (HC-17, PR #37): mỗi hàm là một use case đọc. Service điều phối:
- * repository lấy row -> (domain policy lọc) -> mapper dựng DTO. Không chứa SQL và không tự dựng DTO.
- * Được gọi bởi CatalogController và (qua index.ts) bởi booking HC-33. Gọi CatalogRepository và domain/quote.calculator.
- * HC-29: thêm use case `quote` (báo giá phía server).
- *
- * Read use cases of the catalog. Other modules (quote/booking) call this service
- * through `index.ts`; they never read catalog tables themselves.
+ * Layer service của catalog (HC-17, HC-29, HC-33): CatalogController gọi các use case đọc và báo giá.
+ * Booking gọi qua index.ts để dùng chung báo giá, đọc thông tin dịch vụ và giữ lượt voucher.
+ * Service điều phối CatalogRepository, Policy và Mapper theo CLAUDE.md quy tắc 1.
  */
 @Injectable()
 export class CatalogService {
@@ -76,27 +73,41 @@ export class CatalogService {
   }
 
   /** Fee/warranty inputs for the quote formula (HC-29). */
-  async getPricingSettings(): Promise<PricingSettings> {
-    return toPricingSettings(await this.repo.findSettings());
+  async getPricingSettings(tx?: DbClient): Promise<PricingSettings> {
+    return toPricingSettings(await this.repo.findSettings(tx));
+  }
+
+  // Chi tiết booking dùng thông tin catalog ngay cả khi dịch vụ không còn nhận đặt (HC-33).
+  getServiceSummary(id: string) {
+    return this.repo.getServiceSummary(id);
+  }
+
+  // BKG-2: báo giá đã kiểm voucher bằng Policy, còn giữ lượt phải xác nhận bằng kết quả UPDATE trong tx của booking.
+  async reserveVoucher(code: string, now: Date, tx: DbClient): Promise<void> {
+    const updated = await this.repo.incrementVoucherUseIfAvailable(code, now, tx);
+    if (updated === 0) {
+      throw new AppException('VOUCHER_INVALID', 'Mã giảm giá không còn khả dụng', 400);
+    }
   }
 
   /**
    * Use case báo giá (HC-29): điều phối đọc dữ liệu -> gọi công thức thuần -> đổi lỗi domain sang AppException.
    * [QUAN TRỌNG] Export qua `catalog/index.ts` để booking (HC-33) gọi lại ĐÚNG hàm này: một công thức cho mọi kênh.
-   * Không ghi DB, không giữ lượt voucher (việc của tạo booking), nên không cần transaction/outbox/Idempotency-Key.
-   * `now` tham số hóa để test cố định thời gian.
+   * Chỉ đọc. HTTP báo giá dùng client thường, còn booking truyền tx và mốc now của lần đặt lịch.
    */
-  async quote(input: QuoteRequest, now = new Date()): Promise<QuoteResponse> {
+  async quote(input: QuoteRequest, now = new Date(), tx?: DbClient) {
     const addOnIds = input.addOnIds ?? [];
     // Các lần đọc độc lập nhau nên chạy song song. Bỏ qua truy vấn khi client không gửi phần đó.
     const [service, settings, addOns, urgency, voucher] = await Promise.all([
-      this.repo.findActiveServiceById(input.serviceId),
-      this.getPricingSettings(),
-      addOnIds.length > 0 ? this.repo.findActiveAddOnsByIds(addOnIds) : Promise.resolve([]),
+      this.repo.findActiveServiceById(input.serviceId, tx),
+      this.getPricingSettings(tx),
+      addOnIds.length > 0 ? this.repo.findActiveAddOnsByIds(addOnIds, tx) : Promise.resolve([]),
       input.urgencyId
-        ? this.repo.findActiveRepairUrgencyById(input.urgencyId)
+        ? this.repo.findActiveRepairUrgencyById(input.urgencyId, tx)
         : Promise.resolve(null),
-      input.voucherCode ? this.repo.findVoucherByCode(input.voucherCode) : Promise.resolve(null),
+      input.voucherCode
+        ? this.repo.findVoucherByCode(input.voucherCode, tx)
+        : Promise.resolve(null),
     ]);
     // Cùng cách với getService: không có hoặc đã ngừng bán -> 404.
     if (!service) {
@@ -107,7 +118,7 @@ export class CatalogService {
       );
     }
     try {
-      return computeQuote({
+      const response: QuoteResponse = computeQuote({
         service,
         requestedAddOnIds: addOnIds,
         foundAddOns: addOns,
@@ -118,6 +129,15 @@ export class CatalogService {
         foundVoucher: voucher,
         now,
       });
+      // HC-33: thời lượng và giá từng add-on đến từ đúng các dòng dùng để tính báo giá (mục 3, 5.1).
+      return {
+        ...response,
+        booking: {
+          service: { id: service.id, title: service.title, domain: service.domain },
+          durationMin: service.durationMin,
+          addOns: addOns.map(({ id, price }) => ({ addOnId: id, price })),
+        },
+      };
     } catch (error) {
       // Domain không biết HTTP: lỗi nghiệp vụ của nó đều là "yêu cầu không hợp lệ" -> 400 với code giữ nguyên.
       if (error instanceof QuoteError) throw new AppException(error.code, error.message, 400);

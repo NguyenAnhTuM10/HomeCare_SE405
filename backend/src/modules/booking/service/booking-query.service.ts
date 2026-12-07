@@ -1,14 +1,21 @@
 /**
- * Layer service (HC-18, PR #36): các truy vấn ĐỌC của module booking cho module khác dùng qua `index.ts`.
- * Tách khỏi BookingTransitionService (chỉ lo GHI/đổi trạng thái) để mỗi service một việc.
- * Ai gọi: technician/dispatch của gói 2 (HC-35) đọc ngữ cảnh trước khi chuyển trạng thái trong CÙNG transaction;
- * support của gói 3 (HC-45: chat khách–thợ); technician availability (HC-31) đọc lịch bận của KTV.
- * Gọi xuống: BookingRepository.
+ * Layer service (HC-18, HC-33): các use case ĐỌC booking, cho BookingController và module khác qua index.ts.
+ * Tách khỏi BookingTransitionService (chỉ lo đổi trạng thái) và BookingCommandService (tạo) để mỗi service một việc.
+ * Ai gọi: BookingController (chi tiết của khách, HC-33); technician/dispatch (HC-35) đọc ngữ cảnh trước khi chuyển
+ * trạng thái trong CÙNG transaction; support (HC-45: chat); technician availability (HC-31) đọc lịch bận của KTV.
+ * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho màn chi tiết).
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { ErrorCode, type BookingStatus, type ServiceDomain } from '@homecare/shared';
+import {
+  ErrorCode,
+  type BookingDetail,
+  type BookingStatus,
+  type ServiceDomain,
+} from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
+import { CatalogService } from '../../catalog';
+import { toBookingDetail } from '../mapper/booking.mapper';
 import { BookingRepository } from '../repository/booking.repository';
 
 /** What another module needs to prepare a booking transition — nothing more (no address, no prices). */
@@ -37,7 +44,19 @@ export interface BookingChatContext {
 
 @Injectable()
 export class BookingQueryService {
-  constructor(private readonly bookings: BookingRepository) {}
+  constructor(
+    private readonly bookings: BookingRepository,
+    private readonly catalog: CatalogService,
+  ) {}
+
+  // CLAUDE.md quy tắc 3: thiếu hoặc không sở hữu đều trả 404 để người khác không dò được id booking.
+  async getOwnedDetail(id: string, customerId: string): Promise<BookingDetail> {
+    const row = await this.bookings.findOwnedDetail(id, customerId);
+    if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
+
+    // CLAUDE.md quy tắc 1: đọc tên và nhóm dịch vụ qua catalog, kể cả khi dịch vụ đã tắt bán.
+    return toBookingDetail(row, await this.catalog.getServiceSummary(row.serviceId));
+  }
 
   async findTechnicianIdsWithOverlappingBookings(
     technicianIds: string[],
