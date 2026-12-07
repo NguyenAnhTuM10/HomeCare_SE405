@@ -1,6 +1,6 @@
 /**
  * Hợp đồng booking dùng chung cho app, HTTP API và worker (HC-18, HC-33).
- * DTO dùng schema đặt lịch, service dùng kiểu chi tiết và schema sự kiện để ghi outbox.
+ * DTO dùng schema tạo và lọc lịch, app dùng kiểu trả về, worker dùng schema sự kiện outbox.
  */
 import { z } from 'zod';
 import { BookingPaymentStatus, BookingStatus, CancelReasonCode, type ServiceDomain } from './enums';
@@ -17,6 +17,34 @@ export const createBookingRequestSchema = quoteRequestSchema
   })
   .strict();
 export type CreateBookingRequest = z.infer<typeof createBookingRequestSchema>;
+
+const DEFAULT_LIMIT = 25;
+const MAX_LIMIT = 50;
+
+// DTO dùng schema strict để chặn bộ lọc ngoài hợp đồng (CLAUDE.md quy tắc 4).
+// Giới hạn và cursor theo cùng quy ước phân trang với danh sách việc của KTV.
+export const listBookingsQuerySchema = z
+  .object({
+    tab: z.enum(['upcoming', 'active', 'done', 'cancelled']).default('upcoming'),
+    limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
+    cursor: z.uuid().optional(),
+  })
+  .strict();
+export type ListBookingsQuery = z.infer<typeof listBookingsQuerySchema>;
+
+// Mỗi trạng thái thuộc một tab theo luồng nghiệp vụ mục 4. WORK_DONE vẫn ở active
+// vì còn chờ thanh toán trước khi hệ thống chuyển sang COMPLETED (ADR-0009).
+export const TAB_STATUSES = {
+  upcoming: [BookingStatus.PENDING_DISPATCH, BookingStatus.ASSIGNED],
+  active: [
+    BookingStatus.EN_ROUTE,
+    BookingStatus.ARRIVED,
+    BookingStatus.IN_PROGRESS,
+    BookingStatus.WORK_DONE,
+  ],
+  done: [BookingStatus.COMPLETED],
+  cancelled: [BookingStatus.CANCELLED],
+} as const satisfies Record<ListBookingsQuery['tab'], readonly BookingStatus[]>;
 
 // Snapshot cũ có thể thiếu thông tin địa chỉ. Chỉ công bố các trường thuộc hợp đồng chi tiết.
 export const bookingAddressFieldsSchema = z.object({
@@ -50,6 +78,29 @@ export interface BookingDetail {
   voucherCode: string | null;
   note: string | null;
   createdAt: string;
+}
+
+// Màn "Lịch của tôi" dùng chung các trường tóm tắt với chi tiết và chỉ cần địa chỉ ngắn.
+// Snapshot cũ có thể thiếu nhãn hoặc dòng địa chỉ, nên mỗi giá trị có thể là null.
+export interface BookingListItem extends Pick<
+  BookingDetail,
+  | 'id'
+  | 'code'
+  | 'status'
+  | 'paymentStatus'
+  | 'service'
+  | 'scheduledStart'
+  | 'scheduledEnd'
+  | 'total'
+  | 'createdAt'
+> {
+  address: { label: string | null; line1: string | null };
+}
+
+export interface BookingListResponse {
+  items: BookingListItem[];
+  // ID của mục cuối để tải tiếp, hoặc null khi đã đến cuối tab.
+  nextCursor: string | null;
 }
 
 // Mục 5.3: worker nhận định danh và khung giờ để điều phối, giữ địa chỉ ngoài sự kiện.

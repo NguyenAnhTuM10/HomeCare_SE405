@@ -1,4 +1,4 @@
-# Spec: Tạo, xem chi tiết và chuyển trạng thái booking
+# Spec: Tạo, xem danh sách, xem chi tiết và chuyển trạng thái booking
 
 - Module: booking · Người phụ trách: Gói A · Ticket: HC-18, HC-33
 - Liên quan: [Luồng nghiệp vụ](luong-nghiep-vu.md), [ADR-0009](../adr/0009-thanh-toan-khi-hoan-thanh-va-so-cai-ktv.md), [ADR-0006](../adr/0006-transactional-outbox.md)
@@ -7,12 +7,12 @@
 
 Chặn nhảy cóc, quay lùi hoặc mở lại booking đã kết thúc; ghi lịch sử, audit và sự kiện cùng trạng thái trong một transaction.
 
-HC-33 cho phép khách xác nhận đặt lịch với giá từ catalog và xem lịch của mình theo id.
+HC-33 cho phép khách xác nhận đặt lịch với giá từ catalog, xem lịch của mình theo id và xem danh sách theo tab "Lịch của tôi" (HC-91).
 
 ## 2. Phạm vi
 
-HC-18 triển khai state machine và optimistic locking. HC-33 vòng 2 bổ sung HTTP tạo và xem chi tiết booking.
-Danh sách và bộ lọc, kiểm tra khu vực phục vụ, kiểm tra nợ (HC-106), xác minh KTV ưu tiên (HC-103), hủy/đổi lịch (HC-71) và màn hình app thuộc các lượt triển khai khác.
+HC-18 triển khai state machine và optimistic locking. HC-33 vòng 2 bổ sung HTTP tạo và xem chi tiết booking, vòng 3 bổ sung danh sách và bộ lọc theo tab.
+Kiểm tra khu vực phục vụ, kiểm tra nợ (HC-106), xác minh KTV ưu tiên (HC-103), hủy/đổi lịch (HC-71) và màn hình app thuộc các lượt triển khai khác.
 
 ## 3. Luồng người dùng
 
@@ -20,16 +20,36 @@ Khách tạo booking ở PENDING_DISPATCH. KTV nhận, đi, đến, làm, báo x
 
 ## 4. API (hợp đồng)
 
-| Method | Path            | Vai trò    | Request                                                                                                                                                                                                                     | Response            |
-| ------ | --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| POST   | `/bookings`     | `CUSTOMER` | Header `Idempotency-Key`. Body `createBookingRequestSchema` strict gồm `serviceId`, `addOnIds?` mặc định `[]`, `urgencyId?`, `addressId`, `scheduledStart` ISO datetime, `voucherCode?`, `preferredTechnicianId?`, `note?`. | 201 `BookingDetail` |
-| GET    | `/bookings/:id` | `CUSTOMER` | `id` UUID trên path.                                                                                                                                                                                                        | 200 `BookingDetail` |
+| Method | Path            | Vai trò    | Request                                                                                                                                                                                                                     | Response                  |
+| ------ | --------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| POST   | `/bookings`     | `CUSTOMER` | Header `Idempotency-Key`. Body `createBookingRequestSchema` strict gồm `serviceId`, `addOnIds?` mặc định `[]`, `urgencyId?`, `addressId`, `scheduledStart` ISO datetime, `voucherCode?`, `preferredTechnicianId?`, `note?`. | 201 `BookingDetail`       |
+| GET    | `/bookings`     | `CUSTOMER` | Query `listBookingsQuerySchema` strict gồm `tab?` mặc định `upcoming`, `limit?` số nguyên 1–50 mặc định 25, `cursor?` UUID.                                                                                                 | 200 `BookingListResponse` |
+| GET    | `/bookings/:id` | `CUSTOMER` | `id` UUID trên path.                                                                                                                                                                                                        | 200 `BookingDetail`       |
 
 `BookingDetail` gồm `id`, `code`, `status`, `paymentStatus`, `service` (`id`, `title`, `domain`), `scheduledStart`, `scheduledEnd`, `addressSnapshot`, `addOns` (`addOnId`, `price`), `serviceAmount`, `platformFee`, `discount`, `total`, `voucherCode`, `note`, `createdAt`. Thời điểm trả theo ISO UTC.
 
 - POST trả 400 `VALIDATION_FAILED` cho body sai hoặc có trường thừa, 400 `IDEMPOTENCY_KEY_REQUIRED` cho key thiếu/sai, 400 `BOOKING_TIME_INVALID` cho giờ ngoài cửa sổ và 400 `VOUCHER_INVALID` cho voucher không hợp lệ hoặc hết lượt. Các lỗi báo giá theo [spec HC-29](quote.md). Địa chỉ vắng mặt hoặc thuộc khách khác trả 404 `NOT_FOUND`. Adapter tạm trả 503 `DEPENDENCY_UNAVAILABLE`.
-- Cả hai route trả 401 cho người chưa đăng nhập và 403 cho vai trò khác. GET trả cùng 404 `NOT_FOUND` khi id không tồn tại hoặc booking thuộc khách khác để chống dò id.
+- Các route trả 401 cho người chưa đăng nhập và 403 cho vai trò khác. GET `/bookings/:id` trả cùng 404 `NOT_FOUND` khi id không tồn tại hoặc booking thuộc khách khác để chống dò id.
 - Key gắn với khách và scope `booking:create` trong 24 giờ theo interceptor dùng chung. Khi lần đầu hoàn tất, cùng key và cùng body phát lại 201 cùng nội dung. Đổi body hoặc gửi khi lần đầu đang chạy trả 409.
+
+### Danh sách "Lịch của tôi"
+
+| `tab`       | Nhãn     | Trạng thái booking                                | Thứ tự theo `scheduledStart`, rồi `id` |
+| ----------- | -------- | ------------------------------------------------- | -------------------------------------- |
+| `upcoming`  | Sắp tới  | `PENDING_DISPATCH`, `ASSIGNED`                    | Tăng dần, giờ hẹn sớm nhất trước       |
+| `active`    | Đang làm | `EN_ROUTE`, `ARRIVED`, `IN_PROGRESS`, `WORK_DONE` | Tăng dần, giờ hẹn sớm nhất trước       |
+| `done`      | Đã xong  | `COMPLETED`                                       | Giảm dần, giờ hẹn gần đây nhất trước   |
+| `cancelled` | Đã hủy   | `CANCELLED`                                       | Giảm dần, giờ hẹn gần đây nhất trước   |
+
+Tab được xác định theo trạng thái trong [luồng nghiệp vụ, mục 4](luong-nghiep-vu.md#4-trạng-thái-booking). `WORK_DONE` còn chờ thanh toán theo ADR-0009 nên vẫn xuất hiện ở `active`.
+
+`BookingListResponse` gồm `items` và `nextCursor`. Mỗi mục có `id`, `code`, `status`, `paymentStatus`, `service` (`id`, `title`, `domain`), `scheduledStart`, `scheduledEnd`, `address` (`label`, `line1`), `total`, `createdAt`. Thời điểm trả theo ISO UTC. `address.label` và `address.line1` có thể là `null` nếu snapshot đặt lịch thiếu dữ liệu.
+
+Trang đầu bỏ `cursor`. Khi còn lịch để đọc, `nextCursor` là `id` của mục cuối trang. Gửi lại giá trị này với cùng `tab` để lấy các mục sau cặp (`scheduledStart`, `id`). `id` giữ thứ tự ổn định khi hai lịch trùng giờ. Khi hết lịch, `nextCursor` là `null`.
+
+API chỉ tìm cursor trong tập lịch thuộc khách đang đăng nhập và thuộc tab yêu cầu. Cursor không tồn tại, thuộc khách khác hoặc không còn trong tab đều trả 400 `VALIDATION_FAILED` với thông báo "Vị trí phân trang không hợp lệ". Khi cursor mất hiệu lực do lịch đổi tab, app có thể tải lại trang đầu. Query sai kiểu, ngoài giới hạn hoặc có tham số thừa cũng trả 400 `VALIDATION_FAILED`.
+
+### Chuyển trạng thái nội bộ
 
 Module khác import `BookingTransitionService` và kiểu từ `index.ts` của booking rồi gọi:
 
@@ -105,6 +125,7 @@ booking.status_changed qua outbox: bookingId, from, to, actorId nullable, actorR
 - Unit: toàn bộ 8×8×4 trường hợp từ bảng kỳ vọng độc lập, biên giờ hẹn, guard thiếu, sở hữu, báo tay.
 - E2E: DB thật, history/audit/outbox, tranh chấp version, rollback caller, dữ liệu legacy migration.
 - HC-33: unit kiểm hai biên giờ và thời lượng. E2E kiểm giá từ `/quotes`, chống sửa giá, phát lại key, quyền và IDOR, giữ lượt đồng thời, rollback và adapter mặc định trả 503.
+- HC-33 vòng 3: unit kiểm một lần đọc trang và một lần tra catalog theo lô. E2E kiểm đủ trạng thái, thứ tự, cursor khi trùng giờ, quyền truy cập, IDOR và query sai.
 - Lệnh: pnpm lint, pnpm typecheck, pnpm test, pnpm test:e2e.
 
 ## 9. Câu hỏi mở

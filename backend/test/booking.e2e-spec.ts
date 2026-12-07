@@ -1,12 +1,20 @@
 /**
- * E2E HC-33 gọi HTTP thật và đối chiếu dữ liệu đã commit trong PostgreSQL.
- * Thay port địa chỉ bằng fake theo chủ sở hữu, dành một ca riêng cho adapter mặc định.
+ * E2E HC-33 kiểm tạo, chi tiết và phân trang lịch qua HTTP với PostgreSQL.
+ * Ca tạo dùng port địa chỉ giả theo chủ sở hữu và kiểm riêng adapter mặc định.
  */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { bookingCreatedSchema, type BookingDetail, type QuoteResponse } from '@homecare/shared';
+import {
+  bookingCreatedSchema,
+  type BookingDetail,
+  type BookingListItem,
+  type BookingListResponse,
+  type BookingStatus,
+  type ListBookingsQuery,
+  type QuoteResponse,
+} from '@homecare/shared';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
@@ -43,6 +51,7 @@ describe('Booking API (e2e)', () => {
   let prisma: PrismaService;
   let ownerId: string;
   let ownerToken: string;
+  let otherId: string;
   let otherToken: string;
   let technicianToken: string;
   let serviceId: string;
@@ -91,28 +100,30 @@ describe('Booking API (e2e)', () => {
     });
   };
 
+  // Người dùng độc lập với seed và có JWT thật để test qua guard kiểm vai trò.
+  async function createActor(role: 'CUSTOMER' | 'TECHNICIAN') {
+    const { id } = await prisma.user.create({
+      data: {
+        email: `hc33-${randomUUID()}@example.com`,
+        fullName: 'Người dùng kiểm thử booking',
+        passwordHash: 'not-used',
+        role,
+      },
+    });
+    const tokens = app.get(TokenService);
+    return { id, token: await tokens.signAccessToken({ id, role }, randomUUID()) };
+  }
+
   beforeAll(async () => {
     app = await startApp(addresses);
     http = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
-    const tokens = app.get(TokenService);
-
-    // Dữ liệu độc lập seed, JWT thật vẫn đi qua guard kiểm vai trò ở cả hai route.
-    const createActor = async (role: 'CUSTOMER' | 'TECHNICIAN') => {
-      const { id } = await prisma.user.create({
-        data: {
-          email: `hc33-${randomUUID()}@example.com`,
-          fullName: 'Người dùng kiểm thử booking',
-          passwordHash: 'not-used',
-          role,
-        },
-      });
-      return { id, token: await tokens.signAccessToken({ id, role }, randomUUID()) };
-    };
     const owner = await createActor('CUSTOMER');
     ownerId = owner.id;
     ownerToken = owner.token;
-    otherToken = (await createActor('CUSTOMER')).token;
+    const other = await createActor('CUSTOMER');
+    otherId = other.id;
+    otherToken = other.token;
     technicianToken = (await createActor('TECHNICIAN')).token;
 
     const service = await prisma.service.create({
@@ -360,6 +371,161 @@ describe('Booking API (e2e)', () => {
     expect((await get(otherToken).expect(404)).body.code).toBe('NOT_FOUND');
     expect((await get(technicianToken).expect(403)).body.code).toBe('FORBIDDEN');
     expect((await request(http).get(path).expect(401)).body.code).toBe('UNAUTHENTICATED');
+  });
+
+  describe('GET /bookings', () => {
+    type Tab = ListBookingsQuery['tab'];
+    let listOwnerToken: string;
+    let foreignBookingId: string;
+    let expectedIds: Record<Tab, string[]>;
+    let expectedPreview: BookingListItem;
+
+    const getBookings = (query: Record<string, string | number> = {}, token = listOwnerToken) =>
+      request(http).get(`${API}/bookings`).set('Authorization', `Bearer ${token}`).query(query);
+
+    beforeAll(async () => {
+      // Khách riêng giữ bộ dữ liệu danh sách độc lập với các ca POST; ghi thẳng đủ 8 trạng thái (mục 4).
+      const owner = await createActor('CUSTOMER');
+      listOwnerToken = owner.token;
+      const firstSlot = Date.parse('2027-01-01T08:00:00Z');
+      const seed = (status: BookingStatus, hours: number, customerId = owner.id) => {
+        const start = firstSlot + hours * HOUR_MS;
+        return prisma.booking.create({
+          data: {
+            code: `HC33-LIST-${randomUUID()}`,
+            customerId,
+            serviceId,
+            status,
+            paymentStatus: status === 'COMPLETED' ? 'PAID' : 'UNPAID',
+            scheduledStart: new Date(start),
+            scheduledEnd: new Date(start + DURATION_MIN * MINUTE_MS),
+            addressSnapshot: { ...address },
+            lat: address.lat,
+            lng: address.lng,
+            subtotal: 180_000,
+            total: 195_000,
+          },
+        });
+      };
+
+      // Cặp trùng giờ nằm qua ranh giới trang ở cả hai chiều; lịch khách khác nằm trong tab mặc định.
+      const [pending, assigned, upcomingLater, enRoute, arrived, inProgress, workDone] =
+        await Promise.all([
+          seed('PENDING_DISPATCH', 0),
+          seed('ASSIGNED', 0),
+          seed('PENDING_DISPATCH', 1),
+          seed('EN_ROUTE', 3),
+          seed('ARRIVED', 0),
+          seed('IN_PROGRESS', 2),
+          seed('WORK_DONE', 1),
+        ]);
+      const [olderDone, laterDone, sameSlotDone, olderCancelled, laterCancelled, foreign] =
+        await Promise.all([
+          seed('COMPLETED', 0),
+          seed('COMPLETED', 2),
+          seed('COMPLETED', 2),
+          seed('CANCELLED', 0),
+          seed('CANCELLED', 2),
+          seed('ASSIGNED', 0, otherId),
+        ]);
+
+      expectedIds = {
+        upcoming: [...[pending.id, assigned.id].sort(), upcomingLater.id],
+        active: [arrived.id, workDone.id, inProgress.id, enRoute.id],
+        done: [...[laterDone.id, sameSlotDone.id].sort().reverse(), olderDone.id],
+        cancelled: [laterCancelled.id, olderCancelled.id],
+      };
+      foreignBookingId = foreign.id;
+      expectedPreview = {
+        id: pending.id,
+        code: pending.code,
+        status: 'PENDING_DISPATCH',
+        paymentStatus: 'UNPAID',
+        service: { id: serviceId, title: 'Vệ sinh kiểm thử booking', domain: 'CLEANING' },
+        scheduledStart: pending.scheduledStart.toISOString(),
+        scheduledEnd: pending.scheduledEnd.toISOString(),
+        address: { label: address.label, line1: address.line1 },
+        total: 195_000,
+        createdAt: pending.createdAt.toISOString(),
+      };
+    });
+
+    // Mặc định là Sắp tới, và thẻ lịch chỉ công bố trường trong hợp đồng HC-91.
+    it('defaults to upcoming and returns the list item contract', async () => {
+      const response = await getBookings().expect(200);
+      const { items, nextCursor } = response.body as BookingListResponse;
+      expect(items.map(({ id }) => id)).toEqual(expectedIds.upcoming);
+      expect(items.find(({ id }) => id === expectedPreview.id)).toEqual(expectedPreview);
+      expect(nextCursor).toBeNull();
+    });
+
+    // Kiểm đúng tập lịch của khách và thứ tự theo giờ của từng tab, kể cả WORK_DONE ở active (ADR-0009).
+    it.each<Tab>(['upcoming', 'active', 'done', 'cancelled'])(
+      'filters and sorts %s',
+      async (tab) => {
+        const response = await getBookings({ tab }).expect(200);
+        const { items, nextCursor } = response.body as BookingListResponse;
+        expect(items.map(({ id }) => id)).toEqual(expectedIds[tab]);
+        expect(nextCursor).toBeNull();
+      },
+    );
+
+    // Mỗi trang một lịch để buộc keyset đi qua cặp trùng giờ mà không bỏ sót hoặc lặp ID.
+    it.each<Tab>(['upcoming', 'done'])(
+      'walks all %s pages across equal start times',
+      async (tab) => {
+        const ids = expectedIds[tab];
+        let cursor: string | null = null;
+
+        for (const [index, id] of ids.entries()) {
+          const response = await getBookings({
+            tab,
+            limit: 1,
+            ...(cursor ? { cursor } : {}),
+          }).expect(200);
+          const page = response.body as BookingListResponse;
+          expect(page.items.map((item) => item.id)).toEqual([id]);
+          expect(page.nextCursor).toBe(index + 1 < ids.length ? id : null);
+          cursor = page.nextCursor;
+        }
+
+        const tail = await getBookings({ tab, cursor: ids[ids.length - 1] }).expect(200);
+        expect(tail.body).toEqual({ items: [], nextCursor: null });
+      },
+    );
+
+    // Chống IDOR: cursor khác chủ, khác tab và không tồn tại cho cùng phản hồi lỗi.
+    it('rejects out-of-scope cursors without revealing why', async () => {
+      const cursors = [foreignBookingId, expectedIds.done[0], randomUUID()];
+      for (const cursor of cursors) {
+        const res = await getBookings({ cursor }).expect(400);
+        expect(res.body).toMatchObject({
+          code: 'VALIDATION_FAILED',
+          message: 'Vị trí phân trang không hợp lệ',
+        });
+        expect(res.body).not.toHaveProperty('items');
+      }
+    });
+
+    // CLAUDE.md quy tắc 3: route chỉ mở cho khách đã xác thực.
+    it('requires a customer token', async () => {
+      expect((await getBookings({}, technicianToken).expect(403)).body.code).toBe('FORBIDDEN');
+      expect((await request(http).get(`${API}/bookings`).expect(401)).body.code).toBe(
+        'UNAUTHENTICATED',
+      );
+    });
+
+    // Schema strict chặn tab lạ, limit ngoài biên, cursor sai định dạng và tham số ngoài hợp đồng.
+    it.each<Record<string, string | number>>([
+      { tab: 'unknown' },
+      { limit: 0 },
+      { limit: 51 },
+      { cursor: 'invalid' },
+      { customerId: randomUUID() },
+    ])('rejects invalid query %j', async (query) => {
+      const res = await getBookings(query).expect(400);
+      expect(res.body.code).toBe('VALIDATION_FAILED');
+    });
   });
 
   // Dùng provider mặc định để kiểm HC-21 chưa nối thì trả 503 ở một yêu cầu đặt hợp lệ.
