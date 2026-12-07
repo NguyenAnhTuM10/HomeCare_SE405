@@ -6,6 +6,12 @@ import Redis from 'ioredis';
 import type { Server, ServerOptions } from 'socket.io';
 import { REDIS } from '../../infra/redis/redis.module';
 
+/**
+ * Largest packet a client may send. Clients only send small events on the socket (chat messages go
+ * over REST), so this stays far below the 1 MB default.
+ */
+export const MAX_SOCKET_PACKET_BYTES = 16 * 1024;
+
 type AdapterCommand = 'publish' | 'subscribe' | 'psubscribe' | 'unsubscribe' | 'punsubscribe';
 
 /**
@@ -53,7 +59,11 @@ export class RedisIoAdapter extends IoAdapter {
   }
 
   override createIOServer(port: number, options?: Partial<ServerOptions>): Server {
-    const server: Server = super.createIOServer(port, { ...options, transports: ['websocket'] });
+    const server: Server = super.createIOServer(port, {
+      ...options,
+      transports: ['websocket'],
+      maxHttpBufferSize: MAX_SOCKET_PACKET_BYTES,
+    });
     server.adapter(createAdapter(this.pubClient, this.subClient));
     // Only the gateway namespaces authenticate, so nobody may stay on the default "/" namespace
     server.use((_socket, next) => next(new Error(`Use the ${RealtimeNamespace} namespace`)));

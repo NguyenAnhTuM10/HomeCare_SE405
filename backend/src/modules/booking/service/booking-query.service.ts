@@ -2,7 +2,8 @@
  * Layer service (HC-18, PR #36): các truy vấn ĐỌC của module booking cho module khác dùng qua `index.ts`.
  * Tách khỏi BookingTransitionService (chỉ lo GHI/đổi trạng thái) để mỗi service một việc.
  * Ai gọi: module technician/dispatch của gói 2 (HC-35: thợ đổi trạng thái, nhận offer) trước khi gọi
- * BookingTransitionService.transition(...) trong CÙNG transaction. Gọi xuống: BookingRepository.
+ * BookingTransitionService.transition(...) trong CÙNG transaction; module support của gói 3 (HC-45: chat
+ * khách–thợ). Gọi xuống: BookingRepository.
  */
 import { Injectable } from '@nestjs/common';
 import type { BookingStatus, ServiceDomain } from '@homecare/shared';
@@ -19,6 +20,19 @@ export interface BookingWorkflowContext {
   version: number;
   scheduledStart: Date;
   serviceDomain: ServiceDomain;
+}
+
+/** What the booking chat (support module, HC-45) needs: who is in it and how far the booking has got. */
+export interface BookingChatContext {
+  customerId: string;
+  /** User id of the assigned technician */
+  technicianId: string | null;
+  status: BookingStatus;
+  /**
+   * When the booking became COMPLETED or CANCELLED (booking_status_history). Null while it is still
+   * running, or if an ended booking has no history row (written by hand): treat that as long ended.
+   */
+  endedAt: Date | null;
 }
 
 @Injectable()
@@ -52,6 +66,24 @@ export class BookingQueryService {
       version: row.version,
       scheduledStart: row.scheduledStart,
       serviceDomain: row.service.domain,
+    };
+  }
+
+  /**
+   * Ngữ cảnh cho chat khách–thợ (HC-45). Chỉ đọc, không khóa, không cần transaction.
+   * Không có booking -> null (không ném 404): support tự trả 404 "không tìm thấy cuộc trò chuyện" cho mọi
+   * trường hợp không được xem, để người ngoài không phân biệt được booking có tồn tại hay không.
+   */
+  async getChatContext(bookingId: string, tx?: DbClient): Promise<BookingChatContext | null> {
+    const row = await this.bookings.findChatContext(bookingId, tx);
+    if (!row) return null;
+
+    return {
+      customerId: row.customerId,
+      technicianId: row.technicianId,
+      status: row.status,
+      // Như technician.service (TEC-4): thiếu dòng lịch sử thì null, phía gọi coi là đã hết hạn (an toàn theo hướng đóng).
+      endedAt: row.statusHistory[0]?.createdAt ?? null,
     };
   }
 }

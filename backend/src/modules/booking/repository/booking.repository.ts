@@ -52,6 +52,25 @@ export class BookingRepository {
     });
   }
 
+  // Đọc gọn các field chat khách–thợ cần (HC-45, gói 3): ai là khách, ai là thợ đang gán, trạng thái, và lần
+  // chuyển sang COMPLETED/CANCELLED gần nhất để tính mốc chỉ đọc. Không lọc chủ sở hữu: support tự kiểm tra.
+  findChatContext(id: string, tx?: DbClient) {
+    return (tx ?? this.prisma).booking.findUnique({
+      where: { id },
+      select: {
+        customerId: true,
+        technicianId: true,
+        status: true,
+        statusHistory: {
+          where: { to: { in: ['COMPLETED', 'CANCELLED'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
+    });
+  }
+
   // Như findById nhưng ném lỗi nếu không có; dùng sau khi đã chắc chắn tồn tại (đọc lại bản mới sau khi update).
   getById(id: string, tx?: DbClient): Promise<Booking> {
     return (tx ?? this.prisma).booking.findUniqueOrThrow({ where: { id } });

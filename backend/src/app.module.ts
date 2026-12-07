@@ -18,6 +18,7 @@ import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { QueueDemoModule } from './modules/queue-demo';
 import { RealtimeModule } from './modules/realtime';
 import { TechnicianModule } from './modules/technician';
+import { SupportModule } from './modules/support';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
@@ -45,6 +46,7 @@ import { TechnicianModule } from './modules/technician';
     // Producer side only: the Worker is never started in the api role
     QueueDemoModule,
     TechnicianModule,
+    SupportModule,
   ],
   controllers: [HealthController, MetricsController],
   providers: [
