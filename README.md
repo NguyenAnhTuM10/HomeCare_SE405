@@ -154,6 +154,7 @@ pnpm dev
 - Web: <http://127.0.0.1:3020>
 - API + Swagger: <http://localhost:4000/api/docs>
 - Mailpit (email dev): <http://localhost:8025>
+- Gọi API từ điện thoại thật qua HTTPS: [scripts/tunnel/README.md](scripts/tunnel/README.md)
 
 Đã clone repo từ trước khi đổi tên thư mục (`apps/api`, `apps/web`)? Chuyển file `apps/api/.env` sang `backend/.env` rồi chạy lại `pnpm install`.
 
