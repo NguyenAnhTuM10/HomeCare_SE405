@@ -14,6 +14,10 @@ x-api-env: &api-env
   CORS_ORIGINS: http://localhost:8080
   DATABASE_URL: postgresql://homecare:${POSTGRES_PASSWORD:-homecare}@postgres:5432/homecare?schema=public
   REDIS_URL: redis://redis:6379
+  S3_ENDPOINT: http://minio:9000
+  S3_BUCKET: homecare-photos
+  S3_ACCESS_KEY: homecare
+  S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-homecare-secret}
   # Local demo secret only. Real deployments inject it from the CI/CD secret store.
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-stack-local-only-secret-replace-in-real-deploys-0123456789}
   JWT_ACCESS_TTL_SECONDS: '900'
@@ -51,6 +55,7 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
     stop_grace_period: 20s # graceful shutdown: finish in-flight requests before exit
     restart: unless-stopped
 

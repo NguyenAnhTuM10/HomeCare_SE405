@@ -30,6 +30,11 @@ export const envSchema = z
     DATABASE_URL: z.string().min(1),
     REDIS_URL: z.string().min(1),
 
+    S3_ENDPOINT: httpUrl.default('http://127.0.0.1:9000'),
+    S3_BUCKET: z.string().min(3).default('homecare-photos'),
+    S3_ACCESS_KEY: z.string().min(1).default('homecare'),
+    S3_SECRET_KEY: z.string().min(1).default('homecare-secret'),
+
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),

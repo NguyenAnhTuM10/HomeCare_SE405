@@ -49,7 +49,8 @@ services:
 
   # S3-compatible object storage for job photos. Console: http://localhost:9001
   minio:
-    image: minio/minio:latest
+    image: homecare-minio:local
+    build: ./minio
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: homecare
@@ -59,6 +60,26 @@ services:
       - '127.0.0.1:9001:9001'
     volumes:
       - miniodata:/data
+
+  minio-init:
+    image: homecare-minio:local
+    pull_policy: never
+    depends_on:
+      minio: { condition: service_started }
+    environment:
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-homecare-secret}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        for attempt in $$(seq 1 30); do
+          if mc alias set local http://minio:9000 homecare "$$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; then
+            mc mb --ignore-existing local/homecare-photos
+            exit 0
+          fi
+          sleep 1
+        done
+        exit 1
 
 volumes:
   pgdata:
