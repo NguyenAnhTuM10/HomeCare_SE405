@@ -197,8 +197,14 @@ export class TechnicianWorkflowService {
     file?: { buffer: Buffer },
   ): Promise<void> {
     const bytes = file?.buffer;
-    const contentType =
-      bytes && bytes.length <= technicianReportPhotoMaxBytes ? detectPhotoContentType(bytes) : null;
+    if (bytes && bytes.length > technicianReportPhotoMaxBytes) {
+      throw new AppException(
+        'VALIDATION_FAILED',
+        'Ảnh có dung lượng tối đa 5 MiB',
+        HttpStatus.PAYLOAD_TOO_LARGE,
+      );
+    }
+    const contentType = bytes && detectPhotoContentType(bytes);
     if (!bytes || !contentType) {
       throw invalidPhotos('Chọn ảnh JPEG, PNG hoặc WebP có dung lượng tối đa 5 MiB');
     }
