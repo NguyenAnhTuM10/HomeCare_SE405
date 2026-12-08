@@ -4,7 +4,7 @@
 - Liên quan: HC-44 (đợt 1, kết thúc 06/12/2026), chặn HC-93; làm sau [HC-24](realtime.md); nền cho HC-48, HC-97; [ADR-0006](../adr/0006-transactional-outbox.md)
 - Code: `backend/src/modules/notifications` (chia layer theo [module-layout](../architecture/module-layout.md): `controller/ dto/ service/ domain/ repository/ mapper/ listener/ processor/`), `packages/shared/src/notifications.ts`, `backend/prisma/schema/notifications.prisma`
 
-> Các đề xuất ở mục 9 đã được người làm gói 3 chốt để code (04/12/2026), **chưa được Lead và gói 4 xác nhận**.
+> Các đề xuất ở mục 9 đã được người làm gói 3 chốt để code (câu 1–10 ngày 04/12/2026, câu 11–17 khi làm PR 2 ngày 08/12/2026), **chưa được Lead và gói 4 xác nhận**.
 
 ## 1. Mục tiêu
 
@@ -20,10 +20,10 @@ Khi có việc xảy ra, server báo cho đúng người, và các gói khác kh
 
 Chia hai PR. PR 2 được phép lùi sang đầu đợt 2 (trước HC-93); khi đó HC-44 chưa Done.
 
-| PR   | Nội dung                                                                                                                                  |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| PR 1 | Hợp đồng ở `shared`, schema + migration, `NotificationsService.send()`, REST API, listener outbox, dispatcher trong worker, kênh realtime |
-| PR 2 | Gửi push qua Expo, gửi email, `MailService`, hai hàm `getContact` và `activeSessionIds` ở `identity`                                      |
+| PR   | Nội dung                                                                                                                                      |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| PR 1 | Hợp đồng ở `shared`, schema + migration, `NotificationsService.send()`, REST API, listener outbox, dispatcher trong worker, kênh realtime     |
+| PR 2 | Gửi push qua Expo, gửi email, `MailService` (ở `infra/mail`), hai hàm `getContact` và `activeSessionIds` ở `identity`, lọc kênh theo tùy chọn |
 
 - Nguồn sự kiện trong HC-44: `identity.user_registered` và `booking.status_changed`. Sự kiện của dispatch, thanh toán, hoàn tiền thêm listener khi module phát ra đã có.
 - Ngoài phạm vi: màn app (HC-93); push có nút Nhận/Từ chối (HC-97); nhắc lịch hẹn giờ (cần HC-86); đẩy `booking.status_changed` vào phòng `booking`; kiểm tra Expo push receipts; dọn thông báo cũ.
@@ -57,17 +57,28 @@ Quy tắc kỹ thuật bắt buộc:
 
 - Chạy trong `worker`, quét theo `OUTBOX_POLL_MS`.
 - Nhận tối đa 50 delivery tới hạn bằng một câu `UPDATE ... FOR UPDATE SKIP LOCKED`, đặt hạn giữ chỗ 60 giây, rồi mới gửi (không giữ transaction khi gọi ra ngoài).
-- Lỗi: thử lại với khoảng cách tăng dần, quá 5 lần thì `FAILED`.
+- Gửi cả lô song song (PR 2): hạn giữ chỗ tính cho cả lô, nên một push hay email chậm không được giữ các delivery khác (kể cả `REALTIME`) quá hạn, nếu không worker khác có thể nhận lại và gửi trùng.
+- Lỗi: thử lại với khoảng cách tăng dần, quá 5 lần thì `FAILED`. `REALTIME` chờ 2, 4, 8, 16 giây; `PUSH` và `EMAIL` chờ 30 giây, 1, 2, 4 phút (Expo hoặc SMTP thường hỏng vài phút).
 - Giao ít nhất một lần: worker chết giữa lúc gửi và lúc đánh dấu thì có thể gửi lại.
 - Không phụ thuộc hàng đợi BullMQ của HC-86.
 
 ### Gửi push và email (PR 2)
 
-- **Push:** gọi Expo Push API bằng `fetch`, không thêm SDK. Test dùng provider giả, không gọi Expo thật.
-- **Email:** dùng `nodemailer`; dev gửi vào Mailpit. Thêm `SMTP_URL`, `MAIL_FROM` vào `env.schema.ts`, `.env.example` và compose, **có giá trị mặc định** để CI không hỏng.
-- `MailService` được export để HC-22 (quên mật khẩu) dùng.
-- Người nhận email và phiên còn hiệu lực lấy qua `getContact(userId)`, `activeSessionIds(userId)` do `identity` export.
-- Dispatcher gửi thêm kênh `PUSH` và `EMAIL`; `send()` chỉ tạo delivery cho kênh theo bảng ở mục 4.2 và tùy chọn của người nhận.
+- **Chọn kênh khi tạo:** `send()` tạo delivery cho kênh theo bảng ở mục 4.2 và tùy chọn của người nhận (`domain/notification.channels.ts`). Mọi thông báo luôn có `REALTIME` (danh sách in-app); loại bị tắt chỉ còn `REALTIME`. Tùy chọn chỉ được đọc khi template có cờ tương ứng, trong cùng transaction với `send()`.
+- **Gửi:** dispatcher nhận delivery như PR 1, rồi `NotificationSender` gửi theo kênh. Gửi được trả `SENT`; không có nơi nhận trả `SKIPPED` kèm lý do trong `lastError`; ném lỗi thì dispatcher thử lại như PR 1 (tối đa 5 lần).
+- **Push:** gọi Expo Push API (`https://exp.host/--/api/v2/push/send`) bằng `fetch`, không thêm SDK, hết giờ sau 10 giây. Test dùng provider giả, không gọi Expo thật.
+  - Gửi tới token của các phiên còn hiệu lực (`activeSessionIds`). Token của phiên đã đăng xuất, bị thu hồi hoặc hết hạn bị xóa luôn, vì phiên đó không quay lại được.
+  - Không có thiết bị nào: `SKIPPED`.
+  - Ticket `DeviceNotRegistered`: xóa token đó.
+  - Có ít nhất một thiết bị nhận: `SENT`, không thử lại (thử lại sẽ gửi hai lần cho thiết bị đã nhận).
+  - Không thiết bị nào nhận và có lỗi khác (`MessageRateExceeded`...), hoặc Expo trả HTTP lỗi: thử lại.
+  - Lỗi ghi vào log và `lastError` chỉ có mã lỗi hoặc mã HTTP, không có token.
+- **Email:** `nodemailer`, dev gửi vào Mailpit. `SMTP_URL`, `MAIL_FROM` có giá trị mặc định trỏ vào Mailpit nên máy dev và CI không cần cấu hình. Tiêu đề email là `title`, nội dung là `body` (chỉ văn bản). Tài khoản không có email (KTV đăng nhập bằng mã): `SKIPPED`. SMTP hết giờ sau 10 giây khi kết nối, 10 giây chờ lời chào, 20 giây không phản hồi (mặc định của nodemailer là 2 đến 10 phút). Lỗi SMTP chỉ giữ mã lỗi và mã trạng thái, vì câu trả lời của server thường chứa địa chỉ người nhận.
+- **`MailService`** nằm ở `backend/src/infra/mail` (shared kernel), import bằng `MailModule`. Lý do ở câu 11 mục 9. HC-22 gửi email đặt lại mật khẩu thẳng qua đây.
+- **`identity`** export `UserDirectoryModule` (dùng được trong worker, không có controller và JWT) với `UserDirectoryService`:
+  - `getContact(userId)`: `{ email, fullName }`, `email` có thể `null`; `null` khi không có user.
+  - `activeSessionIds(userId)`: id các phiên chưa bị thu hồi và chưa hết hạn.
+- Compose: biến mới ở `.env.example` và `docker-compose.stack.yml`; Mailpit chạy cả ở profile `stack` để bản demo có nơi nhận email.
 
 ## 4. API (hợp đồng)
 
@@ -123,6 +134,10 @@ PR 1 chỉ tạo delivery cho kênh đã gửi được (realtime), để PR 2 k
 
 Sự kiện `notification.created` tới phòng `user:{userId}`, payload là `NotificationView`. Client mất kết nối thì không được gửi bù, phải tải lại qua REST.
 
+### 4.5 Push (cho HC-93)
+
+Mỗi push có `title`, `body` giống thông báo in-app, `sound: 'default'`, `priority: 'high'`. `data` là `data` của thông báo cộng thêm `notificationId` và `type`, ví dụ `{ bookingId, status, audience, notificationId, type: 'booking.status_changed' }`. App dùng `type` và `bookingId` để mở đúng màn, dùng `notificationId` để đánh dấu đã đọc.
+
 ## 5. Dữ liệu
 
 `prisma/schema/notifications.prisma` (model `Notification` chuyển từ `technician.prisma` sang, không đổi bảng):
@@ -135,6 +150,8 @@ Sự kiện `notification.created` tới phòng `user:{userId}`, payload là `No
 | `NotificationPreference` | `userId` (khóa chính), `visitReminder`, `quote`, `maintenanceDue` (mặc định bật) |
 
 Migration `20261207100000_notifications` (đặt sau các migration của HC-18 và HC-45) chỉ thêm cột và bảng, tương thích ngược. `PushToken` và `NotificationPreference` không có khóa ngoại sang `users` để không sửa schema của `identity`.
+
+PR 2: migration `20261208100000_notification_delivery_skipped` thêm giá trị `SKIPPED` vào enum `DeliveryStatus` (chỉ mở rộng, tương thích ngược).
 
 ## 6. Quy tắc nghiệp vụ & chống bypass
 
@@ -176,23 +193,32 @@ Phát từ `worker` dùng `@socket.io/redis-emitter` (`RealtimeEmitter` trong mo
   - Handler lỗi thì event outbox chưa được đánh dấu đã gửi.
   - `booking.status_changed` tới đúng khách và KTV; trạng thái không cần báo thì không tạo gì.
   - Push token: đăng ký lại ở phiên khác, xóa theo phiên.
-- **PR 2:** lọc kênh theo tùy chọn (tắt thì không tạo delivery push); phiên đã đăng xuất không nhận push (provider giả).
+- **PR 2** (Expo và SMTP đều là bản giả trong test):
+  - Unit: chọn kênh theo template và tùy chọn; `NotificationSender` (chỉ gửi tới phiên còn hiệu lực, xóa token của phiên đã kết thúc và token `DeviceNotRegistered`, thử lại khi không thiết bị nào nhận, lỗi không chứa token, email bỏ qua khi không có địa chỉ); dispatcher đánh dấu `SKIPPED`.
+  - E2E: đăng ký thì có email chào mừng tới đúng địa chỉ; phiên đã đăng xuất không nhận push và token của nó bị xóa; không có thiết bị thì `SKIPPED`; tắt `quote` thì thông báo báo giá chỉ có `REALTIME`, bật lại thì có `PUSH`.
 
 Chạy e2e: các test tự gọi `tick()` của relay và dispatcher, không chờ timer.
 
 ## 9. Câu hỏi mở
 
-| #   | Câu hỏi                                                          | Đang làm theo                                  | Ai xác nhận  |
-| --- | ---------------------------------------------------------------- | ---------------------------------------------- | ------------ |
-| 1   | ~~Payload `booking.status_changed`?~~ Đã có từ HC-18 (#36)       | Mục 7                                          | Lead (HC-18) |
-| 2   | `identity` export `getContact`, `activeSessionIds`?              | Gói 3 viết trong PR 2, gói 4 review            | Khôi         |
-| 3   | Ai lưu 3 tùy chọn thông báo?                                     | `notifications`; HC-21 không làm               | Khôi         |
-| 4   | Tắt tùy chọn thì chặn kênh nào? (HC-93 ghi "không nhận loại đó") | Chặn push và email, vẫn lưu in-app             | Lead         |
-| 5   | Trạng thái nào báo cho ai?                                       | Mục 4.2                                        | Lead         |
-| 6   | DoD transaction/audit/outbox có áp dụng cho đánh dấu đã đọc?     | Không áp dụng                                  | Lead         |
-| 7   | HC-44 chỉ cần hai nguồn sự kiện?                                 | Đúng, phần còn lại thêm khi có nơi phát        | Lead         |
-| 8   | Lấy mã đơn cho nội dung ở đâu? (payload không có `code`)         | Bỏ mã đơn khỏi nội dung, dùng `data.bookingId` | Lead, gói A  |
-| 9   | Có báo cho chính người thao tác? (thợ tự nhận đơn, khách tự hủy) | Vẫn báo                                        | Lead         |
-| 10  | Thợ bỏ việc (`ASSIGNED → PENDING_DISPATCH`): có báo khách?       | Không báo                                      | Lead         |
+| #   | Câu hỏi                                                                     | Đang làm theo                                                                                                                                                                                                                 | Ai xác nhận  |
+| --- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| 1   | ~~Payload `booking.status_changed`?~~ Đã có từ HC-18 (#36)                  | Mục 7                                                                                                                                                                                                                         | Lead (HC-18) |
+| 2   | `identity` export `getContact`, `activeSessionIds`?                         | Gói 3 viết trong PR 2, gói 4 review                                                                                                                                                                                           | Khôi         |
+| 3   | Ai lưu 3 tùy chọn thông báo?                                                | `notifications`; HC-21 không làm                                                                                                                                                                                              | Khôi         |
+| 4   | Tắt tùy chọn thì chặn kênh nào? (HC-93 ghi "không nhận loại đó")            | Chặn push và email, vẫn lưu in-app                                                                                                                                                                                            | Lead         |
+| 5   | Trạng thái nào báo cho ai?                                                  | Mục 4.2                                                                                                                                                                                                                       | Lead         |
+| 6   | DoD transaction/audit/outbox có áp dụng cho đánh dấu đã đọc?                | Không áp dụng                                                                                                                                                                                                                 | Lead         |
+| 7   | HC-44 chỉ cần hai nguồn sự kiện?                                            | Đúng, phần còn lại thêm khi có nơi phát                                                                                                                                                                                       | Lead         |
+| 8   | Lấy mã đơn cho nội dung ở đâu? (payload không có `code`)                    | Bỏ mã đơn khỏi nội dung, dùng `data.bookingId`                                                                                                                                                                                | Lead, gói A  |
+| 9   | Có báo cho chính người thao tác? (thợ tự nhận đơn, khách tự hủy)            | Vẫn báo                                                                                                                                                                                                                       | Lead         |
+| 10  | Thợ bỏ việc (`ASSIGNED → PENDING_DISPATCH`): có báo khách?                  | Không báo                                                                                                                                                                                                                     | Lead         |
+| 11  | `MailService` đặt ở đâu?                                                    | `infra/mail` (shared kernel), không đặt trong `notifications`: `notifications` đã import `identity`, nếu HC-22 của `identity` import lại `notifications` thì hai module import vòng. Chạm shared kernel nên PR cần 2 reviewer | Lead, Khôi   |
+| 12  | Delivery không có nơi nhận (không thiết bị, không email) ghi trạng thái gì? | Thêm `SKIPPED` (migration mới), lý do ghi ở `lastError`; không dùng `SENT` để số liệu gửi thành công không sai                                                                                                                | Lead         |
+| 13  | Lỗi từng ticket của Expo xử lý thế nào?                                     | Như mục 3 "Gửi push và email". Không kiểm tra receipts (ngoài phạm vi): lỗi xảy ra sau khi Expo nhận (ví dụ FCM chưa cấu hình) không được ghi nhận                                                                            | Lead         |
+| 14  | Có kiểm tra định dạng push token (`ExponentPushToken[...]`) khi đăng ký?    | Chưa kiểm tra (PR 1 chỉ giới hạn độ dài). Nếu Expo từ chối cả request vì token sai, push của người đó thử lại 5 lần rồi `FAILED`. Đề xuất: thêm regex vào `pushTokenSchema` khi HC-93 chốt cách lấy token                     | Lead, HC-93  |
+| 15  | Email chào mừng có cần HTML/logo?                                           | Chỉ văn bản (`title` làm tiêu đề, `body` làm nội dung). Làm mẫu HTML khi có thiết kế                                                                                                                                          | Lead         |
+| 16  | Dùng Expo access token (enhanced push security)?                            | Chưa dùng. Bật khi lên staging (HC-40): thêm biến `EXPO_ACCESS_TOKEN` và header `Authorization`                                                                                                                               | Lead         |
+| 17  | Staging/production gửi email qua đâu?                                       | Mặc định `SMTP_URL` trỏ vào Mailpit; staging phải đặt SMTP thật trong secret của CD (HC-40). Không chặn lúc khởi động để CI và máy dev không cần cấu hình                                                                     | Lead         |
 
 Việc cho HC-93: Expo Go không hỗ trợ push từ SDK 53, phải dùng development build; Android cần cấu hình FCM.
