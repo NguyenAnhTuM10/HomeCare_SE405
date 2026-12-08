@@ -413,8 +413,8 @@ describe('Technician jobs (e2e)', () => {
           filename: 'test.png',
           contentType: 'image/png',
         });
-    const admin = await createStaff('ADMIN');
-    await issue(admin.token, inProgress.id, 'before')
+    const customer = await registerCustomer();
+    await issue(customer.accessToken, inProgress.id, 'before')
       .expect(403)
       .then((response) => expect(response.body.code).toBe('FORBIDDEN'));
     await issue(otherTechnician.token, inProgress.id, 'before')
@@ -426,7 +426,7 @@ describe('Technician jobs (e2e)', () => {
     const before = (await issue(technician.token, inProgress.id, 'before').expect(201)).body;
     const after = (await issue(technician.token, inProgress.id, 'after').expect(201)).body;
     const unused = (await issue(technician.token, inProgress.id, 'after').expect(201)).body;
-    await upload(admin.token, before.uploadUrl).expect(403);
+    await upload(customer.accessToken, before.uploadUrl).expect(403);
     await upload(otherTechnician.token, before.uploadUrl).expect(403);
     await upload(technician.token, before.uploadUrl.replace('phase=before', 'phase=after')).expect(
       403,
