@@ -14,6 +14,7 @@
     "dev:backend": "pnpm --filter @homecare/backend dev",
     "dev:frontend": "pnpm --filter @homecare/frontend dev",
     "sandbox:dev": "pnpm --filter @homecare/payment-sandbox dev",
+    "tunnel": "node scripts/tunnel/tunnel.mjs",
     "build": "pnpm -r build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
