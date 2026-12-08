@@ -144,11 +144,11 @@ Ticket nào **đã có người làm dở** thì người đó làm xong và mer
 | `/technicians`, `/technician-availability`, `/technician/me`, `/technician/dashboard`, `/technician/jobs`, `/technician/location` | 2   |
 | `/profile`, `/profile-options`, `/devices`, `/reminders`, `/dashboard`                                                            | 4   |
 
-## 10. Hiện trạng ngày 05/12
+## 10. Hiện trạng ngày 08/12
 
 - Backend trên `dev`: `identity` và `realtime` (HC-24, PR #27: Socket.IO gateway + Redis adapter) là thật. Schema Prisma đã có bảng nghiệp vụ nhưng chưa có API; chưa cài BullMQ, MinIO client, SDK Claude.
-- Đang mở: PR #33 (gói 4, HC-15 khung app + HC-16 khóa tạm), PR #35 (gói 2, HC-30 API thợ, chờ HC-18).
-- Mobile trên `dev`: Expo Router + NativeWind và một màn chờ; HC-15 đang ở PR #33.
+- Đang mở: PR #62 (gói 4, HC-15 khung app) và PR #63 (gói 4, HC-16 khóa tạm) — tách từ PR #33 đã đóng; PR #35 đã merge.
+- Mobile trên `dev`: Expo Router + NativeWind và một màn chờ; HC-15 đang ở PR #62.
 - Web admin: chỉ màn Người dùng là thật.
 - Quá mốc merge (mục 7): HC-15, HC-18, HC-17, HC-21, HC-33, HC-86.
 - CI trên `dev` và `main` xanh; `main` chưa có tag.
