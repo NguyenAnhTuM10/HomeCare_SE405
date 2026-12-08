@@ -1,15 +1,24 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
-import { ServerEvent } from '@homecare/shared';
 import { AppConfig } from '../../../common/config/app-config';
-import { RealtimeEmitter } from '../../realtime';
-import { toNotificationView } from '../mapper/notification.mapper';
-import { NotificationRepository } from '../repository/notification.repository';
+import type { DeliveryChannel } from '../domain/notification.channels';
+import {
+  DeliveryWithNotification,
+  NotificationRepository,
+} from '../repository/notification.repository';
+import { NotificationSender } from '../service/notification-sender.service';
 
 const BATCH_SIZE = 50;
 /** After this many failed sends the delivery is FAILED and not tried again. */
 export const MAX_ATTEMPTS = 5;
 /** How long a claimed delivery is hidden from other workers; it comes back if this one dies. */
 const LEASE_SECONDS = 60;
+
+/**
+ * Wait before the next attempt. REALTIME (Redis): 2, 4, 8, 16 s. PUSH and EMAIL depend on Expo or
+ * an SMTP server, whose outages last minutes: 30 s, 1, 2, 4 min, so about 7 min before FAILED.
+ */
+export const retryDelayMs = (channel: DeliveryChannel, attempts: number): number =>
+  (channel === 'REALTIME' ? 1_000 : 15_000) * 2 ** attempts;
 
 /**
  * Sends pending deliveries (worker). Polls on a timer like the outbox relay, not through BullMQ.
@@ -24,7 +33,7 @@ export class NotificationDispatcher implements OnApplicationBootstrap, OnApplica
 
   constructor(
     private readonly notifications: NotificationRepository,
-    private readonly realtime: RealtimeEmitter,
+    private readonly sender: NotificationSender,
     private readonly config: AppConfig,
   ) {}
 
@@ -36,7 +45,7 @@ export class NotificationDispatcher implements OnApplicationBootstrap, OnApplica
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** Public for tests. Returns how many deliveries were sent. */
+  /** Public for tests. Returns how many deliveries were done (sent or skipped). */
   async tick(): Promise<number> {
     if (this.running) return 0;
     this.running = true;
@@ -56,27 +65,33 @@ export class NotificationDispatcher implements OnApplicationBootstrap, OnApplica
 
     const deliveries = await this.notifications.findDeliveries(claimed);
 
-    let sent = 0;
-    for (const { id, attempts, notification } of deliveries) {
-      try {
-        await this.realtime.emitToUser(
-          notification.userId,
-          ServerEvent.NOTIFICATION_CREATED,
-          toNotificationView(notification),
-        );
-        await this.notifications.markDeliverySent(id);
-        sent += 1;
-      } catch (err) {
-        this.logger.warn({ err, deliveryId: id }, 'Notification delivery failed');
-        await this.notifications.markDeliveryFailed(
-          id,
-          attempts >= MAX_ATTEMPTS ? 'FAILED' : 'PENDING',
-          // 2s, 4s, 8s, 16s
-          new Date(Date.now() + 2 ** attempts * 1000),
-          String(err).slice(0, 1000),
-        );
-      }
+    // In parallel: the lease covers the whole batch, and one slow push or email must not hold up
+    // the others (or the in-app REALTIME ones) past it, or another worker could send them again.
+    const results = await Promise.all(deliveries.map((delivery) => this.deliver(delivery)));
+    return results.filter(Boolean).length;
+  }
+
+  /** Returns true when the delivery is done (sent or skipped), false when it will be retried. */
+  private async deliver({
+    id,
+    channel,
+    attempts,
+    notification,
+  }: DeliveryWithNotification): Promise<boolean> {
+    try {
+      const outcome = await this.sender.deliver(channel, notification);
+      if (outcome.status === 'SENT') await this.notifications.markDeliverySent(id);
+      else await this.notifications.markDeliverySkipped(id, outcome.reason);
+      return true;
+    } catch (err) {
+      this.logger.warn({ err, deliveryId: id, channel }, 'Notification delivery failed');
+      await this.notifications.markDeliveryFailed(
+        id,
+        attempts >= MAX_ATTEMPTS ? 'FAILED' : 'PENDING',
+        new Date(Date.now() + retryDelayMs(channel, attempts)),
+        String(err).slice(0, 1000),
+      );
+      return false;
     }
-    return sent;
   }
 }

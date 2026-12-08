@@ -4,6 +4,7 @@ import { PrismaService } from '../../../common/prisma/prisma.service';
 import type {
   DeliveryStatus,
   Notification,
+  NotificationChannel,
   NotificationDelivery,
   Prisma,
 } from '../../../generated/prisma/client';
@@ -16,6 +17,8 @@ export interface NewNotification {
   data: Prisma.InputJsonObject;
   dedupeKey?: string;
 }
+
+export type DeliveryWithNotification = NotificationDelivery & { notification: Notification };
 
 /** Notifications and their deliveries. The only place in the module that queries these tables. */
 @Injectable()
@@ -35,8 +38,14 @@ export class NotificationRepository {
     return created?.id ?? null;
   }
 
-  async addRealtimeDelivery(notificationId: string, tx: DbClient = this.prisma): Promise<void> {
-    await tx.notificationDelivery.create({ data: { notificationId, channel: 'REALTIME' } });
+  async addDeliveries(
+    notificationId: string,
+    channels: NotificationChannel[],
+    tx: DbClient = this.prisma,
+  ): Promise<void> {
+    await tx.notificationDelivery.createMany({
+      data: channels.map((channel) => ({ notificationId, channel })),
+    });
   }
 
   findPage(userId: string, skip: number, take: number): Promise<[Notification[], number]> {
@@ -95,9 +104,7 @@ export class NotificationRepository {
     return rows.map((row) => row.id);
   }
 
-  findDeliveries(
-    ids: string[],
-  ): Promise<Array<NotificationDelivery & { notification: Notification }>> {
+  findDeliveries(ids: string[]): Promise<DeliveryWithNotification[]> {
     return this.prisma.notificationDelivery.findMany({
       where: { id: { in: ids } },
       include: { notification: true },
@@ -109,6 +116,14 @@ export class NotificationRepository {
     await this.prisma.notificationDelivery.update({
       where: { id },
       data: { status: 'SENT', lastError: null },
+    });
+  }
+
+  /** Nothing to send to (no device, no email): done, with the reason kept in `lastError`. */
+  async markDeliverySkipped(id: string, reason: string): Promise<void> {
+    await this.prisma.notificationDelivery.update({
+      where: { id },
+      data: { status: 'SKIPPED', lastError: reason },
     });
   }
 
