@@ -129,6 +129,18 @@ describe('Technician jobs (e2e)', () => {
       data: { bookingId, technicianId, accuracy, recordedAt, flagged, lat: 10.77, lng: 106.7 },
     });
 
+  const sendLocation = (token: string, bookingId: string, body: object = {}) =>
+    request(http)
+      .post(`${API}/technician/jobs/${bookingId}/location`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        lat: 10.77,
+        lng: 106.7,
+        accuracy: 150,
+        recordedAt: new Date().toISOString(),
+        ...body,
+      });
+
   const report = (token: string, bookingId: string, body: object) =>
     request(http)
       .post(`${API}/technician/jobs/${bookingId}/report`)
@@ -292,7 +304,14 @@ describe('Technician jobs (e2e)', () => {
     await transition(technician.token, booking.id, { to: 'EN_ROUTE' })
       .expect(200)
       .then((response) => expect(response.body).toMatchObject({ status: 'EN_ROUTE', version: 1 }));
-    await savePing(booking.id, technician.id, 150);
+    await sendLocation(technician.token, booking.id)
+      .expect(201)
+      .then((response) => expect(response.body).toMatchObject({ status: 'EN_ROUTE', version: 1 }));
+    await expect(
+      prisma.locationPing.findFirst({
+        where: { bookingId: booking.id, technicianId: technician.id },
+      }),
+    ).resolves.toMatchObject({ accuracy: 150 });
     await transition(technician.token, booking.id, { to: 'ARRIVED' })
       .expect(200)
       .then((response) => expect(response.body).toMatchObject({ status: 'ARRIVED', version: 2 }));
@@ -320,6 +339,45 @@ describe('Technician jobs (e2e)', () => {
         },
       }),
     ).toBe(3);
+  });
+
+  it('accepts location only from the assigned technician and applies the system geofence', async () => {
+    const technician = await createTechnician();
+    const otherTechnician = await createTechnician();
+    const booking = await createBooking({ technicianId: technician.id, status: 'EN_ROUTE' });
+
+    await sendLocation('', booking.id).expect(401);
+    await sendLocation(otherTechnician.token, booking.id).expect(404);
+    await sendLocation(technician.token, booking.id, { technicianId: otherTechnician.id }).expect(
+      400,
+    );
+    await sendLocation(technician.token, booking.id, {
+      recordedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+    }).expect(400);
+    expect(await prisma.locationPing.count({ where: { bookingId: booking.id } })).toBe(0);
+
+    const outsideRecordedAt = Date.now() - 1_000;
+    const outside = await sendLocation(technician.token, booking.id, {
+      lat: 10.78,
+      accuracy: 15,
+      recordedAt: new Date(outsideRecordedAt).toISOString(),
+    }).expect(201);
+    expect(outside.body.status).toBe('EN_ROUTE');
+    const delayed = await sendLocation(technician.token, booking.id, {
+      accuracy: 15,
+      recordedAt: new Date(outsideRecordedAt - 1_000).toISOString(),
+    }).expect(201);
+    expect(delayed.body.status).toBe('EN_ROUTE');
+    await transition(technician.token, booking.id, { to: 'ARRIVED' }).expect(403);
+
+    const inside = await sendLocation(technician.token, booking.id, { accuracy: 15 }).expect(201);
+    expect(inside.body).toMatchObject({ status: 'ARRIVED', version: 1 });
+    const history = await prisma.bookingStatusHistory.findFirstOrThrow({
+      where: { bookingId: booking.id, to: 'ARRIVED' },
+    });
+    expect(history.actorRole).toBe('SYSTEM');
+    expect(history.metadata).toMatchObject({ manualArrival: false });
+    await sendLocation(technician.token, booking.id).expect(409);
   });
 
   it('requires recent, unflagged weak GPS from the assigned technician and booking', async () => {

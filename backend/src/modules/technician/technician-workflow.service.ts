@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type {
   TechnicianJobActionResponse,
+  TechnicianJobLocation,
   TechnicianJobReportRequest,
   TechnicianJobReportResponse,
   TechnicianJobTransition,
@@ -17,6 +18,17 @@ import { BookingQueryService, BookingTransitionService } from '../booking';
 
 const GPS_FRESHNESS_MS = 2 * 60_000;
 const GEOFENCE_RADIUS_METERS = 100;
+const EARTH_RADIUS_METERS = 6_371_000;
+
+function distanceMeters(from: { lat: number; lng: number }, to: { lat: number; lng: number }) {
+  const radians = Math.PI / 180;
+  const latDelta = (to.lat - from.lat) * radians;
+  const lngDelta = (to.lng - from.lng) * radians;
+  const haversine =
+    Math.sin(latDelta / 2) ** 2 +
+    Math.cos(from.lat * radians) * Math.cos(to.lat * radians) * Math.sin(lngDelta / 2) ** 2;
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.min(1, haversine)));
+}
 
 @Injectable()
 export class TechnicianWorkflowService {
@@ -25,6 +37,72 @@ export class TechnicianWorkflowService {
     private readonly bookingQuery: BookingQueryService,
     private readonly transitions: BookingTransitionService,
   ) {}
+
+  async recordLocation(
+    technicianId: string,
+    bookingId: string,
+    location: TechnicianJobLocation,
+  ): Promise<TechnicianJobActionResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx);
+      if (booking.technicianId !== technicianId) {
+        throw AppException.notFound('Không tìm thấy công việc');
+      }
+      if (booking.status !== 'EN_ROUTE') {
+        throw AppException.conflict(
+          'BOOKING_INVALID_TRANSITION',
+          'Chỉ có thể gửi vị trí khi đang trên đường',
+        );
+      }
+
+      const now = new Date();
+      const recordedAt = new Date(location.recordedAt);
+      if (recordedAt > now || recordedAt.getTime() < now.getTime() - GPS_FRESHNESS_MS) {
+        throw new AppException(
+          'VALIDATION_FAILED',
+          'Thời điểm GPS không hợp lệ',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      const latest = await this.findRecentPing(tx, bookingId, technicianId, now);
+      // Out-of-order uploads and retries cannot replace the latest fix or trigger arrival.
+      if (latest && recordedAt <= latest.recordedAt) {
+        return technicianJobActionResponseSchema.parse({
+          bookingId,
+          status: booking.status,
+          version: booking.version,
+        });
+      }
+      await tx.locationPing.create({
+        data: { ...location, recordedAt, receivedAt: now, bookingId, technicianId },
+      });
+
+      if (
+        location.accuracy !== null &&
+        location.accuracy <= GEOFENCE_RADIUS_METERS &&
+        distanceMeters(location, booking) <= GEOFENCE_RADIUS_METERS
+      ) {
+        const arrived = await this.transitions.transition(
+          bookingId,
+          'ARRIVED',
+          { kind: 'SYSTEM' },
+          {},
+          tx,
+        );
+        return technicianJobActionResponseSchema.parse({
+          bookingId,
+          status: arrived.status,
+          version: arrived.version,
+        });
+      }
+
+      return technicianJobActionResponseSchema.parse({
+        bookingId,
+        status: booking.status,
+        version: booking.version,
+      });
+    });
+  }
 
   async transition(
     technicianId: string,
@@ -99,12 +177,7 @@ export class TechnicianWorkflowService {
 
   private async hasRecentWeakGps(tx: DbClient, bookingId: string, technicianId: string) {
     const now = new Date();
-    const cutoff = new Date(now.getTime() - GPS_FRESHNESS_MS);
-    const ping = await tx.locationPing.findFirst({
-      where: { bookingId, technicianId, recordedAt: { gte: cutoff }, receivedAt: { gte: cutoff } },
-      orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
-      select: { accuracy: true, flagged: true, recordedAt: true, receivedAt: true },
-    });
+    const ping = await this.findRecentPing(tx, bookingId, technicianId, now);
     return (
       ping !== null &&
       !ping.flagged &&
@@ -114,6 +187,15 @@ export class TechnicianWorkflowService {
       Number.isFinite(ping.accuracy) &&
       ping.accuracy > GEOFENCE_RADIUS_METERS
     );
+  }
+
+  private findRecentPing(tx: DbClient, bookingId: string, technicianId: string, now: Date) {
+    const cutoff = new Date(now.getTime() - GPS_FRESHNESS_MS);
+    return tx.locationPing.findFirst({
+      where: { bookingId, technicianId, recordedAt: { gte: cutoff }, receivedAt: { gte: cutoff } },
+      orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+      select: { accuracy: true, flagged: true, recordedAt: true, receivedAt: true },
+    });
   }
 
   /** DispatchOffer acceptance is owned by the technician workflow, then booking state uses its public API. */
