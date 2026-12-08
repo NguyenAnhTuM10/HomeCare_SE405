@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { technicianReportPhotoMaxBytes, type AuthResponse } from '@homecare/shared';
 import type { Server } from 'node:http';
 import request from 'supertest';
+import sharp from 'sharp';
 import { AppModule } from '../src/app.module';
 import { StorageService } from '../src/infra/storage';
 import { configureApp } from '../src/bootstrap';
@@ -401,10 +402,15 @@ describe('Technician jobs (e2e)', () => {
         .post(`${API}/technician/jobs/${bookingId}/report/photos`)
         .set('Authorization', `Bearer ${token}`)
         .send({ phase });
-    const png = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=',
-      'base64',
-    );
+    const png = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: 'white' },
+    })
+      .png()
+      .toBuffer();
+    const corruptPng = Buffer.from(png);
+    // Corrupt the compressed pixels while keeping the PNG signature, IHDR and IEND intact.
+    const imageDataOffset = corruptPng.indexOf('IDAT') + 4;
+    corruptPng[imageDataOffset] ^= 0xff;
     const upload = (token: string, url: string, bytes = png) =>
       request(http)
         .put(`${API}${url}`)
@@ -476,10 +482,18 @@ describe('Technician jobs (e2e)', () => {
       size: png.length,
       contentType: 'image/png',
     });
+    await upload(technician.token, after.uploadUrl, corruptPng)
+      .expect(400)
+      .then((response) => expect(response.body.code).toBe('VALIDATION_FAILED'));
+    await expect(storage.head(after.objectKey)).resolves.toBeNull();
     await report(technician.token, inProgress.id, reportBody)
       .expect(400)
       .then((response) => expect(response.body.code).toBe('VALIDATION_FAILED'));
     expect(await prisma.jobReport.count({ where: { bookingId: inProgress.id } })).toBe(0);
+    expect(await prisma.booking.findUniqueOrThrow({ where: { id: inProgress.id } })).toMatchObject({
+      status: 'IN_PROGRESS',
+      version: 0,
+    });
     await upload(technician.token, after.uploadUrl).expect(204);
     const response = await report(technician.token, inProgress.id, reportBody).expect(201);
     expect(response.body).toMatchObject({

@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import type {
   TechnicianJobActionResponse,
   TechnicianJobReportRequest,
@@ -24,6 +25,7 @@ import { PrismaService, type DbClient } from '../../common/prisma/prisma.service
 import { BookingQueryService, BookingTransitionService } from '../booking';
 
 const PHOTO_UPLOAD_TTL_MS = 5 * 60_000;
+const REPORT_PHOTO_MAX_PIXELS = 24_000_000;
 const PHOTO_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
 const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
@@ -213,6 +215,16 @@ export class TechnicianWorkflowService {
       const version = await this.requireReportPhotoAccess(tx, technicianId, bookingId);
       const objectKey = `${photoPrefix(technicianId, bookingId, version)}${phase}/${photoId}`;
       this.storage.assertUploadSignature(objectKey, expiresAt, signature);
+      try {
+        // Pixel statistics force decoding, including all frames of animated WebP.
+        await sharp(bytes, {
+          animated: true,
+          failOn: 'warning',
+          limitInputPixels: REPORT_PHOTO_MAX_PIXELS,
+        }).stats();
+      } catch {
+        throw invalidPhotos('Không thể mở ảnh. Vui lòng chọn ảnh hợp lệ tối đa 24 megapixel');
+      }
       await this.storage.putOnce(objectKey, contentType, bytes);
     });
   }
