@@ -4,7 +4,7 @@
  * rồi repository, audit, outbox. Luồng một chiều: caller -> service -> domain/repository.
  */
 import type { Booking } from '../../../generated/prisma/client';
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { bookingStatusChangedSchema, type BookingStatus } from '@homecare/shared';
 import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
@@ -16,6 +16,9 @@ import {
   type TransitionContext,
 } from '../domain/booking.state';
 import { BookingRepository } from '../repository/booking.repository';
+
+const MANUAL_ARRIVAL_WINDOW_MS = 24 * 60 * 60_000;
+const MANUAL_ARRIVAL_LIMIT = 3;
 
 @Injectable()
 export class BookingTransitionService {
@@ -47,6 +50,9 @@ export class BookingTransitionService {
     actor: TransitionActor,
     ctx: TransitionContext,
   ): Promise<Booking> {
+    const isManualArrival = to === 'ARRIVED' && actor.kind === 'TECHNICIAN';
+    // Keep the lock order consistent with the technician workflow.
+    if (isManualArrival) await this.bookings.lockById(bookingId, tx);
     // Bước 1: đọc booking hiện tại trong transaction (không tìm thấy -> 404).
     const booking = await this.bookings.findById(bookingId, tx);
     if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
@@ -55,6 +61,31 @@ export class BookingTransitionService {
       throw this.versionConflict();
     // Bước 3: kiểm luật nghiệp vụ bằng bảng trạng thái (domain). Ném lỗi thì transaction rollback, chưa ghi gì.
     assertTransition(booking, to, actor, ctx);
+
+    if (isManualArrival) {
+      const technicianId = booking.technicianId!;
+      // Serialize the quota across bookings and API replicas until the history row commits.
+      await this.bookings.lockManualArrivalQuota(technicianId, tx);
+      const since = new Date(Date.now() - MANUAL_ARRIVAL_WINDOW_MS);
+      const count = await this.bookings.countManualArrivals(technicianId, since, tx);
+      if (count >= MANUAL_ARRIVAL_LIMIT) {
+        throw new AppException(
+          'RATE_LIMITED',
+          'Đã đạt giới hạn báo đến thủ công trong 24 giờ',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+
+    if (to === 'CANCELLED' && ctx.cancelReasonCode === 'CUSTOMER_NO_SHOW') {
+      const arrival = await this.bookings.findLatestArrival(bookingId, tx);
+      if (arrival?.actorRole === 'TECHNICIAN' && !arrival.manualArrivalApprovedAt) {
+        throw AppException.conflict(
+          'BOOKING_GUARD_FAILED',
+          'Quản trị viên phải duyệt báo đến thủ công trước khi xử lý khách vắng mặt',
+        );
+      }
+    }
 
     // Bước 4: tính KTV mới: nhận việc -> gán KTV từ ctx; bỏ việc -> gỡ KTV (null); còn lại giữ nguyên.
     const technicianId =
@@ -140,6 +171,31 @@ export class BookingTransitionService {
     // Trả booking mới nhất (đọc lại trong cùng transaction để thấy version + 1).
     return this.bookings.getById(bookingId, tx);
   }
+
+  listPendingManualArrivals() {
+    return this.bookings.listPendingManualArrivals();
+  }
+
+  async approveManualArrival(bookingId: string, historyId: string, adminId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await this.bookings.approveManualArrival(bookingId, historyId, tx);
+      if (updated.count !== 1) {
+        throw AppException.notFound('Không tìm thấy báo đến thủ công đang chờ duyệt');
+      }
+      await this.audit.record(
+        {
+          action: 'booking.manual_arrival_approved',
+          entityType: 'booking',
+          entityId: bookingId,
+          actorId: adminId,
+          actorRole: 'ADMIN',
+          metadata: { historyId },
+        },
+        tx,
+      );
+    });
+  }
+
   // 409: dùng chung cho cả hai chỗ phát hiện xung đột (expectedVersion lệch, hoặc UPDATE có điều kiện trúng 0 dòng).
   private versionConflict() {
     return AppException.conflict(

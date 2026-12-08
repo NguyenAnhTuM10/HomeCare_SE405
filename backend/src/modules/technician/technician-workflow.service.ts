@@ -15,6 +15,9 @@ import { AppException } from '../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
 import { BookingQueryService, BookingTransitionService } from '../booking';
 
+const GPS_FRESHNESS_MS = 2 * 60_000;
+const GEOFENCE_RADIUS_METERS = 100;
+
 @Injectable()
 export class TechnicianWorkflowService {
   constructor(
@@ -57,11 +60,17 @@ export class TechnicianWorkflowService {
         await this.acceptActiveTechnicianOffer(tx, bookingId, technicianId);
       }
 
+      const manualArrival =
+        request.to === 'ARRIVED' &&
+        booking.status === 'EN_ROUTE' &&
+        booking.technicianId === technicianId &&
+        (await this.hasRecentWeakGps(tx, bookingId, technicianId));
+
       const ctx = {
         ...(request.to === 'ASSIGNED'
           ? { technicianId, dispatchSuspended: profile.dispatchSuspended }
           : {}),
-        ...(request.to === 'ARRIVED' ? { manualArrival: true } : {}),
+        ...(manualArrival ? { manualArrival } : {}),
         ...(request.to === 'IN_PROGRESS'
           ? {
               serviceDomain: booking.serviceDomain,
@@ -86,6 +95,25 @@ export class TechnicianWorkflowService {
         version: updatedBooking.version,
       });
     });
+  }
+
+  private async hasRecentWeakGps(tx: DbClient, bookingId: string, technicianId: string) {
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - GPS_FRESHNESS_MS);
+    const ping = await tx.locationPing.findFirst({
+      where: { bookingId, technicianId, recordedAt: { gte: cutoff }, receivedAt: { gte: cutoff } },
+      orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+      select: { accuracy: true, flagged: true, recordedAt: true, receivedAt: true },
+    });
+    return (
+      ping !== null &&
+      !ping.flagged &&
+      ping.recordedAt <= now &&
+      ping.receivedAt <= now &&
+      ping.accuracy !== null &&
+      Number.isFinite(ping.accuracy) &&
+      ping.accuracy > GEOFENCE_RADIUS_METERS
+    );
   }
 
   /** DispatchOffer acceptance is owned by the technician workflow, then booking state uses its public API. */

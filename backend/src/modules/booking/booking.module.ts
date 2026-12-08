@@ -6,6 +6,7 @@ import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog';
 import { OWNED_ADDRESS_PORT } from './client/owned-address.port';
 import { PendingProfileAddressAdapter } from './client/pending-profile-address.adapter';
+import { AdminManualArrivalController } from './controller/admin-manual-arrival.controller';
 import { BookingController } from './controller/booking.controller';
 import { BookingCommandService } from './service/booking-command.service';
 import { BookingQueryService } from './service/booking-query.service';
@@ -13,7 +14,7 @@ import { BookingTransitionService } from './service/booking-transition.service';
 import { BookingRepository } from './repository/booking.repository';
 @Module({
   imports: [CatalogModule],
-  controllers: [BookingController],
+  controllers: [BookingController, AdminManualArrivalController],
   providers: [
     BookingRepository,
     BookingTransitionService,
