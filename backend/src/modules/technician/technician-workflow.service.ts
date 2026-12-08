@@ -69,6 +69,8 @@ function invalidPhotos(message: string): AppException {
 
 @Injectable()
 export class TechnicianWorkflowService {
+  private decodingReportPhoto = false;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly bookingQuery: BookingQueryService,
@@ -215,15 +217,28 @@ export class TechnicianWorkflowService {
       const version = await this.requireReportPhotoAccess(tx, technicianId, bookingId);
       const objectKey = `${photoPrefix(technicianId, bookingId, version)}${phase}/${photoId}`;
       this.storage.assertUploadSignature(objectKey, expiresAt, signature);
+      if (this.decodingReportPhoto) {
+        throw new AppException(
+          'RATE_LIMITED',
+          'Máy chủ đang kiểm tra ảnh khác. Vui lòng tải lại sau',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      this.decodingReportPhoto = true;
       try {
-        // Pixel statistics force decoding, including all frames of animated WebP.
+        // Raw output forces a complete decode; one channel bounds the output buffer.
         await sharp(bytes, {
           animated: true,
           failOn: 'warning',
           limitInputPixels: REPORT_PHOTO_MAX_PIXELS,
-        }).stats();
+        })
+          .extractChannel(0)
+          .raw()
+          .toBuffer();
       } catch {
         throw invalidPhotos('Không thể mở ảnh. Vui lòng chọn ảnh hợp lệ tối đa 24 megapixel');
+      } finally {
+        this.decodingReportPhoto = false;
       }
       await this.storage.putOnce(objectKey, contentType, bytes);
     });
