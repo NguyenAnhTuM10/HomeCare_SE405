@@ -112,7 +112,15 @@ async function clearSession(): Promise<void> {
   await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY).catch(() => undefined);
 }
 
-/** POST /auth/login. Tokens are stored before returning; the caller checks the role. */
+/** The app is for customers and technicians; admins use the web operations console. */
+function isAppRole(user: AuthUser): boolean {
+  return user.role === 'CUSTOMER' || user.role === 'TECHNICIAN';
+}
+
+const WEB_ONLY_ACCOUNT =
+  'Tài khoản quản trị chỉ dùng trên trang quản trị web.';
+
+/** POST /auth/login. Tokens are stored only after the role is accepted. */
 export async function signIn(
   input: LoginInput,
   options: { persist?: boolean } = {},
@@ -121,6 +129,15 @@ export async function signIn(
   const res = await send('/auth/login', { method: 'POST', body: input }, null);
   if (!res.ok) throw await toApiError(res);
   const data = (await res.json()) as AuthResponse;
+
+  // Check the role BEFORE persisting: leaving an admin refresh token in SecureStore means a
+  // killed app could come back as an admin session on the next launch.
+  if (!isAppRole(data.user)) {
+    // Best effort: revoke the session the server just issued for this device.
+    await send('/auth/logout', { method: 'POST' }, data.accessToken).catch(() => undefined);
+    throw new ApiError(403, 'FORBIDDEN', WEB_ONLY_ACCOUNT);
+  }
+
   await storeSession(data);
   return data.user;
 }
@@ -158,11 +175,23 @@ async function doRefresh(): Promise<AuthUser | null> {
     return null;
   }
   if (!res.ok) {
+    // A 5xx (for example a deploy returning 503) is temporary: keep the refresh token so the user
+    // can try again instead of having to sign in with their password on every blip.
+    if (res.status >= 500) return null;
     await clearSession();
     emitSession(null);
     return null;
   }
   const data = (await res.json()) as AuthResponse;
+
+  // A refresh token issued to an admin (for example from before this check existed) must not keep
+  // an admin session on the device, and must not restore it into the customer home screen.
+  if (!isAppRole(data.user)) {
+    await clearSession();
+    emitSession(null);
+    return null;
+  }
+
   await storeSession(data);
   return data.user;
 }
