@@ -117,8 +117,7 @@ function isAppRole(user: AuthUser): boolean {
   return user.role === 'CUSTOMER' || user.role === 'TECHNICIAN';
 }
 
-const WEB_ONLY_ACCOUNT =
-  'Tài khoản quản trị chỉ dùng trên trang quản trị web.';
+const WEB_ONLY_ACCOUNT = 'Tài khoản quản trị chỉ dùng trên trang quản trị web.';
 
 /** POST /auth/login. Tokens are stored only after the role is accepted. */
 export async function signIn(

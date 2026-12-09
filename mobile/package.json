@@ -10,6 +10,7 @@
     "ios": "expo start --ios",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "jest",
     "build:android": "npx eas-cli@28.2.0 build --platform android --profile development"
   },
   "dependencies": {
@@ -33,8 +34,11 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
+    "jest": "^30.5.2",
     "tailwindcss": "3.4.19",
+    "ts-jest": "^29.4.15",
     "typescript": "~6.0.3"
   }
 }
