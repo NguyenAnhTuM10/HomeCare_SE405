@@ -216,6 +216,36 @@ describe('Identity (e2e)', () => {
     await loginMobile(user.email!, PASSWORD, clientIp).expect(200);
   });
 
+  it('does not report an account unlocked while a racing failed login still blocks it', async () => {
+    const { user } = await registerMobile();
+    const lockedIp = ipOf(40);
+    const racingIp = ipOf(41);
+    for (let i = 0; i < 5; i += 1) await loginMobile(user.email!, 'WrongPass1', lockedIp);
+    // Four failures already: the racing request below adds the fifth and locks its pair.
+    for (let i = 0; i < 4; i += 1) await loginMobile(user.email!, 'WrongPass1', racingIp);
+
+    const [, cleared] = await Promise.all([
+      loginMobile(user.email!, 'WrongPass1', racingIp),
+      request(http)
+        .post(`${API}/admin/users/${user.id}/login-lock/clear`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reason: 'Gỡ khóa trong lúc có lượt đăng nhập sai' })
+        .expect(200),
+    ]);
+    expect(cleared.status).toBe(200);
+
+    const listed = await request(http)
+      .get(`${API}/admin/users?q=${encodeURIComponent(user.email!)}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const adminSaysLocked = listed.body.items[0].loginLocked as boolean;
+
+    // If the console says the lock is gone, that address must not still answer 429: reading the IP
+    // set and deleting its counters has to be one atomic Redis operation.
+    const after = await loginMobile(user.email!, PASSWORD, racingIp);
+    if (!adminSaysLocked) expect(after.status).not.toBe(429);
+  });
+
   it('keeps non-admins out of the login-lock admin routes', async () => {
     const { user, accessToken } = await registerMobile();
     const res = await request(http)

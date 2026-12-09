@@ -77,7 +77,7 @@ Admin gỡ khóa bằng **một** `EVAL` (Lua): đọc set IP và xóa bộ đ�
 ## 8. Kiểm thử
 
 - **Unit** (`login-throttle.service.spec.ts`): 4 lần sai chưa khóa; 5 lần khóa cặp; IP khác không bị khóa; IP thứ 20 khóa cả IP; chạm trần tổng 40 lần chỉ làm chậm (`extraDelayMs`), không khóa, và không ảnh hưởng tài khoản khác; một cặp nhập sai không làm mới TTL của cặp khác; `clearPair` chỉ xóa một IP; `clearForUser` xóa cả email và mã KTV (sau chuẩn hóa); tài khoản chưa từng bị khóa trả `false`; một lượt đăng nhập sai chen vào giữa lúc gỡ khóa không để lại cặp bị khóa ẩn.
-- **E2E** (`backend/test/auth.e2e-spec.ts`): sai 5 lần từ IP tấn công → 429 ở IP đó nhưng chủ tài khoản `200` từ IP khác; admin gỡ khóa tạm → đăng nhập lại được ngay, có audit + outbox, danh sách trả `loginLocked`; admin "Mở khóa" (`ACTIVE`) gỡ luôn khóa tạm; khách hàng gọi route gỡ khóa → 403; body có field lạ → 400.
+- **E2E** (`backend/test/auth.e2e-spec.ts`): sai 5 lần từ IP tấn công → 429 ở IP đó nhưng chủ tài khoản `200` từ IP khác; admin gỡ khóa tạm → đăng nhập lại được ngay, có audit + outbox, danh sách trả `loginLocked`; admin "Mở khóa" (`ACTIVE`) gỡ luôn khóa tạm; lượt đăng nhập sai chạy song song với lúc admin gỡ khóa không tạo ra trạng thái "console báo đã mở nhưng IP vẫn bị 429"; khách hàng gọi route gỡ khóa → 403; body có field lạ → 400.
 
 ## 9. Câu hỏi mở
 
