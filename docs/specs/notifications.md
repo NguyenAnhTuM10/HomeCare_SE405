@@ -55,9 +55,10 @@ Quy tắc kỹ thuật bắt buộc:
 
 ### Dispatcher
 
-- Chạy trong `worker`, quét theo `OUTBOX_POLL_MS`.
-- Nhận tối đa 50 delivery tới hạn bằng một câu `UPDATE ... FOR UPDATE SKIP LOCKED`, đặt hạn giữ chỗ 60 giây, rồi mới gửi (không giữ transaction khi gọi ra ngoài).
-- Gửi cả lô song song (PR 2): hạn giữ chỗ tính cho cả lô, nên một push hay email chậm không được giữ các delivery khác (kể cả `REALTIME`) quá hạn, nếu không worker khác có thể nhận lại và gửi trùng.
+- Chạy trong `worker`, quét theo `OUTBOX_POLL_MS`. Mỗi kênh (`REALTIME`, `PUSH`, `EMAIL`) quét riêng, nên SMTP chậm chỉ làm chậm email, không giữ thông báo in-app.
+- Mỗi lần nhận tối đa 50 delivery `REALTIME`, 50 `PUSH` hoặc 5 `EMAIL` tới hạn bằng một câu `UPDATE ... FOR UPDATE SKIP LOCKED`, đặt hạn giữ chỗ 60 giây, rồi mới gửi (không giữ transaction khi gọi ra ngoài). Nhận đủ lô thì nhận tiếp ngay, không chờ lần quét sau.
+- Số lượng nhận mỗi lần bằng số lượt gửi chạy được cùng lúc: email là 5, bằng số kết nối của `MailService` (`MAIL_MAX_CONNECTIONS`). Nhận nhiều hơn thì phần dư xếp hàng trong nodemailer trong khi hạn giữ chỗ vẫn chạy; hết hạn thì worker khác nhận lại và gửi trùng.
+- Mỗi lần nhận tăng `attempts` thêm 1 và dispatcher giữ số đó. Kết quả (`SENT`, `SKIPPED`, hẹn gửi lại, `FAILED`) chỉ được ghi khi `attempts` trong database vẫn là số đó. Lượt gửi cũ về muộn, sau khi worker khác đã nhận lại, bị bỏ và ghi log, không ghi đè kết quả của lượt mới.
 - Lỗi: thử lại với khoảng cách tăng dần, quá 5 lần thì `FAILED`. `REALTIME` chờ 2, 4, 8, 16 giây; `PUSH` và `EMAIL` chờ 30 giây, 1, 2, 4 phút (Expo hoặc SMTP thường hỏng vài phút).
 - Giao ít nhất một lần: worker chết giữa lúc gửi và lúc đánh dấu thì có thể gửi lại.
 - Không phụ thuộc hàng đợi BullMQ của HC-86.
@@ -194,8 +195,8 @@ Phát từ `worker` dùng `@socket.io/redis-emitter` (`RealtimeEmitter` trong mo
   - `booking.status_changed` tới đúng khách và KTV; trạng thái không cần báo thì không tạo gì.
   - Push token: đăng ký lại ở phiên khác, xóa theo phiên.
 - **PR 2** (Expo và SMTP đều là bản giả trong test):
-  - Unit: chọn kênh theo template và tùy chọn; `NotificationSender` (chỉ gửi tới phiên còn hiệu lực, xóa token của phiên đã kết thúc và token `DeviceNotRegistered`, thử lại khi không thiết bị nào nhận, lỗi không chứa token, email bỏ qua khi không có địa chỉ); dispatcher đánh dấu `SKIPPED`.
-  - E2E: đăng ký thì có email chào mừng tới đúng địa chỉ; phiên đã đăng xuất không nhận push và token của nó bị xóa; không có thiết bị thì `SKIPPED`; tắt `quote` thì thông báo báo giá chỉ có `REALTIME`, bật lại thì có `PUSH`.
+  - Unit: chọn kênh theo template và tùy chọn; `NotificationSender` (chỉ gửi tới phiên còn hiệu lực, xóa token của phiên đã kết thúc và token `DeviceNotRegistered`, thử lại khi không thiết bị nào nhận, lỗi không chứa token, email bỏ qua khi không có địa chỉ); dispatcher đánh dấu `SKIPPED`, nhận email đúng bằng số kết nối của pool, mỗi kênh quét riêng (email chậm không giữ `REALTIME`), bỏ kết quả của lượt đã bị nhận lại.
+  - E2E: đăng ký thì có email chào mừng tới đúng địa chỉ; phiên đã đăng xuất không nhận push và token của nó bị xóa; không có thiết bị thì `SKIPPED`; tắt `quote` thì thông báo báo giá chỉ có `REALTIME`, bật lại thì có `PUSH`; delivery bị nhận lại khi hạn giữ chỗ hết thì kết quả của lượt cũ (lỗi hay thành công) không ghi đè lượt mới.
 
 Chạy e2e: các test tự gọi `tick()` của relay và dispatcher, không chờ timer.
 

@@ -2,6 +2,9 @@ import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { createTransport } from 'nodemailer';
 import { AppConfig } from '../../common/config/app-config';
 
+/** Messages sent at the same time; the rest wait for a free connection. */
+export const MAIL_MAX_CONNECTIONS = 5;
+
 export interface OutgoingMail {
   to: string;
   subject: string;
@@ -21,9 +24,9 @@ export class MailService implements OnApplicationShutdown {
     this.transport = createTransport(
       {
         url: config.get('SMTP_URL'),
-        // The notification dispatcher sends a batch in parallel; providers cap connections per account
+        // Providers cap connections per account
         pool: true,
-        maxConnections: 5,
+        maxConnections: MAIL_MAX_CONNECTIONS,
         // Give up on a dead server in well under a minute instead of nodemailer's 2 to 10 minutes
         connectionTimeout: 10_000,
         greetingTimeout: 10_000,

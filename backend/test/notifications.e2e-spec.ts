@@ -28,6 +28,7 @@ import {
   type PushTicket,
 } from '../src/modules/notifications/client/expo-push.client';
 import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
+import { NotificationRepository } from '../src/modules/notifications/repository/notification.repository';
 import { WorkerModule } from '../src/worker.module';
 
 const API = '/api/v1';
@@ -462,5 +463,41 @@ describe('Notifications (e2e)', () => {
     expect(
       (await list(user.token)).items.filter((n) => n.type === 'booking.quote_proposed'),
     ).toHaveLength(2);
+  });
+
+  it('drops the result of an attempt whose claim ran out, so it cannot overwrite the newer one', async () => {
+    await drain();
+    const user = await register();
+    await relay.tick();
+    const repository = worker.get(NotificationRepository);
+    const claim = async () => {
+      const [claimed] = await repository.claimDueDeliveries('EMAIL', 5, 60);
+      if (!claimed) throw new Error('No email delivery is due');
+      return claimed;
+    };
+
+    const first = await claim();
+    expect(first.notification.userId).toBe(user.id);
+    expect(first.attempts).toBe(1);
+    // The lease runs out while the first worker is still sending: another worker claims it again
+    await prisma.notificationDelivery.update({
+      where: { id: first.id },
+      data: { nextAttemptAt: new Date(0) },
+    });
+    const second = await claim();
+    expect([second.id, second.attempts]).toEqual([first.id, 2]);
+    await expect(repository.markDeliverySent(second.id, second.attempts)).resolves.toBe(true);
+
+    // The first worker finishes late, with a failure and with a success: neither is recorded
+    await expect(
+      repository.markDeliveryFailed(first.id, first.attempts, 'PENDING', new Date(), 'late'),
+    ).resolves.toBe(false);
+    await expect(repository.markDeliverySent(first.id, first.attempts)).resolves.toBe(false);
+    expect(
+      await prisma.notificationDelivery.findUnique({
+        where: { id: first.id },
+        select: { status: true, attempts: true, lastError: true },
+      }),
+    ).toEqual({ status: 'SENT', attempts: 2, lastError: null });
   });
 });

@@ -1,2 +1,2 @@
 export { MailModule } from './mail.module';
-export { MailService, type OutgoingMail } from './mail.service';
+export { MAIL_MAX_CONNECTIONS, MailService, type OutgoingMail } from './mail.service';
