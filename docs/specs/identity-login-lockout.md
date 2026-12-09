@@ -50,6 +50,8 @@ Thay cho key cũ `auth:login-fail:<định danh>` và hash `auth:login-fail:id:<
 
 Mỗi cặp có key riêng nên một IP liên tục nhập sai **không** làm mới TTL bộ đếm của IP khác; trước đây `EXPIRE` trên cả hash khiến mọi field sống mãi trong lúc bị tấn công.
 
+Admin gỡ khóa bằng **một** `EVAL` (Lua): đọc set IP và xóa bộ đếm của từng cặp chạy nguyên tử. Nếu đọc set rồi mới `DEL` bằng nhiều lệnh, một lượt đăng nhập sai xen giữa hai bước sẽ tạo cặp mới mà lệnh `DEL` không biết → admin thấy `cleared: true` nhưng cặp đó vẫn bị khóa. Với `EVAL`, lượt sai hoặc xảy ra trước (bị xóa cùng) hoặc sau (khóa lại một cách trung thực).
+
 ## 6. Quy tắc nghiệp vụ & chống bypass
 
 - Định danh dùng **cùng một** chuỗi chuẩn hóa cho tra tài khoản và bộ đếm → không né khóa bằng hoa/thường hay Unicode trông giống nhau.
@@ -74,7 +76,7 @@ Mỗi cặp có key riêng nên một IP liên tục nhập sai **không** làm 
 
 ## 8. Kiểm thử
 
-- **Unit** (`login-throttle.service.spec.ts`): 4 lần sai chưa khóa; 5 lần khóa cặp; IP khác không bị khóa; IP thứ 20 khóa cả IP; chạm trần tổng 40 lần chỉ làm chậm (`extraDelayMs`), không khóa, và không ảnh hưởng tài khoản khác; một cặp nhập sai không làm mới TTL của cặp khác; `clearPair` chỉ xóa một IP; `clearForUser` xóa cả email và mã KTV (sau chuẩn hóa); tài khoản chưa từng bị khóa trả `false`.
+- **Unit** (`login-throttle.service.spec.ts`): 4 lần sai chưa khóa; 5 lần khóa cặp; IP khác không bị khóa; IP thứ 20 khóa cả IP; chạm trần tổng 40 lần chỉ làm chậm (`extraDelayMs`), không khóa, và không ảnh hưởng tài khoản khác; một cặp nhập sai không làm mới TTL của cặp khác; `clearPair` chỉ xóa một IP; `clearForUser` xóa cả email và mã KTV (sau chuẩn hóa); tài khoản chưa từng bị khóa trả `false`; một lượt đăng nhập sai chen vào giữa lúc gỡ khóa không để lại cặp bị khóa ẩn.
 - **E2E** (`backend/test/auth.e2e-spec.ts`): sai 5 lần từ IP tấn công → 429 ở IP đó nhưng chủ tài khoản `200` từ IP khác; admin gỡ khóa tạm → đăng nhập lại được ngay, có audit + outbox, danh sách trả `loginLocked`; admin "Mở khóa" (`ACTIVE`) gỡ luôn khóa tạm; khách hàng gọi route gỡ khóa → 403; body có field lạ → 400.
 
 ## 9. Câu hỏi mở

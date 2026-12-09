@@ -24,6 +24,9 @@ export const REFRESH_COOKIE_PATH = '/api/v1/auth';
 export const redisKeys = {
   /** Present while a revoked session's access tokens may still be unexpired */
   revokedSession: (sid: string) => `auth:revoked-sid:${sid}`,
+  /** Prefix of the per-(identifier, IP) counter keys; the admin clear needs it to build them. */
+  loginFailurePairPrefix: (normalizedIdentifier: string) =>
+    `auth:login-fail:pair:${normalizedIdentifier}:`,
   /**
    * Failed logins for one (identifier, IP) pair. Pass the output of normalizeLoginIdentifier() —
    * the same value used to look the account up. Its own key (not a hash field) so a failure from

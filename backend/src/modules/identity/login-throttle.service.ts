@@ -33,6 +33,28 @@ export interface LoginIdentity {
 type RedisReply = [Error | null, unknown];
 
 /**
+ * Atomically drops every lock counter of the given identifiers. ARGV holds a triple per identifier
+ * (pair-set key, account key, pair-key prefix).
+ *
+ * Reading the set of IPs and deleting their counters must be one EVAL: done as separate commands, a
+ * failed login landing between SMEMBERS and DEL adds a pair the DEL does not know about, so the
+ * admin is told "cleared" while that pair stays locked. Redis runs a script as a unit, so a failure
+ * either lands before it (and is deleted with the rest) or after it (and legitimately locks again).
+ */
+const CLEAR_LOGIN_LOCKS_SCRIPT = `
+local removed = 0
+for i = 1, #ARGV, 3 do
+  local pairsKey, accountKey, pairPrefix = ARGV[i], ARGV[i + 1], ARGV[i + 2]
+  local ips = redis.call('SMEMBERS', pairsKey)
+  removed = removed + redis.call('DEL', pairsKey, accountKey)
+  for _, ip in ipairs(ips) do
+    removed = removed + redis.call('DEL', pairPrefix .. ip)
+  end
+end
+return removed
+`;
+
+/**
  * Temporary brute-force lock, kept in Redis so every replica sees the same state.
  *
  * Three counters, each expiring 15 minutes after its own last failure:
@@ -126,18 +148,16 @@ export class LoginThrottleService {
    */
   async clearForUser(user: LoginIdentity): Promise<boolean> {
     const identifiers = this.identifiersFor(user);
-    let removed = 0;
-    for (const identifier of identifiers) {
-      const pairsKey = redisKeys.loginFailurePairsOf(identifier);
-      const ips = await this.redis.smembers(pairsKey);
-      const keys = [
-        redisKeys.loginFailuresByAccount(identifier),
-        pairsKey,
-        ...ips.map((ip) => redisKeys.loginFailuresPair(identifier, ip)),
-      ];
-      removed += await this.redis.del(...keys);
-    }
-    return removed > 0;
+    if (identifiers.length === 0) return false;
+
+    // One EVAL for all identifiers: no failed login can slip between the read and the delete.
+    const args = identifiers.flatMap((identifier) => [
+      redisKeys.loginFailurePairsOf(identifier),
+      redisKeys.loginFailuresByAccount(identifier),
+      redisKeys.loginFailurePairPrefix(identifier),
+    ]);
+    const removed = await this.redis.eval(CLEAR_LOGIN_LOCKS_SCRIPT, 0, ...args);
+    return Number(removed) > 0;
   }
 
   /** True when any pair of this account has reached the failure limit (shown in the admin console). */

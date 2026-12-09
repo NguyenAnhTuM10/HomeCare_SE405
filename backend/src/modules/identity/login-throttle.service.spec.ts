@@ -29,6 +29,20 @@ class FakeRedis {
   readonly strings = new Map<string, number>();
   readonly sets = new Map<string, Set<string>>();
   readonly ttls = new Map<string, number>();
+  /** Runs once at the next READ (SMEMBERS or EVAL), to model a concurrent failed login. */
+  interleave?: () => Promise<void>;
+
+  private async runInterleaved(): Promise<void> {
+    const hook = this.interleave;
+    this.interleave = undefined;
+    if (hook) await hook();
+  }
+
+  private deleteKey(key: string): number {
+    const string = this.strings.delete(key) ? 1 : 0;
+    const set = this.sets.delete(key) ? 1 : 0;
+    return string + set;
+  }
 
   pipeline(): FakePipeline {
     const ops: Array<() => unknown> = [];
@@ -92,16 +106,36 @@ class FakeRedis {
   }
 
   async del(...keys: string[]): Promise<number> {
+    return keys.reduce((removed, key) => removed + this.deleteKey(key), 0);
+  }
+
+  /**
+   * The admin clear's Lua script: read the IP set, then delete the set, the account counter and
+   * every pair counter. Executes as one unit (no awaits between the read and the deletes).
+   */
+  async eval(
+    _script: string,
+    _numKeys: number,
+    ...args: Array<string | number>
+  ): Promise<number> {
+    await this.runInterleaved();
     let removed = 0;
-    for (const key of keys) {
-      if (this.strings.delete(key)) removed += 1;
-      if (this.sets.delete(key)) removed += 1;
+    for (let i = 0; i < args.length; i += 3) {
+      const pairsKey = String(args[i]);
+      const accountKey = String(args[i + 1]);
+      const pairPrefix = String(args[i + 2]);
+      const ips = [...(this.sets.get(pairsKey) ?? [])];
+      removed += this.deleteKey(pairsKey) + this.deleteKey(accountKey);
+      for (const ip of ips) removed += this.deleteKey(pairPrefix + ip);
     }
     return removed;
   }
 
   async smembers(key: string): Promise<string[]> {
-    return [...(this.sets.get(key) ?? [])];
+    const members = [...(this.sets.get(key) ?? [])];
+    // A read-then-delete clear would miss a pair added after this snapshot.
+    await this.runInterleaved();
+    return members;
   }
 
   async mget(...keys: string[]): Promise<Array<string | null>> {
@@ -225,5 +259,22 @@ describe('LoginThrottleService', () => {
   it('reports nothing to clear when the account was never locked', async () => {
     await expect(throttle.clearForUser({ email: 'khang@example.com' })).resolves.toBe(false);
     await expect(throttle.isLockedForUser({})).resolves.toBe(false);
+  });
+
+  it('lifts the lock atomically when a failed login arrives during the clear', async () => {
+    await failTimes('khang@example.com', '203.0.113.9', 5);
+    const lateIp = '198.51.100.7';
+    // A wrong password from another address lands while the admin's clear is in flight.
+    redis.interleave = () => throttle.recordFailure('khang@example.com', lateIp);
+
+    await expect(throttle.clearForUser({ email: 'khang@example.com' })).resolves.toBe(true);
+
+    // The late pair must not survive as a hidden lock: the read and the delete are one EVAL.
+    await expect(throttle.check('khang@example.com', lateIp)).resolves.toMatchObject({
+      locked: false,
+    });
+    await expect(throttle.check('khang@example.com', '203.0.113.9')).resolves.toMatchObject({
+      locked: false,
+    });
   });
 });
