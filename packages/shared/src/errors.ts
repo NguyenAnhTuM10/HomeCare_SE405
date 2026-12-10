@@ -24,6 +24,9 @@ export const ErrorCode = {
   AUTH_ACCOUNT_LOCKED: 'AUTH_ACCOUNT_LOCKED',
   AUTH_REFRESH_INVALID: 'AUTH_REFRESH_INVALID',
   AUTH_REFRESH_REUSED: 'AUTH_REFRESH_REUSED',
+  // HC-21: đổi email/SĐT phải qua luồng xác minh của identity, không sửa từ màn hồ sơ.
+  PROFILE_EMAIL_IMMUTABLE: 'PROFILE_EMAIL_IMMUTABLE',
+  PROFILE_PHONE_TAKEN: 'PROFILE_PHONE_TAKEN',
 
   CATALOG_SERVICE_NOT_FOUND: 'CATALOG_SERVICE_NOT_FOUND',
   // Báo giá (HC-29): voucher không dùng được / lựa chọn add-on, mức khẩn sai / nhóm dịch vụ chưa có công thức giá.

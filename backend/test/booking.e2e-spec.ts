@@ -528,17 +528,17 @@ describe('Booking API (e2e)', () => {
     });
   });
 
-  // Dùng provider mặc định để kiểm HC-21 chưa nối thì trả 503 ở một yêu cầu đặt hợp lệ.
-  it('returns 503 with the unwired profile adapter', async () => {
+  // HC-21: port địa chỉ đã nối ProfileService; id không thuộc khách trả 404 như mọi IDOR.
+  it('enforces address ownership through the real profile adapter', async () => {
     const defaultApp = await startApp();
     try {
       const res = await postBooking(
-        bookingInput(),
+        { ...bookingInput(), addressId: randomUUID() },
         randomUUID(),
         ownerToken,
         defaultApp.getHttpServer() as Server,
-      ).expect(503);
-      expect(res.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+      ).expect(404);
+      expect(res.body.code).toBe('NOT_FOUND');
     } finally {
       await defaultApp.close();
     }

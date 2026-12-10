@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { AppConfig } from '../../common/config/app-config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { IdentityAccountService } from './account.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { PasswordService } from './password.service';
@@ -34,10 +35,11 @@ export const JWT_AUDIENCE = 'homecare-clients';
     PasswordService,
     TokenService,
     AuthService,
+    IdentityAccountService,
     UsersAdminService,
     JwtAuthGuard,
     RolesGuard,
   ],
-  exports: [TokenService, JwtAuthGuard, RolesGuard],
+  exports: [TokenService, JwtAuthGuard, RolesGuard, IdentityAccountService],
 })
 export class IdentityModule {}

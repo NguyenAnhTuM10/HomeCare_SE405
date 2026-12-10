@@ -6,6 +6,9 @@ export { IdentityModule } from './identity.module';
 export { JwtAuthGuard } from './guards/jwt-auth.guard';
 export { RolesGuard } from './guards/roles.guard';
 export { TokenService } from './token.service';
+// HC-21: profile đọc/ghi tên và số điện thoại qua service này thay vì truy vấn bảng users.
+export { IdentityAccountService } from './account.service';
+export type { AccountContact } from './account.service';
 export { CurrentUser } from './decorators/current-user.decorator';
 export { Roles } from './decorators/roles.decorator';
 export { Authenticated } from '../../common/http/authenticated.decorator';

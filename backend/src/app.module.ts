@@ -17,6 +17,7 @@ import { CatalogModule } from './modules/catalog';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { NotificationsModule } from './modules/notifications';
 import { PaymentsModule } from './modules/payments';
+import { ProfileModule } from './modules/profile';
 import { QueueDemoModule } from './modules/queue-demo';
 import { RealtimeModule } from './modules/realtime';
 import { TechnicianModule } from './modules/technician';
@@ -51,6 +52,8 @@ import { SupportModule } from './modules/support';
     QueueDemoModule,
     TechnicianModule,
     SupportModule,
+    // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
+    ProfileModule,
     NotificationsModule,
   ],
   controllers: [HealthController, MetricsController],
