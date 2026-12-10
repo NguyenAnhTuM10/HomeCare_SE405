@@ -35,6 +35,21 @@ export const envSchema = z
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
     COOKIE_SECURE: bool.default(false),
 
+    // HC-22: thư giao dịch (đặt lại mật khẩu). Không đặt SMTP_HOST thì email bị bỏ qua và chỉ ghi log,
+    // nhờ vậy CI và e2e không cần một SMTP server. Dev dùng Mailpit trong infra (cổng 1025).
+    // Để trống cũng hợp lệ (tắt email) — tránh khởi động lỗi khi ai đó xóa giá trị trong .env.
+    SMTP_HOST: z
+      .string()
+      .trim()
+      .max(255)
+      .optional()
+      .transform((value) => (value ? value : undefined)),
+    SMTP_PORT: z.coerce.number().int().positive().default(1025),
+    SMTP_FROM: z.string().trim().min(3).default('HomeCare <no-reply@homecare.test>'),
+    /** Trang nhận `?token=...`; token đặt lại sống PASSWORD_RESET_TTL_MINUTES phút và chỉ dùng một lần. */
+    PASSWORD_RESET_URL: httpUrl.default('http://localhost:3020/reset-password'),
+    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
+
     // ADR-0003: backend và sandbox dùng cùng mã merchant và khóa HMAC; cấu hình sai dừng lúc khởi động.
     // Có mặc định cho máy dev để `pnpm dev` của cả nhóm chạy ngay sau khi pull, không phải tự điền khóa.
     // Khóa mặc định bắt đầu bằng `dev-` nên kiểm tra production bên dưới vẫn từ chối nó (quy tắc 8).

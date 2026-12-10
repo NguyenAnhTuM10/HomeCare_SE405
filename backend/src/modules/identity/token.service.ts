@@ -168,17 +168,40 @@ export class TokenService {
       where: { userId, revokedAt: null },
       select: { id: true },
     });
-    if (active.length === 0) return 0;
+    return this.revokeSessions(
+      active.map((s) => s.id),
+      reason,
+    );
+  }
+
+  /** HC-22: after a password change the device that made the change stays signed in. */
+  async revokeOtherSessions(
+    userId: string,
+    keepSessionId: string,
+    reason: string,
+  ): Promise<number> {
+    const active = await this.prisma.session.findMany({
+      where: { userId, revokedAt: null, id: { not: keepSessionId } },
+      select: { id: true },
+    });
+    return this.revokeSessions(
+      active.map((s) => s.id),
+      reason,
+    );
+  }
+
+  private async revokeSessions(ids: string[], reason: string): Promise<number> {
+    if (ids.length === 0) return 0;
     await this.prisma.session.updateMany({
-      where: { id: { in: active.map((s) => s.id) } },
+      where: { id: { in: ids }, revokedAt: null },
       data: { revokedAt: new Date(), revokeReason: reason },
     });
     const pipeline = this.redis.pipeline();
-    for (const s of active) {
-      pipeline.set(redisKeys.revokedSession(s.id), reason, 'EX', this.accessTtlSeconds);
+    for (const id of ids) {
+      pipeline.set(redisKeys.revokedSession(id), reason, 'EX', this.accessTtlSeconds);
     }
     await pipeline.exec();
-    return active.length;
+    return ids.length;
   }
 
   private async isSessionRevoked(sessionId: string): Promise<boolean> {
