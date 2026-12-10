@@ -29,7 +29,7 @@ describe('MailService', () => {
     const service = new MailService(config({}));
     service.onModuleInit();
 
-    await expect(service.sendPasswordReset(mail)).resolves.toBe(false);
+    await expect(service.sendResetLink(mail)).resolves.toBe(false);
     expect(createTransport).not.toHaveBeenCalled();
     expect(sendMail).not.toHaveBeenCalled();
   });
@@ -44,7 +44,7 @@ describe('MailService', () => {
     );
     service.onModuleInit();
 
-    await expect(service.sendPasswordReset(mail)).resolves.toBe(true);
+    await expect(service.sendResetLink(mail)).resolves.toBe(true);
     expect(createTransport).toHaveBeenCalledWith(
       expect.objectContaining({ host: '127.0.0.1', port: 1025 }),
     );

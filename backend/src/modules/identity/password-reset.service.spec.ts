@@ -36,7 +36,7 @@ function setup() {
   const audit = { record: jest.fn(async (_entry: unknown, _tx?: unknown) => undefined) };
   const outbox = { enqueue: jest.fn(async (_tx: unknown, _event: unknown) => undefined) };
   const mail = {
-    sendPasswordReset: jest.fn(
+    sendResetLink: jest.fn(
       async (_mail: { to: string; resetUrl: string; fullName: string; expiresInMinutes: number }) =>
         true,
     ),
@@ -74,8 +74,8 @@ describe('PasswordResetService', () => {
 
       await service.requestReset({ email: USER.email }, meta);
 
-      expect(mail.sendPasswordReset).toHaveBeenCalledTimes(1);
-      const sent = mail.sendPasswordReset.mock.calls[0][0] as { to: string; resetUrl: string };
+      expect(mail.sendResetLink).toHaveBeenCalledTimes(1);
+      const sent = mail.sendResetLink.mock.calls[0][0] as { to: string; resetUrl: string };
       expect(sent.to).toBe(USER.email);
 
       const rawToken = new URL(sent.resetUrl).searchParams.get('token')!;
@@ -106,7 +106,7 @@ describe('PasswordResetService', () => {
       ).resolves.toBeUndefined();
 
       expect(prisma.passwordResetToken.create).not.toHaveBeenCalled();
-      expect(mail.sendPasswordReset).not.toHaveBeenCalled();
+      expect(mail.sendResetLink).not.toHaveBeenCalled();
       expect(outbox.enqueue).not.toHaveBeenCalled();
     });
 
@@ -116,7 +116,7 @@ describe('PasswordResetService', () => {
 
       await service.requestReset({ email: USER.email }, meta);
 
-      expect(mail.sendPasswordReset).not.toHaveBeenCalled();
+      expect(mail.sendResetLink).not.toHaveBeenCalled();
     });
 
     it('keeps the request successful when the mail server fails', async () => {
@@ -124,7 +124,7 @@ describe('PasswordResetService', () => {
       prisma.user.findUnique.mockResolvedValue(USER);
       prisma.passwordResetToken.updateMany.mockResolvedValue({ count: 0 });
       prisma.passwordResetToken.create.mockResolvedValue({});
-      mail.sendPasswordReset.mockRejectedValue(new Error('SMTP down'));
+      mail.sendResetLink.mockRejectedValue(new Error('SMTP down'));
 
       await expect(service.requestReset({ email: USER.email }, meta)).resolves.toBeUndefined();
     });

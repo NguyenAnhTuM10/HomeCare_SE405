@@ -93,7 +93,7 @@ export class PasswordResetService {
 
     authEvents.inc({ event: 'password_reset_requested' });
     try {
-      await this.mail.sendPasswordReset({
+      await this.mail.sendResetLink({
         to: user.email,
         fullName: user.fullName,
         resetUrl: `${this.config.get('PASSWORD_RESET_URL')}?token=${encodeURIComponent(rawToken)}`,

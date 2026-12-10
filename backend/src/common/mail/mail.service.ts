@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { AppConfig } from '../config/app-config';
 
-export interface PasswordResetMail {
+export interface ResetLinkMail {
   to: string;
   fullName: string;
   /** Absolute link the user opens; carries the one-time token in the query string. */
@@ -38,7 +38,7 @@ export class MailService implements OnModuleInit {
   }
 
   /** Returns false when no SMTP is configured. Throws when the SMTP server rejects the mail. */
-  async sendPasswordReset(mail: PasswordResetMail): Promise<boolean> {
+  async sendResetLink(mail: ResetLinkMail): Promise<boolean> {
     const subject = 'Đặt lại mật khẩu HomeCare';
     const text = [
       `Xin chào ${mail.fullName},`,
