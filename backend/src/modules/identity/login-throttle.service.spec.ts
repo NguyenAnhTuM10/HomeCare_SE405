@@ -113,11 +113,7 @@ class FakeRedis {
    * The admin clear's Lua script: read the IP set, then delete the set, the account counter and
    * every pair counter. Executes as one unit (no awaits between the read and the deletes).
    */
-  async eval(
-    _script: string,
-    _numKeys: number,
-    ...args: Array<string | number>
-  ): Promise<number> {
+  async eval(_script: string, _numKeys: number, ...args: Array<string | number>): Promise<number> {
     await this.runInterleaved();
     let removed = 0;
     for (let i = 0; i < args.length; i += 3) {
