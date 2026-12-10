@@ -19,12 +19,12 @@ import { TokenService } from './token.service';
 
 const RESET_TOKEN_BYTES = 32;
 
-export function generatePasswordResetToken(): string {
+export function generateResetToken(): string {
   return randomBytes(RESET_TOKEN_BYTES).toString('base64url');
 }
 
 /** Only the hash is stored, like refresh tokens: a database leak does not hand out reset links. */
-export function hashPasswordResetToken(raw: string): string {
+export function hashResetToken(raw: string): string {
   return createHash('sha256').update(raw).digest('hex');
 }
 
@@ -60,7 +60,7 @@ export class PasswordResetService {
       return;
     }
 
-    const rawToken = generatePasswordResetToken();
+    const rawToken = generateResetToken();
     const ttlMinutes = this.config.get('PASSWORD_RESET_TTL_MINUTES');
     const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
 
@@ -71,7 +71,7 @@ export class PasswordResetService {
         data: { usedAt: new Date() },
       });
       await tx.passwordResetToken.create({
-        data: { userId: user.id, tokenHash: hashPasswordResetToken(rawToken), expiresAt },
+        data: { userId: user.id, tokenHash: hashResetToken(rawToken), expiresAt },
       });
       await this.audit.record(
         {
@@ -108,7 +108,7 @@ export class PasswordResetService {
   async resetPassword(input: ResetPasswordInput, meta: RequestMeta): Promise<void> {
     const now = new Date();
     const record = await this.prisma.passwordResetToken.findUnique({
-      where: { tokenHash: hashPasswordResetToken(input.token) },
+      where: { tokenHash: hashResetToken(input.token) },
       select: { id: true, userId: true, expiresAt: true, usedAt: true },
     });
     if (!record || record.usedAt || record.expiresAt <= now) throw this.invalidToken();

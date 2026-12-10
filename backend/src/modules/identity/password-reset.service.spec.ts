@@ -4,11 +4,7 @@ import type { MailService } from '../../common/mail/mail.service';
 import type { OutboxService } from '../../common/outbox/outbox.service';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { AuthenticatedUser } from './identity.types';
-import {
-  PasswordResetService,
-  generatePasswordResetToken,
-  hashPasswordResetToken,
-} from './password-reset.service';
+import { PasswordResetService, generateResetToken, hashResetToken } from './password-reset.service';
 import type { PasswordService } from './password.service';
 import type { TokenService } from './token.service';
 
@@ -86,7 +82,7 @@ describe('PasswordResetService', () => {
       const stored = prisma.passwordResetToken.create.mock.calls[0][0] as {
         data: { userId: string; tokenHash: string; expiresAt: Date };
       };
-      expect(stored.data.tokenHash).toBe(hashPasswordResetToken(rawToken));
+      expect(stored.data.tokenHash).toBe(hashResetToken(rawToken));
       expect(stored.data.tokenHash).not.toContain(rawToken);
       expect(stored.data.userId).toBe(USER.id);
       // 30 minutes from now
@@ -147,10 +143,7 @@ describe('PasswordResetService', () => {
       prisma.passwordResetToken.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.resetPassword(
-          { token: generatePasswordResetToken(), newPassword: 'NewPass123' },
-          meta,
-        ),
+        service.resetPassword({ token: generateResetToken(), newPassword: 'NewPass123' }, meta),
       ).rejects.toMatchObject({ code: 'AUTH_RESET_TOKEN_INVALID' });
     });
 
@@ -162,10 +155,7 @@ describe('PasswordResetService', () => {
       });
 
       await expect(
-        service.resetPassword(
-          { token: generatePasswordResetToken(), newPassword: 'NewPass123' },
-          meta,
-        ),
+        service.resetPassword({ token: generateResetToken(), newPassword: 'NewPass123' }, meta),
       ).rejects.toMatchObject({ code: 'AUTH_RESET_TOKEN_INVALID' });
     });
 
@@ -177,10 +167,7 @@ describe('PasswordResetService', () => {
       });
 
       await expect(
-        service.resetPassword(
-          { token: generatePasswordResetToken(), newPassword: 'NewPass123' },
-          meta,
-        ),
+        service.resetPassword({ token: generateResetToken(), newPassword: 'NewPass123' }, meta),
       ).rejects.toMatchObject({ code: 'AUTH_RESET_TOKEN_INVALID' });
       expect(passwords.hash).not.toHaveBeenCalled();
     });
@@ -191,10 +178,7 @@ describe('PasswordResetService', () => {
       prisma.passwordResetToken.updateMany.mockResolvedValue({ count: 0 });
 
       await expect(
-        service.resetPassword(
-          { token: generatePasswordResetToken(), newPassword: 'NewPass123' },
-          meta,
-        ),
+        service.resetPassword({ token: generateResetToken(), newPassword: 'NewPass123' }, meta),
       ).rejects.toMatchObject({ code: 'AUTH_RESET_TOKEN_INVALID' });
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
@@ -205,10 +189,7 @@ describe('PasswordResetService', () => {
       prisma.passwordResetToken.updateMany.mockResolvedValue({ count: 1 });
       prisma.user.update.mockResolvedValue({});
 
-      await service.resetPassword(
-        { token: generatePasswordResetToken(), newPassword: 'NewPass123' },
-        meta,
-      );
+      await service.resetPassword({ token: generateResetToken(), newPassword: 'NewPass123' }, meta);
 
       const update = prisma.user.update.mock.calls[0][0] as {
         where: { id: string };

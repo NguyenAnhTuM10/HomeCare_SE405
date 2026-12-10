@@ -6,10 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { PrismaService } from '../src/common/prisma/prisma.service';
-import {
-  generatePasswordResetToken,
-  hashPasswordResetToken,
-} from '../src/modules/identity/password-reset.service';
+import { generateResetToken, hashResetToken } from '../src/modules/identity/password-reset.service';
 import { PasswordService } from '../src/modules/identity/password.service';
 
 const API = '/api/v1';
@@ -277,7 +274,7 @@ describe('Identity (e2e)', () => {
 
     it('rejects unknown fields, so a client cannot choose whose password is reset', async () => {
       const victim = await registerMobile();
-      const raw = generatePasswordResetToken();
+      const raw = generateResetToken();
       const res = await request(http)
         .post(`${API}/auth/reset-password`)
         .send({ token: raw, newPassword: 'NewPass123', userId: victim.user.id })
@@ -295,11 +292,11 @@ describe('Identity (e2e)', () => {
       const first = await registerMobile();
       const second = (await loginMobile(first.user.email!)).body as AuthResponse;
 
-      const raw = generatePasswordResetToken();
+      const raw = generateResetToken();
       await prisma.passwordResetToken.create({
         data: {
           userId: first.user.id,
-          tokenHash: hashPasswordResetToken(raw),
+          tokenHash: hashResetToken(raw),
           expiresAt: new Date(Date.now() + 10 * 60_000),
         },
       });
@@ -343,11 +340,11 @@ describe('Identity (e2e)', () => {
 
     it('rejects an expired reset link', async () => {
       const { user } = await registerMobile();
-      const raw = generatePasswordResetToken();
+      const raw = generateResetToken();
       await prisma.passwordResetToken.create({
         data: {
           userId: user.id,
-          tokenHash: hashPasswordResetToken(raw),
+          tokenHash: hashResetToken(raw),
           expiresAt: new Date(Date.now() - 1000),
         },
       });
