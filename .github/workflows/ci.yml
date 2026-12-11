@@ -56,11 +56,20 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 20
+      # HC-22: e2e for the password reset email reads the message from this mailbox.
+      # Register and change-password only emit outbox events today, so the reset link is the
+      # only outgoing mail with an e2e; when a welcome/notice email is added, cover it here too.
+      mailpit:
+        image: axllent/mailpit:v1.34.1
+        ports: ['1025:1025', '8025:8025']
     env:
       DATABASE_URL: postgresql://homecare:homecare@localhost:5432/homecare_test?schema=public
       DATABASE_URL_TEST: postgresql://homecare:homecare@localhost:5432/homecare_test?schema=public
       REDIS_URL: redis://localhost:6379
       JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters-long
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: 1025
+      MAILPIT_URL: http://127.0.0.1:8025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -74,6 +83,22 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
+      # Fail here with a clear message instead of letting the mail e2e time out on a dead mailbox.
+      - name: Wait for Mailpit
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS "$MAILPIT_URL/api/v1/messages?limit=1" > /dev/null; then
+              echo "Mailpit is ready at $MAILPIT_URL"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Mailpit is not reachable at $MAILPIT_URL"
+          exit 1
+      # HC-22: drives forgot-password and reads the delivered mail from Mailpit
+      # (backend/test/password-reset-mail.e2e-spec.ts).
+      - name: E2E · password reset email (Mailpit)
+        run: pnpm --filter @homecare/backend test:e2e --testPathPatterns=mail
       - run: pnpm test:e2e
       - run: pnpm build
 
