@@ -87,14 +87,14 @@ hotfix/* (tách từ main) ──PR──▶  main, rồi merge main ngược v�
 
 ## 5. Cấu hình GitHub
 
-| Hạng mục                                                                        | Trạng thái                                                                                                                                          |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ruleset `main`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh, `Branch policy` | ✅ Đã bật                                                                                                                                           |
-| Ruleset `dev`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh                   | ✅ Đã bật                                                                                                                                           |
-| Environment `staging` (chỉ nhận `dev`)                                          | ✅ Đã tạo, chưa có secret                                                                                                                           |
-| Environment `production` (chỉ nhận `main`, cần người duyệt)                     | ✅ Đã tạo, chưa có secret                                                                                                                           |
-| Secret mỗi environment                                                          | ⬜ Cần server: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `JWT_ACCESS_SECRET`, `POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` |
-| Biến repo `STAGING_DEPLOY_ENABLED`, `DEPLOY_ENABLED`                            | ⬜ Bật khi đã có server                                                                                                                             |
-| `.github/CODEOWNERS`                                                            | ⬜ Cần điền username                                                                                                                                |
+| Hạng mục                                                                        | Trạng thái                                                   |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Ruleset `main`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh, `Branch policy` | ✅ Đã bật                                                    |
+| Ruleset `dev`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh                   | ✅ Đã bật                                                    |
+| Environment `staging` (chỉ nhận `dev`)                                          | ✅ Đã tạo, chưa có secret                                    |
+| Environment `production` (chỉ nhận `main`, cần người duyệt)                     | ✅ Đã tạo, chưa có secret                                    |
+| Cấu hình deploy theo environment                                                | ⬜ Cần server và cấu hình theo [hướng dẫn deploy](deploy.md) |
+| Biến repo `STAGING_HTTPS_DEPLOY_ENABLED`, `DEPLOY_ENABLED`                      | ⬜ Bật khi đã có server                                      |
+| `.github/CODEOWNERS`                                                            | ⬜ Cần điền username                                         |
 
-Lưu ý: GitHub chỉ kích hoạt workflow CD khi file đã có trên nhánh mặc định `main`, nên CD chạy được từ sau release `dev → main` đầu tiên.
+CI gọi CD trên cùng commit sau khi build image. Bật staging trên `dev` theo [hướng dẫn deploy](deploy.md) trước khi mở release PR vào `main`.
