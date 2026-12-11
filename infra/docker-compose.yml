@@ -48,8 +48,12 @@ services:
       - '127.0.0.1:8025:8025'
 
   # S3-compatible object storage for job photos. Console: http://localhost:9001
+  # minio/minio was removed from Docker Hub (and quay.io/minio now needs an account), so we run
+  # Silo — the maintained AGPL fork of MinIO: same server command, MINIO_* variables, ports and
+  # on-disk format, no data migration. Pinned to a release tag on purpose: the fork moves fast.
+  # Revisit if the team moves to RustFS/Garage or a paid AIStor image.
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: homecare

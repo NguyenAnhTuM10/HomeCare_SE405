@@ -35,6 +35,10 @@ export const envSchema = z
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
     COOKIE_SECURE: bool.default(false),
 
+    /** HC-22: trang nhận `?token=...`; token đặt lại sống PASSWORD_RESET_TTL_MINUTES phút và chỉ dùng một lần. */
+    PASSWORD_RESET_URL: httpUrl.default('http://localhost:3020/reset-password'),
+    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
+
     // ADR-0003: backend và sandbox dùng cùng mã merchant và khóa HMAC; cấu hình sai dừng lúc khởi động.
     // Có mặc định cho máy dev để `pnpm dev` của cả nhóm chạy ngay sau khi pull, không phải tự điền khóa.
     // Khóa mặc định bắt đầu bằng `dev-` nên kiểm tra production bên dưới vẫn từ chối nó (quy tắc 8).

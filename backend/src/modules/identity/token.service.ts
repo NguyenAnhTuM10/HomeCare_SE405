@@ -168,17 +168,91 @@ export class TokenService {
       where: { userId, revokedAt: null },
       select: { id: true },
     });
-    if (active.length === 0) return 0;
+    return this.revokeSessions(
+      active.map((s) => s.id),
+      reason,
+    );
+  }
+
+  /**
+   * HC-22: marks every session of the user revoked **inside the caller's transaction**, so the
+   * revocation commits atomically with the password change. Returns the session ids that still
+   * need a Redis marker (see `publishSessionRevocations`).
+   */
+  async revokeAllSessionsInTx(tx: DbClient, userId: string, reason: string): Promise<string[]> {
+    const active = await tx.session.findMany({
+      where: { userId, revokedAt: null },
+      select: { id: true },
+    });
+    return this.revokeSessionsInTx(
+      tx,
+      active.map((s) => s.id),
+      reason,
+    );
+  }
+
+  /** HC-22: change-password variant — this device stays signed in, the others are revoked. */
+  async revokeOtherSessionsInTx(
+    tx: DbClient,
+    userId: string,
+    keepSessionId: string,
+    reason: string,
+  ): Promise<string[]> {
+    const active = await tx.session.findMany({
+      where: { userId, revokedAt: null, id: { not: keepSessionId } },
+      select: { id: true },
+    });
+    return this.revokeSessionsInTx(
+      tx,
+      active.map((s) => s.id),
+      reason,
+    );
+  }
+
+  private async revokeSessionsInTx(tx: DbClient, ids: string[], reason: string): Promise<string[]> {
+    if (ids.length === 0) return [];
+    await tx.session.updateMany({
+      where: { id: { in: ids }, revokedAt: null },
+      data: { revokedAt: new Date(), revokeReason: reason },
+    });
+    return ids;
+  }
+
+  /**
+   * Publishes the Redis revocation markers after the transaction committed. Best effort: the
+   * sessions are already revoked durably in Postgres (refresh rotation and the session checks
+   * reject them), so a Redis hiccup must not fail a password change that already happened.
+   * The cost of a failed publish is only that already-issued access tokens keep working until
+   * they expire instead of being cut off immediately.
+   */
+  async publishSessionRevocations(ids: string[], reason: string): Promise<void> {
+    if (ids.length === 0) return;
+    try {
+      const pipeline = this.redis.pipeline();
+      for (const id of ids) {
+        pipeline.set(redisKeys.revokedSession(id), reason, 'EX', this.accessTtlSeconds);
+      }
+      await pipeline.exec();
+    } catch (err) {
+      this.logger.error(
+        { err, sessions: ids.length, reason },
+        'Failed to publish session revocations to Redis',
+      );
+    }
+  }
+
+  private async revokeSessions(ids: string[], reason: string): Promise<number> {
+    if (ids.length === 0) return 0;
     await this.prisma.session.updateMany({
-      where: { id: { in: active.map((s) => s.id) } },
+      where: { id: { in: ids }, revokedAt: null },
       data: { revokedAt: new Date(), revokeReason: reason },
     });
     const pipeline = this.redis.pipeline();
-    for (const s of active) {
-      pipeline.set(redisKeys.revokedSession(s.id), reason, 'EX', this.accessTtlSeconds);
+    for (const id of ids) {
+      pipeline.set(redisKeys.revokedSession(id), reason, 'EX', this.accessTtlSeconds);
     }
     await pipeline.exec();
-    return active.length;
+    return ids.length;
   }
 
   private async isSessionRevoked(sessionId: string): Promise<boolean> {
