@@ -15,18 +15,19 @@ Staging lấy từ nhánh `dev` và production lấy từ `main`. Mỗi môi tr�
 
 Trong **Settings → Environments → staging**, giữ chính sách chỉ cho phép nhánh `dev`. Điền các giá trị sau cho môi trường này. Production dùng các giá trị riêng và được duyệt theo quy định của môi trường `production`.
 
-| Secrets                  | Giá trị                                                      |
-| ------------------------ | ------------------------------------------------------------ |
-| `SSH_HOST`               | Tên máy hoặc địa chỉ IP                                      |
-| `SSH_USER`               | Tài khoản deploy                                             |
-| `SSH_PRIVATE_KEY`        | Khóa riêng của GitHub Actions                                |
-| `SSH_HOST_FINGERPRINT`   | Fingerprint máy chủ đã đối chiếu, dạng `SHA256:…`            |
-| `JWT_ACCESS_SECRET`      | Khóa riêng cho môi trường, tối thiểu 32 ký tự                |
-| `POSTGRES_PASSWORD`      | Ít nhất 32 ký tự hex, ví dụ sinh bằng `openssl rand -hex 32` |
-| `MINIO_ROOT_PASSWORD`    | Mật khẩu kho ảnh                                             |
-| `GRAFANA_ADMIN_PASSWORD` | Mật khẩu Grafana                                             |
-| `VNPAY_HASH_SECRET`      | Khóa ký cổng thử, trùng `SANDBOX_HASH_SECRET`                |
-| `SMTP_URL`               | URL đăng nhập dịch vụ SMTP, percent-encode phần mật khẩu     |
+| Secrets                  | Giá trị                                                           |
+| ------------------------ | ----------------------------------------------------------------- |
+| `SSH_HOST`               | Tên máy hoặc địa chỉ IP                                           |
+| `SSH_USER`               | Tài khoản deploy                                                  |
+| `SSH_PRIVATE_KEY`        | Khóa riêng của GitHub Actions                                     |
+| `SSH_HOST_FINGERPRINT`   | Fingerprint máy chủ đã đối chiếu, dạng `SHA256:…`                 |
+| `JWT_ACCESS_SECRET`      | Khóa riêng cho môi trường, tối thiểu 32 ký tự                     |
+| `POSTGRES_PASSWORD`      | Ít nhất 32 ký tự hex, ví dụ sinh bằng `openssl rand -hex 32`      |
+| `MINIO_ROOT_PASSWORD`    | Mật khẩu kho ảnh                                                  |
+| `GRAFANA_ADMIN_PASSWORD` | Mật khẩu Grafana                                                  |
+| `VNPAY_HASH_SECRET`      | Khóa ký cổng thử, trùng `SANDBOX_HASH_SECRET`                     |
+| `EXPO_ACCESS_TOKEN`      | Token Expo dùng để worker gửi push khi bật enhanced push security |
+| `SMTP_URL`               | URL đăng nhập dịch vụ SMTP, percent-encode phần mật khẩu          |
 
 | Variables            | Giá trị                                                          |
 | -------------------- | ---------------------------------------------------------------- |

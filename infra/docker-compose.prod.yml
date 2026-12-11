@@ -47,7 +47,9 @@ services:
     environment: *server-env
 
   worker:
-    environment: *server-env
+    environment:
+      <<: *server-env
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:?EXPO_ACCESS_TOKEN is required}
 
   edge:
     ports: !reset []
