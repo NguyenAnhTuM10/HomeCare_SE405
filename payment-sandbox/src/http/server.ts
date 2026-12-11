@@ -1,6 +1,6 @@
 /** Lớp HTTP của HC-19 và HC-80 điều phối phiên, biểu mẫu thẻ/QR và lần gửi kết quả.
  * Điểm vào tạo server. Router gọi domain thuần, HTML và IPN theo ADR-0003. */
-import { VNP_RESPONSE_CODE, VNP_RESPONSE_MESSAGE } from '@homecare/shared';
+import { SANDBOX_REFUND_PATH, VNP_RESPONSE_CODE, VNP_RESPONSE_MESSAGE } from '@homecare/shared';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { SandboxConfig } from '../config';
 import {
@@ -14,6 +14,7 @@ import { isIpnScenario, type IpnScenario } from '../domain/scenario';
 import { buildSignedCallback, callbackUrl, sendIpn, type SandboxLog } from '../ipn/sender';
 import { layout } from './layout';
 import { checkoutPage, checkoutPath } from './pages';
+import { refundHandler } from './refund';
 import { readForm, readPaymentRequest } from './request';
 import { SessionStore, type CheckoutSession } from './session-store';
 
@@ -31,6 +32,7 @@ function redirect(response: ServerResponse, url: URL | string, status = 302): vo
 
 export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
   const sessions = new SessionStore();
+  const handleRefund = refundHandler(config);
   let lastTransactionNo = 0;
 
   function finish(
@@ -129,6 +131,14 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
       "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
     );
     const url = new URL(request.url ?? '/', 'http://localhost');
+
+    if (url.pathname === SANDBOX_REFUND_PATH) {
+      if (request.method !== 'POST') {
+        response.writeHead(405, { Allow: 'POST' }).end();
+        return;
+      }
+      return handleRefund(request, response);
+    }
 
     if (request.method === 'GET' && url.pathname === '/') {
       return html(

@@ -14,6 +14,14 @@ export interface CheckoutPayment {
   bookingCode: string;
 }
 
+export interface GatewayRefund {
+  refundId: string;
+  txnRef: string;
+  providerTxnNo: string;
+  amount: number;
+  paidAmount: number;
+}
+
 export interface VerifiedCallback {
   params: IpnParams | null;
   signatureValid: boolean;
@@ -25,4 +33,5 @@ export interface PaymentProvider {
   readonly name: string;
   createPaymentUrl(payment: CheckoutPayment, returnUrl: string, ipAddr: string): string;
   verifyCallback(query: unknown): VerifiedCallback;
+  refund(refund: GatewayRefund): Promise<string>;
 }

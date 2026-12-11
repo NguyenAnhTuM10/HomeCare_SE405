@@ -791,6 +791,33 @@ describe('Payments API (e2e)', () => {
     const confirm = (bookingId: string, paid: boolean) =>
       postCash('confirm', { bookingId, paid }).expect(200);
 
+    it('issues one cash refund voucher and records one recovery across retries', async () => {
+      const admin = await seedActor('ADMIN');
+      const { id: bookingId } = await seedCashBooking();
+      const { paymentId } = await collect(bookingId);
+      await confirm(bookingId, true);
+      const refund = (token: string, key: string, amount: number) =>
+        request(http)
+          .post(PAYMENTS_PATH + '/refunds')
+          .set('Authorization', 'Bearer ' + token)
+          .set('Idempotency-Key', key)
+          .send({ bookingId, amount, reason: 'Service complaint' });
+
+      await refund(ownerToken, randomUUID(), TOTAL).expect(403);
+      const key = randomUUID();
+      const first = await refund(admin.token, key, TOTAL).expect(201);
+      expect(first.body).toMatchObject({ paymentId, destination: 'VOUCHER', amount: TOTAL });
+      expect(first.body.voucherCode).toEqual(expect.any(String));
+      const replay = await refund(admin.token, key, TOTAL).expect(201);
+      expect(replay.body).toEqual(first.body);
+      await refund(admin.token, randomUUID(), 1).expect(409);
+      expect(await prisma.refund.count({ where: { paymentId } })).toBe(1);
+      const entries = await prisma.technicianLedgerEntry.findMany({ where: { paymentId } });
+      expect(entries).toHaveLength(1);
+      expect(entries[0].kind).toBe('REFUND_RECOVERY');
+      expect(entries[0].amount).toBeLessThan(0);
+    });
+
     // AC1: role, phân công, body strict, key và trạng thái phải hợp lệ trước khi tạo giao dịch.
     it('requires the assigned technician, idempotency key, strict body and a payable booking', async () => {
       const { id: bookingId } = await seedCashBooking();

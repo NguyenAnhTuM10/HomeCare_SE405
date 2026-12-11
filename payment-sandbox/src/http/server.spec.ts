@@ -1,7 +1,10 @@
 /** Kiểm thử HTTP của HC-19 và HC-80 qua một merchant giả chạy trên loopback.
  * Gửi request HTTP thật để kiểm cả chữ ký, thứ tự IPN/302 và tình huống gửi lại. */
-import { signVnpParams, verifyVnpSignature } from '@homecare/shared';
-import { randomBytes } from 'node:crypto';
+import { sandboxRefundSuccessSchema, signVnpParams, verifyVnpSignature } from '@homecare/shared';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -21,6 +24,7 @@ const cardFields = {
   issueDate: TEST_CARD.issueDate,
 };
 
+let refundDirectory: string;
 let sandbox: Server;
 let merchant: Server;
 let sandboxOrigin: string;
@@ -40,6 +44,7 @@ async function listen(server: Server): Promise<string> {
 }
 
 beforeEach(async () => {
+  refundDirectory = mkdtempSync(join(tmpdir(), 'hc-refund-test-'));
   ipns = [];
   logs = [];
   merchantFailures = 0;
@@ -63,6 +68,7 @@ beforeEach(async () => {
   merchantOrigin = await listen(merchant);
   sandbox = createSandboxServer(
     loadConfig({
+      SANDBOX_REFUND_DIRECTORY: refundDirectory,
       SANDBOX_HASH_SECRET: secret,
       SANDBOX_TMN_CODE: 'HCDEMO01',
       SANDBOX_IPN_URL: `${merchantOrigin}/ipn?merchant=homecare`,
@@ -83,6 +89,8 @@ afterEach(async () => {
     ),
   );
 });
+
+afterEach(() => rmSync(refundDirectory, { recursive: true, force: true }));
 
 function paymentUrl(overrides: Record<string, string> = {}): URL {
   const url = new URL('/paymentv2/vpcpay.html', sandboxOrigin);
@@ -317,4 +325,30 @@ it('thử gửi lại khi merchant lỗi và tiếp tục phục vụ nếu mấ
   expect(secondCallback.vnp_TransactionNo).not.toBe(firstCallback.vnp_TransactionNo);
   expect(logs).toContain('Gửi IPN thất bại hoặc phản hồi không đọc được');
   expect((await fetch(sandboxOrigin)).status).toBe(200);
+});
+
+it('replays signed gateway refunds and enforces the cumulative limit', async () => {
+  const sendRefund = (refundId: string, amount: string) => {
+    const params = {
+      vnp_Command: 'refund',
+      vnp_TmnCode: 'HCDEMO01',
+      vnp_TransactionNo: '1234',
+      vnp_TxnRef: 'TESTREFUND',
+      vnp_RequestId: refundId,
+      vnp_PaidAmount: '50000',
+      vnp_Amount: amount,
+    };
+    return fetch(new URL('/api/refunds', sandboxOrigin), {
+      method: 'POST',
+      body: new URLSearchParams({ ...params, vnp_SecureHash: signVnpParams(params, secret) }),
+    });
+  };
+  const id = randomUUID();
+  const first = await sendRefund(id, '30000');
+  expect(first.status).toBe(200);
+  const receipt = sandboxRefundSuccessSchema.parse(await first.json());
+  expect(verifyVnpSignature(receipt, secret)).toBe(true);
+  expect(await (await sendRefund(id, '30000')).json()).toEqual(receipt);
+  expect((await sendRefund(randomUUID(), '20100')).status).toBe(409);
+  expect((await sendRefund(randomUUID(), '20000')).status).toBe(200);
 });

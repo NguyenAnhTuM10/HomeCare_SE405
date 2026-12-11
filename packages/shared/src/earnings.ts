@@ -13,7 +13,7 @@ export interface EarningEntry {
   id: string;
   bookingId: string;
   paymentId: string | null;
-  kind: 'EARNING';
+  kind: 'EARNING' | 'REFUND_RECOVERY';
   amount: number;
   status: EarningStatus;
   availableAt: string;
