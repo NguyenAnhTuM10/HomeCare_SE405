@@ -261,6 +261,30 @@ describe('Payments API (e2e)', () => {
   });
 
   // Chỉ chủ booking đọc kết quả sau returnUrl; 404 không phân biệt id thiếu và id thuộc khách khác.
+  it('reserves pending gateway refunds against the paid amount', async () => {
+    const admin = await seedActor('ADMIN');
+    const booking = await seedBooking();
+    const payment = await create(booking.id);
+    expect((await ipn(callbackFor(payment.paymentUrl))).body.RspCode).toBe('00');
+    await prisma.refund.create({
+      data: {
+        paymentId: payment.paymentId,
+        status: 'PENDING',
+        amount: TOTAL - 1,
+        reason: 'Awaiting gateway',
+      },
+    });
+
+    const response = await request(http)
+      .post(PAYMENTS_PATH + '/refunds')
+      .set('Authorization', 'Bearer ' + admin.token)
+      .set('Idempotency-Key', randomUUID())
+      .send({ bookingId: booking.id, amount: 2, reason: 'Partial refund' })
+      .expect(409);
+    expect(response.body.code).toBe('REFUND_AMOUNT_EXCEEDED');
+    expect(await prisma.refund.count({ where: { paymentId: payment.paymentId } })).toBe(1);
+  });
+
   it('returns the owner’s payment and hides it from another customer', async () => {
     const booking = await seedBooking();
     const payment = await create(booking.id);
