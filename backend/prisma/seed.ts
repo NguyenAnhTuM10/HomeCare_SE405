@@ -319,6 +319,8 @@ const catalogSettings: Record<CatalogSettingKey, number> = {
   REPAIR_DIAGNOSTIC_FEE: 45_000,
   REPAIR_WARRANTY_RATE_BP: 800,
   REPAIR_WARRANTY_DAYS: 14,
+  // HC-57: luồng nghiệp vụ mục 10 dùng mặc định c = 20% cho thu nhập KTV.
+  COMMISSION_RATE_BP: 2_000,
 };
 
 const technicians: Array<{

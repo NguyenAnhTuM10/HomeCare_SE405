@@ -123,3 +123,42 @@ Thiếu JWT trả `401 UNAUTHENTICATED`, sai vai trò trả `403 FORBIDDEN`, l�
 | `payment.cash_disputed`  | `paymentId, bookingId, customerId, technicianId`          | HC-63 thuộc gói 3 dùng để mở khiếu nại.                      |
 
 Outbox có thể phát lại. HC-63 và HC-77 dùng `paymentId` để chống mở khiếu nại hoặc ghi sổ trùng. E2E kiểm phân quyền, xung đột phương thức, gửi lặp, rollback, job 24 giờ và cách ly với IPN/job hết hạn.
+
+## 11. Sổ cái thu nhập KTV (HC-57)
+
+Theo PAY-2 và ADR-0009 mục 3, `payment.succeeded` cho booking `COMPLETED` tạo một bút toán `EARNING` chờ giải ngân. Booking cung cấp `G = Booking.subtotal`, catalog cung cấp `COMMISSION_RATE_BP` với mặc định 2.000 (20%) khi chưa có dữ liệu seed. Tính `E = floor(G × (10.000 − COMMISSION_RATE_BP) / 10.000)`, làm tròn xuống đến đồng. Voucher do sàn tài trợ nên mức giảm và tổng tiền khách trả `T` đứng ngoài công thức thu nhập.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: Thu app thành công
+    PENDING --> AVAILABLE: Đến hạn hoặc khách xác nhận
+    PENDING --> HELD: Mở khiếu nại
+    [*] --> HELD: Thu app khi đang có khiếu nại
+    HELD --> PENDING: Đã xử lý hết khiếu nại
+```
+
+- Hạn `availableAt` bằng `paidAt + 24 giờ`. Listener đặt job `ledger.release_earning` trong queue `payments-earnings` sau khi commit. `source_key = payment.succeeded:<paymentId>` giữ đúng một bút toán. Định danh job theo ID bút toán cho phép relay đặt lại nếu Redis lỗi.
+- `HELD` chặn cả job và xác nhận của khách. Payments lưu định danh khiếu nại đã nhận để xử lý được sự kiện đến trước bút toán hoặc sự kiện mở bị phát lại sau khi đã giải quyết. Khi mọi khiếu nại của booking đã đóng, bút toán về `PENDING`. Nếu đã đến hạn, transaction gỡ giữ giải ngân ngay bằng cùng policy của job.
+- Sổ cái giữ nguyên số tiền gốc để đối soát. Quy trình chỉ cập nhật trạng thái, mốc giải ngân và thời điểm sửa dòng. Giải ngân thay đổi trạng thái, ghi audit và ghi `ledger.earning_released` trong cùng transaction. Việc thu hồi bút toán đã `AVAILABLE` thuộc HC-62/HC-77.
+- Luồng `payment.cash_confirmed` và bút toán `+E − T` thuộc HC-77.
+
+### API
+
+| Method | Path                                             | Quyền           | Body                  | Thành công |
+| ------ | ------------------------------------------------ | --------------- | --------------------- | ---------- |
+| POST   | `/api/v1/payments/earnings/confirm-satisfaction` | Khách chính chủ | `{ bookingId: uuid }` | `200`      |
+| GET    | `/api/v1/payments/earnings/me`                   | KTV             |                       | `200`      |
+
+- POST yêu cầu JWT, `Idempotency-Key` và body strict. Lịch của người khác hoặc không tồn tại trả `404`. Lịch chưa `COMPLETED` hoặc bút toán đang chờ worker ghi trả `409 EARNING_NOT_READY`. Bút toán đang `HELD` trả `409 EARNING_HELD`. Xác nhận thành công trả bút toán `AVAILABLE`. Xác nhận lặp trả bút toán đã giải ngân mà không ghi sự kiện thứ hai.
+- GET trả `{ totals: { pending, available, held }, entries }`. Tổng tính trên toàn bộ bút toán thu nhập của KTV đăng nhập. `entries` gồm tối đa 50 bút toán, mới nhất trước theo `createdAt` rồi `id`. Số tiền là VND nguyên và mốc giờ dùng ISO 8601 UTC.
+
+### Hợp đồng sự kiện
+
+| Sự kiện                   | Payload                                                           | Bên nhận                                               |
+| ------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------ |
+| `payment.succeeded`       | `paymentId, bookingId, amount, paidAt`                            | Payments ghi thu nhập qua cổng và đặt job 24 giờ.      |
+| `dispute.opened`          | `bookingId, disputeId, occurredAt`                                | Payments giữ các bút toán đang chờ của booking.        |
+| `dispute.resolved`        | `bookingId, disputeId, occurredAt, outcome`                       | Payments xét gỡ giữ và giải ngân khi đã đến hạn.       |
+| `ledger.earning_released` | `entryId, technicianId, bookingId, paymentId, amount, releasedAt` | Bên nhận có thể dùng `entryId` để bỏ qua lần phát lặp. |
+
+Gói 3 phát các sự kiện khiếu nại ở HC-63. `outcome` là chuỗi kết quả khác rỗng do gói đó cung cấp. E2E của HC-57 kiểm số tiền sau voucher, quyền truy cập, job trước và sau hạn, gửi lặp, rollback khi Outbox lỗi và giải quyết khiếu nại trước hoặc sau hạn.

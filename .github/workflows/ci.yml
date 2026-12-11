@@ -82,6 +82,11 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Start MinIO for e2e
+        run: |
+          docker compose -f infra/docker-compose.yml build minio-init
+          docker compose -f infra/docker-compose.yml up -d --no-build minio-init
+          docker compose -f infra/docker-compose.yml wait minio-init
       # Fail here with a clear message instead of letting the mail e2e time out on a dead mailbox.
       - name: Wait for Mailpit
         run: |

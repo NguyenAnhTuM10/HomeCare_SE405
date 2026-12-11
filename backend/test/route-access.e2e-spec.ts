@@ -190,4 +190,12 @@ describe('Route access inventory', () => {
       { route: 'POST /payments/cash/confirm', declaration: '@Roles(CUSTOMER)' },
     ]);
   });
+
+  // HC-57: chỉ KTV đọc sổ của mình và chỉ khách được gửi xác nhận hài lòng.
+  it('assigns the earnings routes to their respective roles', () => {
+    expect(rows.filter(({ route }) => route.includes(' /payments/earnings/'))).toMatchObject([
+      { route: 'GET /payments/earnings/me', declaration: '@Roles(TECHNICIAN)' },
+      { route: 'POST /payments/earnings/confirm-satisfaction', declaration: '@Roles(CUSTOMER)' },
+    ]);
+  });
 });
