@@ -1,9 +1,11 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import type { AuthResponse } from '@homecare/shared';
+import { technicianReportPhotoMaxBytes, type AuthResponse } from '@homecare/shared';
 import type { Server } from 'node:http';
 import request from 'supertest';
+import sharp from 'sharp';
 import { AppModule } from '../src/app.module';
+import { StorageService } from '../src/infra/storage';
 import { configureApp } from '../src/bootstrap';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { BookingTransitionService } from '../src/modules/booking';
@@ -569,9 +571,59 @@ describe('Technician jobs (e2e)', () => {
       status: 'IN_PROGRESS',
       scheduledStart: new Date(Date.now() + 4 * 60 * 60 * 1000),
     });
+    const storage = app.get(StorageService);
+    const issue = (token: string, bookingId: string, phase: 'before' | 'after') =>
+      request(http)
+        .post(`${API}/technician/jobs/${bookingId}/report/photos`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ phase });
+    const png = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: 'white' },
+    })
+      .png()
+      .toBuffer();
+    const corruptPng = Buffer.from(png);
+    // Corrupt the compressed pixels while keeping the PNG signature, IHDR and IEND intact.
+    const imageDataOffset = corruptPng.indexOf('IDAT') + 4;
+    corruptPng[imageDataOffset] ^= 0xff;
+    const upload = (token: string, url: string, bytes = png) =>
+      request(http)
+        .put(`${API}${url}`)
+        .set('Authorization', `Bearer ${token}`)
+        .attach('photo', bytes, {
+          filename: 'test.png',
+          contentType: 'image/png',
+        });
+    const customer = await registerCustomer();
+    await issue(customer.accessToken, inProgress.id, 'before')
+      .expect(403)
+      .then((response) => expect(response.body.code).toBe('FORBIDDEN'));
+    await issue(otherTechnician.token, inProgress.id, 'before')
+      .expect(403)
+      .then((response) => expect(response.body.code).toBe('FORBIDDEN'));
+    await issue(technician.token, assigned.id, 'before')
+      .expect(409)
+      .then((response) => expect(response.body.code).toBe('BOOKING_INVALID_TRANSITION'));
+    const before = (await issue(technician.token, inProgress.id, 'before').expect(201)).body;
+    const after = (await issue(technician.token, inProgress.id, 'after').expect(201)).body;
+    const unused = (await issue(technician.token, inProgress.id, 'after').expect(201)).body;
+    await upload(customer.accessToken, before.uploadUrl).expect(403);
+    await upload(otherTechnician.token, before.uploadUrl).expect(403);
+    await upload(technician.token, before.uploadUrl.replace('phase=before', 'phase=after')).expect(
+      403,
+    );
+    await upload(technician.token, before.uploadUrl, Buffer.from('not a photo')).expect(400);
+    await upload(
+      technician.token,
+      before.uploadUrl,
+      Buffer.alloc(technicianReportPhotoMaxBytes + 1),
+    )
+      .expect(413)
+      .then((response) => expect(response.body.code).toBe('VALIDATION_FAILED'));
+    await expect(storage.head(before.objectKey)).resolves.toBeNull();
     const reportBody = {
-      beforePhotoKey: `technician-jobs/${technician.id}/${inProgress.id}/before/photo.jpg`,
-      afterPhotoKey: `technician-jobs/${technician.id}/${inProgress.id}/after/photo.jpg`,
+      beforePhotoKey: before.objectKey,
+      afterPhotoKey: after.objectKey,
       note: 'Đã thay linh kiện và kiểm tra hoạt động.',
     };
 
@@ -597,6 +649,27 @@ describe('Technician jobs (e2e)', () => {
       privateContact: '0900000000',
     }).expect(400);
 
+    await upload(technician.token, before.uploadUrl).expect(204);
+    await upload(technician.token, before.uploadUrl)
+      .expect(409)
+      .then((response) => expect(response.body.code).toBe('CONFLICT'));
+    await expect(storage.head(before.objectKey)).resolves.toEqual({
+      size: png.length,
+      contentType: 'image/png',
+    });
+    await upload(technician.token, after.uploadUrl, corruptPng)
+      .expect(400)
+      .then((response) => expect(response.body.code).toBe('VALIDATION_FAILED'));
+    await expect(storage.head(after.objectKey)).resolves.toBeNull();
+    await report(technician.token, inProgress.id, reportBody)
+      .expect(400)
+      .then((response) => expect(response.body.code).toBe('VALIDATION_FAILED'));
+    expect(await prisma.jobReport.count({ where: { bookingId: inProgress.id } })).toBe(0);
+    expect(await prisma.booking.findUniqueOrThrow({ where: { id: inProgress.id } })).toMatchObject({
+      status: 'IN_PROGRESS',
+      version: 0,
+    });
+    await upload(technician.token, after.uploadUrl).expect(204);
     const response = await report(technician.token, inProgress.id, reportBody).expect(201);
     expect(response.body).toMatchObject({
       bookingId: inProgress.id,
@@ -619,6 +692,10 @@ describe('Technician jobs (e2e)', () => {
     const duplicate = await report(technician.token, inProgress.id, reportBody).expect(409);
     expect(duplicate.body.code).toBe('TECHNICIAN_REPORT_ALREADY_EXISTS');
     expect(await prisma.jobReport.count({ where: { bookingId: inProgress.id } })).toBe(1);
+    await upload(technician.token, unused.uploadUrl)
+      .expect(409)
+      .then((late) => expect(late.body.code).toBe('BOOKING_INVALID_TRANSITION'));
+    await expect(storage.head(unused.objectKey)).resolves.toBeNull();
   });
 
   it('rejects repair start until a quote decision is available', async () => {

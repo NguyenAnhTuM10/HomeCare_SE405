@@ -101,7 +101,7 @@ export const technicianJobLocationSchema = z
   .strict();
 export type TechnicianJobLocation = z.infer<typeof technicianJobLocationSchema>;
 
-/** HC-72 will verify these opaque object keys against MinIO; reject URLs and traversal segments. */
+/** Opaque storage keys; reject URLs and traversal segments. */
 const technicianPhotoObjectKeySchema = z
   .string()
   .trim()
@@ -122,6 +122,39 @@ export const technicianJobReportRequestSchema = z
     message: 'Ảnh trước và ảnh sau phải là hai ảnh khác nhau',
   });
 export type TechnicianJobReportRequest = z.infer<typeof technicianJobReportRequestSchema>;
+
+export const technicianReportPhotoMaxBytes = 5 * 1024 * 1024;
+export const technicianReportPhotoContentTypeSchema = z.enum([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+const technicianReportPhotoPhaseSchema = z.enum(['before', 'after']);
+
+export const technicianReportPhotoRequestSchema = z
+  .object({ phase: technicianReportPhotoPhaseSchema })
+  .strict();
+export type TechnicianReportPhotoRequest = z.infer<typeof technicianReportPhotoRequestSchema>;
+
+export const technicianReportPhotoUploadQuerySchema = z
+  .object({
+    phase: technicianReportPhotoPhaseSchema,
+    expiresAt: z.coerce.number().int().positive(),
+    signature: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .strict();
+export type TechnicianReportPhotoUploadQuery = z.infer<
+  typeof technicianReportPhotoUploadQuerySchema
+>;
+
+export const technicianReportPhotoResponseSchema = z
+  .object({
+    objectKey: technicianPhotoObjectKeySchema,
+    uploadUrl: z.string().startsWith('/technician/jobs/'),
+    expiresAt: z.iso.datetime(),
+  })
+  .strict();
+export type TechnicianReportPhotoResponse = z.infer<typeof technicianReportPhotoResponseSchema>;
 
 export const technicianJobActionResponseSchema = z
   .object({

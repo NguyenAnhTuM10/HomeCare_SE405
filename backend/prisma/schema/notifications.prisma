@@ -30,6 +30,8 @@ enum DeliveryStatus {
   PENDING
   SENT
   FAILED
+  /// Nothing to send to: no signed-in device with a push token, or no email address
+  SKIPPED
 }
 
 /// One row per notification and outbound channel; the worker's dispatcher sends the pending ones

@@ -29,6 +29,9 @@ export const PUBLIC_ROUTES: readonly string[] = [
   'POST /auth/register',
   'POST /auth/login',
   'POST /auth/refresh',
+  // HC-22: quên/đặt lại mật khẩu — người dùng chưa đăng nhập được nên phải @Public.
+  'POST /auth/forgot-password',
+  'POST /auth/reset-password',
   // HC-36: sandbox gọi server-to-server, PaymentProvider kiểm chữ ký HMAC theo ADR-0003.
   'GET /payments/vnpay/ipn',
 ];
@@ -185,6 +188,14 @@ describe('Route access inventory', () => {
     expect(rows.filter(({ route }) => route.startsWith('POST /payments/cash/'))).toMatchObject([
       { route: 'POST /payments/cash/collected', declaration: '@Roles(TECHNICIAN)' },
       { route: 'POST /payments/cash/confirm', declaration: '@Roles(CUSTOMER)' },
+    ]);
+  });
+
+  // HC-57: chỉ KTV đọc sổ của mình và chỉ khách được gửi xác nhận hài lòng.
+  it('assigns the earnings routes to their respective roles', () => {
+    expect(rows.filter(({ route }) => route.includes(' /payments/earnings/'))).toMatchObject([
+      { route: 'GET /payments/earnings/me', declaration: '@Roles(TECHNICIAN)' },
+      { route: 'POST /payments/earnings/confirm-satisfaction', declaration: '@Roles(CUSTOMER)' },
     ]);
   });
 });
