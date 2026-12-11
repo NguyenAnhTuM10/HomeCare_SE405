@@ -101,8 +101,6 @@ describe('BookingQueryService.getWorkflowContext', () => {
     customerId: 'c1',
     version: 3,
     scheduledStart: new Date('2026-12-06T08:00:00Z'),
-    lat: 10.77,
-    lng: 106.7,
     service: { domain: 'REPAIR' as const },
   };
 
@@ -131,8 +129,6 @@ describe('BookingQueryService.getWorkflowContext', () => {
       version: 3,
       scheduledStart: row.scheduledStart,
       serviceDomain: 'REPAIR',
-      lat: row.lat,
-      lng: row.lng,
     });
     expect(calls).toEqual(['lock', 'read']);
     expect(repo.lockById).toHaveBeenCalledWith('b1', tx);

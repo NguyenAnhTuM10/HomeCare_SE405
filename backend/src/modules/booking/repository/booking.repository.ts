@@ -187,7 +187,7 @@ export class BookingRepository {
   }
 
   // Đọc gọn các field module khác cần để chuẩn bị chuyển trạng thái (HC-35), không trả cả dòng booking
-  // (tọa độ phục vụ geofence, không trả địa chỉ hoặc giá). `service.domain` đọc qua quan hệ Prisma tới bảng services của
+  // (địa chỉ, giá… không phải việc của họ). `service.domain` đọc qua quan hệ Prisma tới bảng services của
   // catalog: cả booking và catalog đều thuộc gói 1. TODO: đổi sang CatalogService khi #37 đã merge.
   findWorkflowContext(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).booking.findUnique({
@@ -199,8 +199,6 @@ export class BookingRepository {
         customerId: true,
         version: true,
         scheduledStart: true,
-        lat: true,
-        lng: true,
         service: { select: { domain: true } },
       },
     });

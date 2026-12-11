@@ -35,8 +35,6 @@ export interface BookingWorkflowContext {
   version: number;
   scheduledStart: Date;
   serviceDomain: ServiceDomain;
-  lat: number;
-  lng: number;
 }
 
 /** What the booking chat (support module, HC-45) needs: who is in it and how far the booking has got. */
@@ -189,8 +187,6 @@ export class BookingQueryService {
       version: row.version,
       scheduledStart: row.scheduledStart,
       serviceDomain: row.service.domain,
-      lat: row.lat,
-      lng: row.lng,
     };
   }
 

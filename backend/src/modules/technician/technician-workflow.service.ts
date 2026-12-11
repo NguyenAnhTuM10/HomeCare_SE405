@@ -17,18 +17,7 @@ import { PrismaService, type DbClient } from '../../common/prisma/prisma.service
 import { BookingQueryService, BookingTransitionService } from '../booking';
 
 const GPS_FRESHNESS_MS = 2 * 60_000;
-const GEOFENCE_RADIUS_METERS = 100;
-const EARTH_RADIUS_METERS = 6_371_000;
-
-function distanceMeters(from: { lat: number; lng: number }, to: { lat: number; lng: number }) {
-  const radians = Math.PI / 180;
-  const latDelta = (to.lat - from.lat) * radians;
-  const lngDelta = (to.lng - from.lng) * radians;
-  const haversine =
-    Math.sin(latDelta / 2) ** 2 +
-    Math.cos(from.lat * radians) * Math.cos(to.lat * radians) * Math.sin(lngDelta / 2) ** 2;
-  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.min(1, haversine)));
-}
+const WEAK_GPS_ACCURACY_METERS = 100;
 
 @Injectable()
 export class TechnicianWorkflowService {
@@ -65,34 +54,10 @@ export class TechnicianWorkflowService {
         );
       }
       const latest = await this.findRecentPing(tx, bookingId, technicianId, now);
-      // Out-of-order uploads and retries cannot replace the latest fix or trigger arrival.
-      if (latest && recordedAt <= latest.recordedAt) {
-        return technicianJobActionResponseSchema.parse({
-          bookingId,
-          status: booking.status,
-          version: booking.version,
-        });
-      }
-      await tx.locationPing.create({
-        data: { ...location, recordedAt, receivedAt: now, bookingId, technicianId },
-      });
-
-      if (
-        location.accuracy !== null &&
-        location.accuracy <= GEOFENCE_RADIUS_METERS &&
-        distanceMeters(location, booking) <= GEOFENCE_RADIUS_METERS
-      ) {
-        const arrived = await this.transitions.transition(
-          bookingId,
-          'ARRIVED',
-          { kind: 'SYSTEM' },
-          {},
-          tx,
-        );
-        return technicianJobActionResponseSchema.parse({
-          bookingId,
-          status: arrived.status,
-          version: arrived.version,
+      // HC-52 will evaluate geofencing from a verified GPS sequence.
+      if (!latest || recordedAt > latest.recordedAt) {
+        await tx.locationPing.create({
+          data: { ...location, recordedAt, receivedAt: now, bookingId, technicianId },
         });
       }
 
@@ -185,7 +150,7 @@ export class TechnicianWorkflowService {
       ping.receivedAt <= now &&
       ping.accuracy !== null &&
       Number.isFinite(ping.accuracy) &&
-      ping.accuracy > GEOFENCE_RADIUS_METERS
+      ping.accuracy > WEAK_GPS_ACCURACY_METERS
     );
   }
 
