@@ -2,7 +2,7 @@
 
 - Module: identity · Người phụ trách: TV1 · Trạng thái: **Đã xong** (10/12/2026)
 - Liên quan: [HC-22](../../docs/team.md), [identity.md](identity.md), [ADR-0004](../adr/0004-auth-tokens.md), HC-89 (màn hình app)
-- Code: `backend/src/modules/identity/password-reset.service.ts`, `backend/src/common/mail/mail.service.ts`, `packages/shared/src/auth.ts`, `backend/prisma/schema/identity.prisma`, `backend/test/auth.e2e-spec.ts`
+- Code: `backend/src/modules/identity/password-reset.service.ts`, `backend/src/modules/identity/identity-mail.ts` (nội dung email), `backend/src/infra/mail/mail.service.ts` (gửi SMTP, dùng chung với notifications — HC-44), `packages/shared/src/auth.ts`, `backend/prisma/schema/identity.prisma`, `backend/test/auth.e2e-spec.ts`
 
 ## 1. Mục tiêu
 
@@ -68,15 +68,14 @@ Bảng mới trong `backend/prisma/schema/identity.prisma` (migration `202612100
 
 Cấu hình mới (`backend/src/common/config/env.schema.ts`, `.env.example`):
 
-| Biến                         | Mặc định                               | Ý nghĩa                                                       |
-| ---------------------------- | -------------------------------------- | ------------------------------------------------------------- |
-| `SMTP_HOST`                  | (không đặt)                            | Đặt = gửi email thật. Không đặt → ghi log và bỏ qua (test/CI) |
-| `SMTP_PORT`                  | `1025`                                 | Mailpit ở dev                                                 |
-| `SMTP_FROM`                  | `HomeCare <no-reply@homecare.test>`    | Người gửi                                                     |
-| `PASSWORD_RESET_URL`         | `http://localhost:3020/reset-password` | Trang nhận `?token=`                                          |
-| `PASSWORD_RESET_TTL_MINUTES` | `30`                                   | Thời hạn liên kết                                             |
+| Biến                         | Mặc định                               | Ý nghĩa                                                 |
+| ---------------------------- | -------------------------------------- | ------------------------------------------------------- |
+| `SMTP_URL`                   | `smtp://127.0.0.1:1025`                | SMTP dùng chung với HC-44; mặc định là Mailpit ở dev/CI |
+| `MAIL_FROM`                  | `HomeCare <no-reply@homecare.local>`   | Người gửi của mọi email                                 |
+| `PASSWORD_RESET_URL`         | `http://localhost:3020/reset-password` | Trang nhận `?token=`                                    |
+| `PASSWORD_RESET_TTL_MINUTES` | `30`                                   | Thời hạn liên kết                                       |
 
-Phụ thuộc mới: `nodemailer` (+ `@types/nodemailer`) trong `backend`.
+Không thêm phụ thuộc mới: `nodemailer` đã có sẵn từ HC-44 và `MailService` nằm ở `backend/src/infra/mail` (shared kernel), identity chỉ soạn nội dung trong `identity-mail.ts`.
 
 ## 6. Quy tắc nghiệp vụ & chống bypass
 
@@ -86,8 +85,8 @@ Phụ thuộc mới: `nodemailer` (+ `@types/nodemailer`) trong `backend`.
 - **Đặt lại = đăng xuất mọi nơi:** đổi `password_hash` xong thu hồi mọi session (Postgres + Redis) → access token cũ 401 ngay trên mọi replica.
 - **Đổi mật khẩu phải biết mật khẩu hiện tại** (session bị đánh cắp không đổi được); giữ `sid` hiện tại, thu hồi các session khác; các link đặt lại đang treo cũng bị đốt.
 - **Không lộ email trong outbox:** payload event chỉ có `userId`; nội dung email (chứa token thật) chỉ đi qua SMTP, không lưu DB.
-- **Email lỗi không làm hỏng yêu cầu:** SMTP ném lỗi thì ghi log, vẫn 202 (tránh vừa lộ tài khoản vừa lộ trạng thái hệ thống).
-- **Transaction:** thay đổi (`users.password_hash` / `password_reset_tokens`) + audit + outbox trong **một** `prisma.$transaction`. Việc thu hồi session chạy sau transaction qua `TokenService` (Redis không tham gia transaction Postgres — giống luồng khóa tài khoản).
+- **Email lỗi không làm hỏng yêu cầu:** SMTP ném lỗi thì ghi log, vẫn 202 (tránh vừa lộ tài khoản vừa lộ trạng thái hệ thống). Đăng ký và đổi mật khẩu cũng gửi mail best-effort **sau khi commit** nên lỗi SMTP không đổi kết quả nghiệp vụ.
+- **Transaction:** thay đổi (`users.password_hash` / `password_reset_tokens`) + audit + outbox + **thu hồi phiên** trong **một** `prisma.$transaction`. Marker Redis đá socket được publish **sau commit**, best effort — DB là nguồn sự thật nên crash giữa hai bước không để lại phiên sống (HC-22). Áp dụng cùng pattern cho `users-admin.setStatus` khi khóa tài khoản.
 - **Throttle:** 5 lần/phút/IP cho gửi email (chống spam hộp thư), 10 lần/phút cho reset/đổi mật khẩu.
 
 ## 7. Event
@@ -100,18 +99,19 @@ Phụ thuộc mới: `nodemailer` (+ `@types/nodemailer`) trong `backend`.
 
 ## 8. Kiểm thử
 
-- **Unit — `mail.service.spec.ts` (2):** không có `SMTP_HOST` thì bỏ qua (trả false, không tạo transport); có SMTP thì gửi đúng người gửi/tiêu đề/link, escape tên người dùng trong HTML.
-- **Unit — `password-reset.service.spec.ts` (11):** lưu hash chứ không lưu token, audit + outbox cùng transaction; email lạ/bị khóa im lặng; SMTP lỗi vẫn 202; token lạ/hết hạn/đã dùng/thua race bị từ chối; reset đốt mọi link và thu hồi mọi session; đổi mật khẩu sai hiện tại → `AUTH_CURRENT_PASSWORD_INVALID`; đổi mật khẩu giữ thiết bị hiện tại, thu hồi thiết bị khác.
+- **Unit — `identity-mail.spec.ts` (3):** welcome nêu đúng email/họ tên; link đặt lại kèm thời hạn 30 phút và nói rõ dùng một lần; mail đổi mật khẩu nói đã đăng xuất thiết bị khác.
+- **Unit — `password-reset.service.spec.ts` (13):** lưu hash chứ không lưu token, audit + outbox cùng transaction; email lạ/bị khóa im lặng; SMTP lỗi vẫn 202; token lạ/hết hạn/đã dùng/thua race bị từ chối; reset đốt mọi link và thu hồi mọi session; đổi mật khẩu sai hiện tại → `AUTH_CURRENT_PASSWORD_INVALID`; đổi mật khẩu giữ thiết bị hiện tại, thu hồi thiết bị khác.
 - **E2E — `backend/test/auth.e2e-spec.ts` (5 ca mới, Postgres + Redis thật):**
   1. `forgot-password` trả cùng response cho email có/không có trong hệ thống, token không nằm trong body, ghi audit + outbox.
   2. Field lạ (`userId`, `role`) → 400, không thể chỉ định nạn nhân.
   3. Đặt lại bằng token chèn sẵn: 204, mật khẩu cũ 401, mật khẩu mới đăng nhập được, **mọi** access token cũ 401, dùng lại token → 400 `AUTH_RESET_TOKEN_INVALID`.
   4. Token hết hạn → 400.
   5. `change-password`: 401 khi chưa đăng nhập, 400 khi sai mật khẩu hiện tại, 204 khi đúng; thiết bị hiện tại vẫn dùng được, thiết bị khác 401.
+- **E2E — `backend/test/password-reset-mail.e2e-spec.ts` (2) và `backend/test/account-mail.e2e-spec.ts` (2), đọc hộp thư Mailpit thật:** link reset tới email, dùng một lần, đổi mật khẩu và thu hồi phiên (`sessions.revoked_at`/`revoke_reason`), link mới thay link cũ; welcome mail tới đúng địa chỉ đăng ký; mail thông báo đổi mật khẩu chỉ gửi khi đổi **thành công** và không chứa mật khẩu.
 - **Kiểm kê route:** hai route `@Public` mới được thêm vào `PUBLIC_ROUTES` trong `route-access.e2e-spec.ts`.
 
 ## 9. Câu hỏi mở
 
 - [ ] HC-89: dựng màn quên/đặt lại/đổi mật khẩu trên app, so sánh ≥ 90% với prototype.
 - [ ] Dọn định kỳ `password_reset_tokens` đã hết hạn (job của worker).
-- [ ] Khi có SMTP thật cho production: cấu hình TLS/auth trong `MailService`, bắt buộc `SMTP_HOST` ở production.
+- [ ] Khi có SMTP thật cho production: đặt `SMTP_URL` (`smtps://user:pass@host:465`) và `MAIL_FROM` thật; `MailService` đã có pool + timeout nhưng chưa cấu hình auth/TLS riêng.

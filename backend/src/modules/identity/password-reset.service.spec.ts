@@ -1,6 +1,6 @@
 import type { AppConfig } from '../../common/config/app-config';
 import type { AuditService } from '../../common/audit/audit.service';
-import type { MailService } from '../../common/mail/mail.service';
+import type { MailService } from '../../infra/mail';
 import type { OutboxService } from '../../common/outbox/outbox.service';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { AuthenticatedUser } from './identity.types';
@@ -38,11 +38,7 @@ function setup() {
   const audit = { record: jest.fn(async (_entry: unknown, _tx?: unknown) => undefined) };
   const outbox = { enqueue: jest.fn(async (_tx: unknown, _event: unknown) => undefined) };
   const mail = {
-    sendResetLink: jest.fn(
-      async (_mail: { to: string; resetUrl: string; fullName: string; expiresInMinutes: number }) =>
-        true,
-    ),
-    sendPasswordChanged: jest.fn(async (_mail: { to: string; fullName: string }) => true),
+    send: jest.fn(async (_mail: { to: string; subject: string; text: string }) => undefined),
   };
   const config = {
     get: jest.fn((key: string) => {
@@ -77,11 +73,13 @@ describe('PasswordResetService', () => {
 
       await service.requestReset({ email: USER.email }, meta);
 
-      expect(mail.sendResetLink).toHaveBeenCalledTimes(1);
-      const sent = mail.sendResetLink.mock.calls[0][0] as { to: string; resetUrl: string };
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      const sent = mail.send.mock.calls[0][0] as { to: string; subject: string; text: string };
       expect(sent.to).toBe(USER.email);
+      expect(sent.subject).toBe('Đặt lại mật khẩu HomeCare');
+      expect(sent.text).toContain('30 phút');
 
-      const rawToken = new URL(sent.resetUrl).searchParams.get('token')!;
+      const rawToken = /reset-password\?token=([A-Za-z0-9_-]+)/.exec(sent.text)![1];
       const stored = prisma.passwordResetToken.create.mock.calls[0][0] as {
         data: { userId: string; tokenHash: string; expiresAt: Date };
       };
@@ -109,7 +107,7 @@ describe('PasswordResetService', () => {
       ).resolves.toBeUndefined();
 
       expect(prisma.passwordResetToken.create).not.toHaveBeenCalled();
-      expect(mail.sendResetLink).not.toHaveBeenCalled();
+      expect(mail.send).not.toHaveBeenCalled();
       expect(outbox.enqueue).not.toHaveBeenCalled();
     });
 
@@ -119,7 +117,7 @@ describe('PasswordResetService', () => {
 
       await service.requestReset({ email: USER.email }, meta);
 
-      expect(mail.sendResetLink).not.toHaveBeenCalled();
+      expect(mail.send).not.toHaveBeenCalled();
     });
 
     it('keeps the request successful when the mail server fails', async () => {
@@ -127,7 +125,7 @@ describe('PasswordResetService', () => {
       prisma.user.findUnique.mockResolvedValue(USER);
       prisma.passwordResetToken.updateMany.mockResolvedValue({ count: 0 });
       prisma.passwordResetToken.create.mockResolvedValue({});
-      mail.sendResetLink.mockRejectedValue(new Error('SMTP down'));
+      mail.send.mockRejectedValue(new Error('SMTP down'));
 
       await expect(service.requestReset({ email: USER.email }, meta)).resolves.toBeUndefined();
     });
@@ -348,10 +346,12 @@ describe('PasswordResetService', () => {
       expect(audit.record.mock.calls[0][0]).toMatchObject({ action: 'auth.password_changed' });
       expect(outbox.enqueue.mock.calls[0][1]).toMatchObject({ type: 'identity.password_changed' });
       // The owner hears about the change, so a hijacked session cannot rotate it silently.
-      expect(mail.sendPasswordChanged).toHaveBeenCalledWith({
-        to: USER.email,
-        fullName: USER.fullName,
-      });
+      expect(mail.send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: USER.email,
+          subject: 'Mật khẩu HomeCare của bạn vừa được thay đổi',
+        }),
+      );
     });
 
     it('still succeeds when the notification email cannot be sent', async () => {
@@ -360,7 +360,7 @@ describe('PasswordResetService', () => {
       passwords.verify.mockResolvedValue(true);
       prisma.user.update.mockResolvedValue({});
       prisma.passwordResetToken.updateMany.mockResolvedValue({ count: 1 });
-      mail.sendPasswordChanged.mockRejectedValue(new Error('smtp down'));
+      mail.send.mockRejectedValue(new Error('smtp down'));
 
       await expect(
         service.changePassword(
@@ -371,7 +371,7 @@ describe('PasswordResetService', () => {
       ).resolves.toBeUndefined();
 
       expect(prisma.user.update).toHaveBeenCalled();
-      expect(mail.sendPasswordChanged).toHaveBeenCalledTimes(1);
+      expect(mail.send).toHaveBeenCalledTimes(1);
     });
   });
 });

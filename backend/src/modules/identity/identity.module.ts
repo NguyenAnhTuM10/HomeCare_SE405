@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AppConfig } from '../../common/config/app-config';
+import { MailModule } from '../../infra/mail';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -29,6 +30,7 @@ export const JWT_AUDIENCE = 'homecare-clients';
         verifyOptions: { algorithms: ['HS256'], issuer: JWT_ISSUER, audience: JWT_AUDIENCE },
       }),
     }),
+    MailModule,
   ],
   controllers: [AuthController, UsersAdminController],
   providers: [

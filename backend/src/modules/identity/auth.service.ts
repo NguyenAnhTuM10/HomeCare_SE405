@@ -4,12 +4,13 @@ import Redis from 'ioredis';
 import { AuditService } from '../../common/audit/audit.service';
 import { AppException } from '../../common/http/app.exception';
 import type { RequestMeta } from '../../common/http/request-meta';
-import { MailService } from '../../common/mail/mail.service';
 import { authEvents } from '../../common/metrics/metrics';
 import { OutboxService } from '../../common/outbox/outbox.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
+import { MailService } from '../../infra/mail';
 import { REDIS } from '../../infra/redis/redis.module';
+import { welcomeMail } from './identity-mail';
 import { LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILURES, redisKeys } from './identity.types';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
@@ -93,7 +94,10 @@ export class AuthService {
       // already exists in the database.
       if (user.email) {
         try {
-          await this.mail.sendWelcome({ to: user.email, fullName: user.fullName });
+          await this.mail.send({
+            to: user.email,
+            ...welcomeMail({ email: user.email, fullName: user.fullName }),
+          });
         } catch (err) {
           this.logger.error({ err, userId: user.id }, 'Failed to send welcome email');
         }

@@ -39,9 +39,9 @@ services:
       timeout: 3s
       retries: 20
 
-  # Development only: catches every outgoing email. UI: http://localhost:8025
+  # Never in production: catches every outgoing email. UI: http://localhost:8025
   mailpit:
-    profiles: [dev]
+    profiles: [dev, stack]
     image: axllent/mailpit:latest
     ports:
       - '127.0.0.1:1025:1025'

@@ -66,8 +66,8 @@ jobs:
       DATABASE_URL_TEST: postgresql://homecare:homecare@localhost:5432/homecare_test?schema=public
       REDIS_URL: redis://localhost:6379
       JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters-long
-      SMTP_HOST: 127.0.0.1
-      SMTP_PORT: 1025
+      SMTP_URL: smtp://127.0.0.1:1025
+      MAIL_FROM: HomeCare <no-reply@homecare.local>
       MAILPIT_URL: http://127.0.0.1:8025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

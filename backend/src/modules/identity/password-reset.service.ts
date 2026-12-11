@@ -9,10 +9,11 @@ import { AuditService } from '../../common/audit/audit.service';
 import { AppConfig } from '../../common/config/app-config';
 import { AppException } from '../../common/http/app.exception';
 import type { RequestMeta } from '../../common/http/request-meta';
-import { MailService } from '../../common/mail/mail.service';
 import { authEvents } from '../../common/metrics/metrics';
 import { OutboxService } from '../../common/outbox/outbox.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { MailService } from '../../infra/mail';
+import { passwordChangedMail, resetLinkMail } from './identity-mail';
 import type { AuthenticatedUser } from './identity.types';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
@@ -96,11 +97,10 @@ export class PasswordResetService {
 
     authEvents.inc({ event: 'password_reset_requested' });
     try {
-      await this.mail.sendResetLink({
+      const resetUrl = `${this.config.get('PASSWORD_RESET_URL')}?token=${encodeURIComponent(rawToken)}`;
+      await this.mail.send({
         to: user.email,
-        fullName: user.fullName,
-        resetUrl: `${this.config.get('PASSWORD_RESET_URL')}?token=${encodeURIComponent(rawToken)}`,
-        expiresInMinutes: ttlMinutes,
+        ...resetLinkMail({ fullName: user.fullName, resetUrl, expiresInMinutes: ttlMinutes }),
       });
     } catch (err) {
       // The token is already valid; a mail hiccup must not reveal whether the account exists.
@@ -232,7 +232,10 @@ export class PasswordResetService {
     // not turn a successful change into an error response.
     if (row.email) {
       try {
-        await this.mail.sendPasswordChanged({ to: row.email, fullName: row.fullName });
+        await this.mail.send({
+          to: row.email,
+          ...passwordChangedMail({ email: row.email, fullName: row.fullName }),
+        });
       } catch (err) {
         this.logger.error({ err, userId: user.id }, 'Failed to send password changed email');
       }

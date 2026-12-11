@@ -20,8 +20,7 @@ const WELCOME = 'Chào mừng bạn đến với HomeCare';
 const PASSWORD_CHANGED = 'Mật khẩu HomeCare của bạn vừa được thay đổi';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
 // Point the app at Mailpit before the module (and its AppConfig) is created.
-process.env.SMTP_HOST ||= '127.0.0.1';
-process.env.SMTP_PORT ||= '1025';
+process.env.SMTP_URL ||= 'smtp://127.0.0.1:1025';
 
 const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 

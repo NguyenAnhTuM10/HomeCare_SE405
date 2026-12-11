@@ -8,7 +8,6 @@ import { AppConfig } from './config/app-config';
 import { validateEnv } from './config/env.schema';
 import { IdempotencyStore } from './http/idempotency';
 import { LoggerModule } from './logger/logger.module';
-import { MailService } from './mail/mail.service';
 import { OutboxService } from './outbox/outbox.service';
 import { PrismaService } from './prisma/prisma.service';
 
@@ -29,7 +28,7 @@ import { PrismaService } from './prisma/prisma.service';
     EventEmitterModule.forRoot({ wildcard: false }),
   ],
   // IdempotencyStore nằm trong shared kernel (CoreModule) để interceptor toàn cục dùng được ở mọi module.
-  providers: [AppConfig, PrismaService, AuditService, OutboxService, IdempotencyStore, MailService],
-  exports: [AppConfig, PrismaService, AuditService, OutboxService, IdempotencyStore, MailService],
+  providers: [AppConfig, PrismaService, AuditService, OutboxService, IdempotencyStore],
+  exports: [AppConfig, PrismaService, AuditService, OutboxService, IdempotencyStore],
 })
 export class CoreModule {}
