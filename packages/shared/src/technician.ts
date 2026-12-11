@@ -90,6 +90,17 @@ export const technicianJobTransitionSchema = z
 /** Only state-machine transitions that are initiated by the technician API. */
 export type TechnicianJobTransition = z.infer<typeof technicianJobTransitionSchema>;
 
+/** Foreground GPS fix captured while the technician is on the way. */
+export const technicianJobLocationSchema = z
+  .object({
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+    accuracy: z.number().positive().nullable(),
+    recordedAt: z.iso.datetime(),
+  })
+  .strict();
+export type TechnicianJobLocation = z.infer<typeof technicianJobLocationSchema>;
+
 /** Opaque storage keys; reject URLs and traversal segments. */
 const technicianPhotoObjectKeySchema = z
   .string()

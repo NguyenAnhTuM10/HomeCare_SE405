@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type {
   TechnicianJobActionResponse,
+  TechnicianJobLocation,
   TechnicianJobReportRequest,
   TechnicianJobReportResponse,
   TechnicianJobTransition,
@@ -24,6 +25,8 @@ import { AppException } from '../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
 import { BookingQueryService, BookingTransitionService } from '../booking';
 
+const GPS_FRESHNESS_MS = 2 * 60_000;
+const WEAK_GPS_ACCURACY_METERS = 100;
 const PHOTO_UPLOAD_TTL_MS = 5 * 60_000;
 const REPORT_PHOTO_MAX_PIXELS = 24_000_000;
 const PHOTO_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -78,6 +81,48 @@ export class TechnicianWorkflowService {
     private readonly storage: StorageService,
   ) {}
 
+  async recordLocation(
+    technicianId: string,
+    bookingId: string,
+    location: TechnicianJobLocation,
+  ): Promise<TechnicianJobActionResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx);
+      if (booking.technicianId !== technicianId) {
+        throw AppException.notFound('Không tìm thấy công việc');
+      }
+      if (booking.status !== 'EN_ROUTE') {
+        throw AppException.conflict(
+          'BOOKING_INVALID_TRANSITION',
+          'Chỉ có thể gửi vị trí khi đang trên đường',
+        );
+      }
+
+      const now = new Date();
+      const recordedAt = new Date(location.recordedAt);
+      if (recordedAt > now || recordedAt.getTime() < now.getTime() - GPS_FRESHNESS_MS) {
+        throw new AppException(
+          'VALIDATION_FAILED',
+          'Thời điểm GPS không hợp lệ',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      const latest = await this.findRecentPing(tx, bookingId, technicianId, now);
+      // HC-52 will evaluate geofencing from a verified GPS sequence.
+      if (!latest || recordedAt > latest.recordedAt) {
+        await tx.locationPing.create({
+          data: { ...location, recordedAt, receivedAt: now, bookingId, technicianId },
+        });
+      }
+
+      return technicianJobActionResponseSchema.parse({
+        bookingId,
+        status: booking.status,
+        version: booking.version,
+      });
+    });
+  }
+
   async transition(
     technicianId: string,
     bookingId: string,
@@ -112,11 +157,17 @@ export class TechnicianWorkflowService {
         await this.acceptActiveTechnicianOffer(tx, bookingId, technicianId);
       }
 
+      const manualArrival =
+        request.to === 'ARRIVED' &&
+        booking.status === 'EN_ROUTE' &&
+        booking.technicianId === technicianId &&
+        (await this.hasRecentWeakGps(tx, bookingId, technicianId));
+
       const ctx = {
         ...(request.to === 'ASSIGNED'
           ? { technicianId, dispatchSuspended: profile.dispatchSuspended }
           : {}),
-        ...(request.to === 'ARRIVED' ? { manualArrival: true } : {}),
+        ...(manualArrival ? { manualArrival } : {}),
         ...(request.to === 'IN_PROGRESS'
           ? {
               serviceDomain: booking.serviceDomain,
@@ -140,6 +191,29 @@ export class TechnicianWorkflowService {
         status: request.to,
         version: updatedBooking.version,
       });
+    });
+  }
+
+  private async hasRecentWeakGps(tx: DbClient, bookingId: string, technicianId: string) {
+    const now = new Date();
+    const ping = await this.findRecentPing(tx, bookingId, technicianId, now);
+    return (
+      ping !== null &&
+      !ping.flagged &&
+      ping.recordedAt <= now &&
+      ping.receivedAt <= now &&
+      ping.accuracy !== null &&
+      Number.isFinite(ping.accuracy) &&
+      ping.accuracy > WEAK_GPS_ACCURACY_METERS
+    );
+  }
+
+  private findRecentPing(tx: DbClient, bookingId: string, technicianId: string, now: Date) {
+    const cutoff = new Date(now.getTime() - GPS_FRESHNESS_MS);
+    return tx.locationPing.findFirst({
+      where: { bookingId, technicianId, recordedAt: { gte: cutoff }, receivedAt: { gte: cutoff } },
+      orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+      select: { accuracy: true, flagged: true, recordedAt: true, receivedAt: true },
     });
   }
 
