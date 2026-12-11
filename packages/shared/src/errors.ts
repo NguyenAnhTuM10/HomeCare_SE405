@@ -43,6 +43,9 @@ export const ErrorCode = {
   // HC-36: booking chưa đủ điều kiện để mở giao dịch theo ADR-0009.
   PAYMENT_NOT_ALLOWED: 'PAYMENT_NOT_ALLOWED',
   TECHNICIAN_AVAILABILITY_NONE: 'TECHNICIAN_AVAILABILITY_NONE',
+  // HC-57: app xử lý riêng trường hợp chưa có thu nhập và trường hợp bị giữ vì khiếu nại.
+  EARNING_NOT_READY: 'EARNING_NOT_READY',
+  EARNING_HELD: 'EARNING_HELD',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

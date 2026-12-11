@@ -11,9 +11,10 @@ import { BookingQueryClient } from './client/booking-query.client';
 import { TechnicianService } from './technician.service';
 import { TechnicianDispatchEventsHandler } from './technician-dispatch-events.handler';
 import { TechnicianWorkflowService } from './technician-workflow.service';
+import { StorageModule } from '../../infra/storage';
 
 @Module({
-  imports: [BookingModule, CatalogModule],
+  imports: [BookingModule, CatalogModule, StorageModule],
   controllers: [TechnicianController, TechniciansController, TechnicianAvailabilityController],
   providers: [
     TechnicianService,
