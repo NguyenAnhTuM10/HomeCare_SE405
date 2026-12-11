@@ -90,6 +90,17 @@ export const technicianJobTransitionSchema = z
 /** Only state-machine transitions that are initiated by the technician API. */
 export type TechnicianJobTransition = z.infer<typeof technicianJobTransitionSchema>;
 
+/** Foreground GPS fix captured while the technician is on the way. */
+export const technicianJobLocationSchema = z
+  .object({
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+    accuracy: z.number().positive().nullable(),
+    recordedAt: z.iso.datetime(),
+  })
+  .strict();
+export type TechnicianJobLocation = z.infer<typeof technicianJobLocationSchema>;
+
 /** Opaque storage keys; reject URLs and traversal segments. */
 const technicianPhotoObjectKeySchema = z
   .string()
@@ -187,3 +198,53 @@ export const technicianDispatchSuspensionEventSchema = z
 export type TechnicianDispatchSuspensionEvent = z.infer<
   typeof technicianDispatchSuspensionEventSchema
 >;
+
+export const techniciansQuerySchema = z
+  .object({
+    skill: z.enum(['CLEANING', 'REPAIR', 'APPLIANCE']).optional(),
+    area: z.string().trim().min(1).max(120).optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(25),
+  })
+  .strict();
+export type TechniciansQuery = z.infer<typeof techniciansQuerySchema>;
+
+export const technicianAvailabilityQuerySchema = z
+  .object({
+    serviceId: z.uuid(),
+    area: z.string().trim().min(1).max(120),
+    scheduledStart: z.iso.datetime({ offset: true }),
+  })
+  .strict();
+export type TechnicianAvailabilityQuery = z.infer<typeof technicianAvailabilityQuerySchema>;
+
+export const technicianPublicSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    domains: z.array(z.enum(['CLEANING', 'REPAIR', 'APPLIANCE'])),
+    specialty: z.string(),
+    distance: z.string().nullable(),
+    area: z.string(),
+    experience: z.string(),
+    jobs: z.number().int().nonnegative(),
+    skills: z.array(z.enum(['CLEANING', 'REPAIR', 'APPLIANCE'])),
+    serviceAreas: z.array(z.string()),
+    experienceYears: z.number().int().nonnegative(),
+    rating: z.number().min(0).max(5),
+    completedJobs: z.number().int().nonnegative(),
+  })
+  .strict();
+export type TechnicianPublic = z.infer<typeof technicianPublicSchema>;
+
+export const technicianAvailabilitySchema = z
+  .object({
+    serviceId: z.uuid(),
+    area: z.string(),
+    time: z.string(),
+    scheduledStart: z.iso.datetime(),
+    scheduledEnd: z.iso.datetime(),
+    capacity: z.number().int().nonnegative(),
+    available: z.boolean(),
+  })
+  .strict();
+export type TechnicianAvailability = z.infer<typeof technicianAvailabilitySchema>;

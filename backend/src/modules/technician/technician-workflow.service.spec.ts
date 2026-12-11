@@ -17,6 +17,7 @@ type MockTransactionClient = {
   $queryRaw: jest.Mock;
   technicianProfile: { findUnique: jest.Mock };
   dispatchOffer: { findFirst: jest.Mock; updateMany: jest.Mock };
+  locationPing: { findFirst: jest.Mock };
   jobReport: { findUnique: jest.Mock; create: jest.Mock };
 };
 
@@ -39,6 +40,7 @@ describe('TechnicianWorkflowService', () => {
     tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ user_id: technicianId }]),
       technicianProfile: { findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false }) },
+      locationPing: { findFirst: jest.fn().mockResolvedValue(null) },
       dispatchOffer: {
         findFirst: jest.fn().mockResolvedValue({ id: 'offer-id' }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -173,6 +175,13 @@ describe('TechnicianWorkflowService', () => {
   });
 
   it('routes technician status changes through BookingTransitionService and marks manual arrival', async () => {
+    bookingQuery.getWorkflowContext.mockResolvedValue({ technicianId, status: 'EN_ROUTE' });
+    tx.locationPing.findFirst.mockResolvedValue({
+      accuracy: 150,
+      flagged: false,
+      recordedAt: new Date(),
+      receivedAt: new Date(),
+    });
     await expect(service.transition(technicianId, bookingId, { to: 'ARRIVED' })).resolves.toEqual({
       bookingId,
       status: 'ARRIVED',
