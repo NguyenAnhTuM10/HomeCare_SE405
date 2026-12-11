@@ -39,6 +39,10 @@ export const envSchema = z
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
     COOKIE_SECURE: bool.default(false),
 
+    /** HC-22: trang nhận `?token=...`; token đặt lại sống PASSWORD_RESET_TTL_MINUTES phút và chỉ dùng một lần. */
+    PASSWORD_RESET_URL: httpUrl.default('http://localhost:3020/reset-password'),
+    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
+
     // ADR-0003: backend và sandbox dùng cùng mã merchant và khóa HMAC; cấu hình sai dừng lúc khởi động.
     // Có mặc định cho máy dev để `pnpm dev` của cả nhóm chạy ngay sau khi pull, không phải tự điền khóa.
     // Khóa mặc định bắt đầu bằng `dev-` nên kiểm tra production bên dưới vẫn từ chối nó (quy tắc 8).
@@ -65,6 +69,13 @@ export const envSchema = z
     QUEUE_DEFAULT_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
     /** Realtime: most Socket.IO connections one user may hold at once, across all replicas */
     REALTIME_MAX_SOCKETS_PER_USER: z.coerce.number().int().positive().default(5),
+
+    // HC-44: outgoing email. The defaults point at Mailpit (`pnpm infra:up`, UI http://localhost:8025)
+    // so dev machines and CI start without SMTP settings; staging/production set real values.
+    /** SMTP server as a URL, e.g. smtp://127.0.0.1:1025 or smtps://user:pass@smtp.example.com:465 */
+    SMTP_URL: z.string().min(1).default('smtp://127.0.0.1:1025'),
+    /** Sender of every email, e.g. "HomeCare <no-reply@homecare.vn>" */
+    MAIL_FROM: z.string().min(1).default('HomeCare <no-reply@homecare.local>'),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {

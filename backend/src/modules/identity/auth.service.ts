@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { AuthResponse, AuthUser, LoginInput, RegisterInput } from '@homecare/shared';
 import { AuditService } from '../../common/audit/audit.service';
@@ -10,6 +10,8 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
 import { normalizeLoginIdentifier } from './identifier';
 import { LoginThrottleService } from './login-throttle.service';
+import { MailService } from '../../infra/mail';
+import { welcomeMail } from './identity-mail';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 
@@ -32,6 +34,8 @@ export interface IssuedTokens {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly passwords: PasswordService,
@@ -39,6 +43,7 @@ export class AuthService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly loginThrottle: LoginThrottleService,
+    private readonly mail: MailService,
   ) {}
 
   /** Self-registration is for customers only. Technicians and admins are created by an admin. */
@@ -85,6 +90,18 @@ export class AuthService {
       });
 
       authEvents.inc({ event: 'registered' });
+      // Best effort and after the commit: a mail hiccup must never fail a registration that
+      // already exists in the database.
+      if (user.email) {
+        try {
+          await this.mail.send({
+            to: user.email,
+            ...welcomeMail({ email: user.email, fullName: user.fullName }),
+          });
+        } catch (err) {
+          this.logger.error({ err, userId: user.id }, 'Failed to send welcome email');
+        }
+      }
       return this.issue(user, session.sessionId, session.refreshToken);
     } catch (err) {
       // Lost a race with a concurrent registration for the same email/phone

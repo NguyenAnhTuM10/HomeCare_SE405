@@ -123,7 +123,7 @@ export class UsersAdminService {
     const loginLockCleared =
       status === 'ACTIVE' ? await this.loginThrottle.clearForUser(existing) : false;
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const { user: updated, revokedSessionIds } = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.update({
         where: { id: userId },
         data: { status },
@@ -141,12 +141,16 @@ export class UsersAdminService {
         },
         tx,
       );
-      return user;
+      // HC-22 pattern: killing the sessions commits with the lock, so a crash in between cannot
+      // leave a locked account with live sessions.
+      const revoked =
+        status === 'LOCKED'
+          ? await this.tokens.revokeAllSessionsInTx(tx, userId, 'account_locked')
+          : [];
+      return { user, revokedSessionIds: revoked };
     });
 
-    if (status === 'LOCKED') {
-      await this.tokens.revokeAllSessions(userId, 'account_locked');
-    }
+    await this.tokens.publishSessionRevocations(revokedSessionIds, 'account_locked');
     return {
       ...updated,
       loginLocked: loginLockCleared ? false : await this.loginThrottle.isLockedForUser(existing),

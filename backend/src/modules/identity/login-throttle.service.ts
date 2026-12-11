@@ -12,7 +12,7 @@ import {
   redisKeys,
 } from './identity.types';
 
-export type LoginLockScope = 'identifier' | 'ip';
+export type LoginLockScope = 'identifier' | 'ip' | 'account';
 
 export interface LoginLockState {
   locked: boolean;
@@ -97,6 +97,17 @@ export class LoginThrottleService {
           : null;
     const extraDelayMs =
       accountFailures >= LOGIN_MAX_FAILURES_PER_ACCOUNT ? LOGIN_ACCOUNT_DELAY_MS : 0;
+    if (!scope && extraDelayMs > 0) {
+      const admitted = await this.redis.set(
+        redisKeys.loginAccountSlot(identifier),
+        '1',
+        'PX',
+        extraDelayMs,
+        'NX',
+      );
+      if (!admitted)
+        return { locked: true, scope: 'account', retryAfterSeconds: 1, extraDelayMs: 0 };
+    }
     if (!scope) return { locked: false, scope: null, retryAfterSeconds: 0, extraDelayMs };
 
     const ttl = Math.max(Number(replies?.[3]?.[1] ?? 0), Number(replies?.[4]?.[1] ?? 0));

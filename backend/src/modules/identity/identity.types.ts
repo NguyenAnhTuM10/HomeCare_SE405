@@ -40,6 +40,7 @@ export const redisKeys = {
   /** Failed logins from one IP, whatever identifier was tried (password spraying). */
   loginFailuresByIp: (ip: string) => `auth:login-fail:ip:${ip}`,
   /** Total failed logins for one account from every IP in the same window. */
+  loginAccountSlot: (identifier: string) => `auth:login-slot:${identifier}`,
   loginFailuresByAccount: (normalizedIdentifier: string) =>
     `auth:login-fail:acct:${normalizedIdentifier}`,
 };

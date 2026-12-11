@@ -2,9 +2,12 @@ import {
   UserRole,
   UserStatus,
   clearLoginLockSchema,
+  changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
   refreshSchema,
   registerSchema,
+  resetPasswordSchema,
 } from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
@@ -12,6 +15,10 @@ import { z } from 'zod';
 // Schemas live in @homecare/shared so web and mobile validate with the exact same rules.
 export class RegisterDto extends createZodDto(registerSchema) {}
 export class LoginDto extends createZodDto(loginSchema) {}
+// HC-22: forgot/reset/change password. Rules are shared with the app so both sides agree.
+export class ForgotPasswordDto extends createZodDto(forgotPasswordSchema) {}
+export class ResetPasswordDto extends createZodDto(resetPasswordSchema) {}
+export class ChangePasswordDto extends createZodDto(changePasswordSchema) {}
 // Web clients may POST /auth/refresh with no body at all (cookie only); Express 5 then leaves
 // req.body undefined, so treat a missing body as {}.
 export class RefreshDto extends createZodDto(refreshSchema.default({})) {}

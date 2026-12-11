@@ -44,6 +44,12 @@ class FakeRedis {
     return string + set;
   }
 
+  async set(key: string, value: string): Promise<string | null> {
+    if (this.strings.has(key)) return null;
+    this.strings.set(key, Number(value));
+    return 'OK';
+  }
+
   pipeline(): FakePipeline {
     const ops: Array<() => unknown> = [];
     const { strings, ttls } = this;
@@ -199,6 +205,10 @@ describe('LoginThrottleService', () => {
       locked: false,
       scope: null,
       extraDelayMs: LOGIN_ACCOUNT_DELAY_MS,
+    });
+    await expect(throttle.check('khang@example.com', '192.0.2.78')).resolves.toMatchObject({
+      locked: true,
+      scope: 'account',
     });
     // Other accounts are unaffected by this account's counter.
     await expect(throttle.check('linh@example.com', '192.0.2.77')).resolves.toMatchObject({

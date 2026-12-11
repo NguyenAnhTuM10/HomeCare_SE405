@@ -7,6 +7,14 @@ const email = z
   .toLowerCase()
   .pipe(z.email({ message: 'Email không hợp lệ' }));
 
+/** One password policy for every place a new password is chosen (register, reset, change). */
+export const passwordSchema = z
+  .string()
+  .min(8, 'Mật khẩu tối thiểu 8 ký tự')
+  .max(128)
+  .regex(/[A-Za-z]/, 'Mật khẩu cần có chữ cái')
+  .regex(/\d/, 'Mật khẩu cần có chữ số');
+
 /** Login accepts an email (customers/admins) or a technician code such as TECH-088. */
 export const loginSchema = z
   .object({
@@ -25,12 +33,7 @@ export const registerSchema = z
       .trim()
       .regex(/^(0|\+84)\d{9}$/, 'Số điện thoại không hợp lệ')
       .optional(),
-    password: z
-      .string()
-      .min(8, 'Mật khẩu tối thiểu 8 ký tự')
-      .max(128)
-      .regex(/[A-Za-z]/, 'Mật khẩu cần có chữ cái')
-      .regex(/\d/, 'Mật khẩu cần có chữ số'),
+    password: passwordSchema,
   })
   .strict();
 export type RegisterInput = z.infer<typeof registerSchema>;
@@ -42,6 +45,27 @@ export const clearLoginLockSchema = z
   })
   .strict();
 export type ClearLoginLockInput = z.infer<typeof clearLoginLockSchema>;
+/** HC-22: asks for a reset link. Always answered the same way, whether the email exists or not. */
+export const forgotPasswordSchema = z.object({ email }).strict();
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
+/** The raw token arrives by email; the server only ever stores its SHA-256 hash. */
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(20, 'Liên kết đặt lại mật khẩu không hợp lệ').max(512),
+    newPassword: passwordSchema,
+  })
+  .strict();
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/** Changing your own password: the current one proves it is you, not just a stolen session. */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại').max(128),
+    newPassword: passwordSchema,
+  })
+  .strict();
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
 /** Mobile clients send the refresh token in the body; web clients use the httpOnly cookie. */
 export const refreshSchema = z
