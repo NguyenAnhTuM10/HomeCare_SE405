@@ -24,6 +24,9 @@ export const ErrorCode = {
   AUTH_ACCOUNT_LOCKED: 'AUTH_ACCOUNT_LOCKED',
   AUTH_REFRESH_INVALID: 'AUTH_REFRESH_INVALID',
   AUTH_REFRESH_REUSED: 'AUTH_REFRESH_REUSED',
+  // HC-22: liên kết đặt lại đã hết hạn/đã dùng/không tồn tại, hoặc mật khẩu hiện tại sai.
+  AUTH_RESET_TOKEN_INVALID: 'AUTH_RESET_TOKEN_INVALID',
+  AUTH_CURRENT_PASSWORD_INVALID: 'AUTH_CURRENT_PASSWORD_INVALID',
 
   CATALOG_SERVICE_NOT_FOUND: 'CATALOG_SERVICE_NOT_FOUND',
   // Báo giá (HC-29): voucher không dùng được / lựa chọn add-on, mức khẩn sai / nhóm dịch vụ chưa có công thức giá.
@@ -39,6 +42,9 @@ export const ErrorCode = {
   CHAT_READ_ONLY: 'CHAT_READ_ONLY',
   // HC-36: booking chưa đủ điều kiện để mở giao dịch theo ADR-0009.
   PAYMENT_NOT_ALLOWED: 'PAYMENT_NOT_ALLOWED',
+  // HC-57: app xử lý riêng trường hợp chưa có thu nhập và trường hợp bị giữ vì khiếu nại.
+  EARNING_NOT_READY: 'EARNING_NOT_READY',
+  EARNING_HELD: 'EARNING_HELD',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

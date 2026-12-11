@@ -1,16 +1,18 @@
 /**
- * E2E HC-36/HC-105 gọi HTTP thật và kiểm tra PostgreSQL, Outbox cùng job Redis.
- * Kiểm IPN theo ADR-0003 và xác nhận hai bên tiền mặt theo PAY-6.
+ * E2E HC-36/HC-105/HC-57 dùng HTTP, PostgreSQL, Outbox và job Redis.
+ * Kiểm IPN, xác nhận tiền mặt và các bước giải ngân thu nhập theo ADR-0009.
  */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import {
+  paymentSucceededSchema,
   signVnpParams,
   verifyVnpSignature,
   type BookingPaymentStatus,
   type BookingStatus,
   type CashPaymentResponse,
   type CreatePaymentResponse,
+  type MyEarnings,
   type UserRole,
 } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -24,11 +26,14 @@ import { AppConfig } from '../src/common/config/app-config';
 import { CoreModule } from '../src/common/core.module';
 import { OutboxService } from '../src/common/outbox/outbox.service';
 import { PrismaService } from '../src/common/prisma/prisma.service';
+import type { OutboxEvent } from '../src/generated/prisma/client';
 import { getQueueToken, jobIdOf, WorkerHost } from '../src/infra/queue';
 import { TokenService } from '../src/modules/identity';
 import { PaymentsWorkerModule } from '../src/modules/payments';
 import { CASH_AUTO_CONFIRM } from '../src/modules/payments/processor/cash-auto-confirm.job';
 import { CashAutoConfirmProcessor } from '../src/modules/payments/processor/cash-auto-confirm.processor';
+import { EARNING_RELEASE } from '../src/modules/payments/processor/earning-release.job';
+import { EarningReleaseProcessor } from '../src/modules/payments/processor/earning-release.processor';
 import { PAYMENT_EXPIRY } from '../src/modules/payments/processor/payment-expiry.job';
 import { PaymentExpiryProcessor } from '../src/modules/payments/processor/payment-expiry.processor';
 
@@ -36,6 +41,7 @@ const PAYMENTS_PATH = '/api/v1/payments';
 const TOTAL = 215_000;
 const EXPIRY_MS = 15 * 60_000;
 const CASH_AUTO_CONFIRM_MS = 24 * 60 * 60_000;
+const EARNING_HOLD_MS = 24 * 60 * 60_000;
 const payDateFormat = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Ho_Chi_Minh',
   year: 'numeric',
@@ -61,6 +67,27 @@ describe('Payments API (e2e)', () => {
   let serviceId: string;
   let transactionNo = 360_000;
 
+  // Token thật đi qua guards. Tạo dữ liệu tối thiểu để phân biệt sổ cái của từng KTV.
+  const seedActor = async (role: UserRole) => {
+    const { id } = await prisma.user.create({
+      data: {
+        email: `payments-${randomUUID()}@example.com`,
+        fullName: 'Người dùng kiểm thử thanh toán',
+        passwordHash: 'not-used',
+        role,
+      },
+    });
+    return { id, token: await app.get(TokenService).signAccessToken({ id, role }, randomUUID()) };
+  };
+
+  const seedTechnician = async () => {
+    const technician = await seedActor('TECHNICIAN');
+    await prisma.technicianProfile.create({
+      data: { userId: technician.id, skills: ['CLEANING'], serviceAreas: [] },
+    });
+    return technician;
+  };
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
@@ -69,32 +96,15 @@ describe('Payments API (e2e)', () => {
     http = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
     config = app.get(AppConfig);
-    const tokens = app.get(TokenService);
-
-    // Token thật đi qua guards. Chỉ tạo dữ liệu tối thiểu để chuẩn bị booking đã chốt giá.
-    const actor = async (role: UserRole) => {
-      const { id } = await prisma.user.create({
-        data: {
-          email: `hc36-${randomUUID()}@example.com`,
-          fullName: 'Người dùng kiểm thử thanh toán',
-          passwordHash: 'not-used',
-          role,
-        },
-      });
-      return { id, token: await tokens.signAccessToken({ id, role }, randomUUID()) };
-    };
-    const owner = await actor('CUSTOMER');
+    const owner = await seedActor('CUSTOMER');
     ownerId = owner.id;
     ownerToken = owner.token;
-    otherToken = (await actor('CUSTOMER')).token;
+    otherToken = (await seedActor('CUSTOMER')).token;
     // HC-105: cả hai đều có quyền KTV, chỉ một người được gán qua TechnicianProfile.
-    const assignedTechnician = await actor('TECHNICIAN');
+    const assignedTechnician = await seedTechnician();
     technicianId = assignedTechnician.id;
     technicianToken = assignedTechnician.token;
-    otherTechnicianToken = (await actor('TECHNICIAN')).token;
-    await prisma.technicianProfile.create({
-      data: { userId: technicianId, skills: ['CLEANING'], serviceAreas: [] },
-    });
+    otherTechnicianToken = (await seedActor('TECHNICIAN')).token;
     const service = await prisma.service.create({
       data: {
         code: `hc36-${randomUUID()}`,
@@ -117,6 +127,7 @@ describe('Payments API (e2e)', () => {
     status: BookingStatus = 'WORK_DONE',
     paymentStatus: BookingPaymentStatus = 'UNPAID',
     assignedTechnicianId?: string,
+    discount = 0,
   ) =>
     prisma.booking.create({
       data: {
@@ -130,7 +141,9 @@ describe('Payments API (e2e)', () => {
         scheduledEnd: new Date(Date.now() - 3_600_000),
         subtotal: 200_000,
         platformFee: 15_000,
-        total: TOTAL,
+        // HC-57: giá thanh toán có thể giảm theo voucher, nhưng G dùng tính E vẫn giữ nguyên.
+        discount,
+        total: TOTAL - discount,
         status,
         paymentStatus,
         technicianId: assignedTechnicianId,
@@ -471,6 +484,288 @@ describe('Payments API (e2e)', () => {
       await queue.remove(jobId);
       await worker.close();
     }
+  });
+
+  describe('technician earnings (HC-57)', () => {
+    const EARNINGS_PATH = `${PAYMENTS_PATH}/earnings`;
+    const DISCOUNT = 40_000;
+    const EXPECTED_EARNING = 160_000;
+    const scheduledJobs = new Set<string>();
+    let worker: TestingModule;
+    let queue: Queue;
+
+    beforeAll(async () => {
+      // Giữ listener và Redis thật; gọi processor chủ động để kiểm hạn mà không đợi 24 giờ.
+      worker = await Test.createTestingModule({ imports: [CoreModule, PaymentsWorkerModule] })
+        .overrideProvider(WorkerHost)
+        .useValue({})
+        .compile();
+      await worker.init();
+      queue = worker.get<Queue>(getQueueToken(EARNING_RELEASE.queueName));
+    });
+
+    afterEach(async () => {
+      for (const jobId of scheduledJobs) await queue.remove(jobId);
+      scheduledJobs.clear();
+    });
+
+    afterAll(async () => {
+      await worker?.close();
+    });
+
+    // Phát từ dòng Outbox đã commit qua cùng EventEmitter mà relay dùng, giới hạn đúng dữ liệu của ca.
+    const deliver = (event: Pick<OutboxEvent, 'type' | 'payload'>) =>
+      worker.get(EventEmitter2).emitAsync(event.type, event.payload);
+
+    const payBooking = async (assignedTechnicianId = technicianId) => {
+      const booking = await seedBooking('WORK_DONE', 'UNPAID', assignedTechnicianId, DISCOUNT);
+      const payment = await create(booking.id);
+      expect((await ipn(callbackFor(payment.paymentUrl))).body.RspCode).toBe('00');
+      return prisma.outboxEvent.findFirstOrThrow({
+        where: { aggregateId: payment.paymentId, type: 'payment.succeeded' },
+      });
+    };
+
+    const findEntry = (paymentId: string) =>
+      prisma.technicianLedgerEntry.findUniqueOrThrow({
+        where: { sourceKey: `payment.succeeded:${paymentId}` },
+      });
+
+    const recordPayment = async (event: OutboxEvent, replay = false) => {
+      await deliver(event);
+      const entry = await findEntry(event.aggregateId);
+      scheduledJobs.add(jobIdOf(EARNING_RELEASE.name, entry.id));
+      if (replay) await deliver(event);
+      return entry;
+    };
+
+    const findJob = async (entryId: string) => {
+      const job = await queue.getJob(jobIdOf(EARNING_RELEASE.name, entryId));
+      if (!job) throw new Error('Không tìm thấy job giải ngân đã đặt');
+      return job;
+    };
+
+    // Chỉ chỉnh mốc trên fixture để mô phỏng đã qua 24 giờ mà vẫn chạy processor trên PostgreSQL thật.
+    const makeDue = (id: string) =>
+      prisma.technicianLedgerEntry.update({ where: { id }, data: { availableAt: new Date() } });
+
+    const confirm = (
+      bookingId: string,
+      { token = ownerToken, key = randomUUID(), extra = {} } = {},
+    ) =>
+      request(http)
+        .post(`${EARNINGS_PATH}/confirm-satisfaction`)
+        .set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', key)
+        .send({ bookingId, ...extra });
+
+    const getMine = (token: string) =>
+      request(http).get(`${EARNINGS_PATH}/me`).set('Authorization', `Bearer ${token}`);
+
+    const releaseEvents = (entryId: string) =>
+      prisma.outboxEvent.findMany({
+        where: { aggregateId: entryId, type: 'ledger.earning_released' },
+      });
+
+    const disputeEvent = async (
+      type: 'dispute.opened' | 'dispute.resolved',
+      bookingId: string,
+      disputeId: string,
+    ) => {
+      const payload = {
+        bookingId,
+        disputeId,
+        occurredAt: new Date().toISOString(),
+        ...(type === 'dispute.resolved' ? { outcome: 'NO_REFUND' } : {}),
+      };
+      await prisma.$transaction((tx) =>
+        app
+          .get(OutboxService)
+          .enqueue(tx, { aggregateType: 'dispute', aggregateId: disputeId, type, payload }),
+      );
+      const event = await prisma.outboxEvent.findFirstOrThrow({
+        where: { aggregateId: disputeId, type },
+      });
+      await deliver(event);
+      return event;
+    };
+
+    // AC1/AC2: một bút toán từ G dù T có voucher, job chưa tới hạn giữ nguyên và job lặp chỉ giải ngân một lần.
+    it('records and releases one earning from a replayed gateway payment', async () => {
+      const event = await payBooking();
+      const {
+        bookingId,
+        paidAt,
+        amount: charged,
+        paymentId,
+      } = paymentSucceededSchema.parse(event.payload);
+      expect(charged).toBe(TOTAL - DISCOUNT);
+      const entry = await recordPayment(event, true);
+      expect(entry).toMatchObject({
+        bookingId,
+        technicianId,
+        paymentId,
+        kind: 'EARNING',
+        amount: EXPECTED_EARNING,
+        status: 'PENDING',
+        releasedAt: null,
+        availableAt: new Date(Date.parse(paidAt) + EARNING_HOLD_MS),
+      });
+      expect(await prisma.technicianLedgerEntry.count({ where: { bookingId } })).toBe(1);
+      expect(
+        await prisma.auditLog.count({
+          where: { entityId: entry.id, action: 'ledger.earning_recorded' },
+        }),
+      ).toBe(1);
+      const job = await findJob(entry.id);
+      expect(await job.getState()).toBe('delayed');
+      expect(Math.abs(job.timestamp + job.delay - entry.availableAt.getTime())).toBeLessThan(1000);
+      const processor = worker.get(EarningReleaseProcessor);
+      await processor.process(job);
+      expect((await findEntry(paymentId)).status).toBe('PENDING');
+      expect(await releaseEvents(entry.id)).toEqual([]);
+
+      await makeDue(entry.id);
+      await Promise.all([processor.process(job), processor.process(job)]);
+      const released = await findEntry(paymentId);
+      expect(released).toMatchObject({ status: 'AVAILABLE', amount: EXPECTED_EARNING });
+      expect(released.releasedAt).toBeInstanceOf(Date);
+      expect(await releaseEvents(entry.id)).toMatchObject([
+        {
+          payload: {
+            entryId: entry.id,
+            technicianId,
+            bookingId,
+            paymentId,
+            amount: EXPECTED_EARNING,
+          },
+        },
+      ]);
+      expect(
+        await prisma.auditLog.count({
+          where: { entityId: entry.id, action: 'ledger.earning_released' },
+        }),
+      ).toBe(1);
+    });
+
+    // AC3: 404 với người ngoài, 409 trước khi hoàn tất, body strict và hai lần xác nhận chỉ phát một sự kiện.
+    it('releases early only for the customer who owns a completed booking', async () => {
+      const incomplete = await seedBooking();
+      await confirm(incomplete.id)
+        .expect(409)
+        .expect(({ body }) => {
+          expect(body.code).toBe('EARNING_NOT_READY');
+        });
+      const event = await payBooking();
+      const entry = await recordPayment(event);
+      await request(http)
+        .post(`${EARNINGS_PATH}/confirm-satisfaction`)
+        .send({ bookingId: entry.bookingId })
+        .expect(401);
+      await confirm(entry.bookingId, { token: otherToken }).expect(404);
+      await confirm(entry.bookingId, { token: technicianToken }).expect(403);
+      await confirm(entry.bookingId, { extra: { amount: 1 } }).expect(400);
+      const key = randomUUID();
+      const { body } = await confirm(entry.bookingId, { key }).expect(200);
+      expect(body).toMatchObject({ id: entry.id, status: 'AVAILABLE', amount: EXPECTED_EARNING });
+      expect(Date.parse(String(body.releasedAt))).toBeLessThan(entry.availableAt.getTime());
+      expect((await confirm(entry.bookingId, { key }).expect(200)).body).toEqual(body);
+      expect((await confirm(entry.bookingId).expect(200)).body).toEqual(body);
+      await disputeEvent('dispute.opened', entry.bookingId, randomUUID());
+      expect((await findEntry(event.aggregateId)).status).toBe('AVAILABLE');
+      expect(await releaseEvents(entry.id)).toHaveLength(1);
+    });
+
+    // Quy tắc 5: lỗi ghi Outbox phải rollback cả trạng thái và audit, key cũ thử lại được.
+    it('rolls back early release when the outbox write fails', async () => {
+      const event = await payBooking();
+      const entry = await recordPayment(event);
+      const outbox = app.get(OutboxService);
+      const failure = jest
+        .spyOn(outbox, 'enqueue')
+        .mockRejectedValueOnce(new Error('outbox unavailable'));
+      const key = randomUUID();
+      try {
+        await confirm(entry.bookingId, { key }).expect(500);
+      } finally {
+        failure.mockRestore();
+      }
+      expect((await findEntry(event.aggregateId)).status).toBe('PENDING');
+      expect(await releaseEvents(entry.id)).toEqual([]);
+      expect(
+        await prisma.auditLog.count({
+          where: { entityId: entry.id, action: 'ledger.earning_released' },
+        }),
+      ).toBe(0);
+      await confirm(entry.bookingId, { key }).expect(200);
+      expect(await releaseEvents(entry.id)).toHaveLength(1);
+    });
+
+    // AC4: HELD thắng cả nút hài lòng và timer; chỉ resolved sau hạn mới giải ngân.
+    it('holds a disputed earning past its deadline and releases it on resolution', async () => {
+      const event = await payBooking();
+      const entry = await recordPayment(event);
+      const disputeId = randomUUID();
+      const opened = await disputeEvent('dispute.opened', entry.bookingId, disputeId);
+      await deliver(opened);
+      expect((await findEntry(event.aggregateId)).status).toBe('HELD');
+      const { body } = await confirm(entry.bookingId).expect(409);
+      expect(body.code).toBe('EARNING_HELD');
+      await makeDue(entry.id);
+      await worker.get(EarningReleaseProcessor).process(await findJob(entry.id));
+      expect((await findEntry(event.aggregateId)).status).toBe('HELD');
+      expect(await releaseEvents(entry.id)).toEqual([]);
+      const resolved = await disputeEvent('dispute.resolved', entry.bookingId, disputeId);
+      await deliver(resolved);
+      expect((await findEntry(event.aggregateId)).status).toBe('AVAILABLE');
+      expect(await releaseEvents(entry.id)).toHaveLength(1);
+    });
+
+    // AC4: khiếu nại có thể đến trước bút toán; mở lại sự kiện cũ không được khôi phục lệnh giữ đã kết thúc.
+    it('returns to pending before the deadline only after all disputes resolve', async () => {
+      const event = await payBooking();
+      const { bookingId } = paymentSucceededSchema.parse(event.payload);
+      const first = randomUUID();
+      const second = randomUUID();
+      const opened = await disputeEvent('dispute.opened', bookingId, first);
+      await disputeEvent('dispute.opened', bookingId, second);
+      const entry = await recordPayment(event);
+      expect(entry.status).toBe('HELD');
+      await disputeEvent('dispute.resolved', bookingId, first);
+      expect((await findEntry(event.aggregateId)).status).toBe('HELD');
+      await disputeEvent('dispute.resolved', bookingId, second);
+      await deliver(opened);
+      expect((await findEntry(event.aggregateId)).status).toBe('PENDING');
+      expect(await releaseEvents(entry.id)).toEqual([]);
+      await makeDue(entry.id);
+      await worker.get(EarningReleaseProcessor).process(await findJob(entry.id));
+      expect((await findEntry(event.aggregateId)).status).toBe('AVAILABLE');
+    });
+
+    // AC5: tổng theo từng trạng thái và dòng gần đây chỉ lấy từ sổ của KTV đang đăng nhập.
+    it('returns only the signed-in technician’s earnings and forbids customers', async () => {
+      const technician = await seedTechnician();
+      const pending = await recordPayment(await payBooking(technician.id));
+      const held = await recordPayment(await payBooking(technician.id));
+      const available = await recordPayment(await payBooking(technician.id));
+      const other = await recordPayment(await payBooking());
+      await disputeEvent('dispute.opened', held.bookingId, randomUUID());
+      await confirm(available.bookingId).expect(200);
+      await getMine(ownerToken).expect(403);
+      const { body } = await getMine(technician.token).expect(200);
+      const summary = body as MyEarnings;
+      expect(summary.totals).toEqual({
+        pending: EXPECTED_EARNING,
+        available: EXPECTED_EARNING,
+        held: EXPECTED_EARNING,
+      });
+      expect(summary.entries).toMatchObject([
+        { id: available.id, status: 'AVAILABLE' },
+        { id: held.id, status: 'HELD' },
+        { id: pending.id, status: 'PENDING' },
+      ]);
+      expect(summary.entries.map(({ id }) => id)).not.toContain(other.id);
+    });
   });
 
   describe('cash payments (HC-105)', () => {

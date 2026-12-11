@@ -2,6 +2,7 @@
 // Chỉ lộ service + các kiểu actor/context; repository và bảng luật là chi tiết nội bộ.
 export { BookingModule } from './booking.module';
 export { BookingTransitionService } from './service/booking-transition.service';
+// HC-57: worker payments đọc G qua BookingQueryService, giữ truy vấn trong booking theo quy tắc 1.
 export {
   BookingQueryService,
   type BookingChatContext,

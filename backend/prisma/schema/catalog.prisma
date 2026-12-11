@@ -99,6 +99,8 @@ enum CatalogSettingKey {
   REPAIR_DIAGNOSTIC_FEE
   REPAIR_WARRANTY_RATE_BP
   REPAIR_WARRANTY_DAYS
+  // HC-57: hoa hồng c của sổ cái, tách khỏi các phí tạo báo giá.
+  COMMISSION_RATE_BP
 }
 
 // Bảng khóa-giá trị có kiểu (khóa là enum nên gõ sai tên khóa bị DB từ chối). Thay cho hằng số rải trong code:

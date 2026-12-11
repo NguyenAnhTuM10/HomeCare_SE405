@@ -9,6 +9,7 @@ import type {
 import { AppException } from '../../../common/http/app.exception';
 import { DbClient, PrismaService } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
+import { channelsFor, preferenceFor } from '../domain/notification.channels';
 import { render } from '../domain/notification.templates';
 import { toNotificationView } from '../mapper/notification.mapper';
 import { NotificationSettingsRepository } from '../repository/notification-settings.repository';
@@ -35,7 +36,10 @@ export class NotificationsService {
     private readonly settings: NotificationSettingsRepository,
   ) {}
 
-  /** Stores the notification and queues it for the worker's dispatcher. */
+  /**
+   * Stores the notification and queues one delivery per channel (spec section 4.2) for the worker's
+   * dispatcher. A kind the user switched off gets no push or email, only the in-app entry.
+   */
   async send<T extends NotificationTemplate>(
     userId: string,
     template: T,
@@ -53,7 +57,10 @@ export class NotificationsService {
         },
         tx,
       );
-      if (id) await this.notifications.addRealtimeDelivery(id, tx);
+      if (!id) return;
+      const preference = preferenceFor(template);
+      const preferences = preference ? await this.settings.findPreferences(userId, tx) : null;
+      await this.notifications.addDeliveries(id, channelsFor(template, preferences), tx);
     };
     await (options.tx ? write(options.tx) : this.prisma.$transaction(write));
   }

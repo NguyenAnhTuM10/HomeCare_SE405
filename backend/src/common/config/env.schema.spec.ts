@@ -22,6 +22,35 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...base, JWT_ACCESS_SECRET: 'short' })).toThrow(/JWT_ACCESS_SECRET/);
   });
 
+  it('requires explicit MinIO credentials in production and keeps local defaults', () => {
+    const production = {
+      ...base,
+      NODE_ENV: 'production',
+      JWT_ACCESS_SECRET: 'x'.repeat(48),
+      VNPAY_HASH_SECRET: 'production-vnpay-secret',
+      COOKIE_SECURE: 'true',
+    };
+    expect(validateEnv(base)).toMatchObject({
+      S3_ACCESS_KEY: 'homecare',
+      S3_SECRET_KEY: 'homecare-secret',
+    });
+    expect(() => validateEnv(production)).toThrow(/S3_ACCESS_KEY[\s\S]*S3_SECRET_KEY/);
+    expect(() =>
+      validateEnv({
+        ...production,
+        S3_ACCESS_KEY: 'homecare',
+        S3_SECRET_KEY: 'homecare-secret',
+      }),
+    ).toThrow(/S3_SECRET_KEY/);
+    expect(
+      validateEnv({
+        ...production,
+        S3_ACCESS_KEY: 'homecare',
+        S3_SECRET_KEY: 'configured-storage-secret',
+      }),
+    ).toMatchObject({ S3_ACCESS_KEY: 'homecare', S3_SECRET_KEY: 'configured-storage-secret' });
+  });
+
   it('refuses development secrets and insecure cookies in production', () => {
     expect(() => validateEnv({ ...base, NODE_ENV: 'production' })).toThrow(/JWT_ACCESS_SECRET/);
     expect(() =>

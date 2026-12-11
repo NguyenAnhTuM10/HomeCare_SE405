@@ -9,8 +9,16 @@ import { Authenticated } from '../../common/http/authenticated.decorator';
 import { Public } from '../../common/http/public.decorator';
 import { requestMeta } from '../../common/http/request-meta';
 import { AuthService, IssuedTokens } from './auth.service';
+import { PasswordResetService } from './password-reset.service';
 import { CurrentUser } from './decorators/current-user.decorator';
-import { LoginDto, RefreshDto, RegisterDto } from './dto/auth.dto';
+import {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginDto,
+  RefreshDto,
+  RegisterDto,
+  ResetPasswordDto,
+} from './dto/auth.dto';
 import { AuthenticatedUser, REFRESH_COOKIE, REFRESH_COOKIE_PATH } from './identity.types';
 
 /**
@@ -24,6 +32,7 @@ import { AuthenticatedUser, REFRESH_COOKIE, REFRESH_COOKIE_PATH } from './identi
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
+    private readonly passwordReset: PasswordResetService,
     private readonly config: AppConfig,
   ) {}
 
@@ -99,6 +108,39 @@ export class AuthController {
   ): Promise<void> {
     await this.auth.logoutEverywhere(user.id, requestMeta(req));
     res.clearCookie(REFRESH_COOKIE, this.cookieOptions());
+  }
+
+  // HC-22 — quên mật khẩu. Luôn trả 202 dù email có tồn tại hay không (chống dò tài khoản);
+  // liên kết chỉ gửi qua email, không bao giờ trả trong response.
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Post('forgot-password')
+  async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request): Promise<void> {
+    await this.passwordReset.requestReset(dto, requestMeta(req));
+  }
+
+  // HC-22 — đặt lại mật khẩu bằng token trong email. Server quyết định hợp lệ/hết hạn/đã dùng.
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Post('reset-password')
+  async resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request): Promise<void> {
+    await this.passwordReset.resetPassword(dto, requestMeta(req));
+  }
+
+  // HC-22 — đổi mật khẩu khi đang đăng nhập: phải nhập mật khẩu hiện tại (không chỉ dựa vào session).
+  @Authenticated()
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Post('change-password')
+  async changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.passwordReset.changePassword(user, dto, requestMeta(req));
   }
 
   // Xem hồ sơ của chính mình: mọi vai trò đều dùng, danh tính lấy từ token (không nhận id từ client).

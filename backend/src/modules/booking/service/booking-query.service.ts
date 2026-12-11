@@ -3,7 +3,7 @@
  * Tách khỏi BookingTransitionService (chỉ lo đổi trạng thái) và BookingCommandService (tạo) để mỗi service một việc.
  * Ai gọi: BookingController (danh sách và chi tiết của khách, HC-33); technician/dispatch (HC-35) đọc ngữ cảnh trước khi chuyển
  * trạng thái trong CÙNG transaction; support (HC-45: chat); technician availability (HC-31) đọc lịch bận của KTV.
- * HC-36/HC-105: payments đọc tổng, chính chủ và KTV được gán qua khóa dòng booking.
+ * HC-36/HC-105: payments đọc tổng, chính chủ và KTV được gán qua khóa dòng booking; HC-57 đọc G để ghi sổ.
  * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết).
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -82,6 +82,13 @@ export class BookingQueryService {
   // HC-36: đọc chi tiết payment chỉ cần xác minh quyền, không cần lấy giá hoặc khóa booking.
   async isOwnedByCustomer(bookingId: string, customerId: string): Promise<boolean> {
     return (await this.bookings.findOwnedPaymentContext(bookingId, customerId)) !== null;
+  }
+
+  // HC-57: worker nhận payment.succeeded đã commit và đọc G qua cổng công khai của booking (quy tắc 1).
+  async getEarningContext(bookingId: string, tx?: DbClient) {
+    const booking = await this.bookings.findEarningContext(bookingId, tx);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return { technicianId: booking.technicianId, serviceAmount: booking.subtotal };
   }
 
   async listOwned(customerId: string, query: ListBookingsQuery): Promise<BookingListResponse> {
