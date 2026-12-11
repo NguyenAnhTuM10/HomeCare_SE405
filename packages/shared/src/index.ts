@@ -11,6 +11,7 @@ export * from './notifications';
 export * from './profile';
 // HC-36: app và worker đọc cùng hợp đồng thanh toán của API.
 export * from './payments';
+export * from './refunds';
 // HC-57: API và worker cùng dùng hợp đồng sổ cái, support (HC-63) dùng hợp đồng khiếu nại.
 export * from './earnings';
 export * from './disputes';

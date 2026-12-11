@@ -67,6 +67,7 @@ export const envSchema = z
       .refine((value) => value.trim().length > 0, 'Thiếu khóa HMAC VNPay')
       .default('dev-local-vnpay-secret'),
     VNPAY_PAYMENT_URL: httpUrl.default('http://127.0.0.1:4100/paymentv2/vpcpay.html'),
+    VNPAY_REFUND_URL: httpUrl.optional(),
     VNPAY_RETURN_URL: httpUrl.default('http://127.0.0.1:3020/'),
 
     /** Disables rate limiting (e2e tests only). Ignored in production. */

@@ -41,7 +41,7 @@ export class BookingCommandService {
     return this.prisma.$transaction(async (tx) => {
       const now = new Date();
       // Mục 3: dùng đúng báo giá HC-29, phía server quyết định mọi số tiền.
-      const quote = await this.catalog.quote(input, now, tx);
+      const quote = await this.catalog.quote(input, now, tx, customerId);
       const { service, durationMin, addOns } = quote.booking;
 
       // Mục 5.1: xác nhận giờ bắt đầu và suy ra giờ kết thúc từ thời lượng dịch vụ đã đọc trong báo giá.
@@ -59,7 +59,9 @@ export class BookingCommandService {
       if (!address) throw AppException.notFound('Không tìm thấy địa chỉ');
 
       // BKG-2: chốt lượt sau khi kiểm giờ và địa chỉ, trước khi ghi booking. Báo giá chỉ kiểm điều kiện đọc.
-      if (quote.voucherCode !== null) await this.catalog.reserveVoucher(quote.voucherCode, now, tx);
+      if (quote.voucherCode !== null) {
+        await this.catalog.reserveVoucher(quote.voucherCode, now, tx, customerId);
+      }
 
       // Mục 4 và ADR-0009: tạo lịch chờ điều phối, chưa thanh toán. Chốt snapshot để sửa hồ sơ hoặc giá
       // catalog về sau không thay đổi địa chỉ và số tiền của lần đặt này.
