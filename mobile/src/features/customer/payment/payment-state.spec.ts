@@ -1,5 +1,5 @@
 ﻿import type { BookingDetail, BookingPayment } from '@homecare/shared';
-import { isBookingId, paymentState } from './payment-state';
+import { isBookingId, paymentState, shouldDiscardPaymentKey } from './payment-state';
 
 const booking: Pick<BookingDetail, 'id' | 'status' | 'paymentStatus'> = {
   id: '019a6123-4567-7abc-8def-0123456789ab',
@@ -49,4 +49,16 @@ it('leaves cash pending through the auto-confirm deadline until the API decides'
   expect(paymentState(booking, cash, Date.parse(cash.expiresAt))).toBe('cash-pending');
   expect(paymentState(booking, { ...cash, status: 'FAILED' }, now)).toBe('cash-disputed');
   expect(paymentState(booking, { ...cash, status: 'SUCCEEDED' }, now)).toBe('paid');
+});
+
+describe('payment retry keys', () => {
+  it.each([
+    [409, 'IDEMPOTENCY_IN_PROGRESS', false],
+    [409, 'IDEMPOTENCY_KEY_REUSED', true],
+    [400, 'VALIDATION_FAILED', true],
+    [503, 'DEPENDENCY_UNAVAILABLE', false],
+    [0, 'INTERNAL', false],
+  ] as const)('discards the key for %s %s: %s', (status, code, discard) => {
+    expect(shouldDiscardPaymentKey(status, code)).toBe(discard);
+  });
 });

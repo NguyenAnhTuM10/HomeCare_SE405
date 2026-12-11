@@ -6,7 +6,7 @@ import { useCallback, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { ApiError } from '@/lib/api-client';
 import { confirmCashPayment, getPayment, startCheckout } from './payment-api';
-import { paymentState } from './payment-state';
+import { paymentState, shouldDiscardPaymentKey } from './payment-state';
 
 const ERROR_MESSAGE = 'Không thể cập nhật thanh toán. Vui lòng thử lại.';
 const REFRESH_INTERVAL_MS = 5000;
@@ -91,7 +91,7 @@ export function useBookingPayment(bookingId: string) {
       }
     } catch (error) {
       // Chỉ giữ key khi máy chủ có thể đã ghi lệnh nhưng app chưa nhận phản hồi.
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+      if (error instanceof ApiError && shouldDiscardPaymentKey(error.status, error.code)) {
         delete keys.current[action];
       }
       setActionError(errorMessage(error));

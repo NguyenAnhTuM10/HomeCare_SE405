@@ -1,5 +1,9 @@
 import { createPaymentSchema, type BookingDetail, type BookingPayment } from '@homecare/shared';
 
+export function shouldDiscardPaymentKey(status: number, code: string): boolean {
+  return status >= 400 && status < 500 && code !== 'IDEMPOTENCY_IN_PROGRESS';
+}
+
 export const isBookingId = (value: unknown): value is string =>
   createPaymentSchema.safeParse({ bookingId: value }).success;
 
