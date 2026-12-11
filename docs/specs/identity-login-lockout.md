@@ -19,7 +19,7 @@ Thành công đo được: kẻ tấn công từ IP khác không làm chủ tài
 
 1. Người dùng `POST /auth/login` (định danh đã chuẩn hóa NFKC + hoa/thường như cũ).
 2. Server kiểm tra 3 bộ đếm Redis: cặp `(định danh, IP)`, IP, và tổng theo tài khoản. Cặp chạm 5 lần **hoặc** IP chạm 20 lần → 429 `RATE_LIMITED`.
-3. Tổng theo tài khoản chạm 40 lần (mọi IP) → server **chờ thêm 1 giây** trước khi kiểm tra mật khẩu, **không** trả 429. Nhờ vậy kẻ tấn công đổi IP liên tục vẫn bị làm chậm, còn chủ tài khoản thì không bị khóa oan (rủi ro còn lại: họ đăng nhập chậm hơn 1 giây).
+3. Sau 40 lần sai, Redis chỉ cho phép một lượt kiểm tra mật khẩu mỗi giây trên toàn bộ IP của tài khoản. Yêu cầu đồng thời trong cùng khoảng nhận 429 và có thể thử lại sau một giây.
 4. Sai mật khẩu → tăng cả ba bộ đếm (kể cả khi định danh không tồn tại, để không lộ tài khoản nào là thật), TTL 15 phút tính từ lần sai cuối của **chính bộ đếm đó**.
 5. Đăng nhập đúng → xóa bộ đếm của **cặp** đó và bộ đếm tổng của tài khoản (không đụng bộ đếm của IP khác).
 6. Admin: nút "Gỡ khóa tạm" (`POST /admin/users/:id/login-lock/clear`) hoặc "Mở khóa" (`PATCH .../status` = `ACTIVE`) → xóa mọi bộ đếm của tài khoản; ghi audit + outbox. Bộ đếm theo IP **không** bị xóa (thuộc về địa chỉ nguồn, không phải nạn nhân).
@@ -57,7 +57,7 @@ Admin gỡ khóa bằng **một** `EVAL` (Lua): đọc set IP và xóa bộ đ�
 - Định danh dùng **cùng một** chuỗi chuẩn hóa cho tra tài khoản và bộ đếm → không né khóa bằng hoa/thường hay Unicode trông giống nhau.
 - Khóa theo cặp nghĩa là tấn công từ IP A chỉ khóa cặp `(nạn nhân, A)`; chủ tài khoản ở IP B vẫn đăng nhập được (không còn DoS chéo).
 - Trần theo IP (20 lần/15 phút) chặn dò nhiều tài khoản từ một nguồn.
-- Trần tổng theo tài khoản (40 lần/15 phút, mọi IP) chỉ **làm chậm** (thêm 1 giây/lần thử), không khóa: kẻ tấn công phân tán phải trả giá bằng thời gian, còn chủ tài khoản không bị 429. Đây là mức đánh đổi đã chốt thay cho captcha (ngoài phạm vi).
+- Trần tổng dùng một khóa Redis có TTL một giây cho từng định danh. Các replica cùng tranh một lượt, nên đổi IP không nhân số lượt thử.
 - Logout / IP không đổi được qua client: IP lấy từ `req.ip` (tin `X-Forwarded-For` đúng số hop `TRUST_PROXY`).
 - Chỉ `ADMIN` gọi được route gỡ khóa (`@Roles('ADMIN')`); lý do bắt buộc, lưu audit `admin.login_lock_cleared`.
 - Xóa khóa tạm không đổi `status` và không thu hồi phiên; khóa/mở khóa tài khoản vẫn như cũ.
@@ -76,7 +76,7 @@ Admin gỡ khóa bằng **một** `EVAL` (Lua): đọc set IP và xóa bộ đ�
 
 ## 8. Kiểm thử
 
-- **Unit** (`login-throttle.service.spec.ts`): 4 lần sai chưa khóa; 5 lần khóa cặp; IP khác không bị khóa; IP thứ 20 khóa cả IP; chạm trần tổng 40 lần chỉ làm chậm (`extraDelayMs`), không khóa, và không ảnh hưởng tài khoản khác; một cặp nhập sai không làm mới TTL của cặp khác; `clearPair` chỉ xóa một IP; `clearForUser` xóa cả email và mã KTV (sau chuẩn hóa); tài khoản chưa từng bị khóa trả `false`; một lượt đăng nhập sai chen vào giữa lúc gỡ khóa không để lại cặp bị khóa ẩn.
+- **Unit** (`login-throttle.service.spec.ts`): 4 lần sai chưa khóa; 5 lần khóa cặp; IP khác không bị khóa; IP thứ 20 khóa cả IP; chạm trần tổng 40 lần giới hạn một lượt mỗi giây, và không ảnh hưởng tài khoản khác; một cặp nhập sai không làm mới TTL của cặp khác; `clearPair` chỉ xóa một IP; `clearForUser` xóa cả email và mã KTV (sau chuẩn hóa); tài khoản chưa từng bị khóa trả `false`; một lượt đăng nhập sai chen vào giữa lúc gỡ khóa không để lại cặp bị khóa ẩn.
 - **E2E** (`backend/test/auth.e2e-spec.ts`): sai 5 lần từ IP tấn công → 429 ở IP đó nhưng chủ tài khoản `200` từ IP khác; admin gỡ khóa tạm → đăng nhập lại được ngay, có audit + outbox, danh sách trả `loginLocked`; admin "Mở khóa" (`ACTIVE`) gỡ luôn khóa tạm; lượt đăng nhập sai chạy song song với lúc admin gỡ khóa không tạo ra trạng thái "console báo đã mở nhưng IP vẫn bị 429"; khách hàng gọi route gỡ khóa → 403; body có field lạ → 400.
 
 ## 9. Câu hỏi mở
