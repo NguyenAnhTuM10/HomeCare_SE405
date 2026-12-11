@@ -126,7 +126,7 @@ export class AuthService {
       authEvents.inc({ event: 'login_locked_out' });
       throw new AppException(
         'RATE_LIMITED',
-        'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút',
+        `Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau ${lock.retryAfterSeconds} giây`,
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
