@@ -1,6 +1,6 @@
-import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { AuthResponse, AuthUser, LoginInput, RegisterInput } from '@homecare/shared';
-import Redis from 'ioredis';
 import { AuditService } from '../../common/audit/audit.service';
 import { AppException } from '../../common/http/app.exception';
 import type { RequestMeta } from '../../common/http/request-meta';
@@ -8,10 +8,10 @@ import { authEvents } from '../../common/metrics/metrics';
 import { OutboxService } from '../../common/outbox/outbox.service';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
+import { normalizeLoginIdentifier } from './identifier';
+import { LoginThrottleService } from './login-throttle.service';
 import { MailService } from '../../infra/mail';
-import { REDIS } from '../../infra/redis/redis.module';
 import { welcomeMail } from './identity-mail';
-import { LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILURES, redisKeys } from './identity.types';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 
@@ -42,8 +42,8 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly loginThrottle: LoginThrottleService,
     private readonly mail: MailService,
-    @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   /** Self-registration is for customers only. Technicians and admins are created by an admin. */
@@ -117,17 +117,22 @@ export class AuthService {
     // spelling of an identifier can hit the account while counting failures under another key.
     const identifier = normalizeLoginIdentifier(input.identifier);
     const isEmail = identifier.includes('@');
-    const failKey = redisKeys.loginFailures(identifier);
 
-    const failures = Number((await this.redis.get(failKey)) ?? 0);
-    if (failures >= LOGIN_MAX_FAILURES) {
+    // Lockout is per (identifier, IP) plus a wider per-IP cap, so an attacker on another address
+    // cannot lock the real owner out of their own account. The account-wide cap only slows the
+    // attempt down: a distributed attacker must not be able to deny the owner either.
+    const lock = await this.loginThrottle.check(identifier, meta.ip);
+    if (lock.locked) {
       authEvents.inc({ event: 'login_locked_out' });
       throw new AppException(
         'RATE_LIMITED',
-        'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút',
+        `Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau ${lock.retryAfterSeconds} giây`,
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+    // Only a request whose password is still checked pays the soft cap: a locked pair is already
+    // refused, and slowing 429s down would just hand an attacker free server time.
+    if (lock.extraDelayMs > 0) await delay(lock.extraDelayMs);
 
     const user = await this.prisma.user.findUnique({
       where: isEmail ? { email: identifier } : { technicianCode: identifier },
@@ -139,7 +144,7 @@ export class AuthService {
       : await this.passwords.verifyAgainstDummy(input.password);
 
     if (!user || !passwordOk) {
-      await this.redis.multi().incr(failKey).expire(failKey, LOGIN_LOCK_SECONDS).exec();
+      await this.loginThrottle.recordFailure(identifier, meta.ip);
       authEvents.inc({ event: 'login_failed' });
       await this.audit.record({
         action: 'auth.login_failed',
@@ -163,7 +168,7 @@ export class AuthService {
       );
     }
 
-    await this.redis.del(failKey);
+    await this.loginThrottle.clearPair(identifier, meta.ip);
 
     const session = await this.prisma.$transaction(async (tx) => {
       const created = await this.tokens.createSession(tx, user.id, meta);
@@ -243,16 +248,6 @@ export class AuthService {
   private emailTaken() {
     return AppException.conflict('AUTH_EMAIL_TAKEN', 'Email hoặc số điện thoại đã được sử dụng');
   }
-}
-
-/**
- * Canonical form of a login identifier: NFKC (folds look-alikes such as full-width letters or the
- * Kelvin sign), trimmed, emails lower-cased, technician codes upper-cased — matching how they are
- * stored. Used for BOTH the account lookup and the brute-force lockout key.
- */
-export function normalizeLoginIdentifier(raw: string): string {
-  const value = raw.normalize('NFKC').trim();
-  return value.includes('@') ? value.toLowerCase() : value.toUpperCase();
 }
 
 export function toAuthUser(user: AuthUserRow): AuthUser {

@@ -7,6 +7,7 @@ import { AuthService } from './auth.service';
 import { IdentityAccountService } from './account.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
+import { LoginThrottleService } from './login-throttle.service';
 import { PasswordResetService } from './password-reset.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
@@ -37,6 +38,7 @@ export const JWT_AUDIENCE = 'homecare-clients';
   providers: [
     PasswordService,
     TokenService,
+    LoginThrottleService,
     AuthService,
     IdentityAccountService,
     PasswordResetService,

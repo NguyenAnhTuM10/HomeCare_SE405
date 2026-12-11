@@ -15,6 +15,9 @@ export function applyTestEnv(): void {
 
   process.env.NODE_ENV = 'test';
   process.env.THROTTLE_DISABLED = 'true';
+  // The e2e suite plays the role of the load balancer: it sets X-Forwarded-For so tests can act as
+  // clients from different IPs (login lockout is per account + IP).
+  process.env.TRUST_PROXY = '1';
   process.env.LOG_LEVEL = 'error';
   process.env.REDIS_URL ??= 'redis://localhost:6379';
   // Keeps queue keys of a test run apart from dev data in the same Redis

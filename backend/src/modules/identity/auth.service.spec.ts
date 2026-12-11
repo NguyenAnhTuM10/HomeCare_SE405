@@ -1,4 +1,4 @@
-import { normalizeLoginIdentifier } from './auth.service';
+import { normalizeLoginIdentifier } from './identifier';
 import { redisKeys } from './identity.types';
 
 describe('normalizeLoginIdentifier', () => {
@@ -21,8 +21,18 @@ describe('normalizeLoginIdentifier', () => {
   it('maps every spelling of an identifier to the same lockout key', () => {
     const spellings = ['TECH-088', 'tech-088', ' Tech-088 ', '\uFF34\uFF25\uFF23\uFF28-088'];
     const keys = new Set(
-      spellings.map((s) => redisKeys.loginFailures(normalizeLoginIdentifier(s))),
+      spellings.map((s) => redisKeys.loginFailuresByAccount(normalizeLoginIdentifier(s))),
     );
     expect(keys.size).toBe(1);
+  });
+
+  it('separates the lockout counters of different client IPs', () => {
+    const identifier = normalizeLoginIdentifier('khang@example.com');
+    expect(redisKeys.loginFailuresPair(identifier, '203.0.113.9')).not.toEqual(
+      redisKeys.loginFailuresPair(identifier, '198.51.100.7'),
+    );
+    expect(redisKeys.loginFailuresPair(identifier, '203.0.113.9')).not.toEqual(
+      redisKeys.loginFailuresByIp('203.0.113.9'),
+    );
   });
 });

@@ -40,6 +40,13 @@ export const registerSchema = z
   .strict();
 export type RegisterInput = z.infer<typeof registerSchema>;
 
+/** Admin clears an account's temporary brute-force lock; the reason lands in the audit log. */
+export const clearLoginLockSchema = z
+  .object({
+    reason: z.string().trim().min(3, 'Vui lòng nhập lý do').max(300),
+  })
+  .strict();
+export type ClearLoginLockInput = z.infer<typeof clearLoginLockSchema>;
 /** HC-22: asks for a reset link. Always answered the same way, whether the email exists or not. */
 export const forgotPasswordSchema = z.object({ email }).strict();
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
