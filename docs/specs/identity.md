@@ -17,11 +17,11 @@ Một cơ chế xác thực dùng chung cho web, app di động sau này và m�
 
 ## 2. Phạm vi
 
-|                            |                                                                                                                                                                                                                                      |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Trong phạm vi (đã làm)** | Đăng ký khách hàng; đăng nhập bằng email hoặc mã KTV; refresh token xoay vòng; đăng xuất 1 thiết bị / tất cả; `GET /auth/me`; RBAC 3 vai trò; admin liệt kê + khóa/mở khóa người dùng; màn hình đăng nhập/đăng ký giống y hệt bản cũ |
-| **Chưa làm (MVP, TV1)**    | Quên mật khẩu qua email thật (giao diện vẫn mô phỏng như bản cũ), đổi mật khẩu, admin quản lý KTV, xem audit log                                                                                                                     |
-| **Sau MVP**                | Xác minh email/SĐT bằng OTP, đăng nhập Google, xác thực 2 lớp cho admin, trang "thiết bị đang đăng nhập"                                                                                                                             |
+|                            |                                                                                                                                                                                                                                                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Trong phạm vi (đã làm)** | Đăng ký khách hàng; đăng nhập bằng email hoặc mã KTV; refresh token xoay vòng; đăng xuất 1 thiết bị / tất cả; `GET /auth/me`; RBAC 3 vai trò; admin liệt kê + khóa/mở khóa người dùng; quên mật khẩu qua email + đổi mật khẩu ([HC-22](identity-password-reset.md)); màn hình đăng nhập/đăng ký giống y hệt bản cũ |
+| **Chưa làm (MVP, TV1)**    | Màn hình quên/đặt lại/đổi mật khẩu trên app (HC-89), admin quản lý KTV, xem audit log                                                                                                                                                                                                                              |
+| **Sau MVP**                | Xác minh email/SĐT bằng OTP, đăng nhập Google, xác thực 2 lớp cho admin, trang "thiết bị đang đăng nhập"                                                                                                                                                                                                           |
 
 ## 3. Luồng người dùng
 
@@ -63,6 +63,9 @@ sequenceDiagram
 | GET    | /api/v1/auth/me                | mọi vai trò                                | –                             | `AuthUser`            | `UNAUTHENTICATED`                                                 |
 | GET    | /api/v1/admin/users            | ADMIN                                      | `role,status,q,page,pageSize` | `Page<AdminUserView>` | `FORBIDDEN`                                                       |
 | PATCH  | /api/v1/admin/users/:id/status | ADMIN                                      | `{status, reason}`            | `AdminUserView`       | `NOT_FOUND`, `FORBIDDEN` (tự khóa mình)                           |
+| POST   | /api/v1/auth/forgot-password   | public, 5 lần/phút/IP                      | `forgotPasswordSchema`        | 202                   | chỉ `VALIDATION_FAILED` (không lộ email có tồn tại)               |
+| POST   | /api/v1/auth/reset-password    | public, 10 lần/phút/IP                     | `resetPasswordSchema`         | 204                   | `AUTH_RESET_TOKEN_INVALID`, `VALIDATION_FAILED`                   |
+| POST   | /api/v1/auth/change-password   | mọi vai trò, 10 lần/phút/IP                | `changePasswordSchema`        | 204                   | `UNAUTHENTICATED`, `AUTH_CURRENT_PASSWORD_INVALID`                |
 
 Mọi lỗi có cùng dạng `{ code, message, requestId }`, `message` là câu tiếng Việt cho người dùng; client rẽ nhánh theo `code`. Lỗi do framework sinh ra (sai đường dẫn, JSON hỏng, sai method…) cũng trả câu tiếng Việt chung, **không lộ đường dẫn hay chi tiết nội bộ**. Xem Swagger: `http://localhost:4000/api/docs`.
 
@@ -70,11 +73,12 @@ Mọi lỗi có cùng dạng `{ code, message, requestId }`, `message` là câu 
 
 `backend/prisma/schema/identity.prisma`:
 
-| Bảng             | Nội dung                                                                                                       |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| `users`          | email, phone, `technician_code` (đều unique), `password_hash` (argon2id), `role`, `status` (`ACTIVE`/`LOCKED`) |
-| `sessions`       | một dòng cho mỗi thiết bị đăng nhập; `id` = claim `sid` trong access token; `revoked_at`, `revoke_reason`      |
-| `refresh_tokens` | chỉ lưu SHA-256 của token; `used_at` đánh dấu đã xoay vòng                                                     |
+| Bảng                    | Nội dung                                                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `users`                 | email, phone, `technician_code` (đều unique), `password_hash` (argon2id), `role`, `status` (`ACTIVE`/`LOCKED`) |
+| `sessions`              | một dòng cho mỗi thiết bị đăng nhập; `id` = claim `sid` trong access token; `revoked_at`, `revoke_reason`      |
+| `refresh_tokens`        | chỉ lưu SHA-256 của token; `used_at` đánh dấu đã xoay vòng                                                     |
+| `password_reset_tokens` | link quên mật khẩu (HC-22): chỉ lưu SHA-256, `expires_at`, `used_at` — dùng một lần                            |
 
 Redis: `auth:revoked-sid:<sid>` (session đã thu hồi, sống bằng thời hạn access token), bộ đếm đăng nhập sai theo định danh (15 phút), bộ đếm rate limit của Throttler (dùng chung giữa các replica).
 
@@ -121,8 +125,9 @@ Cấu hình: `JWT_ACCESS_TTL_SECONDS` (mặc định 900), `REFRESH_TOKEN_TTL_DA
 
 ## 9. Câu hỏi mở / việc tiếp theo
 
-- [ ] Quên mật khẩu: token một lần qua email (Mailpit ở dev), cần notifications của TV4. Giao diện giữ nguyên bản cũ.
-- [ ] Đổi mật khẩu → thu hồi các session khác.
+- [x] Quên mật khẩu: token một lần qua email (Mailpit ở dev) — [spec riêng](identity-password-reset.md).
+- [x] Đổi mật khẩu → thu hồi các session khác.
+- [ ] HC-89: màn quên/đặt lại/đổi mật khẩu trên app.
 - [ ] Admin quản lý KTV (tạo tài khoản + mã `TECH-xxx`), xem audit log.
 - [ ] Ghép người dùng với dữ liệu mẫu đang theo email/mã KTV trong mock; khi có API thật của profile thì bỏ.
 - [ ] Sau MVP: OTP, Google, 2FA cho admin (xem [team.md](../team.md) mục 2.3).

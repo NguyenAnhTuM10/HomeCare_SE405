@@ -24,6 +24,9 @@ export const ErrorCode = {
   AUTH_ACCOUNT_LOCKED: 'AUTH_ACCOUNT_LOCKED',
   AUTH_REFRESH_INVALID: 'AUTH_REFRESH_INVALID',
   AUTH_REFRESH_REUSED: 'AUTH_REFRESH_REUSED',
+  // HC-22: liên kết đặt lại đã hết hạn/đã dùng/không tồn tại, hoặc mật khẩu hiện tại sai.
+  AUTH_RESET_TOKEN_INVALID: 'AUTH_RESET_TOKEN_INVALID',
+  AUTH_CURRENT_PASSWORD_INVALID: 'AUTH_CURRENT_PASSWORD_INVALID',
 
   CATALOG_SERVICE_NOT_FOUND: 'CATALOG_SERVICE_NOT_FOUND',
   // Báo giá (HC-29): voucher không dùng được / lựa chọn add-on, mức khẩn sai / nhóm dịch vụ chưa có công thức giá.

@@ -9,6 +9,7 @@ name: CD
 # Each GitHub environment (`staging`, `production`) holds its OWN secrets, so staging runs on its own server:
 #   SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, JWT_ACCESS_SECRET, VNPAY_HASH_SECRET,
 #   POSTGRES_PASSWORD (URL-safe, e.g. `openssl rand -hex 24`), MINIO_ROOT_PASSWORD, GRAFANA_ADMIN_PASSWORD.
+# Set repository variable MINIO_ROOT_USER to the storage account used by the stack.
 # Only the Nginx edge (port 8080) is public; data stores and dashboards bind to 127.0.0.1.
 
 on:
@@ -63,13 +64,14 @@ jobs:
           VNPAY_PAYMENT_URL: ${{ vars.VNPAY_PAYMENT_URL }}
           VNPAY_RETURN_URL: ${{ vars.VNPAY_RETURN_URL }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          MINIO_ROOT_USER: ${{ vars.MINIO_ROOT_USER }}
           MINIO_ROOT_PASSWORD: ${{ secrets.MINIO_ROOT_PASSWORD }}
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          envs: DEPLOY_BRANCH,API_IMAGE,MIGRATOR_IMAGE,EDGE_IMAGE,JWT_ACCESS_SECRET,VNPAY_HASH_SECRET,VNPAY_TMN_CODE,VNPAY_PAYMENT_URL,VNPAY_RETURN_URL,POSTGRES_PASSWORD,MINIO_ROOT_PASSWORD,GRAFANA_ADMIN_PASSWORD
+          envs: DEPLOY_BRANCH,API_IMAGE,MIGRATOR_IMAGE,EDGE_IMAGE,JWT_ACCESS_SECRET,VNPAY_HASH_SECRET,VNPAY_TMN_CODE,VNPAY_PAYMENT_URL,VNPAY_RETURN_URL,POSTGRES_PASSWORD,MINIO_ROOT_USER,MINIO_ROOT_PASSWORD,GRAFANA_ADMIN_PASSWORD
           script: |
             set -euo pipefail
             # Never fall back to the local-demo defaults baked into the compose files
@@ -80,13 +82,15 @@ jobs:
             : "${VNPAY_PAYMENT_URL:?VNPAY_PAYMENT_URL variable is missing}"
             : "${VNPAY_RETURN_URL:?VNPAY_RETURN_URL variable is missing}"
             : "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD secret is missing}"
+            : "${MINIO_ROOT_USER:?MINIO_ROOT_USER variable is missing}"
             : "${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD secret is missing}"
             : "${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD secret is missing}"
             cd /opt/homecare
             git fetch --depth 1 origin "$DEPLOY_BRANCH" && git reset --hard "origin/$DEPLOY_BRANCH"
             compose="docker compose -f infra/docker-compose.yml -f infra/docker-compose.stack.yml --profile stack"
             $compose pull migrate api worker edge
-            $compose build minio
+            $compose pull minio
+            $compose build minio-init
             # Migrations first. They must be backward compatible with the version still running
             # (expand -> migrate -> contract), because old replicas keep serving during the rollout.
             $compose run --rm migrate

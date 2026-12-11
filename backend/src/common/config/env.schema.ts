@@ -32,13 +32,23 @@ export const envSchema = z
 
     S3_ENDPOINT: httpUrl.default('http://127.0.0.1:9000'),
     S3_BUCKET: z.string().min(3).default('homecare-photos'),
-    S3_ACCESS_KEY: z.string().min(1).default('homecare'),
-    S3_SECRET_KEY: z.string().min(1).default('homecare-secret'),
+    S3_ACCESS_KEY: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
+    S3_SECRET_KEY: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
 
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
     COOKIE_SECURE: bool.default(false),
+
+    /** HC-22: trang nhận `?token=...`; token đặt lại sống PASSWORD_RESET_TTL_MINUTES phút và chỉ dùng một lần. */
+    PASSWORD_RESET_URL: httpUrl.default('http://localhost:3020/reset-password'),
+    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
 
     // ADR-0003: backend và sandbox dùng cùng mã merchant và khóa HMAC; cấu hình sai dừng lúc khởi động.
     // Có mặc định cho máy dev để `pnpm dev` của cả nhóm chạy ngay sau khi pull, không phải tự điền khóa.
@@ -66,9 +76,30 @@ export const envSchema = z
     QUEUE_DEFAULT_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
     /** Realtime: most Socket.IO connections one user may hold at once, across all replicas */
     REALTIME_MAX_SOCKETS_PER_USER: z.coerce.number().int().positive().default(5),
+
+    // HC-44: outgoing email. The defaults point at Mailpit (`pnpm infra:up`, UI http://localhost:8025)
+    // so dev machines and CI start without SMTP settings; staging/production set real values.
+    /** SMTP server as a URL, e.g. smtp://127.0.0.1:1025 or smtps://user:pass@smtp.example.com:465 */
+    SMTP_URL: z.string().min(1).default('smtp://127.0.0.1:1025'),
+    /** Sender of every email, e.g. "HomeCare <no-reply@homecare.vn>" */
+    MAIL_FROM: z.string().min(1).default('HomeCare <no-reply@homecare.local>'),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
+      if (!env.S3_ACCESS_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_ACCESS_KEY'],
+          message: 'Required in production',
+        });
+      }
+      if (!env.S3_SECRET_KEY || env.S3_SECRET_KEY === 'homecare-secret') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_SECRET_KEY'],
+          message: 'A non-development storage secret is required in production',
+        });
+      }
       if (env.JWT_ACCESS_SECRET.startsWith('dev-')) {
         ctx.addIssue({
           code: 'custom',
@@ -92,7 +123,12 @@ export const envSchema = z
         });
       }
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    S3_ACCESS_KEY: env.S3_ACCESS_KEY ?? 'homecare',
+    S3_SECRET_KEY: env.S3_SECRET_KEY ?? 'homecare-secret',
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 

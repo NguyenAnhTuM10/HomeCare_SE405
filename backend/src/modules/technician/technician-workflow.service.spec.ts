@@ -1,4 +1,5 @@
 import { Prisma } from '../../generated/prisma/client';
+import sharp from 'sharp';
 import { technicianJobReportRequestSchema, technicianJobTransitionSchema } from '@homecare/shared';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { BookingQueryService, BookingTransitionService } from '../booking';
@@ -24,7 +25,12 @@ describe('TechnicianWorkflowService', () => {
   let tx: MockTransactionClient;
   let prisma: { $transaction: jest.Mock };
   let bookingQuery: { getWorkflowContext: jest.Mock };
-  let storage: { head: jest.Mock; signUpload: jest.Mock; putOnce: jest.Mock };
+  let storage: {
+    head: jest.Mock;
+    signUpload: jest.Mock;
+    assertUploadSignature: jest.Mock;
+    putOnce: jest.Mock;
+  };
   let transitions: {
     transition: jest.Mock;
   };
@@ -64,6 +70,7 @@ describe('TechnicianWorkflowService', () => {
     storage = {
       head: jest.fn().mockResolvedValue({ size: 100, contentType: 'image/jpeg' }),
       signUpload: jest.fn().mockReturnValue('a'.repeat(64)),
+      assertUploadSignature: jest.fn(),
       putOnce: jest.fn(),
     };
     service = new TechnicianWorkflowService(
@@ -124,6 +131,45 @@ describe('TechnicianWorkflowService', () => {
     });
     expect(tx.jobReport.create).not.toHaveBeenCalled();
     expect(transitions.transition).not.toHaveBeenCalled();
+  });
+
+  it('writes outside the transaction and rejects a PUT that races a booking version change', async () => {
+    const active = { technicianId, status: 'IN_PROGRESS', version: 0 };
+    bookingQuery.getWorkflowContext.mockResolvedValue(active);
+    storage.putOnce.mockImplementation(async () => {
+      bookingQuery.getWorkflowContext.mockResolvedValue({ ...active, version: 1 });
+    });
+    const buffer = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: 'white' },
+    })
+      .png()
+      .toBuffer();
+    const photoId = photoKeys.beforePhotoKey.split('/').pop()!;
+
+    await expect(
+      service.uploadReportPhoto(
+        technicianId,
+        bookingId,
+        photoId,
+        {
+          phase: 'before',
+          expiresAt: Date.now() + 60_000,
+          signature: 'a'.repeat(64),
+        },
+        { buffer },
+      ),
+    ).rejects.toMatchObject({ code: 'BOOKING_VERSION_CONFLICT' });
+    expect(storage.putOnce).toHaveBeenCalledWith(photoKeys.beforePhotoKey, 'image/png', buffer);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(bookingQuery.getWorkflowContext.mock.calls).toEqual(
+      Array.from({ length: 3 }, () => [bookingId, prisma, { lock: false }]),
+    );
+
+    await expect(service.submitReport(technicianId, bookingId, photoKeys)).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+    expect(storage.head).not.toHaveBeenCalled();
+    expect(tx.jobReport.create).not.toHaveBeenCalled();
   });
 
   it('routes technician status changes through BookingTransitionService and marks manual arrival', async () => {

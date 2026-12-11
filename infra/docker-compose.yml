@@ -39,21 +39,24 @@ services:
       timeout: 3s
       retries: 20
 
-  # Development only: catches every outgoing email. UI: http://localhost:8025
+  # Never in production: catches every outgoing email. UI: http://localhost:8025
   mailpit:
-    profiles: [dev]
+    profiles: [dev, stack]
     image: axllent/mailpit:latest
     ports:
       - '127.0.0.1:1025:1025'
       - '127.0.0.1:8025:8025'
 
   # S3-compatible object storage for job photos. Console: http://localhost:9001
+  # minio/minio was removed from Docker Hub (and quay.io/minio now needs an account), so we run
+  # Silo — the maintained AGPL fork of MinIO: same server command, MINIO_* variables, ports and
+  # on-disk format, no data migration. Pinned to a release tag on purpose: the fork moves fast.
+  # Revisit if the team moves to RustFS/Garage or a paid AIStor image.
   minio:
-    image: homecare-minio:local
-    build: ./minio
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: homecare
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-homecare}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-homecare-secret}
     ports:
       - '127.0.0.1:9000:9000'
@@ -62,18 +65,18 @@ services:
       - miniodata:/data
 
   minio-init:
-    image: homecare-minio:local
-    pull_policy: never
+    build: ./minio
     depends_on:
       minio: { condition: service_started }
     environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-homecare}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-homecare-secret}
     entrypoint:
       - /bin/sh
       - -ec
       - |
         for attempt in $$(seq 1 30); do
-          if mc alias set local http://minio:9000 homecare "$$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; then
+          if mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; then
             mc mb --ignore-existing local/homecare-photos
             exit 0
           fi

@@ -212,44 +212,55 @@ export class TechnicianWorkflowService {
     if (!bytes || !contentType) {
       throw invalidPhotos('Chọn ảnh JPEG, PNG hoặc WebP có dung lượng tối đa 5 MiB');
     }
-    await this.prisma.$transaction(async (tx) => {
-      // Keep the booking locked until MinIO acknowledges the write.
-      const version = await this.requireReportPhotoAccess(tx, technicianId, bookingId);
-      const objectKey = `${photoPrefix(technicianId, bookingId, version)}${phase}/${photoId}`;
-      this.storage.assertUploadSignature(objectKey, expiresAt, signature);
-      if (this.decodingReportPhoto) {
-        throw new AppException(
-          'RATE_LIMITED',
-          'Máy chủ đang kiểm tra ảnh khác. Vui lòng tải lại sau',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
+    const currentVersion = () =>
+      this.requireReportPhotoAccess(this.prisma, technicianId, bookingId, false);
+    const version = await currentVersion();
+    const objectKey = `${photoPrefix(technicianId, bookingId, version)}${phase}/${photoId}`;
+    this.storage.assertUploadSignature(objectKey, expiresAt, signature);
+    if (this.decodingReportPhoto) {
+      throw new AppException(
+        'RATE_LIMITED',
+        'Máy chủ đang kiểm tra ảnh khác. Vui lòng tải lại sau',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    this.decodingReportPhoto = true;
+    try {
+      // Raw output forces a complete decode; one channel bounds the output buffer.
+      await sharp(bytes, {
+        animated: true,
+        failOn: 'warning',
+        limitInputPixels: REPORT_PHOTO_MAX_PIXELS,
+      })
+        .extractChannel(0)
+        .raw()
+        .toBuffer();
+    } catch {
+      throw invalidPhotos('Không thể mở ảnh. Vui lòng chọn ảnh hợp lệ tối đa 24 megapixel');
+    } finally {
+      this.decodingReportPhoto = false;
+    }
+
+    // PUT cannot be atomic with Postgres. A write racing a transition is scoped to the old
+    // booking version, so it cannot be attached to a later report.
+    const assertCurrentVersion = async () => {
+      if ((await currentVersion()) !== version) {
+        throw AppException.conflict('BOOKING_VERSION_CONFLICT', 'Công việc đã thay đổi');
       }
-      this.decodingReportPhoto = true;
-      try {
-        // Raw output forces a complete decode; one channel bounds the output buffer.
-        await sharp(bytes, {
-          animated: true,
-          failOn: 'warning',
-          limitInputPixels: REPORT_PHOTO_MAX_PIXELS,
-        })
-          .extractChannel(0)
-          .raw()
-          .toBuffer();
-      } catch {
-        throw invalidPhotos('Không thể mở ảnh. Vui lòng chọn ảnh hợp lệ tối đa 24 megapixel');
-      } finally {
-        this.decodingReportPhoto = false;
-      }
-      await this.storage.putOnce(objectKey, contentType, bytes);
-    });
+    };
+    await assertCurrentVersion();
+    this.storage.assertUploadSignature(objectKey, expiresAt, signature);
+    await this.storage.putOnce(objectKey, contentType, bytes);
+    await assertCurrentVersion();
   }
 
   private async requireReportPhotoAccess(
     tx: DbClient,
     technicianId: string,
     bookingId: string,
+    lock = true,
   ): Promise<number> {
-    const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx);
+    const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx, { lock });
     if (booking.technicianId !== technicianId) throw AppException.forbidden();
     if (booking.status !== 'IN_PROGRESS') {
       throw AppException.conflict(
