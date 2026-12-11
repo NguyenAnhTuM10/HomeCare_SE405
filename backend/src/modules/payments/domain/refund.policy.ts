@@ -1,4 +1,4 @@
-// Trừ phần E tương ứng với tỷ lệ hoàn tích lũy để các lần hoàn nhỏ không bị mất phần làm tròn.
+// Trừ phần thu nhập của KTV tương ứng với tỷ lệ hoàn tích lũy để các lần hoàn nhỏ không bị mất phần làm tròn.
 export function technicianRefundShare(
   grossEarning: number,
   paid: number,

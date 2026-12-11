@@ -28,7 +28,7 @@ export type RefundInput = z.input<typeof refundDecisionSchema> & {
 const REFUND_SUCCEEDED = 'refund.succeeded';
 
 @Injectable()
-export class PaymentsService {
+export class RefundService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly bookings: BookingQueryService,

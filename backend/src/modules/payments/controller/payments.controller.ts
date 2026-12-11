@@ -28,7 +28,7 @@ import { CashPaymentService } from '../service/cash-payment.service';
 import { EarningService } from '../service/earning.service';
 import { PaymentIpnService } from '../service/payment-ipn.service';
 import { PaymentService } from '../service/payment.service';
-import { PaymentsService } from '../service/payments.service';
+import { RefundService } from '../service/refund.service';
 
 @ApiTags('payments')
 @Controller('payments')
@@ -38,7 +38,7 @@ export class PaymentsController {
     private readonly ipn: PaymentIpnService,
     private readonly cash: CashPaymentService,
     private readonly earnings: EarningService,
-    private readonly refunds: PaymentsService,
+    private readonly refunds: RefundService,
   ) {}
 
   // CLAUDE.md quy tắc 5: Idempotency-Key theo khách giúp gửi lại lệnh tạo khi mất phản hồi.

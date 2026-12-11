@@ -27,20 +27,20 @@ import { EarningService } from './service/earning.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
 import { PaymentService } from './service/payment.service';
-import { PaymentsService } from './service/payments.service';
+import { RefundService } from './service/refund.service';
 import { RefundLedgerService } from './service/refund-ledger.service';
 
 @Module({
   imports: [BookingModule, CatalogModule],
   controllers: [PaymentsController],
-  exports: [PaymentsService],
+  exports: [RefundService],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,
     EarningService,
     PaymentRepository,
     PaymentService,
-    PaymentsService,
+    RefundService,
     RefundLedgerService,
     RefundRepository,
     PaymentIpnService,
