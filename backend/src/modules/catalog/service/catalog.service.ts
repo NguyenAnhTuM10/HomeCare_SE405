@@ -20,10 +20,13 @@ import {
 import { isVoucherRedeemable } from '../domain/catalog.policy';
 import { computeQuote, QuoteError } from '../domain/quote.calculator';
 
+// Luồng nghiệp vụ mục 10: DB cũ chưa seed hoa hồng vẫn tính thu nhập với mức mặc định 20%.
+const DEFAULT_COMMISSION_RATE_BP = 2_000;
+
 /**
  * Layer service của catalog (HC-17, HC-29, HC-33): CatalogController gọi các use case đọc và báo giá.
  * Booking gọi qua index.ts để báo giá, đọc tóm tắt một dịch vụ hoặc theo lô và giữ lượt voucher.
- * Service điều phối CatalogRepository, Policy và Mapper theo CLAUDE.md quy tắc 1.
+ * HC-57: payments đọc riêng hoa hồng. Service điều phối Repository, Policy và Mapper theo quy tắc 1.
  */
 @Injectable()
 export class CatalogService {
@@ -75,6 +78,14 @@ export class CatalogService {
   /** Fee/warranty inputs for the quote formula (HC-29). */
   async getPricingSettings(tx?: DbClient): Promise<PricingSettings> {
     return toPricingSettings(await this.repo.findSettings(tx));
+  }
+
+  // HC-57: hoa hồng chỉ ảnh hưởng thu nhập KTV, nên không thêm vào các khóa bắt buộc của báo giá.
+  async getCommissionRateBp(tx?: DbClient): Promise<number> {
+    const settings = await this.repo.findSettings(tx);
+    return (
+      settings.find(({ key }) => key === 'COMMISSION_RATE_BP')?.value ?? DEFAULT_COMMISSION_RATE_BP
+    );
   }
 
   // Chi tiết booking dùng thông tin catalog ngay cả khi dịch vụ không còn nhận đặt (HC-33).

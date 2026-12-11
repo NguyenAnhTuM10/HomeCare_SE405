@@ -144,14 +144,20 @@ Ticket nào **đã có người làm dở** thì người đó làm xong và mer
 | `/technicians`, `/technician-availability`, `/technician/me`, `/technician/dashboard`, `/technician/jobs`, `/technician/location` | 2   |
 | `/profile`, `/profile-options`, `/devices`, `/reminders`, `/dashboard`                                                            | 4   |
 
-## 10. Hiện trạng ngày 05/12
+## 10. Hiện trạng ngày 08/12
 
-- Backend trên `dev`: `identity` và `realtime` (HC-24, PR #27: Socket.IO gateway + Redis adapter) là thật. Schema Prisma đã có bảng nghiệp vụ nhưng chưa có API; chưa cài BullMQ, MinIO client, SDK Claude.
-- Đang mở: PR #33 (gói 4, HC-15 khung app + HC-16 khóa tạm), PR #35 (gói 2, HC-30 API thợ, chờ HC-18).
-- Mobile trên `dev`: Expo Router + NativeWind và một màn chờ; HC-15 đang ở PR #33.
+- Backend trên `dev`, đã có API thật:
+  - Gói 1: `catalog` (HC-17, báo giá HC-29), `booking` (state machine HC-18; tạo, chi tiết, danh sách HC-33; lịch bận cho HC-31), `payments` (cổng HC-36, tiền mặt HC-105), hàng đợi job HC-86, app `payment-sandbox` (HC-19, VietQR HC-80).
+  - Gói 2: `technician` (HC-30 danh sách job, HC-35 đổi trạng thái).
+  - Gói 3: `realtime` (HC-24), `support` (chat khách–thợ HC-45), `notifications` (HC-44).
+  - Gói 4: `identity` (đăng nhập, đăng ký). Chưa có module `profile`.
+- Đang mở: PR #33 (gói 4, HC-15 khung app + HC-16; vẫn nhắm `main`, cần đổi base sang `dev` và tách PR), PR #39 (gói 2, HC-31; xung đột, cần rebase và gọi `BookingQueryService.findTechnicianIdsWithOverlappingBookings`), PR HC-57 (gói 1, thu nhập KTV).
+- `POST /bookings` trả 503 cho đến khi HC-21 (gói 4) có `ProfileService.getOwnedAddress`: booking đọc địa chỉ qua `OwnedAddressPort`, chỉ cần thay adapter.
+- Mobile trên `dev`: vẫn chỉ có khung Expo Router + một màn chờ; mọi màn app (HC-34, HC-37, HC-38, HC-87, HC-91…) chờ HC-15.
 - Web admin: chỉ màn Người dùng là thật.
-- Quá mốc merge (mục 7): HC-15, HC-18, HC-17, HC-21, HC-33, HC-86.
-- CI trên `dev` và `main` xanh; `main` chưa có tag.
+- Còn trễ mốc (mục 7): HC-15, HC-21.
+- CI trên `dev` xanh. `main` có tag `v0.3.0` (release 05/12); release đợt 2 (HC-64) sẽ là `v0.4.0`.
+- Khi bật CD: thêm secret `VNPAY_HASH_SECRET` và biến `VNPAY_TMN_CODE`, `VNPAY_PAYMENT_URL`, `VNPAY_RETURN_URL` cho môi trường staging/production.
 
 ## 11. Sau MVP (làm khi xong phạm vi trên)
 
