@@ -30,6 +30,17 @@ export const envSchema = z
     DATABASE_URL: z.string().min(1),
     REDIS_URL: z.string().min(1),
 
+    S3_ENDPOINT: httpUrl.default('http://127.0.0.1:9000'),
+    S3_BUCKET: z.string().min(3).default('homecare-photos'),
+    S3_ACCESS_KEY: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
+    S3_SECRET_KEY: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
+
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
@@ -75,6 +86,20 @@ export const envSchema = z
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
+      if (!env.S3_ACCESS_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_ACCESS_KEY'],
+          message: 'Required in production',
+        });
+      }
+      if (!env.S3_SECRET_KEY || env.S3_SECRET_KEY === 'homecare-secret') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_SECRET_KEY'],
+          message: 'A non-development storage secret is required in production',
+        });
+      }
       if (env.JWT_ACCESS_SECRET.startsWith('dev-')) {
         ctx.addIssue({
           code: 'custom',
@@ -98,7 +123,12 @@ export const envSchema = z
         });
       }
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    S3_ACCESS_KEY: env.S3_ACCESS_KEY ?? 'homecare',
+    S3_SECRET_KEY: env.S3_SECRET_KEY ?? 'homecare-secret',
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 
