@@ -16,7 +16,9 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { CatalogSettingKey, PrismaClient, ServiceDomain } from '../src/generated/prisma/client';
 
-if (process.env.NODE_ENV === 'production') {
+// NODE_ENV covers the app processes; DEPLOY_ENV covers the migrator container on a server, which
+// runs without NODE_ENV (infra/docker-compose.prod.yml).
+if (process.env.NODE_ENV === 'production' || process.env.DEPLOY_ENV === 'production') {
   throw new Error('Refusing to seed a production database');
 }
 

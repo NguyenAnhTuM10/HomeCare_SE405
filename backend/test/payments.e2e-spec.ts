@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import {
+  mobilePaymentReturnUrl,
   paymentSucceededSchema,
   signVnpParams,
   verifyVnpSignature,
@@ -217,6 +218,51 @@ describe('Payments API (e2e)', () => {
     expect(await prisma.payment.count({ where: { bookingId: booking.id } })).toBe(0);
   });
 
+  it('restricts the latest payment for a booking to the owning customer', async () => {
+    const { id } = await seedBooking();
+    const route = `${PAYMENTS_PATH}/booking/${id}`;
+    const read = (token: string, path = route) =>
+      request(http).get(path).set('Authorization', `Bearer ${token}`);
+
+    await request(http).get(route).expect(401);
+    const forbidden = await read(technicianToken).expect(403);
+    expect(forbidden.body.code).toBe('FORBIDDEN');
+    const hidden = await read(otherToken).expect(404);
+    expect(hidden.body.code).toBe('NOT_FOUND');
+    const missing = await read(ownerToken, `${PAYMENTS_PATH}/booking/${randomUUID()}`).expect(404);
+    expect(missing.body.code).toBe('NOT_FOUND');
+    const invalid = await read(ownerToken, `${PAYMENTS_PATH}/booking/invalid`).expect(400);
+    expect(invalid.body.code).toBe('VALIDATION_FAILED');
+    await read(ownerToken).expect(200, { payment: null });
+
+    const created = await create(id);
+    const pending = await read(ownerToken).expect(200);
+    expect(pending.body.payment).toMatchObject({
+      bookingId: id,
+      paymentId: created.paymentId,
+      method: 'GATEWAY',
+      status: 'PENDING',
+      amount: TOTAL,
+    });
+    await ipn(callbackFor(created.paymentUrl));
+    const settled = await read(ownerToken).expect(200);
+    expect(settled.body.payment).toMatchObject({ status: 'SUCCEEDED', amount: TOTAL });
+  });
+
+  it('signs the fixed app return URL without accepting an arbitrary destination', async () => {
+    const { id } = await seedBooking();
+    const invalid = await post(id, { extra: { returnTo: 'https://example.test/' } }).expect(400);
+    expect(invalid.body.code).toBe('VALIDATION_FAILED');
+    const response = await post(id, { extra: { returnTo: 'MOBILE' } }).expect(201);
+    const url = new URL((response.body as CreatePaymentResponse).paymentUrl);
+    expect(url.searchParams.get('vnp_ReturnUrl')).toBe(mobilePaymentReturnUrl(id));
+    expect(
+      verifyVnpSignature(Object.fromEntries(url.searchParams), config.get('VNPAY_HASH_SECRET')),
+    ).toBe(true);
+    const payment = await get(response.body.paymentId).expect(200);
+    expect(payment.body.status).toBe('PENDING');
+  });
+
   // ADR-0009: đã làm xong và chưa trả tiền là điều kiện bắt buộc kể cả khi gọi API trực tiếp.
   it('refuses a booking before WORK_DONE and a booking already PAID', async () => {
     const inProgress = await seedBooking('IN_PROGRESS');
@@ -261,6 +307,30 @@ describe('Payments API (e2e)', () => {
   });
 
   // Chỉ chủ booking đọc kết quả sau returnUrl; 404 không phân biệt id thiếu và id thuộc khách khác.
+  it('reserves pending gateway refunds against the paid amount', async () => {
+    const admin = await seedActor('ADMIN');
+    const booking = await seedBooking();
+    const payment = await create(booking.id);
+    expect((await ipn(callbackFor(payment.paymentUrl))).body.RspCode).toBe('00');
+    await prisma.refund.create({
+      data: {
+        paymentId: payment.paymentId,
+        status: 'PENDING',
+        amount: TOTAL - 1,
+        reason: 'Awaiting gateway',
+      },
+    });
+
+    const response = await request(http)
+      .post(PAYMENTS_PATH + '/refunds')
+      .set('Authorization', 'Bearer ' + admin.token)
+      .set('Idempotency-Key', randomUUID())
+      .send({ bookingId: booking.id, amount: 2, reason: 'Partial refund' })
+      .expect(409);
+    expect(response.body.code).toBe('REFUND_AMOUNT_EXCEEDED');
+    expect(await prisma.refund.count({ where: { paymentId: payment.paymentId } })).toBe(1);
+  });
+
   it('returns the owner’s payment and hides it from another customer', async () => {
     const booking = await seedBooking();
     const payment = await create(booking.id);
@@ -790,6 +860,33 @@ describe('Payments API (e2e)', () => {
       (await postCash('collected', { bookingId }).expect(201)).body as CashPaymentResponse;
     const confirm = (bookingId: string, paid: boolean) =>
       postCash('confirm', { bookingId, paid }).expect(200);
+
+    it('issues one cash refund voucher and records one recovery across retries', async () => {
+      const admin = await seedActor('ADMIN');
+      const { id: bookingId } = await seedCashBooking();
+      const { paymentId } = await collect(bookingId);
+      await confirm(bookingId, true);
+      const refund = (token: string, key: string, amount: number) =>
+        request(http)
+          .post(PAYMENTS_PATH + '/refunds')
+          .set('Authorization', 'Bearer ' + token)
+          .set('Idempotency-Key', key)
+          .send({ bookingId, amount, reason: 'Service complaint' });
+
+      await refund(ownerToken, randomUUID(), TOTAL).expect(403);
+      const key = randomUUID();
+      const first = await refund(admin.token, key, TOTAL).expect(201);
+      expect(first.body).toMatchObject({ paymentId, destination: 'VOUCHER', amount: TOTAL });
+      expect(first.body.voucherCode).toEqual(expect.any(String));
+      const replay = await refund(admin.token, key, TOTAL).expect(201);
+      expect(replay.body).toEqual(first.body);
+      await refund(admin.token, randomUUID(), 1).expect(409);
+      expect(await prisma.refund.count({ where: { paymentId } })).toBe(1);
+      const entries = await prisma.technicianLedgerEntry.findMany({ where: { paymentId } });
+      expect(entries).toHaveLength(1);
+      expect(entries[0].kind).toBe('REFUND_RECOVERY');
+      expect(entries[0].amount).toBeLessThan(0);
+    });
 
     // AC1: role, phân công, body strict, key và trạng thái phải hợp lệ trước khi tạo giao dịch.
     it('requires the assigned technician, idempotency key, strict body and a payable booking', async () => {
