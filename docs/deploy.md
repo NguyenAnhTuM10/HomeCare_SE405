@@ -1,0 +1,64 @@
+# Triển khai HomeCare
+
+Staging lấy từ nhánh `dev` và production lấy từ `main`. Mỗi môi trường dùng một máy chủ, cơ sở dữ liệu và bộ secret riêng. Caddy cấp và gia hạn chứng chỉ HTTPS, chuyển yêu cầu qua Unix socket tới Nginx. Nginx phân phối yêu cầu tới các replica API. Worker, Postgres, Redis và kho ảnh nằm trong stack Compose.
+
+[CI](../.github/workflows/ci.yml) kiểm thử và đẩy ba image lên GHCR với tag `sha-<7 ký tự>`. Khi bật triển khai, CI gọi [CD](../.github/workflows/cd.yml) ngay trong lượt chạy đó. CD SSH tới máy chủ, xác nhận commit vẫn là đầu nhánh và dùng đúng ba image đã build. Compose chờ migration hoàn tất trước khi tạo các API replica mới.
+
+## Chuẩn bị staging
+
+1. Cấp máy chủ Linux có Bash, Git, Docker Engine và Docker Compose v2.24.4 trở lên. Tạo tài khoản SSH chuyên dùng, cấp quyền Docker và cho phép đọc repo. Clone repo vào `/opt/homecare` dưới tài khoản này. Nếu repo riêng tư, dùng deploy key chỉ đọc.
+2. Trỏ bản ghi DNS `A` hoặc `AAAA` của tên miền staging về IP máy chủ. Mở TCP 80 và 443 để cấp chứng chỉ và phục vụ HTTPS. Cho GitHub Actions kết nối SSH vào máy chủ. Nếu dùng HTTP/3, mở thêm UDP 443. Giữ bản ghi ở chế độ DNS-only nếu dùng Cloudflare.
+3. Tạo cặp khóa riêng cho GitHub Actions đăng nhập SSH. Đưa khóa công khai vào `authorized_keys` của tài khoản deploy. Lấy SHA256 fingerprint của khóa máy chủ qua phiên quản trị đã xác thực và đối chiếu với khóa mà SSH action sẽ sử dụng.
+4. Chuẩn bị SMTP thật và một địa chỉ người gửi đã xác thực. Triển khai [cổng thanh toán thử](../payment-sandbox/README.md) tại một URL HTTPS có thể mở từ điện thoại. Đặt `SANDBOX_IPN_URL=https://<DOMAIN>/api/v1/payments/vnpay/ipn` và dùng cùng mã merchant, khóa ký với API staging.
+
+## Cấu hình GitHub
+
+Trong **Settings → Environments → staging**, giữ chính sách chỉ cho phép nhánh `dev`. Điền các giá trị sau cho môi trường này. Production dùng các giá trị riêng và được duyệt theo quy định của môi trường `production`.
+
+| Secrets                  | Giá trị                                                      |
+| ------------------------ | ------------------------------------------------------------ |
+| `SSH_HOST`               | Tên máy hoặc địa chỉ IP                                      |
+| `SSH_USER`               | Tài khoản deploy                                             |
+| `SSH_PRIVATE_KEY`        | Khóa riêng của GitHub Actions                                |
+| `SSH_HOST_FINGERPRINT`   | Fingerprint máy chủ đã đối chiếu, dạng `SHA256:…`            |
+| `JWT_ACCESS_SECRET`      | Khóa riêng cho môi trường, tối thiểu 32 ký tự                |
+| `POSTGRES_PASSWORD`      | Ít nhất 32 ký tự hex, ví dụ sinh bằng `openssl rand -hex 32` |
+| `MINIO_ROOT_PASSWORD`    | Mật khẩu kho ảnh                                             |
+| `GRAFANA_ADMIN_PASSWORD` | Mật khẩu Grafana                                             |
+| `VNPAY_HASH_SECRET`      | Khóa ký cổng thử, trùng `SANDBOX_HASH_SECRET`                |
+| `SMTP_URL`               | URL đăng nhập dịch vụ SMTP, percent-encode phần mật khẩu     |
+
+| Variables            | Giá trị                                                          |
+| -------------------- | ---------------------------------------------------------------- |
+| `DOMAIN`             | Tên miền staging, chỉ hostname                                   |
+| `ACME_EMAIL`         | Email dùng khi đăng ký ACME                                      |
+| `MINIO_ROOT_USER`    | Tài khoản kho ảnh                                                |
+| `VNPAY_TMN_CODE`     | Mã merchant, trùng `SANDBOX_TMN_CODE`                            |
+| `VNPAY_PAYMENT_URL`  | URL của cổng thử, kết thúc bằng `/paymentv2/vpcpay.html`         |
+| `VNPAY_RETURN_URL`   | URL HTTPS nhận người dùng sau thanh toán                         |
+| `PASSWORD_RESET_URL` | URL HTTPS của trang nhận token đặt lại mật khẩu                  |
+| `MAIL_FROM`          | Địa chỉ gửi đã xác thực, ví dụ `HomeCare <no-reply@example.com>` |
+
+Các giá trị ghi vào file Compose trên máy chủ phải nằm trên một dòng và không chứa dấu nháy đơn. Sau khi chuẩn bị xong máy chủ và môi trường, đặt biến **repository** `STAGING_HTTPS_DEPLOY_ENABLED=true`. Giữ biến cũ `STAGING_DEPLOY_ENABLED` ở trạng thái tắt để workflow trên `main` trước bản phát hành không chạy song song. Biến bật production là `DEPLOY_ENABLED`.
+
+## Kiểm thử sau triển khai
+
+1. Merge vào `dev` và kiểm tra CI chạy tiếp job deploy. Có thể chạy lại từ **Actions → CI → Run workflow**, chọn nhánh `dev` và bật tùy chọn `deploy`.
+2. Mở `https://<DOMAIN>/lb-health` và xác nhận HTTP 200 qua HTTPS. Gọi `https://<DOMAIN>/api/v1/auth/me` khi chưa đăng nhập và xác nhận HTTP 401.
+3. Đặt `EXPO_PUBLIC_API_URL=https://<DOMAIN>/api/v1` trước khi khởi động Expo hoặc tạo bản build mobile. Thử đăng nhập tài khoản staging trên điện thoại qua mạng ngoài Wi-Fi nội bộ.
+4. Chạy một checkout thử từ điện thoại và xác nhận giao dịch đã cập nhật qua IPN. Thử gửi email thật và thông báo Expo trên điện thoại bằng tài khoản staging của nhóm.
+
+## Vận hành
+
+CD lưu cấu hình Compose vào file `infra/.env.server` sau khi các container sẵn sàng. File có quyền 600 và được Git bỏ qua. Trên máy chủ, dùng các lệnh sau:
+
+```bash
+cd /opt/homecare
+alias hc='docker compose --env-file infra/.env.server -f infra/docker-compose.yml -f infra/docker-compose.stack.yml -f infra/docker-compose.prod.yml --profile stack'
+hc ps
+hc logs --tail 50 api worker caddy
+```
+
+Có thể seed tài khoản thử bằng `hc run --rm` với service `migrate`. Truyền các biến `SEED_*` dành riêng cho staging. Migrator từ chối seed trên production. Giữ volume `caddydata` để tái sử dụng chứng chỉ TLS. Khi đổi mật khẩu Postgres, cập nhật mật khẩu trong cơ sở dữ liệu trước khi đổi secret và chạy lại CD.
+
+API replica sẽ khởi động lại khi image thay đổi. Giữ migration tương thích với bản đang chạy và sao lưu dữ liệu trước các migration cần phục hồi. Để quay lui phiên bản ứng dụng, revert thay đổi qua PR trên nhánh môi trường rồi chạy pipeline bình thường.

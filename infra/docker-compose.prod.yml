@@ -1,0 +1,88 @@
+# Staging/production overlay. Caddy is the only service with public ports.
+x-server-env: &server-env
+  CORS_ORIGINS: https://${DOMAIN:?DOMAIN is required}
+  DATABASE_URL: postgresql://homecare:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/homecare?schema=public
+  S3_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
+  S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+  VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:?VNPAY_HASH_SECRET is required}
+  VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:?VNPAY_TMN_CODE is required}
+  VNPAY_PAYMENT_URL: ${VNPAY_PAYMENT_URL:?VNPAY_PAYMENT_URL is required}
+  VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:?VNPAY_RETURN_URL is required}
+  PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:?PASSWORD_RESET_URL is required}
+  SMTP_URL: ${SMTP_URL:?SMTP_URL is required}
+  MAIL_FROM: ${MAIL_FROM:?MAIL_FROM is required}
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes: !override
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    restart: unless-stopped
+
+  mailpit:
+    profiles: !override [dev]
+
+  minio:
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+    restart: unless-stopped
+
+  minio-init:
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+
+  migrate:
+    environment:
+      DATABASE_URL: postgresql://homecare:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/homecare?schema=public
+      DEPLOY_ENV: ${DEPLOY_ENV:?DEPLOY_ENV is required}
+
+  api:
+    environment: *server-env
+
+  worker:
+    environment: *server-env
+
+  edge:
+    ports: !reset []
+    volumes:
+      - edge-socket:/run/homecare
+
+  caddy:
+    profiles: [stack]
+    image: caddy:2.10-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is required}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required}
+    networks: [tls]
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - edge-socket:/run/homecare:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      edge: { condition: service_healthy }
+    restart: unless-stopped
+
+  grafana:
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required}
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+
+networks:
+  tls:
+
+volumes:
+  caddydata:
+  caddyconfig:
+  edge-socket:

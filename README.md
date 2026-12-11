@@ -205,6 +205,8 @@ k6 run tests/load/auth-smoke.js
 
 Mỗi response có header `x-served-by` cho biết replica nào đã xử lý.
 
+Deploy lên server thật (HTTPS, CD qua SSH): [docs/deploy.md](docs/deploy.md).
+
 ## Làm việc với Claude Code
 
 Repo đã khai báo sẵn plugin trong `.claude/settings.json`. Khi mở repo và chọn tin cậy thư mục, Claude Code sẽ hỏi cài các plugin sau:

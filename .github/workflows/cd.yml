@@ -1,98 +1,89 @@
 name: CD
 
-# Continuous delivery of the docker compose stack (Nginx LB + N API replicas) over SSH.
-#   push to dev  -> CI green -> deploy to the `staging` environment    (test here before release)
-#   push to main -> CI green -> deploy to the `production` environment (protect it with a required reviewer)
-#
-# Both are disabled until the team sets repository variables:
-#   STAGING_DEPLOY_ENABLED=true     and/or     DEPLOY_ENABLED=true
-# Each GitHub environment (`staging`, `production`) holds its OWN secrets, so staging runs on its own server:
-#   SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, JWT_ACCESS_SECRET, VNPAY_HASH_SECRET,
-#   POSTGRES_PASSWORD (URL-safe, e.g. `openssl rand -hex 24`), MINIO_ROOT_PASSWORD, GRAFANA_ADMIN_PASSWORD.
-# Set repository variable MINIO_ROOT_USER to the storage account used by the stack.
-# Only the Nginx edge (port 8080) is public; data stores and dashboards bind to 127.0.0.1.
-
+# Called from CI at the same commit after verification and image publishing.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main, dev]
-  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  packages: read
 
 concurrency:
-  group: deploy-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   deploy:
-    # Only CI runs triggered by a push (a merge) deploy; CI runs for pull requests never do.
-    if: >-
-      (github.event_name == 'workflow_dispatch' ||
-        (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')) &&
-      (
-        ((github.event.workflow_run.head_branch || github.ref_name) == 'main' && vars.DEPLOY_ENABLED == 'true') ||
-        ((github.event.workflow_run.head_branch || github.ref_name) == 'dev' && vars.STAGING_DEPLOY_ENABLED == 'true')
-      )
     runs-on: ubuntu-latest
-    environment: ${{ (github.event.workflow_run.head_branch || github.ref_name) == 'main' && 'production' || 'staging' }}
+    timeout-minutes: 25
+    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
     steps:
-      - name: Resolve branch and image tags
-        id: tags
+      - name: Check deployment settings
         env:
-          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-          BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
-          OWNER: ${{ github.repository_owner }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST_FINGERPRINT: ${{ secrets.SSH_HOST_FINGERPRINT }}
+          DOMAIN: ${{ vars.DOMAIN }}
+          ACME_EMAIL: ${{ vars.ACME_EMAIL }}
         run: |
-          short="${SHA::7}"
-          registry="ghcr.io/${OWNER,,}"
-          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
-          echo "api=${registry}/homecare-api:sha-${short}" >> "$GITHUB_OUTPUT"
-          echo "migrator=${registry}/homecare-api-migrator:sha-${short}" >> "$GITHUB_OUTPUT"
-          echo "edge=${registry}/homecare-edge:sha-${short}" >> "$GITHUB_OUTPUT"
+          for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_HOST_FINGERPRINT DOMAIN ACME_EMAIL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is required (docs/deploy.md)"
+              exit 1
+            fi
+          done
 
-      - name: Rolling update over SSH
+      - name: Deploy over SSH
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
-          DEPLOY_BRANCH: ${{ steps.tags.outputs.branch }}
-          API_IMAGE: ${{ steps.tags.outputs.api }}
-          MIGRATOR_IMAGE: ${{ steps.tags.outputs.migrator }}
-          EDGE_IMAGE: ${{ steps.tags.outputs.edge }}
+          DEPLOY_SHA: ${{ github.sha }}
+          DEPLOY_BRANCH: ${{ github.ref_name }}
+          DEPLOY_ENV: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOMAIN: ${{ vars.DOMAIN }}
+          ACME_EMAIL: ${{ vars.ACME_EMAIL }}
           JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
-          # HC-36: khóa HMAC lấy từ secret, địa chỉ sandbox và merchant lấy từ cấu hình môi trường.
-          VNPAY_HASH_SECRET: ${{ secrets.VNPAY_HASH_SECRET }}
-          VNPAY_TMN_CODE: ${{ vars.VNPAY_TMN_CODE }}
-          VNPAY_PAYMENT_URL: ${{ vars.VNPAY_PAYMENT_URL }}
-          VNPAY_RETURN_URL: ${{ vars.VNPAY_RETURN_URL }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           MINIO_ROOT_USER: ${{ vars.MINIO_ROOT_USER }}
           MINIO_ROOT_PASSWORD: ${{ secrets.MINIO_ROOT_PASSWORD }}
           GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+          VNPAY_HASH_SECRET: ${{ secrets.VNPAY_HASH_SECRET }}
+          VNPAY_TMN_CODE: ${{ vars.VNPAY_TMN_CODE }}
+          VNPAY_PAYMENT_URL: ${{ vars.VNPAY_PAYMENT_URL }}
+          VNPAY_RETURN_URL: ${{ vars.VNPAY_RETURN_URL }}
+          PASSWORD_RESET_URL: ${{ vars.PASSWORD_RESET_URL }}
+          SMTP_URL: ${{ secrets.SMTP_URL }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          envs: DEPLOY_BRANCH,API_IMAGE,MIGRATOR_IMAGE,EDGE_IMAGE,JWT_ACCESS_SECRET,VNPAY_HASH_SECRET,VNPAY_TMN_CODE,VNPAY_PAYMENT_URL,VNPAY_RETURN_URL,POSTGRES_PASSWORD,MINIO_ROOT_USER,MINIO_ROOT_PASSWORD,GRAFANA_ADMIN_PASSWORD
+          fingerprint: ${{ secrets.SSH_HOST_FINGERPRINT }}
+          command_timeout: 15m
+          envs: DEPLOY_SHA,DEPLOY_BRANCH,DEPLOY_ENV,REPOSITORY_OWNER,GHCR_USER,GHCR_TOKEN,DOMAIN,ACME_EMAIL,JWT_ACCESS_SECRET,POSTGRES_PASSWORD,MINIO_ROOT_USER,MINIO_ROOT_PASSWORD,GRAFANA_ADMIN_PASSWORD,VNPAY_HASH_SECRET,VNPAY_TMN_CODE,VNPAY_PAYMENT_URL,VNPAY_RETURN_URL,PASSWORD_RESET_URL,SMTP_URL,MAIL_FROM
           script: |
             set -euo pipefail
-            # Never fall back to the local-demo defaults baked into the compose files
-            : "${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET secret is missing}"
-            # HC-36: dừng trước khi cập nhật container nếu chưa có cấu hình thanh toán bắt buộc.
-            : "${VNPAY_HASH_SECRET:?VNPAY_HASH_SECRET secret is missing}"
-            : "${VNPAY_TMN_CODE:?VNPAY_TMN_CODE variable is missing}"
-            : "${VNPAY_PAYMENT_URL:?VNPAY_PAYMENT_URL variable is missing}"
-            : "${VNPAY_RETURN_URL:?VNPAY_RETURN_URL variable is missing}"
-            : "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD secret is missing}"
-            : "${MINIO_ROOT_USER:?MINIO_ROOT_USER variable is missing}"
-            : "${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD secret is missing}"
-            : "${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD secret is missing}"
             cd /opt/homecare
-            git fetch --depth 1 origin "$DEPLOY_BRANCH" && git reset --hard "origin/$DEPLOY_BRANCH"
-            compose="docker compose -f infra/docker-compose.yml -f infra/docker-compose.stack.yml --profile stack"
-            $compose pull migrate api worker edge
-            $compose pull minio
-            $compose build minio-init
-            # Migrations first. They must be backward compatible with the version still running
-            # (expand -> migrate -> contract), because old replicas keep serving during the rollout.
-            $compose run --rm migrate
-            $compose up -d --no-build --remove-orphans
-            docker image prune -f
+            git fetch --depth 1 origin "refs/heads/$DEPLOY_BRANCH"
+            if [ "$(git rev-parse FETCH_HEAD)" != "$DEPLOY_SHA" ]; then
+              echo "The branch moved while CI was running. Deploy the current head." >&2
+              exit 1
+            fi
+            git checkout --force --detach "$DEPLOY_SHA"
+            bash infra/scripts/deploy.sh
+
+      - name: Verify public HTTPS and the API
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
+        run: |
+          curl --fail --silent --show-error --retry 12 --retry-all-errors \
+            --retry-delay 5 --max-time 10 "https://$DOMAIN/lb-health" >/dev/null
+          status="$(curl --silent --show-error --max-time 10 --output /dev/null \
+            --write-out '%{http_code}' "https://$DOMAIN/api/v1/auth/me")"
+          if [ "$status" != 401 ]; then
+            echo "::error::Expected HTTP 401 from the protected API route, received $status"
+            exit 1
+          fi
