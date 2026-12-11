@@ -32,7 +32,7 @@ const definitions: readonly PaymentMethodDefinition[] = [
     accountLabel: () => 'MoMo',
     accountValue: 'Chưa liên kết ví',
     referencePrefix: 'WALLET',
-    fee: 2_500,
+    fee: 0,
   },
   {
     id: 'bank',

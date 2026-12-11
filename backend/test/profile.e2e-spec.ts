@@ -129,7 +129,7 @@ describe('Profile (e2e)', () => {
     const changedPhone = await request(http)
       .put(`${API}/profile`)
       .set(auth(first.token))
-      .send({ name: 'Tên Khác', phone: takenPhone })
+      .send({ name: 'Tên Khác', phone: takenPhone.replace(/^0/, '+84') })
       .expect(409);
     expect(changedPhone.body.code).toBe('PROFILE_PHONE_TAKEN');
   });

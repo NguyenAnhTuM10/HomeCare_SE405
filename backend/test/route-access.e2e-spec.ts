@@ -29,6 +29,9 @@ export const PUBLIC_ROUTES: readonly string[] = [
   'POST /auth/register',
   'POST /auth/login',
   'POST /auth/refresh',
+  // HC-22: quên/đặt lại mật khẩu — người dùng chưa đăng nhập được nên phải @Public.
+  'POST /auth/forgot-password',
+  'POST /auth/reset-password',
   // HC-36: sandbox gọi server-to-server, PaymentProvider kiểm chữ ký HMAC theo ADR-0003.
   'GET /payments/vnpay/ipn',
 ];

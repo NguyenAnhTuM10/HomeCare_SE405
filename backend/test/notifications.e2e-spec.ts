@@ -20,8 +20,15 @@ import { OutboxRelay } from '../src/common/outbox/outbox.relay';
 import { OutboxService } from '../src/common/outbox/outbox.service';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import type { Prisma } from '../src/generated/prisma/client';
+import { MailService, type OutgoingMail } from '../src/infra/mail';
 import { NotificationsService } from '../src/modules/notifications';
+import {
+  ExpoPushClient,
+  type PushMessage,
+  type PushTicket,
+} from '../src/modules/notifications/client/expo-push.client';
 import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
+import { NotificationRepository } from '../src/modules/notifications/repository/notification.repository';
 import { WorkerModule } from '../src/worker.module';
 
 const API = '/api/v1';
@@ -38,6 +45,10 @@ describe('Notifications (e2e)', () => {
   let relay: OutboxRelay;
   let dispatcher: NotificationDispatcher;
   const sockets: Socket[] = [];
+  // Fakes for the outside world: nothing reaches Expo or an SMTP server
+  const mails: OutgoingMail[] = [];
+  const pushes: PushMessage[] = [];
+  let pushTicket: (message: PushMessage) => PushTicket = () => ({ status: 'ok', id: randomUUID() });
 
   beforeAll(async () => {
     const apiRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -48,7 +59,17 @@ describe('Notifications (e2e)', () => {
     url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
     prisma = app.get(PrismaService);
 
-    worker = await Test.createTestingModule({ imports: [WorkerModule] }).compile();
+    worker = await Test.createTestingModule({ imports: [WorkerModule] })
+      .overrideProvider(MailService)
+      .useValue({ send: (mail: OutgoingMail) => Promise.resolve(void mails.push(mail)) })
+      .overrideProvider(ExpoPushClient)
+      .useValue({
+        send: (messages: PushMessage[]) => {
+          pushes.push(...messages);
+          return Promise.resolve(messages.map((message) => pushTicket(message)));
+        },
+      })
+      .compile();
     await worker.init();
     relay = worker.get(OutboxRelay);
     dispatcher = worker.get(NotificationDispatcher);
@@ -59,6 +80,7 @@ describe('Notifications (e2e)', () => {
 
   afterEach(() => {
     sockets.splice(0).forEach((socket) => socket.disconnect());
+    pushTicket = () => ({ status: 'ok', id: randomUUID() });
   });
 
   afterAll(async () => {
@@ -147,9 +169,19 @@ describe('Notifications (e2e)', () => {
     const page = await list(user.token);
     expect(page).toMatchObject({ page: 1, pageSize: 20, total: 1, items: [event] });
     expect(await unread(user.token)).toBe(1);
-    await expect(
-      prisma.notificationDelivery.findFirst({ where: { notificationId: event.id } }),
-    ).resolves.toMatchObject({ channel: 'REALTIME', status: 'SENT', attempts: 1 });
+    const deliveries = await prisma.notificationDelivery.findMany({
+      where: { notificationId: event.id },
+      orderBy: { channel: 'asc' },
+    });
+    expect(deliveries).toMatchObject([
+      { channel: 'REALTIME', status: 'SENT', attempts: 1 },
+      { channel: 'EMAIL', status: 'SENT', attempts: 1 },
+    ]);
+    expect(mails).toContainEqual({
+      to: user.email,
+      subject: 'Chào mừng đến với HomeCare',
+      text: 'Xin chào Người Dùng Test, tài khoản của bạn đã sẵn sàng.',
+    });
   });
 
   it('marks as read only for the owner, keeping the first read time', async () => {
@@ -311,5 +343,161 @@ describe('Notifications (e2e)', () => {
     expect(await rows()).toHaveLength(1);
     await call('delete', '/push-token', second).expect(204);
     expect(await rows()).toHaveLength(0);
+  });
+
+  // ---------- PR 2: push and email ----------
+
+  /** A second signed-in device of the same user */
+  const signIn = async (email: string) => {
+    const res = await request(http)
+      .post(`${API}/auth/login`)
+      .set('x-client-type', 'mobile')
+      .send({ identifier: email, password: PASSWORD })
+      .expect(200);
+    return (res.body as AuthResponse).accessToken;
+  };
+
+  const deliveriesOf = async (userId: string, type: string) =>
+    (
+      await prisma.notificationDelivery.findMany({
+        where: { notification: { userId, type } },
+        orderBy: [{ createdAt: 'asc' }, { channel: 'asc' }],
+      })
+    ).map(({ channel, status }) => ({ channel, status }));
+
+  const enRoute = (customerId: string) =>
+    bookingStatusChangedSchema.parse({
+      bookingId: randomUUID(),
+      from: 'ASSIGNED',
+      to: 'EN_ROUTE',
+      actorId: null,
+      actorRole: 'SYSTEM',
+      version: 3,
+      technicianId: null,
+      customerId,
+    });
+
+  it('pushes only to devices still signed in and forgets the others', async () => {
+    const customer = await register();
+    const tablet = await signIn(customer.email);
+    const phoneToken = `ExponentPushToken[${unique()}]`;
+    const tabletToken = `ExponentPushToken[${unique()}]`;
+    await call('put', '/push-token', customer.token).send({ token: phoneToken }).expect(204);
+    await call('put', '/push-token', tablet).send({ token: tabletToken }).expect(204);
+    await request(http)
+      .post(`${API}/auth/logout`)
+      .auth(customer.token, { type: 'bearer' })
+      .expect(204);
+    await drain();
+
+    await emit('booking.status_changed', enRoute(customer.id));
+    await drain();
+
+    const sent = pushes.filter((p) => [phoneToken, tabletToken].includes(p.to));
+    expect(sent).toEqual([
+      {
+        to: tabletToken,
+        title: 'Kỹ thuật viên đang đến',
+        body: 'Kỹ thuật viên đang trên đường đến chỗ bạn.',
+        data: expect.objectContaining({ type: 'booking.status_changed', status: 'EN_ROUTE' }),
+      },
+    ]);
+    const [notification] = (await list(tablet)).items;
+    expect(sent[0]!.data.notificationId).toBe(notification!.id);
+    expect(
+      (await prisma.pushToken.findMany({ where: { userId: customer.id } })).map((t) => t.token),
+    ).toEqual([tabletToken]);
+    expect(await deliveriesOf(customer.id, 'booking.status_changed')).toEqual([
+      { channel: 'REALTIME', status: 'SENT' },
+      { channel: 'PUSH', status: 'SENT' },
+    ]);
+  });
+
+  it('skips the push when no device is registered or Expo no longer knows it', async () => {
+    const customer = await register();
+    await emit('booking.status_changed', enRoute(customer.id));
+    await drain();
+
+    const token = `ExponentPushToken[${unique()}]`;
+    await call('put', '/push-token', customer.token).send({ token }).expect(204);
+    pushTicket = (message) =>
+      message.to === token
+        ? { status: 'error', message: 'gone', details: { error: 'DeviceNotRegistered' } }
+        : { status: 'ok', id: randomUUID() };
+    await emit('booking.status_changed', enRoute(customer.id));
+    await drain();
+
+    expect(await deliveriesOf(customer.id, 'booking.status_changed')).toEqual([
+      { channel: 'REALTIME', status: 'SENT' },
+      { channel: 'PUSH', status: 'SKIPPED' },
+      { channel: 'REALTIME', status: 'SENT' },
+      { channel: 'PUSH', status: 'SKIPPED' },
+    ]);
+    expect(await prisma.pushToken.count({ where: { userId: customer.id } })).toBe(0);
+  });
+
+  it('keeps a switched-off kind in the in-app list without push', async () => {
+    const user = await register();
+    const service = app.get(NotificationsService);
+    const quote = () =>
+      service.send(user.id, 'booking.quote_proposed', { bookingId: randomUUID() });
+    const preferences = { visitReminder: true, quote: false, maintenanceDue: true };
+
+    await call('put', '/preferences', user.token).send(preferences).expect(200);
+    await quote();
+    await call('put', '/preferences', user.token)
+      .send({ ...preferences, quote: true })
+      .expect(200);
+    await quote();
+
+    const deliveries = await prisma.notification.findMany({
+      where: { userId: user.id, type: 'booking.quote_proposed' },
+      orderBy: { createdAt: 'asc' },
+      select: { deliveries: { select: { channel: true }, orderBy: { channel: 'asc' } } },
+    });
+    expect(deliveries.map((n) => n.deliveries.map((d) => d.channel))).toEqual([
+      ['REALTIME'],
+      ['REALTIME', 'PUSH'],
+    ]);
+    // Both still in the in-app list
+    expect(
+      (await list(user.token)).items.filter((n) => n.type === 'booking.quote_proposed'),
+    ).toHaveLength(2);
+  });
+
+  it('drops the result of an attempt whose claim ran out, so it cannot overwrite the newer one', async () => {
+    await drain();
+    const user = await register();
+    await relay.tick();
+    const repository = worker.get(NotificationRepository);
+    const claim = async () => {
+      const [claimed] = await repository.claimDueDeliveries('EMAIL', 5, 60);
+      if (!claimed) throw new Error('No email delivery is due');
+      return claimed;
+    };
+
+    const first = await claim();
+    expect(first.notification.userId).toBe(user.id);
+    expect(first.attempts).toBe(1);
+    // The lease runs out while the first worker is still sending: another worker claims it again
+    await prisma.notificationDelivery.update({
+      where: { id: first.id },
+      data: { nextAttemptAt: new Date(0) },
+    });
+    const second = await claim();
+    expect([second.id, second.attempts]).toEqual([first.id, 2]);
+    await expect(repository.markDeliverySent(second.id, second.attempts)).resolves.toBe(true);
+
+    // The first worker finishes late, with a failure and with a success: neither is recorded
+    await expect(
+      repository.markDeliveryFailed(first.id, first.attempts, 'PENDING', new Date(), 'late'),
+    ).resolves.toBe(false);
+    await expect(repository.markDeliverySent(first.id, first.attempts)).resolves.toBe(false);
+    expect(
+      await prisma.notificationDelivery.findUnique({
+        where: { id: first.id },
+        select: { status: true, attempts: true, lastError: true },
+      }),
+    ).toEqual({ status: 'SENT', attempts: 2, lastError: null });
   });
 });

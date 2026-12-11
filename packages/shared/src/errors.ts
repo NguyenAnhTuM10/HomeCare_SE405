@@ -27,6 +27,9 @@ export const ErrorCode = {
   // HC-21: đổi email/SĐT phải qua luồng xác minh của identity, không sửa từ màn hồ sơ.
   PROFILE_EMAIL_IMMUTABLE: 'PROFILE_EMAIL_IMMUTABLE',
   PROFILE_PHONE_TAKEN: 'PROFILE_PHONE_TAKEN',
+  // HC-22: liên kết đặt lại đã hết hạn/đã dùng/không tồn tại, hoặc mật khẩu hiện tại sai.
+  AUTH_RESET_TOKEN_INVALID: 'AUTH_RESET_TOKEN_INVALID',
+  AUTH_CURRENT_PASSWORD_INVALID: 'AUTH_CURRENT_PASSWORD_INVALID',
 
   CATALOG_SERVICE_NOT_FOUND: 'CATALOG_SERVICE_NOT_FOUND',
   // Báo giá (HC-29): voucher không dùng được / lựa chọn add-on, mức khẩn sai / nhóm dịch vụ chưa có công thức giá.

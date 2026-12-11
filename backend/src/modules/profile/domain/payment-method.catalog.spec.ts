@@ -20,6 +20,6 @@ describe('payment method catalog', () => {
 
   it('giữ phí ví điện tử do server quy định', () => {
     const wallet = buildPaymentMethods('A').find((method) => method.id === 'wallet');
-    expect(wallet?.fee).toBe(2_500);
+    expect(wallet?.fee).toBe(0);
   });
 });

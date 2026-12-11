@@ -3,6 +3,8 @@
  *   import { CurrentUser, Roles, AuthenticatedUser } from '../identity';
  */
 export { IdentityModule } from './identity.module';
+export { UserDirectoryModule } from './user-directory.module';
+export { UserDirectoryService, type UserContact } from './user-directory.service';
 export { JwtAuthGuard } from './guards/jwt-auth.guard';
 export { RolesGuard } from './guards/roles.guard';
 export { TokenService } from './token.service';

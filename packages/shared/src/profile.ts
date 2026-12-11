@@ -1,21 +1,17 @@
 import { z } from 'zod';
+import { phoneSchema } from './auth';
 
 /**
  * HC-21: hợp đồng của module profile. Web đang chạy mock nên các trường trả về giữ đúng dạng mock
  * (`name`, `phone`, `email`, `address`, `updatedAt`) để màn hồ sơ không phải đổi; app dùng cùng hợp đồng này.
  */
 
-const phone = z
-  .string()
-  .trim()
-  .regex(/^(0|\+84)\d{9}$/, 'Số điện thoại không hợp lệ');
-
 /** PUT /profile — client chỉ sửa tên, số điện thoại; email thuộc identity nên không đổi ở đây. */
 export const profileUpdateSchema = z
   .object({
     name: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
     // Biểu mẫu cũ gửi chuỗi rỗng khi người dùng xoá số điện thoại.
-    phone: z.union([z.literal(''), phone]).optional(),
+    phone: z.union([z.literal(''), phoneSchema]).optional(),
     // Giữ trong hợp đồng để màn cũ gửi lại nguyên object; server từ chối nếu khác email hiện tại.
     email: z
       .string()
