@@ -24,15 +24,17 @@ export const loginSchema = z
   .strict();
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^(0|\+84)\d{9}$/, 'Số điện thoại không hợp lệ')
+  .transform((value) => value.replace(/^\+84/, '0'));
+
 export const registerSchema = z
   .object({
     fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
     email,
-    phone: z
-      .string()
-      .trim()
-      .regex(/^(0|\+84)\d{9}$/, 'Số điện thoại không hợp lệ')
-      .optional(),
+    phone: phoneSchema.optional(),
     password: passwordSchema,
   })
   .strict();

@@ -24,6 +24,9 @@ export const ErrorCode = {
   AUTH_ACCOUNT_LOCKED: 'AUTH_ACCOUNT_LOCKED',
   AUTH_REFRESH_INVALID: 'AUTH_REFRESH_INVALID',
   AUTH_REFRESH_REUSED: 'AUTH_REFRESH_REUSED',
+  // HC-21: đổi email/SĐT phải qua luồng xác minh của identity, không sửa từ màn hồ sơ.
+  PROFILE_EMAIL_IMMUTABLE: 'PROFILE_EMAIL_IMMUTABLE',
+  PROFILE_PHONE_TAKEN: 'PROFILE_PHONE_TAKEN',
   // HC-22: liên kết đặt lại đã hết hạn/đã dùng/không tồn tại, hoặc mật khẩu hiện tại sai.
   AUTH_RESET_TOKEN_INVALID: 'AUTH_RESET_TOKEN_INVALID',
   AUTH_CURRENT_PASSWORD_INVALID: 'AUTH_CURRENT_PASSWORD_INVALID',

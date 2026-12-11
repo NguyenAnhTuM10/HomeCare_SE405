@@ -1,0 +1,7 @@
+/**
+ * Public API of the profile module. Other modules import ONLY from here (CLAUDE.md quy tắc 1):
+ *   import { ProfileService } from '../profile';
+ */
+export { ProfileModule } from './profile.module';
+export { ProfileService } from './service/profile.service';
+export type { OwnedAddressSnapshot } from './service/profile.service';
