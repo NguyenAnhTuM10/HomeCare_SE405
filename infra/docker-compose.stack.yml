@@ -25,6 +25,9 @@ x-api-env: &api-env
   VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8080/}
   # Browsers treat http://localhost as a secure context, so Secure cookies still work in the demo
   COOKIE_SECURE: 'true'
+  # HC-44: the demo stack sends email to Mailpit (UI http://localhost:8025); real deploys set an SMTP server
+  SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+  MAIL_FROM: ${MAIL_FROM:-HomeCare <no-reply@homecare.local>}
 
 services:
   migrate:

@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { NotificationPreferences } from '@homecare/shared';
-import { PrismaService } from '../../../common/prisma/prisma.service';
+import { DbClient, PrismaService } from '../../../common/prisma/prisma.service';
+
+/** One signed-in device that registered for push */
+export interface PushTarget {
+  sessionId: string;
+  token: string;
+}
 
 const preferenceSelect = { visitReminder: true, quote: true, maintenanceDue: true } as const;
 
@@ -9,8 +15,11 @@ const preferenceSelect = { visitReminder: true, quote: true, maintenanceDue: tru
 export class NotificationSettingsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  findPreferences(userId: string): Promise<NotificationPreferences | null> {
-    return this.prisma.notificationPreference.findUnique({
+  findPreferences(
+    userId: string,
+    tx: DbClient = this.prisma,
+  ): Promise<NotificationPreferences | null> {
+    return tx.notificationPreference.findUnique({
       where: { userId },
       select: preferenceSelect,
     });
@@ -42,5 +51,19 @@ export class NotificationSettingsRepository {
 
   async deletePushToken(sessionId: string): Promise<void> {
     await this.prisma.pushToken.deleteMany({ where: { sessionId } });
+  }
+
+  findPushTokens(userId: string): Promise<PushTarget[]> {
+    return this.prisma.pushToken.findMany({
+      where: { userId },
+      select: { sessionId: true, token: true },
+    });
+  }
+
+  /** By token value, so a token re-registered by another session in the meantime is not touched. */
+  async deletePushTokens(tokens: PushTarget[]): Promise<void> {
+    await this.prisma.pushToken.deleteMany({
+      where: { OR: tokens.map(({ sessionId, token }) => ({ sessionId, token })) },
+    });
   }
 }
