@@ -201,7 +201,7 @@ export class EarningService {
         },
         tx,
       );
-      if (!held) await this.release(entry, 'DISPUTE_RESOLVED', tx);
+      if (!held && entry.kind === 'EARNING') await this.release(entry, 'DISPUTE_RESOLVED', tx);
     }
   }
 
@@ -216,12 +216,15 @@ export class EarningService {
     const releasedAt = new Date();
     if (!canReleaseEarning(entry, releasedAt, reason)) return entry;
     const released = await this.ledger.markAvailable(entry.id, releasedAt, tx);
+    const adjustment = entry.paymentId
+      ? await this.ledger.releasePendingRecoveries(entry.bookingId, entry.paymentId, releasedAt, tx)
+      : 0;
     const payload = earningReleasedSchema.parse({
       entryId: entry.id,
       technicianId: entry.technicianId,
       bookingId: entry.bookingId,
       paymentId: entry.paymentId,
-      amount: entry.amount,
+      amount: entry.amount + adjustment,
       releasedAt: releasedAt.toISOString(),
     });
     await this.audit.record(

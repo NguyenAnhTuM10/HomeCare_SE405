@@ -51,7 +51,21 @@ export class LedgerRepository {
     return { entry: existing, inserted: false };
   }
 
-  // ADR-0009 mục 3: giữ lịch sử append-only cho số tiền; chỉ sửa trạng thái và mốc giải ngân.
+  // ADR-0009: tiền gốc và bút toán thu hồi chờ cùng khả dụng trong một transaction.
+  async releasePendingRecoveries(
+    bookingId: string,
+    paymentId: string,
+    releasedAt: Date,
+    tx: DbClient,
+  ): Promise<number> {
+    const recoveries = await tx.technicianLedgerEntry.updateManyAndReturn({
+      where: { bookingId, paymentId, kind: 'REFUND_RECOVERY', status: 'PENDING' },
+      data: { status: 'AVAILABLE', releasedAt },
+      select: { amount: true },
+    });
+    return recoveries.reduce((total, recovery) => total + recovery.amount, 0);
+  }
+
   markAvailable(id: string, releasedAt: Date, tx: DbClient) {
     return tx.technicianLedgerEntry.update({
       where: { id, status: 'PENDING' },
@@ -61,7 +75,7 @@ export class LedgerRepository {
 
   changeDisputeHold(bookingId: string, held: boolean, tx: DbClient) {
     return tx.technicianLedgerEntry.updateManyAndReturn({
-      where: { bookingId, kind: 'EARNING', status: held ? 'PENDING' : 'HELD' },
+      where: { bookingId, status: held ? 'PENDING' : 'HELD' },
       data: { status: held ? 'HELD' : 'PENDING' },
     });
   }
@@ -89,13 +103,6 @@ export class LedgerRepository {
       select: { disputeId: true },
     });
     return dispute !== null;
-  }
-
-  reducePendingEarning(id: string, amount: number, originalAmount: number, tx: DbClient) {
-    return tx.technicianLedgerEntry.update({
-      where: { id, status: { in: ['PENDING', 'HELD'] } },
-      data: { amount: { decrement: amount }, originalAmount },
-    });
   }
 
   findRefundRecovery(paymentId: string, tx: DbClient) {

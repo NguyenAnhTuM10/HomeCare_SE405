@@ -36,6 +36,7 @@ import { CashAutoConfirmProcessor } from '../src/modules/payments/processor/cash
 import { EARNING_RELEASE } from '../src/modules/payments/processor/earning-release.job';
 import { EarningReleaseProcessor } from '../src/modules/payments/processor/earning-release.processor';
 import { PAYMENT_EXPIRY } from '../src/modules/payments/processor/payment-expiry.job';
+import { MockVnpayProvider } from '../src/modules/payments/provider/mock-vnpay.provider';
 import { PaymentExpiryProcessor } from '../src/modules/payments/processor/payment-expiry.processor';
 
 const PAYMENTS_PATH = '/api/v1/payments';
@@ -810,6 +811,53 @@ describe('Payments API (e2e)', () => {
       await makeDue(entry.id);
       await worker.get(EarningReleaseProcessor).process(await findJob(entry.id));
       expect((await findEntry(event.aggregateId)).status).toBe('AVAILABLE');
+    });
+
+    it('appends refund recoveries before and after releasing the original earning', async () => {
+      const admin = await seedActor('ADMIN');
+      const event = await payBooking();
+      const original = await recordPayment(event);
+      const { amount: paid } = paymentSucceededSchema.parse(event.payload);
+      const disputeId = randomUUID();
+      await disputeEvent('dispute.opened', original.bookingId, disputeId);
+      const mockRefund = jest.spyOn(app.get(MockVnpayProvider), 'refund').mockResolvedValue('accepted');
+      const refund = (amount: number) =>
+        request(http)
+          .post(`${PAYMENTS_PATH}/refunds`)
+          .set('Authorization', `Bearer ${admin.token}`)
+          .set('Idempotency-Key', randomUUID())
+          .send({ bookingId: original.bookingId, amount, reason: 'Service complaint' })
+          .expect(201);
+
+      try {
+        await refund(paid / 2);
+        const entries = () =>
+          prisma.technicianLedgerEntry.findMany({ where: { paymentId: event.aggregateId } });
+        expect(await entries()).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ kind: 'EARNING', status: 'HELD', amount: EXPECTED_EARNING }),
+            expect.objectContaining({
+              kind: 'REFUND_RECOVERY',
+              status: 'HELD',
+              amount: -EXPECTED_EARNING / 2,
+            }),
+          ]),
+        );
+        await disputeEvent('dispute.resolved', original.bookingId, disputeId);
+        await confirm(original.bookingId).expect(200);
+        expect(await releaseEvents(original.id)).toMatchObject([
+          { payload: { amount: EXPECTED_EARNING / 2 } },
+        ]);
+
+        await refund(paid / 2);
+        const final = await entries();
+        expect(final).toHaveLength(3);
+        expect(final.every(({ status }) => status === 'AVAILABLE')).toBe(true);
+        expect(final.find(({ id }) => id === original.id)?.amount).toBe(EXPECTED_EARNING);
+        expect(final.reduce((sum, { amount }) => sum + amount, 0)).toBe(0);
+      } finally {
+        mockRefund.mockRestore();
+      }
     });
 
     // AC5: tổng theo từng trạng thái và dòng gần đây chỉ lấy từ sổ của KTV đang đăng nhập.

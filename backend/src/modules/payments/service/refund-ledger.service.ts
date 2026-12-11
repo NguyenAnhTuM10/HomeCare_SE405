@@ -59,27 +59,26 @@ export class RefundLedgerService {
     );
     if (amount === 0) return;
 
+    // Khoản thu hồi đi theo trạng thái của thu nhập gốc cho tới khi cả hai cùng khả dụng.
     const pending = earning && earning.status !== 'AVAILABLE';
-    const entry = pending
-      ? await this.ledger.reducePendingEarning(earning.id, amount, originalAmount, tx)
-      : await this.ledger.insertRefundRecovery(
-          {
-            technicianId: context.technicianId,
-            bookingId,
-            paymentId,
-            kind: 'REFUND_RECOVERY',
-            amount: -amount,
-            originalAmount,
-            status: 'AVAILABLE',
-            availableAt: succeededAt,
-            releasedAt: succeededAt,
-            sourceKey: 'refund.succeeded:' + refund.id,
-          },
-          tx,
-        );
+    const entry = await this.ledger.insertRefundRecovery(
+      {
+        technicianId: context.technicianId,
+        bookingId,
+        paymentId,
+        kind: 'REFUND_RECOVERY',
+        amount: -amount,
+        originalAmount,
+        status: pending ? earning.status : 'AVAILABLE',
+        availableAt: pending ? earning.availableAt : succeededAt,
+        releasedAt: pending ? null : succeededAt,
+        sourceKey: 'refund.succeeded:' + refund.id,
+      },
+      tx,
+    );
     await this.audit.record(
       {
-        action: pending ? 'ledger.earning_reduced' : 'ledger.refund_recovered',
+        action: 'ledger.refund_recovered',
         entityType: 'technician_ledger_entry',
         entityId: entry.id,
         actorId: refund.actorId,
