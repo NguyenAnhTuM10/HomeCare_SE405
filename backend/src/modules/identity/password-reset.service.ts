@@ -33,7 +33,10 @@ export function hashResetToken(raw: string): string {
  * - Reset link: one-time token, stored hashed, expires after PASSWORD_RESET_TTL_MINUTES.
  * - "Forgot" always answers the same way, so it cannot be used to enumerate accounts.
  * - A completed reset revokes every session (an attacker holding a stolen session is kicked out).
- * - Changing the password keeps the current device signed in and revokes the others.
+ *   The revocation commits in the same transaction as the new password and the burned link, so a
+ *   crash between steps cannot leave an old session alive on a spent link (HC-22).
+ * - Changing the password keeps the current device signed in and revokes the others, with the
+ *   same atomicity.
  */
 @Injectable()
 export class PasswordResetService {
@@ -116,13 +119,13 @@ export class PasswordResetService {
     // Hash outside the transaction: Argon2 takes ~100ms and must not hold a connection.
     const passwordHash = await this.passwords.hash(input.newPassword);
 
-    const claimed = await this.prisma.$transaction(async (tx) => {
+    const revokedSessionIds = await this.prisma.$transaction(async (tx) => {
       // Conditional update = atomic claim: two concurrent uses of the same link, one wins.
       const won = await tx.passwordResetToken.updateMany({
         where: { id: record.id, usedAt: null },
         data: { usedAt: now },
       });
-      if (won.count !== 1) return false;
+      if (won.count !== 1) return null;
 
       await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
       // Every other pending link of this account dies with the old password.
@@ -146,14 +149,20 @@ export class PasswordResetService {
         aggregateId: record.userId,
         payload: { userId: record.userId },
       });
-      return true;
+      // HC-22: revocation belongs to this transaction, so the new password, the burned link and
+      // the death of every old session commit together — a crash cannot leave a live session on
+      // a link that is already spent.
+      return this.tokens.revokeAllSessionsInTx(tx, record.userId, 'password_reset');
     });
 
-    if (!claimed) throw this.invalidToken();
+    if (revokedSessionIds === null) throw this.invalidToken();
 
-    const revoked = await this.tokens.revokeAllSessions(record.userId, 'password_reset');
+    await this.tokens.publishSessionRevocations(revokedSessionIds, 'password_reset');
     authEvents.inc({ event: 'password_reset_completed' });
-    this.logger.log({ userId: record.userId, sessions: revoked }, 'Password reset completed');
+    this.logger.log(
+      { userId: record.userId, sessions: revokedSessionIds.length },
+      'Password reset completed',
+    );
   }
 
   async changePassword(
@@ -187,7 +196,7 @@ export class PasswordResetService {
     const passwordHash = await this.passwords.hash(input.newPassword);
     const now = new Date();
 
-    await this.prisma.$transaction(async (tx) => {
+    const revokedSessionIds = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
       await tx.passwordResetToken.updateMany({
         where: { userId: user.id, usedAt: null },
@@ -210,15 +219,14 @@ export class PasswordResetService {
         aggregateId: user.id,
         payload: { userId: user.id },
       });
+      // HC-22: the same atomicity rule as reset — this device stays signed in, the others die
+      // in the same transaction as the password change.
+      return this.tokens.revokeOtherSessionsInTx(tx, user.id, user.sessionId, 'password_changed');
     });
 
-    const revoked = await this.tokens.revokeOtherSessions(
-      user.id,
-      user.sessionId,
-      'password_changed',
-    );
+    await this.tokens.publishSessionRevocations(revokedSessionIds, 'password_changed');
     authEvents.inc({ event: 'password_changed' });
-    this.logger.log({ userId: user.id, sessions: revoked }, 'Password changed');
+    this.logger.log({ userId: user.id, sessions: revokedSessionIds.length }, 'Password changed');
   }
 
   private invalidToken() {

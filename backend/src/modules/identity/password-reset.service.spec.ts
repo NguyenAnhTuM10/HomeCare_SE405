@@ -31,7 +31,9 @@ function setup() {
   const passwords = { hash: jest.fn(async (p: string) => `argon2:${p}`), verify: jest.fn() };
   const tokens = {
     revokeAllSessions: jest.fn(async () => 3),
-    revokeOtherSessions: jest.fn(async () => 2),
+    revokeAllSessionsInTx: jest.fn(async (..._args: unknown[]) => ['session-2', 'session-3']),
+    revokeOtherSessionsInTx: jest.fn(async (..._args: unknown[]) => ['session-2']),
+    publishSessionRevocations: jest.fn(async (..._args: unknown[]) => undefined),
   };
   const audit = { record: jest.fn(async (_entry: unknown, _tx?: unknown) => undefined) };
   const outbox = { enqueue: jest.fn(async (_tx: unknown, _event: unknown) => undefined) };
@@ -183,6 +185,54 @@ describe('PasswordResetService', () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
+    it('rolls the password change back when revocation fails, so no spent link is left behind', async () => {
+      const { service, prisma, tokens } = setup();
+      prisma.passwordResetToken.findUnique.mockResolvedValue(tokenRecord);
+
+      // Fake transaction that only keeps writes when the body commits.
+      const state: { passwordHash: string; tokenUsed: boolean } = {
+        passwordHash: USER.passwordHash,
+        tokenUsed: false,
+      };
+      const tx = {
+        user: {
+          update: jest.fn(async (args: { data: { passwordHash: string } }) => {
+            state.passwordHash = args.data.passwordHash;
+            return {};
+          }),
+        },
+        passwordResetToken: {
+          updateMany: jest.fn(async () => {
+            state.tokenUsed = true;
+            return { count: 1 };
+          }),
+        },
+        session: {
+          findMany: jest.fn(async () => [{ id: 'session-2' }]),
+          updateMany: jest.fn(async () => ({ count: 1 })),
+        },
+      };
+      prisma.$transaction.mockImplementation(async (fn: (client: unknown) => unknown) => {
+        const snapshot = { ...state };
+        try {
+          return await fn(tx);
+        } catch (err) {
+          Object.assign(state, snapshot);
+          throw err;
+        }
+      });
+      tokens.revokeAllSessionsInTx.mockRejectedValue(new Error('db down while revoking'));
+
+      await expect(
+        service.resetPassword({ token: generateResetToken(), newPassword: 'NewPass123' }, meta),
+      ).rejects.toThrow('db down while revoking');
+
+      // Nothing committed: old password still valid, link still usable, no stale Redis markers.
+      expect(state.passwordHash).toBe('argon2-old');
+      expect(state.tokenUsed).toBe(false);
+      expect(tokens.publishSessionRevocations).not.toHaveBeenCalled();
+    });
+
     it('changes the password, burns every pending link and revokes every session', async () => {
       const { service, prisma, tokens, audit, outbox } = setup();
       prisma.passwordResetToken.findUnique.mockResolvedValue(tokenRecord);
@@ -200,7 +250,12 @@ describe('PasswordResetService', () => {
 
       // The token itself, then every other pending link of the account
       expect(prisma.passwordResetToken.updateMany).toHaveBeenCalledTimes(2);
-      expect(tokens.revokeAllSessions).toHaveBeenCalledWith(USER.id, 'password_reset');
+      // Revocation is handed the transaction client, so it commits with the password (HC-22).
+      expect(tokens.revokeAllSessionsInTx).toHaveBeenCalledWith(prisma, USER.id, 'password_reset');
+      expect(tokens.publishSessionRevocations).toHaveBeenCalledWith(
+        ['session-2', 'session-3'],
+        'password_reset',
+      );
       expect(audit.record.mock.calls[0][0]).toMatchObject({
         action: 'auth.password_reset_completed',
       });
@@ -233,6 +288,31 @@ describe('PasswordResetService', () => {
       });
     });
 
+    it('fails the change when revoking the other sessions fails, inside the same transaction', async () => {
+      const { service, prisma, passwords, tokens } = setup();
+      prisma.user.findUnique.mockResolvedValue(USER);
+      passwords.verify.mockResolvedValue(true);
+      prisma.user.update.mockResolvedValue({});
+      prisma.passwordResetToken.updateMany.mockResolvedValue({ count: 1 });
+      tokens.revokeOtherSessionsInTx.mockRejectedValue(new Error('db down while revoking'));
+
+      await expect(
+        service.changePassword(
+          user,
+          { currentPassword: 'Secret123', newPassword: 'NewPass123' },
+          meta,
+        ),
+      ).rejects.toThrow('db down while revoking');
+
+      expect(tokens.revokeOtherSessionsInTx).toHaveBeenCalledWith(
+        prisma,
+        USER.id,
+        'session-1',
+        'password_changed',
+      );
+      expect(tokens.publishSessionRevocations).not.toHaveBeenCalled();
+    });
+
     it('keeps this device signed in and revokes the others', async () => {
       const { service, prisma, passwords, tokens, audit, outbox } = setup();
       prisma.user.findUnique.mockResolvedValue(USER);
@@ -254,9 +334,14 @@ describe('PasswordResetService', () => {
         where: { id: USER.id },
         data: { passwordHash: 'argon2:NewPass123' },
       });
-      expect(tokens.revokeOtherSessions).toHaveBeenCalledWith(
+      expect(tokens.revokeOtherSessionsInTx).toHaveBeenCalledWith(
+        prisma,
         USER.id,
         'session-1',
+        'password_changed',
+      );
+      expect(tokens.publishSessionRevocations).toHaveBeenCalledWith(
+        ['session-2'],
         'password_changed',
       );
       expect(audit.record.mock.calls[0][0]).toMatchObject({ action: 'auth.password_changed' });
