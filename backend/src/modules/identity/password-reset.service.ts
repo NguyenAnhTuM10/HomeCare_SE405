@@ -36,7 +36,7 @@ export function hashResetToken(raw: string): string {
  *   The revocation commits in the same transaction as the new password and the burned link, so a
  *   crash between steps cannot leave an old session alive on a spent link (HC-22).
  * - Changing the password keeps the current device signed in and revokes the others, with the
- *   same atomicity.
+ *   same atomicity, then emails the account owner so a hijacked session cannot change it silently.
  */
 @Injectable()
 export class PasswordResetService {
@@ -172,7 +172,7 @@ export class PasswordResetService {
   ): Promise<void> {
     const row = await this.prisma.user.findUnique({
       where: { id: user.id },
-      select: { id: true, passwordHash: true, role: true },
+      select: { id: true, email: true, fullName: true, passwordHash: true, role: true },
     });
     if (!row) throw AppException.unauthenticated();
 
@@ -227,6 +227,16 @@ export class PasswordResetService {
     await this.tokens.publishSessionRevocations(revokedSessionIds, 'password_changed');
     authEvents.inc({ event: 'password_changed' });
     this.logger.log({ userId: user.id, sessions: revokedSessionIds.length }, 'Password changed');
+
+    // After the commit and best effort: the password is already changed, so a mail failure must
+    // not turn a successful change into an error response.
+    if (row.email) {
+      try {
+        await this.mail.sendPasswordChanged({ to: row.email, fullName: row.fullName });
+      } catch (err) {
+        this.logger.error({ err, userId: user.id }, 'Failed to send password changed email');
+      }
+    }
   }
 
   private invalidToken() {

@@ -42,6 +42,7 @@ function setup() {
       async (_mail: { to: string; resetUrl: string; fullName: string; expiresInMinutes: number }) =>
         true,
     ),
+    sendPasswordChanged: jest.fn(async (_mail: { to: string; fullName: string }) => true),
   };
   const config = {
     get: jest.fn((key: string) => {
@@ -314,7 +315,7 @@ describe('PasswordResetService', () => {
     });
 
     it('keeps this device signed in and revokes the others', async () => {
-      const { service, prisma, passwords, tokens, audit, outbox } = setup();
+      const { service, prisma, passwords, tokens, audit, outbox, mail } = setup();
       prisma.user.findUnique.mockResolvedValue(USER);
       passwords.verify.mockResolvedValue(true);
       prisma.$transaction.mockImplementation(async (fn: (tx: typeof prisma) => unknown) =>
@@ -346,6 +347,31 @@ describe('PasswordResetService', () => {
       );
       expect(audit.record.mock.calls[0][0]).toMatchObject({ action: 'auth.password_changed' });
       expect(outbox.enqueue.mock.calls[0][1]).toMatchObject({ type: 'identity.password_changed' });
+      // The owner hears about the change, so a hijacked session cannot rotate it silently.
+      expect(mail.sendPasswordChanged).toHaveBeenCalledWith({
+        to: USER.email,
+        fullName: USER.fullName,
+      });
+    });
+
+    it('still succeeds when the notification email cannot be sent', async () => {
+      const { service, prisma, passwords, mail } = setup();
+      prisma.user.findUnique.mockResolvedValue(USER);
+      passwords.verify.mockResolvedValue(true);
+      prisma.user.update.mockResolvedValue({});
+      prisma.passwordResetToken.updateMany.mockResolvedValue({ count: 1 });
+      mail.sendPasswordChanged.mockRejectedValue(new Error('smtp down'));
+
+      await expect(
+        service.changePassword(
+          user,
+          { currentPassword: 'Secret123', newPassword: 'NewPass123' },
+          meta,
+        ),
+      ).resolves.toBeUndefined();
+
+      expect(prisma.user.update).toHaveBeenCalled();
+      expect(mail.sendPasswordChanged).toHaveBeenCalledTimes(1);
     });
   });
 });

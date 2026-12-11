@@ -43,18 +43,20 @@ describe('Password reset by email (e2e, Mailpit)', () => {
     return res.body as AuthResponse;
   };
 
-  const waitForEmail = async (to: string): Promise<MailpitMessage> => {
+  const waitForEmail = async (to: string, subject: string): Promise<MailpitMessage> => {
     const deadline = Date.now() + 15_000;
     while (Date.now() < deadline) {
       const res = await fetch(`${MAILPIT}/api/v1/messages?limit=100`);
       if (res.ok) {
         const list = (await res.json()) as { messages?: MailpitMessage[] };
-        const found = list.messages?.find((m) => m.To?.some((t) => t.Address === to));
+        const found = list.messages?.find(
+          (m) => m.Subject === subject && m.To?.some((t) => t.Address === to),
+        );
         if (found) return found;
       }
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    throw new Error(`No email for ${to} reached Mailpit at ${MAILPIT} within 15s`);
+    throw new Error(`No "${subject}" email for ${to} reached Mailpit at ${MAILPIT} within 15s`);
   };
 
   const resetTokenFrom = async (message: MailpitMessage): Promise<string> => {
@@ -99,8 +101,7 @@ describe('Password reset by email (e2e, Mailpit)', () => {
 
     await request(http).post(`${API}/auth/forgot-password`).send({ email }).expect(202);
 
-    const message = await waitForEmail(email);
-    expect(message.Subject).toEqual(expect.any(String));
+    const message = await waitForEmail(email, 'Đặt lại mật khẩu HomeCare');
     const token = await resetTokenFrom(message);
 
     await request(http)
@@ -151,7 +152,7 @@ describe('Password reset by email (e2e, Mailpit)', () => {
     await registerMobile(email);
 
     await request(http).post(`${API}/auth/forgot-password`).send({ email }).expect(202);
-    const first = await waitForEmail(email);
+    const first = await waitForEmail(email, 'Đặt lại mật khẩu HomeCare');
     const firstToken = await resetTokenFrom(first);
 
     // A second request invalidates the first link, so a leaked older email is worthless.

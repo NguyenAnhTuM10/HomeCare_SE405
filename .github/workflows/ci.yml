@@ -56,9 +56,8 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 20
-      # HC-22: e2e for the password reset email reads the message from this mailbox.
-      # Register and change-password only emit outbox events today, so the reset link is the
-      # only outgoing mail with an e2e; when a welcome/notice email is added, cover it here too.
+      # HC-22: e2e reads the outgoing mail (welcome, password changed, password reset)
+      # from this mailbox instead of trusting the response alone.
       mailpit:
         image: axllent/mailpit:v1.34.1
         ports: ['1025:1025', '8025:8025']
@@ -95,9 +94,9 @@ jobs:
           done
           echo "::error::Mailpit is not reachable at $MAILPIT_URL"
           exit 1
-      # HC-22: drives forgot-password and reads the delivered mail from Mailpit
-      # (backend/test/password-reset-mail.e2e-spec.ts).
-      - name: E2E · password reset email (Mailpit)
+      # HC-22: drives registration, change-password, forgot-password and reads the delivered
+      # mail from Mailpit (backend/test/*-mail.e2e-spec.ts).
+      - name: E2E · account & password reset email (Mailpit)
         run: pnpm --filter @homecare/backend test:e2e --testPathPatterns=mail
       - run: pnpm test:e2e
       - run: pnpm build
