@@ -66,8 +66,10 @@ describe('TechnicianAvailabilityService', () => {
     expect(availability).toMatchObject({
       capacity: 1,
       available: true,
-      bookedTechnicians: ['Thợ B'],
     });
+    expect(availability).not.toHaveProperty('eligibleTechnicianIds');
+    expect(availability).not.toHaveProperty('bookedTechnicians');
+    expect(JSON.stringify(availability)).not.toMatch(/Thợ A|Thợ B|01936b2f-0000-7000-8000-00000000000[12]/);
   });
 
   it('rejects when no technician capacity remains', async () => {

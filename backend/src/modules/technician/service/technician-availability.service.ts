@@ -48,8 +48,6 @@ export class TechnicianAvailabilityService {
       time: scheduledStart.toISOString(),
       scheduledStart: scheduledStart.toISOString(),
       scheduledEnd: scheduledEnd.toISOString(),
-      eligibleTechnicianIds: eligibleIds,
-      bookedTechnicians: eligible.filter(({ id }) => busyIds.has(id)).map(({ name }) => name),
       capacity: eligibleIds.filter((id) => !busyIds.has(id)).length,
       available: eligibleIds.some((id) => !busyIds.has(id)),
     };

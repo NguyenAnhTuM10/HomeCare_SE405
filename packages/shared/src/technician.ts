@@ -199,8 +199,6 @@ export const technicianAvailabilitySchema = z
     time: z.string(),
     scheduledStart: z.iso.datetime(),
     scheduledEnd: z.iso.datetime(),
-    eligibleTechnicianIds: z.array(z.uuid()),
-    bookedTechnicians: z.array(z.string()),
     capacity: z.number().int().nonnegative(),
     available: z.boolean(),
   })

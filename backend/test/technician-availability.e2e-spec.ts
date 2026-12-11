@@ -167,9 +167,12 @@ describe('Technician availability (e2e)', () => {
         .set('Authorization', `Bearer ${customerToken}`);
     const response = await availability().expect(200);
     expect(response.body).toMatchObject({ capacity: 1, available: true });
-    expect(response.body.eligibleTechnicianIds).toEqual([free.id, busy.id]);
-    expect(response.body.bookedTechnicians).toEqual([busy.name]);
-    expect(response.body.eligibleTechnicianIds).not.toContain(suspended.id);
+    expect(response.body).not.toHaveProperty('eligibleTechnicianIds');
+    expect(response.body).not.toHaveProperty('bookedTechnicians');
+    expect(JSON.stringify(response.body)).not.toContain(free.id);
+    expect(JSON.stringify(response.body)).not.toContain(busy.id);
+    expect(JSON.stringify(response.body)).not.toContain(suspended.id);
+    expect(JSON.stringify(response.body)).not.toContain(busy.name);
 
     await createBooking({
       technicianId: free.id,

@@ -11,6 +11,7 @@
 
 - KTV đủ năng lực khi tài khoản đang hoạt động, không bị tạm ngưng nhận việc, có kỹ năng dịch vụ và khu vực phục vụ khớp địa chỉ.
 - `capacity` là số KTV đủ năng lực không có booking trạng thái `ASSIGNED`, `EN_ROUTE`, `ARRIVED`, `IN_PROGRESS` hoặc `WORK_DONE` giao với khoảng `[scheduledStart, scheduledEnd)`. Dữ liệu lịch bận lấy qua `BookingQueryService.findTechnicianIdsWithOverlappingBookings(...)` từ `modules/booking/index.ts`; module technician không truy vấn bảng booking.
+- Response availability chỉ công khai thông tin khung giờ cùng `capacity` và `available`; không trả ID hoặc tên KTV đủ điều kiện/đang bận.
 - `GET /technician-availability` chỉ là phép đọc, không giữ lịch. `BookingCommandService` phải gọi `TechnicianAvailabilityService.assertCapacity()` trước khi tạo booking để từ chối khi năng lực bằng 0, không tin kết quả GET cũ. Guard được cung cấp ở HC-31; phần gọi từ luồng tạo booking thuộc module booking. Constraint PostgreSQL chống hai booking giao nhau và migration cũng thuộc chủ module booking.
 
 ## Kiểm thử
