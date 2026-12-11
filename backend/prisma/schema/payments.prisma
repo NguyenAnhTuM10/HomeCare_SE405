@@ -1,4 +1,4 @@
-// Module: payments — owner TV3
+// Module payments (gói 1): giao dịch, hoàn tiền và sổ cái KTV.
 // ADR-0009 mục 2: server lấy tiền từ Booking.total. IPN hợp lệ xác nhận cổng, PAY-6 xác nhận tiền mặt.
 
 enum PaymentStatus {
@@ -73,4 +73,47 @@ model Refund {
 
   @@index([paymentId])
   @@map("refunds")
+}
+
+// HC-57, ADR-0009 mục 3: payments sở hữu sổ cái; các loại bút toán khác sẽ bổ sung ở HC-77.
+enum LedgerEntryKind {
+  EARNING
+}
+
+enum LedgerEntryStatus {
+  PENDING
+  AVAILABLE
+  HELD
+}
+
+/// HC-57: Job và sự kiện chỉ đổi trạng thái/mốc giải ngân để số tiền gốc luôn đối soát được.
+model TechnicianLedgerEntry {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  technicianId String            @map("technician_id") @db.Uuid
+  bookingId     String            @map("booking_id") @db.Uuid
+  paymentId     String?           @map("payment_id") @db.Uuid
+  kind          LedgerEntryKind
+  amount        Int
+  status        LedgerEntryStatus @default(PENDING)
+  availableAt   DateTime          @map("available_at") @db.Timestamptz(3)
+  releasedAt    DateTime?         @map("released_at") @db.Timestamptz(3)
+  sourceKey     String            @unique @map("source_key")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  technician TechnicianProfile @relation(fields: [technicianId], references: [userId], onDelete: Restrict)
+
+  @@index([technicianId, status])
+  @@index([bookingId])
+  @@map("technician_ledger_entries")
+}
+
+/// HC-57: lưu trạng thái khiếu nại từ Outbox, kể cả khi chưa có bút toán hoặc sự kiện mở đến trễ.
+model TechnicianEarningDispute {
+  disputeId  String    @id @map("dispute_id") @db.Uuid
+  bookingId  String    @map("booking_id") @db.Uuid
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
+
+  @@index([bookingId, resolvedAt])
+  @@map("technician_earning_disputes")
 }

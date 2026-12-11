@@ -1,0 +1,39 @@
+/**
+ * Hợp đồng HC-57 cho màn thu nhập, API xác nhận của khách và sự kiện giải ngân.
+ * Payments dùng chung schema strict giữa DTO và Outbox; số tiền tính theo VND nguyên.
+ */
+import { z } from 'zod';
+
+// PAY-2 và CLAUDE.md quy tắc 2: khách chỉ gửi mã booking, server quyết định số tiền và trạng thái.
+export const confirmSatisfactionSchema = z.object({ bookingId: z.uuid() }).strict();
+
+export type EarningStatus = 'PENDING' | 'AVAILABLE' | 'HELD';
+
+export interface EarningEntry {
+  id: string;
+  bookingId: string;
+  paymentId: string | null;
+  kind: 'EARNING';
+  amount: number;
+  status: EarningStatus;
+  availableAt: string;
+  releasedAt: string | null;
+  createdAt: string;
+}
+
+export interface MyEarnings {
+  totals: { pending: number; available: number; held: number };
+  entries: EarningEntry[];
+}
+
+// Mỗi bút toán phát đúng một lần chuyển sang khả dụng; định danh dòng dùng để khử trùng ở bên nhận.
+export const earningReleasedSchema = z
+  .object({
+    entryId: z.uuid(),
+    bookingId: z.uuid(),
+    technicianId: z.uuid(),
+    paymentId: z.uuid().nullable(),
+    amount: z.number().int().nonnegative(),
+    releasedAt: z.iso.datetime(),
+  })
+  .strict();
