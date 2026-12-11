@@ -43,7 +43,7 @@ export class PaymentsController {
   @ApiBearerAuth()
   @Idempotent('payment:create')
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreatePaymentDto, @Ip() ip: string) {
-    return this.payments.create(dto.bookingId, user.id, ip);
+    return this.payments.create(dto.bookingId, user.id, ip, dto.returnTo);
   }
 
   // PAY-6: KTV chỉ báo đã thu. Service kiểm đúng phân công trước khi tạo khoản chờ xác nhận.
@@ -90,6 +90,16 @@ export class PaymentsController {
   @Header('Cache-Control', 'no-store')
   receiveIpn(@Query() query: unknown) {
     return this.ipn.handle(query);
+  }
+
+  @Get('booking/:bookingId')
+  @Roles('CUSTOMER')
+  @ApiBearerAuth()
+  getForBooking(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+  ) {
+    return this.payments.getForBooking(bookingId, user.id);
   }
 
   // ADR-0009: app đọc kết quả qua GET có kiểm chủ sở hữu khi trình duyệt quay về returnUrl.

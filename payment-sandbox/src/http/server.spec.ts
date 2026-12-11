@@ -1,6 +1,6 @@
 /** Kiểm thử HTTP của HC-19 và HC-80 qua một merchant giả chạy trên loopback.
  * Gửi request HTTP thật để kiểm cả chữ ký, thứ tự IPN/302 và tình huống gửi lại. */
-import { signVnpParams, verifyVnpSignature } from '@homecare/shared';
+import { mobilePaymentReturnUrl, signVnpParams, verifyVnpSignature } from '@homecare/shared';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
@@ -143,6 +143,28 @@ function returnParams(response: Response): Record<string, string> {
   expect(url.hash).toBe('#receipt');
   return Object.fromEntries(url.searchParams);
 }
+
+it('shows the app link after sending IPN and keeps signed VNPay fields out of the link', async () => {
+  const bookingId = '019a6123-4567-7abc-8def-0123456789ab';
+  const callback = mobilePaymentReturnUrl(bookingId);
+  const path = await openCheckout({ vnp_ReturnUrl: callback });
+  const result = await post(path, 'qr-paid');
+  expect(result.status).toBe(200);
+  const page = await result.text();
+  expect(page).toContain(`href="${callback}"`);
+  expect(page).not.toContain('vnp_SecureHash');
+  expect(onlyIpn().get('vnp_ResponseCode')).toBe('00');
+  const reopened = await fetch(paymentUrl({ vnp_ReturnUrl: callback }));
+  expect(reopened.status).toBe(200);
+  expect(await reopened.text()).toContain(`href="${callback}"`);
+  expect(ipns).toHaveLength(1);
+});
+
+it('rejects a signed custom scheme with a destination outside the app payment route', async () => {
+  const result = await fetch(paymentUrl({ vnp_ReturnUrl: 'homecare://technician/dashboard' }));
+  expect(result.status).toBe(400);
+  expect(ipns).toEqual([]);
+});
 
 // Chữ ký, khóa trùng và merchant sai bị chặn trước khi sandbox tạo phiên hay gửi IPN.
 it('chỉ mở checkout khi đường dẫn VNPay hợp lệ', async () => {

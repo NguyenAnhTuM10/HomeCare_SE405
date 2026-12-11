@@ -14,6 +14,13 @@ export class PaymentRepository {
     return (tx ?? this.prisma).payment.findUnique({ where: { id } });
   }
 
+  findLatestByBooking(bookingId: string) {
+    return this.prisma.payment.findFirst({
+      where: { bookingId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
   // HC-105: đối chiếu cả phương thức và provider để IPN không khóa hoặc gắn log vào tiền mặt.
   findGatewayByReference(txnRef: string, provider: string, tx?: DbClient) {
     return (tx ?? this.prisma).payment.findUnique({

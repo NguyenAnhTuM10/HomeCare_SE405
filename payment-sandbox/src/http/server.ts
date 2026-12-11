@@ -1,6 +1,10 @@
 /** Lớp HTTP của HC-19 và HC-80 điều phối phiên, biểu mẫu thẻ/QR và lần gửi kết quả.
  * Điểm vào tạo server. Router gọi domain thuần, HTML và IPN theo ADR-0003. */
-import { VNP_RESPONSE_CODE, VNP_RESPONSE_MESSAGE } from '@homecare/shared';
+import {
+  isMobilePaymentReturnUrl,
+  VNP_RESPONSE_CODE,
+  VNP_RESPONSE_MESSAGE,
+} from '@homecare/shared';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { SandboxConfig } from '../config';
 import {
@@ -12,7 +16,7 @@ import {
 } from '../domain/checkout';
 import { isIpnScenario, type IpnScenario } from '../domain/scenario';
 import { buildSignedCallback, callbackUrl, sendIpn, type SandboxLog } from '../ipn/sender';
-import { layout } from './layout';
+import { escapeHtml, layout } from './layout';
 import { checkoutPage, checkoutPath } from './pages';
 import { readForm, readPaymentRequest } from './request';
 import { SessionStore, type CheckoutSession } from './session-store';
@@ -56,6 +60,24 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
     return session.completion;
   }
 
+  async function returnToMerchant(
+    response: ServerResponse,
+    session: CheckoutSession,
+    completion: Promise<URL>,
+  ): Promise<void> {
+    const url = await completion;
+    if (!isMobilePaymentReturnUrl(session.payment.returnUrl)) return redirect(response, url);
+    // HC-38: thao tác chạm mở app trên Chrome Custom Tab và Safari, không chuyển dữ liệu IPN.
+    return html(
+      response,
+      200,
+      layout(
+        'Quay lại HomeCare',
+        `<p>Mở ứng dụng để kiểm tra trạng thái thanh toán.</p><p><a href="${escapeHtml(session.payment.returnUrl.href)}">Quay lại HomeCare</a></p>`,
+      ),
+    );
+  }
+
   async function handlePost(
     request: IncomingMessage,
     response: ServerResponse,
@@ -70,7 +92,7 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
     if (sessions.get(session.id) !== session) {
       return html(response, 404, layout('Không tìm thấy phiên thanh toán', ''));
     }
-    if (session.completion) return redirect(response, await session.completion);
+    if (session.completion) return returnToMerchant(response, session, session.completion);
 
     const step = session.step;
     const action = form.get('action');
@@ -81,9 +103,10 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
       case 'cancel':
       case 'cancel-qr': {
         const method = action === 'cancel-qr' && step.kind === 'method' ? 'qr' : 'card';
-        return redirect(
+        return returnToMerchant(
           response,
-          await finish(session, paymentOutcome(method, VNP_RESPONSE_CODE.CANCELLED), scenario),
+          session,
+          finish(session, paymentOutcome(method, VNP_RESPONSE_CODE.CANCELLED), scenario),
         );
       }
       case 'card':
@@ -100,13 +123,17 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
         return redirect(response, nextPage, 303);
       case 'finish':
         if (step.kind !== 'result') break;
-        return redirect(response, await finish(session, step.outcome, scenario));
+        return returnToMerchant(response, session, finish(session, step.outcome, scenario));
       case 'qr-paid':
       case 'qr-short': {
         if (step.kind !== 'method') break;
         // HC-80 dùng chung pipeline IPN. Chuyển thiếu giữ nguyên số tiền phải thu và trả mã 51.
         const code = action === 'qr-paid' ? VNP_RESPONSE_CODE.SUCCESS : VNP_RESPONSE_CODE.DECLINED;
-        return redirect(response, await finish(session, paymentOutcome('qr', code), scenario));
+        return returnToMerchant(
+          response,
+          session,
+          finish(session, paymentOutcome('qr', code), scenario),
+        );
       }
     }
     html(
@@ -149,7 +176,7 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
           400,
           layout(VNP_RESPONSE_MESSAGE[VNP_RESPONSE_CODE.INVALID_SIGNATURE], ''),
         );
-      if (session.completion) return redirect(response, await session.completion);
+      if (session.completion) return returnToMerchant(response, session, session.completion);
       return html(response, 200, checkoutPage(session, 'card'));
     }
 
@@ -161,7 +188,7 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
       response.setHeader('Allow', 'GET, POST');
       return html(response, 405, layout('Phương thức HTTP không được hỗ trợ', ''));
     }
-    if (session.completion) return redirect(response, await session.completion);
+    if (session.completion) return returnToMerchant(response, session, session.completion);
     const method: PaymentMethod = url.searchParams.get('method') === 'qr' ? 'qr' : 'card';
     html(response, 200, checkoutPage(session, method));
   }

@@ -27,6 +27,7 @@ Người phụ trách review theo đường dẫn: điền GitHub username vào 
 
 **Frontend**
 
+- [x] App khách: [thanh toán qua cổng thử, deep link và xác nhận tiền mặt](specs/mobile-payment.md) (HC-38).
 - [x] **Giao diện 1:1 bản prototype**: 11 màn hình (đăng nhập/đăng ký/quên mật khẩu, 8 màn hình khách hàng, trang 404, kỹ thuật viên), đã so khớp HTML, màu nền và font với bản cũ chạy song song.
 - [x] Ghim đúng phiên bản thư viện của bản cũ: `tailwindcss 3.4.19`, `lucide-react 1.71.0`.
 - [x] Đăng nhập/đăng ký/đăng xuất nối API thật; token chỉ nằm trong bộ nhớ, tự gia hạn, tải lại trang vẫn giữ phiên, đăng xuất ở một tab thì mọi tab cùng đăng xuất.

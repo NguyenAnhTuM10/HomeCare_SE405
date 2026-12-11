@@ -5,7 +5,9 @@
 import { randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  mobilePaymentReturnUrl,
   paymentCreatedSchema,
+  type BookingPaymentResponse,
   type CreatePaymentResponse,
   type PaymentDetail,
 } from '@homecare/shared';
@@ -39,6 +41,7 @@ export class PaymentService {
     bookingId: string,
     customerId: string,
     ipAddr: string,
+    returnTo?: 'MOBILE',
   ): Promise<CreatePaymentResponse> {
     const { payment, bookingCode } = await this.prisma.$transaction(async (tx) => {
       // [QUAN TRỌNG] PAY-7 và ADR-0009: chỉ thu tổng đã chốt của booking WORK_DONE chưa trả tiền.
@@ -109,9 +112,23 @@ export class PaymentService {
       expiresAt: payment.expiresAt.toISOString(),
       paymentUrl: this.provider.createPaymentUrl(
         { ...payment, bookingCode },
-        this.config.get('VNPAY_RETURN_URL'),
+        returnTo === 'MOBILE'
+          ? mobilePaymentReturnUrl(bookingId)
+          : this.config.get('VNPAY_RETURN_URL'),
         ipAddr,
       ),
+    };
+  }
+
+  async getForBooking(bookingId: string, customerId: string): Promise<BookingPaymentResponse> {
+    if (!(await this.bookings.isOwnedByCustomer(bookingId, customerId))) {
+      throw AppException.notFound('Không tìm thấy lịch đặt');
+    }
+    const payment = await this.payments.findLatestByBooking(bookingId);
+    return {
+      payment: payment
+        ? { paymentId: payment.id, method: payment.method, ...toPaymentDetail(payment) }
+        : null,
     };
   }
 
