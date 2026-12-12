@@ -28,6 +28,11 @@ x-api-env: &api-env
   # HC-44: the demo stack sends email to Mailpit (UI http://localhost:8025); real deploys set an SMTP server
   SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
   MAIL_FROM: ${MAIL_FROM:-HomeCare <no-reply@homecare.local>}
+  # HC-53: the assistant needs a Gemini key (empty = switched off); the rest of the stack runs without it
+  AI_API_KEY: ${AI_API_KEY:-}
+  AI_MODEL: ${AI_MODEL:-gemini-3.5-flash-lite}
+  ASSISTANT_MAX_MESSAGES_PER_DAY: ${ASSISTANT_MAX_MESSAGES_PER_DAY:-30}
+  ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE: ${ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE:-10}
 
 services:
   migrate:
