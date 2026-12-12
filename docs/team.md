@@ -28,6 +28,7 @@ Người phụ trách review theo đường dẫn: điền GitHub username vào 
 **Thanh toán**
 
 - [x] Thanh toán: [sổ cái kỹ thuật viên và API chi trả hằng tuần](specs/payments.md#12-sổ-cái-kỹ-thuật-viên-và-chi-trả-hc-77) (HC-77).
+- [x] Thanh toán: [KTV nạp tiền trả nợ và hạn mức nhận việc](specs/technician-top-up.md) (HC-107).
 
 **Frontend**
 

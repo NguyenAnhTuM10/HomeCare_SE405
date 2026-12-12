@@ -12,6 +12,7 @@ import { PrismaService } from '../../../common/prisma/prisma.service';
 import type { TechnicianLedgerEntry } from '../../../generated/prisma/client';
 import { payoutAmount, payoutBalanceRevision, payoutWeekStart } from '../domain/payout';
 import { LedgerRepository } from '../repository/ledger.repository';
+import { DispatchLimitService } from './dispatch-limit.service';
 
 const PAYOUT_TRANSFERRED = 'ledger.payout_transferred';
 const LEDGER_ENTITY = 'technician_ledger_entry';
@@ -23,6 +24,7 @@ export class PayoutService {
     private readonly ledger: LedgerRepository,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly dispatchLimit: DispatchLimitService,
   ) {}
 
   async list(): Promise<WeeklyPayouts> {
@@ -92,6 +94,7 @@ export class PayoutService {
         },
         tx,
       );
+      await this.dispatchLimit.reconcile(canonicalTechnicianId, tx);
       const payload = toPayout(entry, weekStart);
       await this.audit.record(
         {

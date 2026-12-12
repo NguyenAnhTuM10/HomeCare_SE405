@@ -32,6 +32,7 @@ import {
 } from '../domain/earning';
 import { toEarningEntry } from '../mapper/earning.mapper';
 import { LedgerRepository } from '../repository/ledger.repository';
+import { DispatchLimitService } from './dispatch-limit.service';
 
 const LEDGER_ENTITY = 'technician_ledger_entry';
 const EARNING_RELEASED = 'ledger.earning_released';
@@ -45,6 +46,7 @@ export class EarningService {
     private readonly catalog: CatalogService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly dispatchLimit: DispatchLimitService,
   ) {}
 
   async recordPayment(
@@ -166,6 +168,7 @@ export class EarningService {
     if (data.status === 'AVAILABLE') await this.ledger.lockTechnician(data.technicianId, tx);
     const { entry, inserted } = await this.ledger.insertEntry(data, tx);
     if (!inserted) return entry;
+    if (data.status === 'AVAILABLE') await this.dispatchLimit.reconcile(data.technicianId, tx);
 
     // CLAUDE.md quy tắc 5: audit đi cùng bản ghi; listener đặt job sau khi commit.
     await this.audit.record(
@@ -269,6 +272,10 @@ export class EarningService {
             held: totalsByStatus.HELD,
           },
           entries: entries.map(toEarningEntry),
+          dispatchSuspended:
+            (await tx.technicianDispatchLimit.findUnique({ where: { technicianId } }))?.suspended ??
+            false,
+          debtLimit: this.dispatchLimit.debtLimit,
         };
       },
       { isolationLevel: 'RepeatableRead' },
@@ -314,6 +321,7 @@ export class EarningService {
     const adjustment = paymentId
       ? await this.ledger.releasePendingRecoveries(bookingId, paymentId, releasedAt, tx)
       : 0;
+    await this.dispatchLimit.reconcile(entry.technicianId, tx);
     const payload = earningReleasedSchema.parse({
       entryId: entry.id,
       technicianId: entry.technicianId,
