@@ -1,16 +1,43 @@
-import { CalendarDays, Clock3, MapPin, Star, UserRoundCheck, UsersRound } from 'lucide-react-native';
-import { useState } from 'react';
+import {
+  CalendarDays,
+  Clock3,
+  MapPin,
+  Star,
+  UserRoundCheck,
+  UsersRound,
+} from 'lucide-react-native';
 import { ScrollView, Text, View } from 'react-native';
 import { BookingAddressForm } from './booking-address-form';
 import {
-  BookingButton, BookingChip, BookingChoice, BookingLoading, BookingNotice, BookingPanel,
+  BookingButton,
+  BookingChip,
+  BookingChoice,
+  BookingLoading,
+  BookingNotice,
+  BookingPanel,
 } from './booking-controls';
-import { formatBookingAddress, formatBookingDay, getBookingDays, getBookingSlots } from './booking-draft';
+import {
+  formatBookingAddress,
+  formatBookingDay,
+  getBookingDays,
+  getBookingSlots,
+  isBookableTime,
+} from './booking-draft';
 import type { useBookingFlow } from './use-booking-flow';
 
 type BookingFlow = ReturnType<typeof useBookingFlow>;
 
-export function BookingSchedule({ flow, locked }: { flow: BookingFlow; locked: boolean }) {
+export function BookingSchedule({
+  flow,
+  locked,
+  addingAddress,
+  onAddingAddress,
+}: {
+  flow: BookingFlow;
+  locked: boolean;
+  addingAddress: boolean;
+  onAddingAddress: (adding: boolean) => void;
+}) {
   const days = getBookingDays(flow.now);
   const slots = flow.day ? getBookingSlots(flow.day, flow.now) : [];
 
@@ -26,7 +53,7 @@ export function BookingSchedule({ flow, locked }: { flow: BookingFlow; locked: b
                 title={formatBookingDay(day)}
                 selected={day === flow.day}
                 onPress={() => flow.actions.selectDay(day)}
-                disabled={locked}
+                disabled={locked || addingAddress}
               />
             ))}
           </View>
@@ -48,22 +75,41 @@ export function BookingSchedule({ flow, locked }: { flow: BookingFlow; locked: b
                 title={slot.time}
                 selected={slot.startsAt === flow.scheduledStart}
                 onPress={() => flow.actions.selectSlot(slot.startsAt)}
-                disabled={locked || !slot.available}
+                disabled={locked || addingAddress || !slot.available}
               />
             ))}
           </View>
           {!slots.some((slot) => slot.available) && (
             <BookingNotice message="Ngày này đã hết giờ đặt. Vui lòng chọn ngày khác." />
           )}
+          {!!flow.scheduledStart && !isBookableTime(flow.scheduledStart, flow.now) && (
+            <BookingNotice message="Khung giờ đã chọn không còn trong thời gian đặt lịch. Vui lòng chọn khung giờ khác." />
+          )}
         </View>
       )}
-      {!!flow.scheduledStart && <BookingAddresses flow={flow} locked={locked} />}
+      {!!flow.scheduledStart && (
+        <BookingAddresses
+          flow={flow}
+          locked={locked}
+          adding={addingAddress}
+          onAdding={onAddingAddress}
+        />
+      )}
     </BookingPanel>
   );
 }
 
-function BookingAddresses({ flow, locked }: { flow: BookingFlow; locked: boolean }) {
-  const [adding, setAdding] = useState(false);
+function BookingAddresses({
+  flow,
+  locked,
+  adding,
+  onAdding,
+}: {
+  flow: BookingFlow;
+  locked: boolean;
+  adding: boolean;
+  onAdding: (adding: boolean) => void;
+}) {
   const { data: addresses, error } = flow.addressList;
 
   return (
@@ -75,7 +121,12 @@ function BookingAddresses({ flow, locked }: { flow: BookingFlow; locked: boolean
       {error && (
         <>
           <BookingNotice message={error} error />
-          <BookingButton label="Tải lại địa chỉ" variant="secondary" disabled={locked} onPress={flow.actions.retryAddresses} />
+          <BookingButton
+            label="Tải lại địa chỉ"
+            variant="secondary"
+            disabled={locked}
+            onPress={flow.actions.retryAddresses}
+          />
         </>
       )}
       {!addresses && !error && <BookingLoading label="Đang tải địa chỉ…" />}
@@ -86,22 +137,30 @@ function BookingAddresses({ flow, locked }: { flow: BookingFlow; locked: boolean
           detail={formatBookingAddress(address)}
           selected={address.id === flow.address?.id}
           onPress={() => flow.actions.selectAddress(address.id)}
-          disabled={locked}
+          disabled={locked || adding}
         />
       ))}
-      {addresses?.length === 0 && <Text className="text-sm text-slate-600">Bạn chưa có địa chỉ đã lưu.</Text>}
-      {!!addresses && (adding ? (
-        <BookingAddressForm
-          disabled={locked}
-          onCancel={() => setAdding(false)}
-          onSaved={(address) => {
-            flow.actions.addAddress(address);
-            setAdding(false);
-          }}
-        />
-      ) : (
-        <BookingButton label="Thêm địa chỉ" variant="secondary" disabled={locked} onPress={() => setAdding(true)} />
-      ))}
+      {addresses?.length === 0 && (
+        <Text className="text-sm text-slate-600">Bạn chưa có địa chỉ đã lưu.</Text>
+      )}
+      {!!addresses &&
+        (adding ? (
+          <BookingAddressForm
+            disabled={locked}
+            onCancel={() => onAdding(false)}
+            onSaved={(address) => {
+              flow.actions.addAddress(address);
+              onAdding(false);
+            }}
+          />
+        ) : (
+          <BookingButton
+            label="Thêm địa chỉ"
+            variant="secondary"
+            disabled={locked}
+            onPress={() => onAdding(true)}
+          />
+        ))}
     </View>
   );
 }
@@ -112,19 +171,31 @@ export function BookingTechnicians({ flow, locked }: { flow: BookingFlow; locked
   return (
     <BookingPanel title="Kỹ thuật viên phù hợp" icon={UserRoundCheck}>
       {!flow.technicianQueryKey && (
-        <Text className="text-sm text-slate-600">Chọn khung giờ và địa chỉ để xem kỹ thuật viên.</Text>
+        <Text className="text-sm text-slate-600">
+          Chọn khung giờ và địa chỉ để xem kỹ thuật viên.
+        </Text>
       )}
       {!!flow.technicianQueryKey && !options && <BookingLoading label="Đang kiểm tra khung giờ…" />}
       {options?.error && (
         <>
           <BookingNotice message={options.error} error />
-          <BookingButton label="Kiểm tra lại" variant="secondary" disabled={locked} onPress={flow.actions.retryTechnicians} />
+          <BookingButton
+            label="Kiểm tra lại"
+            variant="secondary"
+            disabled={locked}
+            onPress={flow.actions.retryTechnicians}
+          />
         </>
       )}
       {options?.data && !options.data.availability.available && (
         <>
           <BookingNotice message="Không còn kỹ thuật viên phù hợp trong khung giờ này. Vui lòng chọn giờ hoặc địa chỉ khác." />
-          <BookingButton label="Kiểm tra lại" variant="secondary" disabled={locked} onPress={flow.actions.retryTechnicians} />
+          <BookingButton
+            label="Kiểm tra lại"
+            variant="secondary"
+            disabled={locked}
+            onPress={flow.actions.retryTechnicians}
+          />
         </>
       )}
       {options?.data?.availability.available && (

@@ -1,6 +1,11 @@
-import type { AddressView, CreateBookingRequest, QuoteRequest, ServiceView } from '@homecare/shared';
+import type {
+  AddressView,
+  CreateBookingRequest,
+  QuoteRequest,
+  ServiceView,
+} from '@homecare/shared';
 
-export type BookingDomain = 'CLEANING' | 'REPAIR' | 'APPLIANCE';
+export type BookingDomain = 'CLEANING' | 'REPAIR';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -21,8 +26,10 @@ const appointmentFormatter = new Intl.DateTimeFormat('vi-VN', {
 });
 const currencyFormatter = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 
-export const formatBookingDay = (date: string) => dateFormatter.format(new Date(`${date}T12:00:00+07:00`));
-export const formatBookingTime = (instant: string) => appointmentFormatter.format(new Date(instant));
+export const formatBookingDay = (date: string) =>
+  dateFormatter.format(new Date(`${date}T12:00:00+07:00`));
+export const formatBookingTime = (instant: string) =>
+  appointmentFormatter.format(new Date(instant));
 export const formatBookingAmount = (amount: number) => currencyFormatter.format(amount);
 
 export function getBookingDays(now: number) {
@@ -61,7 +68,12 @@ interface QuoteSelections {
   voucherCode: string;
 }
 
-export function toQuoteRequest({ service, addOnIds, urgencyId, voucherCode }: QuoteSelections): QuoteRequest {
+export function toQuoteRequest({
+  service,
+  addOnIds,
+  urgencyId,
+  voucherCode,
+}: QuoteSelections): QuoteRequest {
   const voucher = voucherCode.trim();
   return {
     serviceId: service.id,
@@ -80,7 +92,11 @@ interface BookingSelections {
 }
 
 export function toBookingRequest({
-  quote, addressId, scheduledStart, preferredTechnicianId, note,
+  quote,
+  addressId,
+  scheduledStart,
+  preferredTechnicianId,
+  note,
 }: BookingSelections): CreateBookingRequest {
   return {
     ...quote,

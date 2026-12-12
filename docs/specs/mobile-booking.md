@@ -18,13 +18,13 @@ Khách dùng một biểu mẫu khi vào từ tab Đặt lịch, Vệ sinh hoặ
 
 ## 3. API và dữ liệu
 
-| Đường dẫn | Dữ liệu dùng trong app | Lỗi đáng chú ý |
-| --- | --- | --- |
-| `GET /services`, `GET /booking-options`, `GET /repair-options` | Dịch vụ đang bán, dịch vụ thêm, voucher, mức độ khẩn | `FORBIDDEN` nếu quyền không hợp lệ ở API có giới hạn vai trò |
-| `GET /addresses`, `POST /addresses` | Địa chỉ thuộc tài khoản đang đăng nhập, biểu mẫu dùng `addressInputSchema` | `FORBIDDEN`, `VALIDATION_FAILED` |
-| `GET /technician-availability`, `GET /technicians` | Năng lực theo khung giờ và danh sách công khai theo kỹ năng, khu vực | `BOOKING_TIME_INVALID`, `NOT_FOUND`, `FORBIDDEN` |
-| `POST /quotes` | `quoteRequestSchema` strict, trả bảng giá, tổng tiền và ghi chú | `VALIDATION_FAILED`, `VOUCHER_INVALID`, `NOT_FOUND` |
-| `POST /bookings` | `createBookingRequestSchema` strict và `Idempotency-Key`, trả `BookingDetail` | `BOOKING_TIME_INVALID`, `NOT_FOUND`, `FORBIDDEN`, `IDEMPOTENCY_IN_PROGRESS` |
+| Đường dẫn                                                      | Dữ liệu dùng trong app                                                        | Lỗi đáng chú ý                                                              |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `GET /services`, `GET /booking-options`, `GET /repair-options` | Dịch vụ đang bán, dịch vụ thêm, voucher, mức độ khẩn                          | `FORBIDDEN` nếu quyền không hợp lệ ở API có giới hạn vai trò                |
+| `GET /addresses`, `POST /addresses`                            | Địa chỉ thuộc tài khoản đang đăng nhập, biểu mẫu dùng `addressInputSchema`    | `FORBIDDEN`, `VALIDATION_FAILED`                                            |
+| `GET /technician-availability`, `GET /technicians`             | Năng lực theo khung giờ và danh sách công khai theo kỹ năng, khu vực          | `BOOKING_TIME_INVALID`, `NOT_FOUND`, `FORBIDDEN`                            |
+| `POST /quotes`                                                 | `quoteRequestSchema` strict, trả bảng giá, tổng tiền và ghi chú               | `VALIDATION_FAILED`, `VOUCHER_INVALID`, `NOT_FOUND`                         |
+| `POST /bookings`                                               | `createBookingRequestSchema` strict và `Idempotency-Key`, trả `BookingDetail` | `BOOKING_TIME_INVALID`, `NOT_FOUND`, `FORBIDDEN`, `IDEMPOTENCY_IN_PROGRESS` |
 
 Dùng schema HTTP hiện có. Không thêm bảng hay migration. `booking.created` tiếp tục được ghi cùng lịch, lịch sử và audit trong transaction của Booking API.
 

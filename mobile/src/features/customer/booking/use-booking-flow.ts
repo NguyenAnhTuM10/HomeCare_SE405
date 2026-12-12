@@ -61,12 +61,15 @@ export function useBookingFlow(initialDomain: BookingDomain) {
   const area = address ? bookingArea(address) : undefined;
   const canCheckSlot = !!scheduledStart && isBookableTime(scheduledStart, now);
   const hasServiceOptions = !!service && (domain !== 'REPAIR' || !!urgencyId);
-  const technicianQueryKey = serviceId && area && scheduledStart && canCheckSlot
-    ? JSON.stringify([serviceId, area, scheduledStart, technicianReload])
-    : '';
-  const technicianOptions = technicianQueryResult?.key === technicianQueryKey
-    ? technicianQueryResult : undefined;
-  const technician = technicianOptions?.data?.technicians.find((item) => item.id === preferredTechnicianId);
+  const technicianQueryKey =
+    serviceId && area && scheduledStart && canCheckSlot
+      ? JSON.stringify([serviceId, area, scheduledStart, technicianReload])
+      : '';
+  const technicianOptions =
+    technicianQueryResult?.key === technicianQueryKey ? technicianQueryResult : undefined;
+  const technician = technicianOptions?.data?.technicians.find(
+    (item) => item.id === preferredTechnicianId,
+  );
 
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 30_000);
@@ -76,10 +79,16 @@ export function useBookingFlow(initialDomain: BookingDomain) {
   useEffect(() => {
     let active = true;
     void loadBookingCatalog().then(
-      (data) => { if (active) setCatalog({ data }); },
-      (cause: unknown) => { if (active) setCatalog({ error: bookingError(cause) }); },
+      (data) => {
+        if (active) setCatalog({ data });
+      },
+      (cause: unknown) => {
+        if (active) setCatalog({ error: bookingError(cause) });
+      },
     );
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [catalogReload]);
 
   useEffect(() => {
@@ -88,24 +97,35 @@ export function useBookingFlow(initialDomain: BookingDomain) {
       (data) => {
         if (!active) return;
         setAddressList({ data });
-        setAddressId((current) => data.find((item) => item.id === current)?.id
-          ?? data.find((item) => item.isDefault)?.id);
+        setAddressId(
+          (current) =>
+            data.find((item) => item.id === current)?.id ?? data.find((item) => item.isDefault)?.id,
+        );
       },
-      (cause: unknown) => { if (active) setAddressList({ error: bookingError(cause) }); },
+      (cause: unknown) => {
+        if (active) setAddressList({ error: bookingError(cause) });
+      },
     );
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [addressReload]);
 
   useEffect(() => {
     if (!technicianQueryKey || !serviceId || !scheduledStart || !area) return;
     let active = true;
     void loadTechnicianOptions({ serviceId, area, scheduledStart }, domain).then(
-      (data) => { if (active) setTechnicianQueryResult({ key: technicianQueryKey, data }); },
+      (data) => {
+        if (active) setTechnicianQueryResult({ key: technicianQueryKey, data });
+      },
       (cause: unknown) => {
-        if (active) setTechnicianQueryResult({ key: technicianQueryKey, error: bookingError(cause) });
+        if (active)
+          setTechnicianQueryResult({ key: technicianQueryKey, error: bookingError(cause) });
       },
     );
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [technicianQueryKey, serviceId, area, scheduledStart, domain]);
 
   function clearQuote() {
@@ -154,12 +174,24 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     selectAddress(saved.id);
   }
 
-  const canQuote = hasServiceOptions && !!address && !!technicianOptions?.data?.availability.available
-    && (!preferredTechnicianId || !!technician);
-  const quoteInput = service ? toQuoteRequest({ service, addOnIds, urgencyId, voucherCode }) : undefined;
-  const bookingInput = quoteInput && address && scheduledStart ? toBookingRequest({
-    quote: quoteInput, addressId: address.id, scheduledStart, preferredTechnicianId, note,
-  }) : undefined;
+  const canQuote =
+    hasServiceOptions &&
+    !!address &&
+    !!technicianOptions?.data?.availability.available &&
+    (!preferredTechnicianId || !!technician);
+  const quoteInput = service
+    ? toQuoteRequest({ service, addOnIds, urgencyId, voucherCode })
+    : undefined;
+  const bookingInput =
+    quoteInput && address && scheduledStart
+      ? toBookingRequest({
+          quote: quoteInput,
+          addressId: address.id,
+          scheduledStart,
+          preferredTechnicianId,
+          note,
+        })
+      : undefined;
 
   async function requestQuote() {
     if (requestInFlight.current || !canQuote || !quoteInput || !scheduledStart) return;
@@ -182,8 +214,9 @@ export function useBookingFlow(initialDomain: BookingDomain) {
   }
 
   async function submitBooking() {
-    if (requestInFlight.current || (!retryBody && (!quote || !canQuote || !bookingInput))) return;
-    if (!retryBody && bookingInput && !isBookableTime(bookingInput.scheduledStart, Date.now())) {
+    const body = retryBody?.body ?? bookingInput;
+    if (requestInFlight.current || !body || (!retryBody && (!quote || !canQuote))) return;
+    if (!retryBody && !isBookableTime(body.scheduledStart, Date.now())) {
       setNow(Date.now());
       setError('Khung giờ đã quá gần thời điểm hiện tại. Vui lòng chọn giờ khác.');
       return;
@@ -192,15 +225,18 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     setPending('submit');
     setError(undefined);
     try {
-      const attempt = retryBody ?? bookingAttempt(lastAttempt.current, bookingInput!, randomUUID);
+      const attempt = retryBody ?? bookingAttempt(lastAttempt.current, body, randomUUID);
       lastAttempt.current = attempt;
       setReceipt(await confirmBooking(attempt.body, attempt.key));
       setRetryBody(undefined);
     } catch (cause) {
       setError(bookingError(cause));
-      const outcomeUncertain = !(cause instanceof ApiError) || cause.status === 0
-        || cause.status >= 500 || cause.code === 'IDEMPOTENCY_IN_PROGRESS';
-      setRetryBody(outcomeUncertain ? lastAttempt.current ?? undefined : undefined);
+      const outcomeUncertain =
+        !(cause instanceof ApiError) ||
+        cause.status === 0 ||
+        cause.status >= 500 ||
+        cause.code === 'IDEMPOTENCY_IN_PROGRESS';
+      setRetryBody(outcomeUncertain ? (lastAttempt.current ?? undefined) : undefined);
       if (!outcomeUncertain) clearPriceAfterRejection(cause);
     } finally {
       requestInFlight.current = false;
@@ -227,21 +263,67 @@ export function useBookingFlow(initialDomain: BookingDomain) {
   }
 
   return {
-    catalog, addressList, technicianOptions, technicianQueryKey, quote, receipt, error, pending,
-    retryBody, canQuote, now, domain, services, service, addOnIds, urgencyId, day, scheduledStart,
-    address, technician, voucherCode, note, hasServiceOptions,
+    catalog,
+    addressList,
+    technicianOptions,
+    technicianQueryKey,
+    quote,
+    receipt,
+    error,
+    pending,
+    retryBody,
+    canQuote,
+    now,
+    domain,
+    services,
+    service,
+    addOnIds,
+    urgencyId,
+    day,
+    scheduledStart,
+    address,
+    technician,
+    voucherCode,
+    note,
+    hasServiceOptions,
     actions: {
-      selectDomain, selectService, selectDay, selectSlot, selectAddress, addAddress, reset,
-      changeTechnician, requestQuote, submitBooking, setNote,
-      retryCatalog: () => { setCatalog({}); setCatalogReload((count) => count + 1); },
-      retryAddresses: () => { setAddressList({}); setAddressReload((count) => count + 1); },
-      retryTechnicians: () => { changeTechnician(); setTechnicianReload((count) => count + 1); },
-      selectUrgency: (next: string) => { setUrgencyId(next); clearQuote(); },
-      toggleAddOn: (id: string) => {
-        setAddOnIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+      selectDomain,
+      selectService,
+      selectDay,
+      selectSlot,
+      selectAddress,
+      addAddress,
+      reset,
+      changeTechnician,
+      requestQuote,
+      submitBooking,
+      setNote,
+      retryCatalog: () => {
+        setCatalog({});
+        setCatalogReload((count) => count + 1);
+      },
+      retryAddresses: () => {
+        setAddressList({});
+        setAddressReload((count) => count + 1);
+      },
+      retryTechnicians: () => {
+        changeTechnician();
+        setTechnicianReload((count) => count + 1);
+      },
+      selectUrgency: (next: string) => {
+        setUrgencyId(next);
         clearQuote();
       },
-      setVoucher: (value: string) => { setVoucher(value); clearQuote(); },
+      toggleAddOn: (id: string) => {
+        setAddOnIds((current) =>
+          current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+        );
+        clearQuote();
+      },
+      setVoucher: (value: string) => {
+        setVoucher(value);
+        clearQuote();
+      },
     },
   };
 }

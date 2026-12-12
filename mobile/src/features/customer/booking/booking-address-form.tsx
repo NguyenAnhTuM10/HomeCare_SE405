@@ -1,5 +1,9 @@
 import { addressInputSchema, type AddressView } from '@homecare/shared';
-import { Accuracy, getCurrentPositionAsync, requestForegroundPermissionsAsync } from 'expo-location';
+import {
+  Accuracy,
+  getCurrentPositionAsync,
+  requestForegroundPermissionsAsync,
+} from 'expo-location';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { saveBookingAddress } from './booking-api';
@@ -16,7 +20,11 @@ const addressFields = [
 
 const emptyAddress = { label: '', line1: '', ward: '', district: '', city: '' };
 
-export function BookingAddressForm({ onSaved, onCancel, disabled }: {
+export function BookingAddressForm({
+  onSaved,
+  onCancel,
+  disabled,
+}: {
   onSaved: (saved: AddressView) => void;
   onCancel: () => void;
   disabled: boolean;
@@ -105,15 +113,40 @@ export function BookingAddressForm({ onSaved, onCancel, disabled }: {
       />
       {showCoordinates ? (
         <View className="gap-3">
-          <BookingField label="Vĩ độ" value={latitude} editable={!locked} onChangeText={setLatitude} />
-          <BookingField label="Kinh độ" value={longitude} editable={!locked} onChangeText={setLongitude} />
+          <BookingField
+            label="Vĩ độ"
+            value={latitude}
+            editable={!locked}
+            onChangeText={setLatitude}
+          />
+          <BookingField
+            label="Kinh độ"
+            value={longitude}
+            editable={!locked}
+            onChangeText={setLongitude}
+          />
         </View>
       ) : (
-        <BookingButton label="Nhập tọa độ" variant="secondary" disabled={locked} onPress={() => setShowCoordinates(true)} />
+        <BookingButton
+          label="Nhập tọa độ"
+          variant="secondary"
+          disabled={locked}
+          onPress={() => setShowCoordinates(true)}
+        />
       )}
       {error && <BookingNotice message={error} error />}
-      <BookingButton label="Lưu địa chỉ" busy={pending === 'save'} disabled={locked} onPress={() => void save()} />
-      <BookingButton label="Hủy thêm địa chỉ" variant="secondary" disabled={locked} onPress={onCancel} />
+      <BookingButton
+        label="Lưu địa chỉ"
+        busy={pending === 'save'}
+        disabled={locked}
+        onPress={() => void save()}
+      />
+      <BookingButton
+        label="Hủy thêm địa chỉ"
+        variant="secondary"
+        disabled={locked}
+        onPress={onCancel}
+      />
     </View>
   );
 }
