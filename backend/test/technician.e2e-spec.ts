@@ -8,7 +8,6 @@ import { AppModule } from '../src/app.module';
 import { StorageService } from '../src/infra/storage';
 import { configureApp } from '../src/bootstrap';
 import { PrismaService } from '../src/common/prisma/prisma.service';
-import { BookingTransitionService } from '../src/modules/booking';
 import { PasswordService } from '../src/modules/identity/password.service';
 
 const API = '/api/v1';
@@ -424,6 +423,16 @@ describe('Technician jobs (e2e)', () => {
       where: { bookingId: booking.id, to: 'ARRIVED' },
     });
 
+    await prisma.bookingStatusHistory.update({
+      where: { id: history.id },
+      data: { createdAt: new Date(Date.now() - 16 * 60_000) },
+    });
+    await request(http)
+      .post(`${API}/chats/${booking.id}/messages`)
+      .set('Authorization', `Bearer ${technician.token}`)
+      .send({ body: 'I am waiting at the door.' })
+      .expect(201);
+
     const noShow = { to: 'CANCELLED', cancelReasonCode: 'CUSTOMER_NO_SHOW' };
     const blocked = await transition(technician.token, booking.id, noShow).expect(409);
     expect(blocked.body.code).toBe('BOOKING_GUARD_FAILED');
@@ -453,15 +462,6 @@ describe('Technician jobs (e2e)', () => {
       expect.arrayContaining([expect.objectContaining({ id: history.id })]),
     );
     await transition(technician.token, booking.id, noShow).expect(200);
-
-    const geofenceBooking = await createBooking({
-      technicianId: technician.id,
-      status: 'EN_ROUTE',
-    });
-    await app
-      .get(BookingTransitionService)
-      .transition(geofenceBooking.id, 'ARRIVED', { kind: 'SYSTEM' }, {});
-    await transition(technician.token, geofenceBooking.id, noShow).expect(200);
   });
 
   it('limits successful manual arrivals per technician across concurrent bookings', async () => {

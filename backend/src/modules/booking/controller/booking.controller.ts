@@ -4,7 +4,12 @@
  */
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
-import type { BookingCancellationResult, BookingDetail, BookingListResponse, BookingRescheduleResult } from '@homecare/shared';
+import type {
+  BookingCancellationResult,
+  BookingDetail,
+  BookingListResponse,
+  BookingRescheduleResult,
+} from '@homecare/shared';
 import { Idempotent } from '../../../common/http/idempotency';
 import { CurrentUser, Roles, type AuthenticatedUser } from '../../identity';
 import {

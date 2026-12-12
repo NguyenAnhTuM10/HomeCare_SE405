@@ -24,7 +24,8 @@ export function cancellationFee(
   const isLateCustomerCancellation =
     actor === 'CUSTOMER' &&
     (status === 'EN_ROUTE' || status === 'ARRIVED' || !hasTwoHoursRemaining(scheduledStart, now));
-  const missingTechnician = reasonCode === 'NO_TECHNICIAN' || reasonCode === 'TECHNICIAN_UNAVAILABLE';
+  const missingTechnician =
+    reasonCode === 'NO_TECHNICIAN' || reasonCode === 'TECHNICIAN_UNAVAILABLE';
   const amount =
     !missingTechnician && (reasonCode === 'CUSTOMER_NO_SHOW' || isLateCustomerCancellation)
       ? lateFee

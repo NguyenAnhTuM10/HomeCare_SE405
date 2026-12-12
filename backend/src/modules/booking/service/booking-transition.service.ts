@@ -26,7 +26,7 @@ import {
   hasTwoHoursRemaining,
   hasWaitedForNoShow,
 } from '../domain/booking-change.policy';
-import { getBookingSchedule } from '../domain/booking-schedule.policy';
+import { getBookingStart } from '../domain/booking-schedule.policy';
 import {
   assertTransition,
   type TransitionActor,
@@ -36,7 +36,8 @@ import { BookingRepository } from '../repository/booking.repository';
 
 const MANUAL_ARRIVAL_WINDOW_MS = 24 * 60 * 60_000;
 const MANUAL_ARRIVAL_LIMIT = 3;
-const MINUTE_MS = 60_000;
+
+type TechnicianContact = { id: string; createdAt: Date };
 
 @Injectable()
 export class BookingTransitionService {
@@ -63,75 +64,104 @@ export class BookingTransitionService {
     return booking;
   }
 
-  cancelOwned(bookingId: string, customerId: string, reason?: string): Promise<BookingCancellationResult> {
-    return this.prisma.$transaction(async (tx) => {
-      await this.lockOwnedBooking(bookingId, customerId, tx);
-      const result = await this.apply(tx, bookingId, 'CANCELLED', { kind: 'CUSTOMER', id: customerId }, {
-        cancelReasonCode: 'CUSTOMER_CHANGED_MIND',
-        reason,
-      });
-      return this.cancellationResult(result.booking, result.fee);
-    });
-  }
-
-  reportCustomerNoShow(
+  cancelOwned(
     bookingId: string,
-    technicianId: string,
-    latestContactAt: Date | null,
+    customerId: string,
     reason?: string,
   ): Promise<BookingCancellationResult> {
     return this.prisma.$transaction(async (tx) => {
-      if (!(await this.bookings.lockAssignedById(bookingId, technicianId, tx))) {
-        throw AppException.notFound('Không tìm thấy lịch đặt');
-      }
+      await this.lockOwnedBooking(bookingId, customerId, tx);
       const result = await this.apply(
         tx,
         bookingId,
         'CANCELLED',
-        { kind: 'TECHNICIAN', id: technicianId },
-        { cancelReasonCode: 'CUSTOMER_NO_SHOW', reason },
-        latestContactAt,
+        { kind: 'CUSTOMER', id: customerId },
+        {
+          cancelReasonCode: 'CUSTOMER_CHANGED_MIND',
+          reason,
+        },
       );
       return this.cancellationResult(result.booking, result.fee);
     });
   }
 
+  async reportCustomerNoShow(
+    bookingId: string,
+    technicianId: string,
+    contact: TechnicianContact | null,
+    reason: string | undefined,
+    tx: DbClient,
+  ): Promise<BookingCancellationResult> {
+    if (!(await this.bookings.lockAssignedById(bookingId, technicianId, tx))) {
+      throw AppException.notFound('Không tìm thấy lịch đặt');
+    }
+    const result = await this.apply(
+      tx,
+      bookingId,
+      'CANCELLED',
+      { kind: 'TECHNICIAN', id: technicianId },
+      { cancelReasonCode: 'CUSTOMER_NO_SHOW', reason: reason || undefined },
+      contact,
+    );
+    return this.cancellationResult(result.booking, result.fee);
+  }
+
   rescheduleOwned(
     bookingId: string,
     customerId: string,
-    scheduledStart: string,
+    requestedStart: string,
   ): Promise<BookingRescheduleResult> {
     return this.prisma.$transaction(async (tx) => {
       const booking = await this.lockOwnedBooking(bookingId, customerId, tx);
       const now = new Date();
       if (booking.status !== 'ASSIGNED' && booking.status !== 'PENDING_DISPATCH') {
-        throw new AppException('BOOKING_INVALID_TRANSITION', 'Không thể đổi lịch ở trạng thái này', HttpStatus.BAD_REQUEST);
+        throw new AppException(
+          'BOOKING_INVALID_TRANSITION',
+          'Không thể đổi lịch ở trạng thái này',
+          HttpStatus.BAD_REQUEST,
+        );
       }
       if (!hasTwoHoursRemaining(booking.scheduledStart, now)) {
-        throw AppException.conflict('BOOKING_GUARD_FAILED', 'Chỉ được đổi lịch trước giờ hẹn ít nhất 2 giờ');
+        throw AppException.conflict(
+          'BOOKING_GUARD_FAILED',
+          'Chỉ được đổi lịch trước giờ hẹn ít nhất 2 giờ',
+        );
       }
-      const durationMin = (booking.scheduledEnd.getTime() - booking.scheduledStart.getTime()) / MINUTE_MS;
-      const schedule = getBookingSchedule(scheduledStart, durationMin, now);
-      if (!schedule) {
-        throw new AppException('BOOKING_TIME_INVALID', 'Giờ đặt lịch phải cách hiện tại ít nhất 2 giờ và tối đa 30 ngày', HttpStatus.BAD_REQUEST);
+      const scheduledStart = getBookingStart(requestedStart, now);
+      if (!scheduledStart) {
+        throw new AppException(
+          'BOOKING_TIME_INVALID',
+          'Giờ đặt lịch phải cách hiện tại ít nhất 2 giờ và tối đa 30 ngày',
+          HttpStatus.BAD_REQUEST,
+        );
       }
-      if (schedule.scheduledStart.getTime() === booking.scheduledStart.getTime()) {
+      if (scheduledStart.getTime() === booking.scheduledStart.getTime()) {
         return this.rescheduleResult(booking);
       }
 
+      const durationMs = booking.scheduledEnd.getTime() - booking.scheduledStart.getTime();
+      const scheduledEnd = new Date(scheduledStart.getTime() + durationMs);
+      const schedule = { scheduledStart, scheduledEnd };
       const previousTechnicianId = booking.technicianId;
-      let status: BookingStatus = booking.status;
-      let technicianId = previousTechnicianId;
+      const retainsAssignment =
+        booking.status === 'ASSIGNED' &&
+        previousTechnicianId !== null &&
+        !(await this.isTechnicianBusy(booking.id, previousTechnicianId, schedule, tx));
+      const status = retainsAssignment ? 'ASSIGNED' : 'PENDING_DISPATCH';
+      const technicianId = retainsAssignment ? previousTechnicianId : null;
       const actor = { kind: 'CUSTOMER', id: customerId } as const;
-      if (previousTechnicianId && (await this.isTechnicianBusy(booking.id, previousTechnicianId, schedule, tx))) {
-        status = 'PENDING_DISPATCH';
-        technicianId = null;
+      if (booking.status !== status) {
         assertTransition(booking, status, actor, { rescheduling: true }, now);
       }
 
       await this.updateIfVersion(tx, booking, { ...schedule, status, technicianId });
       await this.bookings.expirePendingOffers(bookingId, now, tx);
-      const result = this.rescheduleResult({ ...booking, ...schedule, status, version: booking.version + 1 });
+      const result = this.rescheduleResult({
+        ...booking,
+        ...schedule,
+        status,
+        version: booking.version + 1,
+      });
       const payload = bookingRescheduledSchema.parse({
         ...result,
         customerId,
@@ -151,7 +181,11 @@ export class BookingTransitionService {
     });
   }
 
-  private async lockOwnedBooking(bookingId: string, customerId: string, tx: DbClient): Promise<Booking> {
+  private async lockOwnedBooking(
+    bookingId: string,
+    customerId: string,
+    tx: DbClient,
+  ): Promise<Booking> {
     await this.bookings.lockOwnedById(bookingId, customerId, tx);
     const booking = await this.bookings.findOwnedById(bookingId, customerId, tx);
     if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
@@ -185,7 +219,11 @@ export class BookingTransitionService {
   ): Promise<boolean> {
     await this.bookings.lockTechnicianSchedule(technicianId, tx);
     const busy = await this.bookings.findTechnicianIdsWithOverlappingBookings(
-      [technicianId], scheduledStart, scheduledEnd, tx, bookingId,
+      [technicianId],
+      scheduledStart,
+      scheduledEnd,
+      tx,
+      bookingId,
     );
     return busy.length > 0;
   }
@@ -196,7 +234,7 @@ export class BookingTransitionService {
     to: BookingStatus,
     actor: TransitionActor,
     ctx: TransitionContext,
-    latestContactAt?: Date | null,
+    contact?: TechnicianContact | null,
   ) {
     const isManualArrival = to === 'ARRIVED' && actor.kind === 'TECHNICIAN';
     // Keep the lock order consistent with the technician workflow.
@@ -213,7 +251,10 @@ export class BookingTransitionService {
     const now = new Date();
     assertTransition(booking, to, actor, ctx, now);
 
-    if (to === 'ASSIGNED' && (await this.isTechnicianBusy(bookingId, ctx.technicianId!, booking, tx))) {
+    if (
+      to === 'ASSIGNED' &&
+      (await this.isTechnicianBusy(bookingId, ctx.technicianId!, booking, tx))
+    ) {
       throw AppException.conflict('BOOKING_GUARD_FAILED', 'Kỹ thuật viên đã có lịch trùng giờ');
     }
 
@@ -232,7 +273,8 @@ export class BookingTransitionService {
       }
     }
 
-    let arrivalId: string | undefined;
+    let noShowEvidence:
+      { arrivalId: string; contactMessageId: string; contactAt: string } | undefined;
     if (to === 'CANCELLED' && ctx.cancelReasonCode === 'CUSTOMER_NO_SHOW') {
       const arrival = await this.bookings.findLatestArrival(bookingId, tx);
       if (arrival?.actorRole === 'TECHNICIAN' && !arrival.manualArrivalApprovedAt) {
@@ -245,16 +287,20 @@ export class BookingTransitionService {
         actor.kind !== 'TECHNICIAN' ||
         !arrival ||
         !hasWaitedForNoShow(arrival.createdAt, now) ||
-        !latestContactAt ||
-        latestContactAt < arrival.createdAt ||
-        latestContactAt > now
+        !contact ||
+        contact.createdAt < arrival.createdAt ||
+        contact.createdAt > now
       ) {
         throw AppException.conflict(
           'BOOKING_GUARD_FAILED',
           'Cần chờ đủ 15 phút và nhắn khách qua ứng dụng sau khi đã đến',
         );
       }
-      arrivalId = arrival.id;
+      noShowEvidence = {
+        arrivalId: arrival.id,
+        contactMessageId: contact.id,
+        contactAt: contact.createdAt.toISOString(),
+      };
     }
 
     // Bước 4: tính KTV mới: nhận việc -> gán KTV từ ctx; bỏ việc -> gỡ KTV (null); còn lại giữ nguyên.
@@ -266,21 +312,16 @@ export class BookingTransitionService {
           : booking.technicianId;
     // Bước 5: KHÓA LẠC QUAN: UPDATE ... WHERE id AND version = <version đã đọc>, rồi version + 1.
     // Hai request đồng thời cùng version thì chỉ một cái cập nhật được 1 dòng; cái kia count = 0 -> conflict.
-    // Không cần khóa dòng (SELECT FOR UPDATE) nên không nghẽn; client tải lại rồi thử lại.
-    await this.updateIfVersion(
-      tx,
-      booking,
-      {
-        status: to,
-        technicianId,
-        // Hoàn tất = đã thu tiền (luật mục 4/ADR-0009), nên paymentStatus chuyển PAID cùng lúc.
-        ...(to === 'COMPLETED' ? { paymentStatus: 'PAID' as const } : {}),
-        // Hủy: lưu mã lý do (để tính phí hủy) và ghi chú tự do.
-        ...(to === 'CANCELLED'
-          ? { cancelReasonCode: ctx.cancelReasonCode, cancelReason: ctx.reason?.trim() }
-          : {}),
-      },
-    );
+    await this.updateIfVersion(tx, booking, {
+      status: to,
+      technicianId,
+      // Hoàn tất = đã thu tiền (luật mục 4/ADR-0009), nên paymentStatus chuyển PAID cùng lúc.
+      ...(to === 'COMPLETED' ? { paymentStatus: 'PAID' as const } : {}),
+      // Hủy: lưu mã lý do (để tính phí hủy) và ghi chú tự do.
+      ...(to === 'CANCELLED'
+        ? { cancelReasonCode: ctx.cancelReasonCode, cancelReason: ctx.reason?.trim() }
+        : {}),
+    });
 
     const fee = cancellationFee(
       booking.status,
@@ -293,12 +334,19 @@ export class BookingTransitionService {
     );
     if (to === 'CANCELLED') {
       await this.bookings.expirePendingOffers(bookingId, now, tx);
-      if (booking.voucherCode && (ctx.cancelReasonCode === 'NO_TECHNICIAN' || ctx.cancelReasonCode === 'TECHNICIAN_UNAVAILABLE')) {
+      if (
+        booking.voucherCode &&
+        (ctx.cancelReasonCode === 'NO_TECHNICIAN' ||
+          ctx.cancelReasonCode === 'TECHNICIAN_UNAVAILABLE')
+      ) {
         await this.catalog.releaseVoucher(booking.voucherCode, tx);
       }
       if (fee.amount > 0) {
         const payload = bookingCancellationFeeAssessedSchema.parse({
-          bookingId, customerId: booking.customerId, technicianId, ...fee,
+          bookingId,
+          customerId: booking.customerId,
+          technicianId,
+          ...fee,
           reasonCode: ctx.cancelReasonCode,
           assessedAt: now.toISOString(),
         });
@@ -316,10 +364,16 @@ export class BookingTransitionService {
       ...payload,
       ...(to === 'ARRIVED' ? { manualArrival: actor.kind === 'TECHNICIAN' } : {}),
       ...(to === 'CANCELLED' ? { cancellationFee: fee } : {}),
-      ...(arrivalId ? { arrivalId, latestContactAt: latestContactAt!.toISOString() } : {}),
+      ...noShowEvidence,
     };
     await this.recordChange(
-      tx, booking, to, actor, 'booking.status_changed', metadata, ctx.reason?.trim() ?? ctx.cancelReasonCode,
+      tx,
+      booking,
+      to,
+      actor,
+      'booking.status_changed',
+      metadata,
+      ctx.reason?.trim() ?? ctx.cancelReasonCode,
     );
     return { booking: await this.bookings.getById(bookingId, tx), fee };
   }
@@ -329,7 +383,12 @@ export class BookingTransitionService {
     booking: Booking,
     data: Parameters<BookingRepository['updateStatusIfVersion']>[2],
   ): Promise<void> {
-    const updated = await this.bookings.updateStatusIfVersion(booking.id, booking.version, data, tx);
+    const updated = await this.bookings.updateStatusIfVersion(
+      booking.id,
+      booking.version,
+      data,
+      tx,
+    );
     if (updated !== 1) throw this.versionConflict();
   }
 

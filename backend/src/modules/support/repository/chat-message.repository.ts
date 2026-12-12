@@ -79,11 +79,11 @@ export class ChatMessageRepository {
     });
   }
 
-  findLatestTechnicianMessage(chat: ChatScope) {
-    return this.prisma.chatMessage.findFirst({
+  findLatestTechnicianMessage(chat: ChatScope, tx: DbClient) {
+    return tx.chatMessage.findFirst({
       where: { ...chat, senderId: chat.technicianId, senderRole: 'TECHNICIAN' },
-      orderBy: { createdAt: 'desc' },
-      select: { createdAt: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, createdAt: true },
     });
   }
 

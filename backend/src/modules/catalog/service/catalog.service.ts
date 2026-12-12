@@ -30,10 +30,11 @@ const DEFAULT_COMMISSION_RATE_BP = 2_000;
  */
 @Injectable()
 export class CatalogService {
+  constructor(private readonly repo: CatalogRepository) {}
+
   async releaseVoucher(code: string, tx: DbClient): Promise<void> {
     await this.repo.releaseVoucher(code, tx);
   }
-  constructor(private readonly repo: CatalogRepository) {}
 
   // Use case: danh sách dịch vụ đang bán, tùy chọn lọc theo nhóm.
   async listServices(domain?: ServiceDomain): Promise<ServiceView[]> {

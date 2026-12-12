@@ -69,7 +69,12 @@ export const envSchema = z
     VNPAY_PAYMENT_URL: httpUrl.default('http://127.0.0.1:4100/paymentv2/vpcpay.html'),
     VNPAY_RETURN_URL: httpUrl.default('http://127.0.0.1:3020/'),
 
-    BOOKING_LATE_CANCELLATION_FEE_VND: z.coerce.number().int().min(0).max(2_147_483_647).default(30_000),
+    BOOKING_LATE_CANCELLATION_FEE_VND: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(2_147_483_647)
+      .default(30_000),
 
     /** Disables rate limiting (e2e tests only). Ignored in production. */
     THROTTLE_DISABLED: bool.default(false),
