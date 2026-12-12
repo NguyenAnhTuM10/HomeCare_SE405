@@ -32,6 +32,10 @@ const DEFAULT_COMMISSION_RATE_BP = 2_000;
 export class CatalogService {
   constructor(private readonly repo: CatalogRepository) {}
 
+  async releaseVoucher(code: string, tx: DbClient): Promise<void> {
+    await this.repo.releaseVoucher(code, tx);
+  }
+
   // Use case: danh sách dịch vụ đang bán, tùy chọn lọc theo nhóm.
   async listServices(domain?: ServiceDomain): Promise<ServiceView[]> {
     return (await this.repo.findActiveServices(domain)).map(toServiceView);

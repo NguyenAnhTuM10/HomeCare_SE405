@@ -5,3 +5,5 @@
  */
 export { SupportModule } from './support.module';
 export { ChatService } from './service/chat.service';
+export { ChatContactModule } from './chat-contact.module';
+export { ChatContactService } from './service/chat-contact.service';

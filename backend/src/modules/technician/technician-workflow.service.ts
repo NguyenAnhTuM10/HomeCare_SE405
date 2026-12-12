@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type {
+  BookingCancellationResult,
   TechnicianJobActionResponse,
   TechnicianJobLocation,
   TechnicianJobReportRequest,
@@ -24,6 +25,7 @@ import type { BookingStatus } from '../../generated/prisma/enums';
 import { AppException } from '../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
 import { BookingQueryService, BookingTransitionService } from '../booking';
+import { ChatContactService } from '../support';
 
 const GPS_FRESHNESS_MS = 2 * 60_000;
 const WEAK_GPS_ACCURACY_METERS = 100;
@@ -79,6 +81,7 @@ export class TechnicianWorkflowService {
     private readonly bookingQuery: BookingQueryService,
     private readonly transitions: BookingTransitionService,
     private readonly storage: StorageService,
+    private readonly contacts: ChatContactService,
   ) {}
 
   async recordLocation(
@@ -123,15 +126,33 @@ export class TechnicianWorkflowService {
     });
   }
 
+  reportCustomerNoShow(
+    technicianId: string,
+    bookingId: string,
+    reason?: string,
+  ): Promise<BookingCancellationResult> {
+    const id = bookingId.toLowerCase();
+    return this.prisma.$transaction(async (tx) => {
+      const contact = await this.contacts.latestTechnicianContact(id, technicianId, tx);
+      return this.transitions.reportCustomerNoShow(id, technicianId, contact, reason, tx);
+    });
+  }
+
   async transition(
     technicianId: string,
     bookingId: string,
     request: TechnicianJobTransition,
   ): Promise<TechnicianJobActionResponse> {
+    if (request.to === 'CANCELLED') {
+      const result = await this.reportCustomerNoShow(technicianId, bookingId, request.reason);
+      return { bookingId: result.bookingId, status: result.status, version: result.version };
+    }
+
     return this.prisma.$transaction(async (tx) => {
       if (request.to === 'ASSIGNED') {
+        // Giữ nhất quán với việc tạm ngưng nhận việc, đồng thời cho phép khóa khóa ngoại từ booking.
         const lockedProfile = await tx.$queryRaw<Array<{ user_id: string }>>`
-          SELECT user_id FROM technician_profiles WHERE user_id = ${technicianId}::uuid FOR UPDATE
+          SELECT user_id FROM technician_profiles WHERE user_id = ${technicianId}::uuid FOR NO KEY UPDATE
         `;
         if (!lockedProfile.length) {
           throw AppException.notFound(
@@ -176,7 +197,6 @@ export class TechnicianWorkflowService {
             }
           : {}),
         ...('reason' in request && request.reason ? { reason: request.reason } : {}),
-        ...('cancelReasonCode' in request ? { cancelReasonCode: request.cancelReasonCode } : {}),
       };
       const updatedBooking = await this.transitions.transition(
         bookingId,

@@ -8,7 +8,7 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
-export function getBookingSchedule(start: string, durationMin: number, now: Date) {
+export function getBookingStart(start: string, now: Date): Date | null {
   const scheduledStart = new Date(start);
   const leadTime = scheduledStart.getTime() - now.getTime();
 
@@ -20,6 +20,13 @@ export function getBookingSchedule(start: string, durationMin: number, now: Date
   ) {
     return null;
   }
+
+  return scheduledStart;
+}
+
+export function getBookingSchedule(start: string, durationMin: number, now: Date) {
+  const scheduledStart = getBookingStart(start, now);
+  if (!scheduledStart) return null;
 
   // Thời lượng từ catalog quyết định cuối khung giờ, để app và điều phối dùng cùng một lịch.
   return {

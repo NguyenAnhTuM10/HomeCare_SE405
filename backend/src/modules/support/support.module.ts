@@ -5,14 +5,14 @@
 import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking';
 import { RealtimeModule } from '../realtime';
+import { ChatContactModule } from './chat-contact.module';
 import { ChatController } from './controller/chat.controller';
-import { ChatMessageRepository } from './repository/chat-message.repository';
 import { ChatService } from './service/chat.service';
 
 @Module({
-  imports: [BookingModule, RealtimeModule],
+  imports: [BookingModule, RealtimeModule, ChatContactModule],
   controllers: [ChatController],
-  providers: [ChatMessageRepository, ChatService],
+  providers: [ChatService],
   exports: [ChatService],
 })
 export class SupportModule {}
