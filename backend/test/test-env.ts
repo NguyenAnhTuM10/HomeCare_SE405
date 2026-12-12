@@ -24,4 +24,9 @@ export function applyTestEnv(): void {
   process.env.VNPAY_TMN_CODE ||= 'HCDEMO01';
   process.env.VNPAY_HASH_SECRET ||= 'dev-e2e-vnpay-only';
   process.env.VNPAY_RETURN_URL ||= 'http://localhost:3020/';
+  // HC-53: the assistant e2e never reaches a real model (a scripted one replaces it) and needs a small daily
+  // allowance to hit it, with the system-wide per-minute ceiling out of the way. Forced, so a developer's .env cannot change them.
+  process.env.AI_API_KEY = '';
+  process.env.ASSISTANT_MAX_MESSAGES_PER_DAY = '4';
+  process.env.ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE = '1000';
 }
