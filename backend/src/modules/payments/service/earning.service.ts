@@ -2,7 +2,7 @@
  * Layer service HC-57: điều phối ghi, giữ và giải ngân thu nhập KTV theo ADR-0009 mục 3.
  * API và worker dùng chung Policy, Repository, audit và Transactional Outbox.
  */
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { forwardRef, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   earningReleasedSchema,
   ErrorCode,
@@ -41,7 +41,7 @@ export class EarningService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerRepository,
-    private readonly bookings: BookingQueryService,
+    @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
     private readonly catalog: CatalogService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,

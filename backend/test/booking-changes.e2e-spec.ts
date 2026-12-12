@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import { signVnpParams } from '@homecare/shared';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
@@ -228,6 +229,12 @@ describe('Booking changes (HC-71)', () => {
         }),
       }),
     ]);
+    await expect(db.customerDebt.findMany({ where: { bookingId: row.id } })).resolves.toEqual([
+      expect.objectContaining({
+        customerId, technicianId: technician.id, kind: 'LATE_CANCELLATION',
+        amount, technicianShare, status: 'OPEN',
+      }),
+    ]);
     const where = { bookingId: row.id, to: 'CANCELLED' as const };
     await expect(db.bookingStatusHistory.findMany({ where })).resolves.toEqual([
       expect.objectContaining({
@@ -241,6 +248,27 @@ describe('Booking changes (HC-71)', () => {
     await expect(
       db.outboxEvent.count({ where: { aggregateId: row.id, type: 'booking.status_changed' } }),
     ).resolves.toBe(1);
+    const debt = await db.customerDebt.findFirstOrThrow({ where: { bookingId: row.id } });
+    const checkout = await post(`payments/debts/${debt.id}/checkout`, customerToken)
+      .send({ returnTo: 'MOBILE' }).expect(201);
+    const url = new URL(checkout.body.paymentUrl as string);
+    const callback = {
+      vnp_TmnCode: url.searchParams.get('vnp_TmnCode')!,
+      vnp_TxnRef: url.searchParams.get('vnp_TxnRef')!,
+      vnp_Amount: url.searchParams.get('vnp_Amount')!,
+      vnp_OrderInfo: url.searchParams.get('vnp_OrderInfo')!,
+      vnp_PayDate: '20261212000000', vnp_TransactionNo: '106000002',
+      vnp_ResponseCode: '00', vnp_TransactionStatus: '00',
+      vnp_BankCode: 'NCB', vnp_CardType: 'ATM',
+    };
+    const signed = { ...callback, vnp_SecureHash: signVnpParams(callback, app.get(AppConfig).get('VNPAY_HASH_SECRET')) };
+    expect((await http().get('/api/v1/payments/vnpay/ipn')
+      .query(new URLSearchParams(signed).toString()).expect(200)).body.RspCode).toBe('00');
+    expect((await db.customerDebt.findUniqueOrThrow({ where: { id: debt.id } })).status).toBe('PAID');
+    expect((await db.booking.findUniqueOrThrow({ where: { id: row.id } })).status).toBe('CANCELLED');
+    expect(await db.outboxEvent.count({
+      where: { type: 'payment.cancellation_fee_confirmed', aggregateId: checkout.body.paymentId },
+    })).toBe(1);
   });
 
   it('releases a voucher once for an unsuccessful dispatch and never charges the customer', async () => {
@@ -469,6 +497,11 @@ describe('Booking changes (HC-71)', () => {
           reasonCode: 'CUSTOMER_NO_SHOW',
           technicianId: technician.id,
         }),
+      }),
+    ]);
+    await expect(db.customerDebt.findMany({ where: { bookingId: row.id } })).resolves.toEqual([
+      expect.objectContaining({
+        customerId, technicianId: technician.id, kind: 'LATE_CANCELLATION', status: 'OPEN',
       }),
     ]);
     await expect(

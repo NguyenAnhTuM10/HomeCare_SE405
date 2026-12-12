@@ -67,6 +67,30 @@ export class BookingQueryService {
     return booking;
   }
 
+  async getUncollectedContext(bookingId: string, technicianId: string, tx: DbClient) {
+    await this.bookings.lockById(bookingId, tx);
+    const booking = await this.bookings.findUncollectedById(bookingId, technicianId, tx);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch chưa thu tiền');
+    return {
+      bookingId: booking.id,
+      code: booking.code,
+      customerId: booking.customerId,
+      technicianId: booking.technicianId!,
+      total: booking.total,
+      workDoneAt: booking.statusHistory[0]?.createdAt ?? null,
+    };
+  }
+
+  async listUncollectedForTechnician(technicianId: string, cutoff: Date) {
+    const rows = await this.bookings.listUncollectedForTechnician(technicianId, cutoff);
+    return rows.filter((row) => row.statusHistory[0]).map((row) => ({
+      bookingId: row.id,
+      code: row.code,
+      total: row.total,
+      workDoneAt: row.statusHistory[0]!.createdAt,
+    }));
+  }
+
   // [QUAN TRỌNG] CLAUDE.md quy tắc 1 và 3: API chỉ thấy lịch thuộc người gọi;
   // worker dùng SYSTEM cho giao dịch đã nhận từ Outbox, luôn khóa trước khi xét payment.
   async getCashPaymentContext(

@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { forwardRef, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   refundDecisionSchema,
   refundSucceededSchema,
@@ -31,7 +31,7 @@ const REFUND_SUCCEEDED = 'refund.succeeded';
 export class RefundService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly bookings: BookingQueryService,
+    @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
     private readonly catalog: CatalogService,
     private readonly payments: PaymentRepository,
     private readonly refunds: RefundRepository,
