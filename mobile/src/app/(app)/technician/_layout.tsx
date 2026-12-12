@@ -57,6 +57,7 @@ export default function TechnicianLayout() {
           tabBarIcon: ({ color }) => <UserRound size={22} color={color} />,
         }}
       />
+      <Tabs.Screen name="earnings" options={{ href: null, title: 'Thu nhập' }} />
     </Tabs>
   );
 }
