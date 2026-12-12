@@ -54,6 +54,7 @@ describe('Booking API (e2e)', () => {
   let otherId: string;
   let otherToken: string;
   let technicianToken: string;
+  let technicianId: string;
   let serviceId: string;
   let addOnId: string;
 
@@ -124,7 +125,12 @@ describe('Booking API (e2e)', () => {
     const other = await createActor('CUSTOMER');
     otherId = other.id;
     otherToken = other.token;
-    technicianToken = (await createActor('TECHNICIAN')).token;
+    const technician = await createActor('TECHNICIAN');
+    technicianId = technician.id;
+    technicianToken = technician.token;
+    await prisma.technicianProfile.create({
+      data: { userId: technicianId, skills: ['CLEANING'], serviceAreas: [] },
+    });
 
     const service = await prisma.service.create({
       data: {
@@ -371,6 +377,26 @@ describe('Booking API (e2e)', () => {
     expect((await get(otherToken).expect(404)).body.code).toBe('NOT_FOUND');
     expect((await get(technicianToken).expect(403)).body.code).toBe('FORBIDDEN');
     expect((await request(http).get(path).expect(401)).body.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('includes the assigned technician name only for the booking owner', async () => {
+    const created = await postBooking(bookingInput()).expect(201);
+    const id = (created.body as BookingDetail).id;
+    await prisma.booking.update({ where: { id }, data: { status: 'ASSIGNED', technicianId } });
+    const path = `${API}/bookings/${id}`;
+    const owner = await request(http)
+      .get(path)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(200);
+    expect(owner.body.technician).toEqual({
+      id: technicianId,
+      name: 'Người dùng kiểm thử booking',
+    });
+    expect(owner.body.technician).not.toHaveProperty('email');
+    expect(
+      (await request(http).get(path).set('Authorization', `Bearer ${otherToken}`).expect(404)).body
+        .code,
+    ).toBe('NOT_FOUND');
   });
 
   describe('GET /bookings', () => {

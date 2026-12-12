@@ -5,11 +5,17 @@ import { BookingStatus, type ListBookingsQuery } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import type { CatalogService } from '../../catalog';
-import type { BookingListRow, BookingRepository } from '../repository/booking.repository';
+import type { UserDirectoryService } from '../../identity';
+import type {
+  BookingDetailRow,
+  BookingListRow,
+  BookingRepository,
+} from '../repository/booking.repository';
 import { BookingQueryService } from './booking-query.service';
 
 // HC-33 thêm catalog cho chi tiết HTTP; hai ca đọc ngữ cảnh nội bộ vẫn chỉ cần booking repository.
 const catalog = {} as CatalogService;
+const users = {} as UserDirectoryService;
 
 describe('BookingQueryService.listOwned', () => {
   const start = new Date('2026-12-06T08:00:00Z');
@@ -39,7 +45,7 @@ describe('BookingQueryService.listOwned', () => {
     const bookings = { findOwnedPage } as unknown as BookingRepository;
     const catalog = { getServiceSummaries } as unknown as CatalogService;
     return {
-      service: new BookingQueryService(bookings, catalog),
+      service: new BookingQueryService(bookings, catalog, users),
       findOwnedPage,
       getServiceSummaries,
     };
@@ -92,6 +98,76 @@ describe('BookingQueryService.listOwned', () => {
   });
 });
 
+describe('BookingQueryService.getOwnedDetail technician', () => {
+  const row = {
+    id: 'b1',
+    code: 'HC-1',
+    customerId: 'c1',
+    technicianId: 't1',
+    serviceId: 's1',
+    status: 'ASSIGNED',
+    paymentStatus: 'UNPAID',
+    scheduledStart: new Date('2026-12-12T08:00:00Z'),
+    scheduledEnd: new Date('2026-12-12T09:00:00Z'),
+    createdAt: new Date('2026-12-11T08:00:00Z'),
+    addressSnapshot: { line1: '12 Nguyễn Du' },
+    lat: 10,
+    lng: 106,
+    addOns: [],
+    subtotal: 100000,
+    platformFee: 15000,
+    discount: 0,
+    total: 115000,
+    voucherCode: null,
+    note: null,
+  } as unknown as BookingDetailRow;
+  const serviceSummary = { id: 's1', title: 'Vệ sinh', domain: 'CLEANING' as const };
+
+  it('reads only the assigned technician name through the identity directory', async () => {
+    const findOwnedDetail = jest.fn(async () => row);
+    const getContact = jest.fn(async () => ({
+      fullName: 'Anh Minh',
+      email: 'private@example.com',
+    }));
+    const service = new BookingQueryService(
+      { findOwnedDetail } as unknown as BookingRepository,
+      { getServiceSummary: jest.fn(async () => serviceSummary) } as unknown as CatalogService,
+      { getContact } as unknown as UserDirectoryService,
+    );
+    const result = await service.getOwnedDetail('b1', 'c1');
+    expect(findOwnedDetail).toHaveBeenCalledWith('b1', 'c1');
+    expect(getContact).toHaveBeenCalledWith('t1');
+    expect(result.technician).toEqual({ id: 't1', name: 'Anh Minh' });
+    expect(JSON.stringify(result)).not.toContain('private@example.com');
+  });
+
+  it('does not look up a technician while dispatch is pending', async () => {
+    const getContact = jest.fn();
+    const service = new BookingQueryService(
+      {
+        findOwnedDetail: jest.fn(async () => ({ ...row, technicianId: null })),
+      } as unknown as BookingRepository,
+      { getServiceSummary: jest.fn(async () => serviceSummary) } as unknown as CatalogService,
+      { getContact } as unknown as UserDirectoryService,
+    );
+    await expect(service.getOwnedDetail('b1', 'c1')).resolves.toMatchObject({ technician: null });
+    expect(getContact).not.toHaveBeenCalled();
+  });
+
+  it('does not look up a technician for a booking the customer cannot read', async () => {
+    const getContact = jest.fn();
+    const service = new BookingQueryService(
+      { findOwnedDetail: jest.fn(async () => null) } as unknown as BookingRepository,
+      {} as CatalogService,
+      { getContact } as unknown as UserDirectoryService,
+    );
+    await expect(service.getOwnedDetail('b1', 'other')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(getContact).not.toHaveBeenCalled();
+  });
+});
+
 describe('BookingQueryService.getWorkflowContext', () => {
   const tx = {} as DbClient;
   const row = {
@@ -115,7 +191,7 @@ describe('BookingQueryService.getWorkflowContext', () => {
         return found;
       }),
     } as unknown as BookingRepository;
-    return { service: new BookingQueryService(repo, catalog), repo, calls };
+    return { service: new BookingQueryService(repo, catalog, users), repo, calls };
   }
 
   // Mặc định khóa dòng TRƯỚC khi đọc, trong transaction của caller.
@@ -157,7 +233,7 @@ describe('BookingQueryService.getChatContext', () => {
 
   function setup(found: object | null) {
     const repo = { findChatContext: jest.fn(async () => found) } as unknown as BookingRepository;
-    return new BookingQueryService(repo, catalog);
+    return new BookingQueryService(repo, catalog, users);
   }
 
   it('returns who is in the chat and when the booking ended', async () => {
@@ -208,7 +284,7 @@ describe('BookingQueryService.findTechnicianIdsWithOverlappingBookings', () => {
     const findTechnicianIdsWithOverlappingBookings = jest.fn(async () => overlappingTechnicianIds);
     const repo = { findTechnicianIdsWithOverlappingBookings } as unknown as BookingRepository;
     return {
-      service: new BookingQueryService(repo, catalog),
+      service: new BookingQueryService(repo, catalog, users),
       findTechnicianIdsWithOverlappingBookings,
     };
   }

@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { ClipboardList, CreditCard, Home, Radar, UserRound } from 'lucide-react-native';
+import { CalendarDays, ClipboardList, CreditCard, Home, UserRound } from 'lucide-react-native';
 
 /** First tab the customer sees. */
 export const unstable_settings = { anchor: 'home' };
@@ -31,10 +31,10 @@ export default function CustomerLayout() {
         }}
       />
       <Tabs.Screen
-        name="tracking"
+        name="schedule"
         options={{
-          title: 'Theo dõi',
-          tabBarIcon: ({ color }) => <Radar size={22} color={color} />,
+          title: 'Lịch của tôi',
+          tabBarIcon: ({ color }) => <CalendarDays size={22} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -55,6 +55,7 @@ export default function CustomerLayout() {
       <Tabs.Screen name="cleaning" options={{ href: null }} />
       <Tabs.Screen name="repair" options={{ href: null }} />
       <Tabs.Screen name="devices" options={{ href: null }} />
+      <Tabs.Screen name="tracking" options={{ tabBarButton: () => null }} />
     </Tabs>
   );
 }
