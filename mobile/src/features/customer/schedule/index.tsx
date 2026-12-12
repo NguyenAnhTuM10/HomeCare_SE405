@@ -148,7 +148,8 @@ export default function ScheduleScreen() {
   const id = isBookingId(bookingId) ? bookingId : null;
   const [tab, setTab] = useState<ScheduleTab>('upcoming');
   const [page, setPage] = useState<BookingListResponse>(emptyPage);
-  const [detail, setDetail] = useState<BookingDetail | null>(null);
+  const [loadedDetail, setLoadedDetail] = useState<BookingDetail | null>(null);
+  const detail = loadedDetail?.id === id ? loadedDetail : null;
   const [payment, setPayment] = useState<BookingPayment | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -166,12 +167,13 @@ export default function ScheduleScreen() {
   const reload = useCallback(async () => {
     const version = ++requestVersion.current;
     setLoading(true);
+    setLoadingMore(false);
     setError(null);
     try {
       if (id) {
         const booking = await getMyBooking(id);
         if (version !== requestVersion.current) return;
-        setDetail(booking);
+        setLoadedDetail(booking);
         setPayment(null);
         setPaymentError(null);
         try {
@@ -188,7 +190,7 @@ export default function ScheduleScreen() {
       }
     } catch (cause) {
       if (version !== requestVersion.current) return;
-      if (id) setDetail(null);
+      if (id) setLoadedDetail(null);
       else setPage(emptyPage);
       setError(errorMessage(cause));
     } finally {
