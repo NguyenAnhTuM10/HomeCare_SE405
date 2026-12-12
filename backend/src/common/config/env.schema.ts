@@ -89,6 +89,17 @@ export const envSchema = z
     SMTP_URL: z.string().min(1).default('smtp://127.0.0.1:1025'),
     /** Sender of every email, e.g. "HomeCare <no-reply@homecare.vn>" */
     MAIL_FROM: z.string().min(1).default('HomeCare <no-reply@homecare.local>'),
+
+    // HC-53: trợ lý AI (Gemini). Mặc định rỗng để CI và máy dev khởi động không cần khóa; khi rỗng chỉ riêng
+    // các route của assistant trả ASSISTANT_NOT_CONFIGURED. Khóa chỉ nằm ở biến môi trường (quy tắc 8).
+    /** Gemini API key from Google AI Studio. Empty = the assistant is switched off */
+    AI_API_KEY: z.string().trim().default(''),
+    /** Model used by the agent. Pick one your key can use (see docs/specs/assistant.md section 11) */
+    AI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
+    /** Messages one customer may send to the assistant per day (Vietnam time) */
+    ASSISTANT_MAX_MESSAGES_PER_DAY: z.coerce.number().int().positive().default(30),
+    /** Model calls per minute for the whole system (all replicas); set to the RPM limit of your key */
+    ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
