@@ -13,7 +13,8 @@ export interface EarningEntry {
   id: string;
   bookingId: string | null;
   paymentId: string | null;
-  kind: 'EARNING' | 'REFUND_RECOVERY' | 'CASH_SETTLEMENT' | 'CANCELLATION_FEE' | 'PAYOUT';
+  kind:
+    'EARNING' | 'REFUND_RECOVERY' | 'CASH_SETTLEMENT' | 'CANCELLATION_FEE' | 'PAYOUT' | 'TOP_UP';
   amount: number;
   status: EarningStatus;
   availableAt: string;
@@ -23,6 +24,8 @@ export interface EarningEntry {
 
 export interface MyEarnings {
   totals: { pending: number; available: number; held: number };
+  dispatchSuspended: boolean;
+  debtLimit: number;
   entries: EarningEntry[];
 }
 
