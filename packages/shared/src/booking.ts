@@ -66,6 +66,7 @@ export interface BookingDetail {
   status: BookingStatus;
   paymentStatus: BookingPaymentStatus;
   service: { id: string; title: string; domain: ServiceDomain };
+  technician: { id: string; name: string } | null;
   scheduledStart: string;
   scheduledEnd: string;
   addressSnapshot: BookingAddressSnapshot;
