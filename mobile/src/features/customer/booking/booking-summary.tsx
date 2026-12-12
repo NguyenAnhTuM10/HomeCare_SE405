@@ -1,4 +1,5 @@
 ﻿import type { BookingDetail } from '@homecare/shared';
+import { router } from 'expo-router';
 import { CircleCheck, ReceiptText } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 import { BookingButton, BookingField, BookingNotice, BookingPanel } from './booking-controls';
@@ -85,6 +86,13 @@ export function BookingSummary({
           </View>
         )}
         {error && <BookingNotice message={error} error />}
+        {flow.debtBlocked && (
+          <BookingButton
+            label="Trả nợ để đặt lịch"
+            onPress={() => router.push('/customer/payment')}
+            variant="secondary"
+          />
+        )}
         {canConfirm || retryBody ? (
           <>
             {!!retryBody && (

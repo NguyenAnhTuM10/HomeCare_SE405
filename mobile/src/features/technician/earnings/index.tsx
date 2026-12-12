@@ -12,6 +12,7 @@ import { currency, formatPaymentTime } from '../../customer/payment/payment-stat
 import { DebtButton, DebtError } from '../../debt/DebtControls';
 import { useDebt } from '../../debt/use-debt';
 import { DebtWarning } from './DebtWarning';
+import { Uncollected } from './Uncollected';
 
 const labels = {
   EARNING: 'Thu nhập dịch vụ',
@@ -94,6 +95,7 @@ export default function EarningsScreen() {
             )}
           </View>
         )}
+        <Uncollected />
         {data && (
           <View className="gap-4 rounded-3xl border border-slate-200 bg-white p-5">
             <Text accessibilityRole="header" className="text-lg font-bold text-slate-950">
