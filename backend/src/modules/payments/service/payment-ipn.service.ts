@@ -21,6 +21,7 @@ import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-prov
 import { PaymentRepository } from '../repository/payment.repository';
 import { CustomerDebtService } from './customer-debt.service';
 import type { Payment } from '../../../generated/prisma/client';
+import { TopUpService } from './top-up.service';
 
 // Theo dõi lỗi và IPN lặp chỉ theo mã cố định, không đưa chữ ký hoặc mã giao dịch vào metric.
 const paymentIpnTotal = new Counter({
@@ -42,6 +43,7 @@ export class PaymentIpnService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly debts: CustomerDebtService,
+    private readonly topUps: TopUpService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
 
@@ -61,6 +63,11 @@ export class PaymentIpnService {
         const payment =
           params && signatureValid ? await this.lockPayment(params.vnp_TxnRef, tx) : null;
         if (payment) await this.payments.linkIpn(eventId, payment.id, tx);
+
+        if (params && signatureValid && !payment) {
+          const topUp = await this.topUps.findByReference(params.vnp_TxnRef, tx);
+          if (topUp) return this.topUps.handleIpn(topUp, params, tx);
+        }
 
         const now = new Date();
         const decision = decideIpn(payment, params, signatureValid, now);

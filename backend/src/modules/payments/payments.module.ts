@@ -32,6 +32,9 @@ import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
 import { RefundService } from './service/refund.service';
 import { RefundLedgerService } from './service/refund-ledger.service';
+import { DispatchLimitService } from './service/dispatch-limit.service';
+import { TopUpService } from './service/top-up.service';
+import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstrap.service';
 
 @Module({
   imports: [forwardRef(() => BookingModule), CatalogModule],
@@ -40,6 +43,8 @@ import { RefundLedgerService } from './service/refund-ledger.service';
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,
+    DispatchLimitService,
+    TopUpService,
     EarningService,
     PaymentRepository,
     CustomerDebtRepository,
@@ -84,7 +89,9 @@ export class PaymentsModule {}
     CashCollectedListener,
     CashAutoConfirmProcessor,
     LedgerRepository,
+    DispatchLimitService,
     EarningService,
+    DispatchLimitBootstrapService,
     EarningEventsListener,
     EarningReleaseProcessor,
   ],

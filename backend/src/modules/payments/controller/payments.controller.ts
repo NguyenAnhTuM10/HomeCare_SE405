@@ -23,6 +23,7 @@ import { CurrentUser, Roles, type AuthenticatedUser } from '../../identity';
 import { CollectCashPaymentDto, ConfirmCashPaymentDto } from '../dto/cash-payment.dto';
 import { CreatePaymentDto } from '../dto/create-payment.dto';
 import { CreateDebtCheckoutDto, ReportUncollectedDto } from '../dto/customer-debt.dto';
+import { CreateTopUpDto } from '../dto/create-top-up.dto';
 import { ConfirmSatisfactionDto } from '../dto/earning.dto';
 import { MarkPayoutTransferredDto } from '../dto/payout.dto';
 import { CreateRefundDto } from '../dto/refund.dto';
@@ -33,6 +34,7 @@ import { PaymentService } from '../service/payment.service';
 import { PayoutService } from '../service/payout.service';
 import { RefundService } from '../service/refund.service';
 import { CustomerDebtService } from '../service/customer-debt.service';
+import { TopUpService } from '../service/top-up.service';
 
 @ApiTags('payments')
 @Controller('payments')
@@ -45,6 +47,7 @@ export class PaymentsController {
     private readonly refunds: RefundService,
     private readonly payouts: PayoutService,
     private readonly debts: CustomerDebtService,
+    private readonly topUps: TopUpService,
   ) {}
 
   @Get('debts/reportable')
@@ -80,6 +83,25 @@ export class PaymentsController {
     @Ip() ip: string,
   ) {
     return this.payments.createDebtCheckout(id, user.id, ip, dto.returnTo);
+  }
+
+  @Post('top-ups')
+  @Roles('TECHNICIAN')
+  @ApiBearerAuth()
+  @Idempotent('technician:top-up')
+  createTopUp(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateTopUpDto,
+    @Ip() ip: string,
+  ) {
+    return this.topUps.create(user.id, ip, dto.returnTo);
+  }
+
+  @Get('top-ups/:id')
+  @Roles('TECHNICIAN')
+  @ApiBearerAuth()
+  getTopUp(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.topUps.get(id, user.id);
   }
 
   // CLAUDE.md quy tắc 5: Idempotency-Key theo khách giúp gửi lại lệnh tạo khi mất phản hồi.

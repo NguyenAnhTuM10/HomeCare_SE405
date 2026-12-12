@@ -13,6 +13,7 @@ export const createPaymentSchema = bookingIdSchema.extend({
 });
 
 export const MOBILE_PAYMENT_RETURN_URL = 'homecare://customer/payment';
+export const MOBILE_TOP_UP_RETURN_URL = 'homecare://technician/earnings';
 
 export function mobilePaymentReturnUrl(bookingId: string): string {
   return `${MOBILE_PAYMENT_RETURN_URL}?bookingId=${bookingId}`;
@@ -23,6 +24,7 @@ export function mobileDebtPaymentReturnUrl(debtId: string): string {
 }
 
 export function isMobilePaymentReturnUrl(url: URL): boolean {
+  if (url.href === MOBILE_TOP_UP_RETURN_URL) return true;
   const bookingId = url.searchParams.get('bookingId');
   const debtId = url.searchParams.get('debtId');
   return (
@@ -68,6 +70,27 @@ export interface CreatePaymentResponse {
   amount: number;
   expiresAt: string;
   paymentUrl: string;
+}
+
+// HC-107: số nạp do server tính từ nợ khả dụng, client không được gửi amount.
+export const createTopUpSchema = z.object({ returnTo: z.literal('MOBILE').optional() }).strict();
+
+export type TopUpStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'EXPIRED';
+
+export interface CreateTopUpResponse {
+  topUpId: string;
+  status: TopUpStatus;
+  amount: number;
+  expiresAt: string;
+  paymentUrl: string;
+}
+
+export interface TopUpDetail {
+  topUpId: string;
+  status: TopUpStatus;
+  amount: number;
+  paidAt: string | null;
+  expiresAt: string;
 }
 
 export interface PaymentDetail {

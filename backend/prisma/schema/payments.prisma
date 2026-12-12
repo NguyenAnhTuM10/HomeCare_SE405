@@ -122,6 +122,42 @@ enum LedgerEntryKind {
   CASH_SETTLEMENT
   CANCELLATION_FEE
   PAYOUT
+  TOP_UP
+}
+
+enum TopUpStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+model TechnicianTopUp {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  technicianId  String      @map("technician_id") @db.Uuid
+  amount        Int
+  provider      String
+  status        TopUpStatus @default(PENDING)
+  txnRef        String      @unique @map("txn_ref")
+  providerTxnNo String?     @unique @map("provider_txn_no")
+  paidAt        DateTime?   @map("paid_at") @db.Timestamptz(3)
+  expiresAt     DateTime    @map("expires_at") @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([technicianId, createdAt])
+  @@index([status, expiresAt])
+  @@map("technician_top_ups")
+}
+
+model TechnicianDispatchLimit {
+  technicianId String   @id @map("technician_id") @db.Uuid
+  suspended    Boolean  @default(false)
+  version      Int      @default(0)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("technician_dispatch_limits")
 }
 
 enum LedgerEntryStatus {
