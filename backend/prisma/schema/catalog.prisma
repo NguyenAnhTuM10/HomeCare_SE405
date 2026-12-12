@@ -66,7 +66,9 @@ model Voucher {
   endsAt       DateTime     @map("ends_at") @db.Timestamptz(3)
   usageLimit   Int?         @map("usage_limit")
   usedCount    Int          @default(0) @map("used_count")
+  ownerId      String?      @map("owner_id") @db.Uuid
 
+  @@index([ownerId])
   @@map("vouchers")
 }
 

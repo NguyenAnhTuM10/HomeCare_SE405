@@ -25,8 +25,13 @@ Người phụ trách review theo đường dẫn: điền GitHub username vào 
 - [x] Prisma schema cho **toàn bộ MVP** (identity, profile, catalog, booking, dispatch, payments, technician, tracking, notifications, platform), migration đầu tiên, seed dữ liệu mẫu chạy lặp lại được.
 - [x] **Module identity hoàn chỉnh** (spec: [specs/identity.md](specs/identity.md)): đăng ký, đăng nhập bằng email hoặc mã KTV, token 15 phút + refresh token xoay vòng có phát hiện đánh cắp, đăng xuất 1 thiết bị / tất cả, khóa tạm sau 5 lần sai, phân quyền 3 vai trò, admin xem và khóa/mở khóa người dùng.
 
+**Thanh toán**
+
+- [x] Thanh toán: [sổ cái kỹ thuật viên và API chi trả hằng tuần](specs/payments.md#12-sổ-cái-kỹ-thuật-viên-và-chi-trả-hc-77) (HC-77).
+
 **Frontend**
 
+- [x] App khách: [thanh toán qua cổng thử, deep link và xác nhận tiền mặt](specs/mobile-payment.md) (HC-38).
 - [x] **Giao diện 1:1 bản prototype**: 11 màn hình (đăng nhập/đăng ký/quên mật khẩu, 8 màn hình khách hàng, trang 404, kỹ thuật viên), đã so khớp HTML, màu nền và font với bản cũ chạy song song.
 - [x] Ghim đúng phiên bản thư viện của bản cũ: `tailwindcss 3.4.19`, `lucide-react 1.71.0`.
 - [x] Đăng nhập/đăng ký/đăng xuất nối API thật; token chỉ nằm trong bộ nhớ, tự gia hạn, tải lại trang vẫn giữ phiên, đăng xuất ở một tab thì mọi tab cùng đăng xuất.
@@ -88,14 +93,14 @@ hotfix/* (tách từ main) ──PR──▶  main, rồi merge main ngược v�
 
 ## 5. Cấu hình GitHub
 
-| Hạng mục                                                                        | Trạng thái                                                                                                                                          |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ruleset `main`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh, `Branch policy` | ✅ Đã bật                                                                                                                                           |
-| Ruleset `dev`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh                   | ✅ Đã bật                                                                                                                                           |
-| Environment `staging` (chỉ nhận `dev`)                                          | ✅ Đã tạo, chưa có secret                                                                                                                           |
-| Environment `production` (chỉ nhận `main`, cần người duyệt)                     | ✅ Đã tạo, chưa có secret                                                                                                                           |
-| Secret mỗi environment                                                          | ⬜ Cần server: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `JWT_ACCESS_SECRET`, `POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` |
-| Biến repo `STAGING_DEPLOY_ENABLED`, `DEPLOY_ENABLED`                            | ⬜ Bật khi đã có server                                                                                                                             |
-| `.github/CODEOWNERS`                                                            | ⬜ Cần điền username                                                                                                                                |
+| Hạng mục                                                                        | Trạng thái                                                   |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Ruleset `main`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh, `Branch policy` | ✅ Đã bật                                                    |
+| Ruleset `dev`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh                   | ✅ Đã bật                                                    |
+| Environment `staging` (chỉ nhận `dev`)                                          | ✅ Đã tạo, chưa có secret                                    |
+| Environment `production` (chỉ nhận `main`, cần người duyệt)                     | ✅ Đã tạo, chưa có secret                                    |
+| Cấu hình deploy theo environment                                                | ⬜ Cần server và cấu hình theo [hướng dẫn deploy](deploy.md) |
+| Biến repo `STAGING_HTTPS_DEPLOY_ENABLED`, `DEPLOY_ENABLED`                      | ⬜ Bật khi đã có server                                      |
+| `.github/CODEOWNERS`                                                            | ⬜ Cần điền username                                         |
 
-Lưu ý: GitHub chỉ kích hoạt workflow CD khi file đã có trên nhánh mặc định `main`, nên CD chạy được từ sau release `dev → main` đầu tiên.
+CI gọi CD trên cùng commit sau khi build image. Bật staging trên `dev` theo [hướng dẫn deploy](deploy.md) trước khi mở release PR vào `main`.

@@ -3,13 +3,32 @@
  * Khai báo DTO và payload Outbox với số tiền nguyên VND theo PAY-7.
  */
 import { z } from 'zod';
-import type { PaymentStatus } from './enums';
+import type { PaymentMethod, PaymentStatus } from './enums';
+
+const bookingIdSchema = z.object({ bookingId: z.uuid() }).strict();
 
 // PAY-7: khách chỉ chọn lịch đặt. Schema strict chặn số tiền và trạng thái do client gửi.
-export const createPaymentSchema = z.object({ bookingId: z.uuid() }).strict();
+export const createPaymentSchema = bookingIdSchema.extend({
+  returnTo: z.literal('MOBILE').optional(),
+});
+
+export const MOBILE_PAYMENT_RETURN_URL = 'homecare://customer/payment';
+
+export function mobilePaymentReturnUrl(bookingId: string): string {
+  return `${MOBILE_PAYMENT_RETURN_URL}?bookingId=${bookingId}`;
+}
+
+export function isMobilePaymentReturnUrl(url: URL): boolean {
+  const bookingId = url.searchParams.get('bookingId');
+  return (
+    bookingId !== null &&
+    bookingIdSchema.safeParse({ bookingId }).success &&
+    url.href === mobilePaymentReturnUrl(bookingId)
+  );
+}
 
 // PAY-6: KTV và khách chỉ gửi mã lịch, khách gửi thêm câu trả lời. Server lấy tổng tiền đã chốt.
-export const collectCashPaymentSchema = createPaymentSchema;
+export const collectCashPaymentSchema = bookingIdSchema;
 export const confirmCashPaymentSchema = collectCashPaymentSchema.extend({ paid: z.boolean() });
 
 export interface CreatePaymentResponse {
@@ -31,6 +50,14 @@ export interface PaymentDetail {
 // HC-105: hai lệnh tiền mặt trả cùng hình dạng để app theo dõi PENDING và kết quả cuối.
 export interface CashPaymentResponse extends PaymentDetail {
   paymentId: string;
+}
+
+export interface BookingPayment extends CashPaymentResponse {
+  method: PaymentMethod;
+}
+
+export interface BookingPaymentResponse {
+  payment: BookingPayment | null;
 }
 
 const paymentEventIds = {
@@ -71,6 +98,16 @@ export const paymentCashConfirmedSchema = z
     ...paymentEventIds,
     technicianId: z.uuid(),
     amount: cashPaymentAmount,
+    paidAt: z.iso.datetime(),
+  })
+  .strict();
+
+// HC-106 phát sau khi thu phí hủy. amount là phí đã thu, technicianShare là phần đã chốt từ HC-71.
+export const paymentCancellationFeeConfirmedSchema = z
+  .object({
+    ...paymentEventFields,
+    technicianId: z.uuid(),
+    technicianShare: z.number().int().positive().max(2_147_483_647),
     paidAt: z.iso.datetime(),
   })
   .strict();

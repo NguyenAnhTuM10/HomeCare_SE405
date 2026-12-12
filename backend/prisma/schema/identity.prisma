@@ -13,28 +13,28 @@ enum UserStatus {
 }
 
 model User {
-  id           String     @id @default(uuid(7)) @db.Uuid
-  email        String?    @unique
-  phone        String?    @unique
+  id             String     @id @default(uuid(7)) @db.Uuid
+  email          String?    @unique
+  phone          String?    @unique
   /// Login code for technicians, e.g. TECH-088. Identity owns every login identifier.
-  technicianCode String?  @unique @map("technician_code")
-  passwordHash String     @map("password_hash")
-  fullName     String     @map("full_name")
-  role         UserRole   @default(CUSTOMER)
-  status       UserStatus @default(ACTIVE)
-  lastLoginAt  DateTime?  @map("last_login_at") @db.Timestamptz(3)
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  technicianCode String?    @unique @map("technician_code")
+  passwordHash   String     @map("password_hash")
+  fullName       String     @map("full_name")
+  role           UserRole   @default(CUSTOMER)
+  status         UserStatus @default(ACTIVE)
+  lastLoginAt    DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  sessions          Session[]
+  sessions            Session[]
   passwordResetTokens PasswordResetToken[]
-  customerProfile   CustomerProfile?
-  technicianProfile TechnicianProfile?
-  addresses         Address[]
-  devices           Device[]
-  reminders         MaintenanceReminder[]
-  customerBookings  Booking[]            @relation("BookingCustomer")
-  notifications     Notification[]
+  customerProfile     CustomerProfile?
+  technicianProfile   TechnicianProfile?
+  addresses           Address[]
+  devices             Device[]
+  reminders           MaintenanceReminder[]
+  customerBookings    Booking[]             @relation("BookingCustomer")
+  notifications       Notification[]
 
   @@index([role, status])
   @@map("users")

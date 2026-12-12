@@ -1,0 +1,84 @@
+import { Injectable } from '@nestjs/common';
+import { AuditService } from '../../../common/audit/audit.service';
+import type { DbClient } from '../../../common/prisma/prisma.service';
+import type { Payment, Refund } from '../../../generated/prisma/client';
+import { BookingQueryService } from '../../booking';
+import { technicianRefundShare } from '../domain/refund.policy';
+import { LedgerRepository } from '../repository/ledger.repository';
+import { EarningService } from './earning.service';
+
+@Injectable()
+export class RefundLedgerService {
+  constructor(
+    private readonly ledger: LedgerRepository,
+    private readonly earnings: EarningService,
+    private readonly bookings: BookingQueryService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async apply(
+    payment: Payment,
+    refund: Refund,
+    previouslyRefunded: number,
+    succeededAt: Date,
+    tx: DbClient,
+  ) {
+    if (!refund.recoverTechnician || !payment.paidAt) return;
+
+    const { bookingId, id: paymentId, paidAt } = payment;
+    await this.ledger.lockBooking(bookingId, tx);
+    const context = await this.bookings.getEarningContext(bookingId, tx);
+    if (!context.technicianId) return;
+
+    // Có thể hoàn tiền trước khi Outbox chuyển payment.succeeded tới worker.
+    const completed = {
+      paymentId,
+      bookingId,
+      paidAt: paidAt.toISOString(),
+      amount: payment.amount,
+    };
+    const earning =
+      payment.method === 'GATEWAY'
+        ? await this.earnings.recordPayment(completed, tx)
+        : await this.earnings.recordCash({ ...completed, technicianId: context.technicianId }, tx);
+    const originalAmount = earning.originalAmount ?? earning.amount;
+    const amount = technicianRefundShare(
+      originalAmount,
+      payment.amount,
+      previouslyRefunded,
+      refund.amount,
+    );
+    if (amount === 0) return;
+
+    // Khoản thu hồi đi theo trạng thái của thu nhập gốc cho tới khi cả hai cùng khả dụng.
+    const pending = earning.status !== 'AVAILABLE';
+    if (!pending) await this.ledger.lockTechnician(earning.technicianId, tx);
+    const { entry, inserted } = await this.ledger.insertEntry(
+      {
+        technicianId: context.technicianId,
+        bookingId,
+        paymentId,
+        kind: 'REFUND_RECOVERY',
+        amount: -amount,
+        originalAmount,
+        status: pending ? earning.status : 'AVAILABLE',
+        availableAt: pending ? earning.availableAt : succeededAt,
+        releasedAt: pending ? null : succeededAt,
+        sourceKey: 'refund.succeeded:' + refund.id,
+      },
+      tx,
+    );
+    if (!inserted) return;
+    await this.audit.record(
+      {
+        action: 'ledger.refund_recovered',
+        entityType: 'technician_ledger_entry',
+        entityId: entry.id,
+        actorId: refund.actorId,
+        actorRole: 'ADMIN',
+        metadata: { refundId: refund.id, paymentId, bookingId, amount: -amount },
+      },
+      tx,
+    );
+  }
+}

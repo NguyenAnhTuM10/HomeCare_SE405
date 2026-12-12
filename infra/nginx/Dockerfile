@@ -15,6 +15,7 @@ RUN pnpm --filter @homecare/frontend exec vite build
 
 FROM nginx:1.29-alpine
 COPY infra/nginx/nginx.conf /etc/nginx/nginx.conf
+RUN mkdir -p /run/homecare
 COPY --from=web /repo/frontend/dist /usr/share/nginx/html
 EXPOSE 80
 HEALTHCHECK --interval=10s --timeout=3s CMD wget -qO- http://127.0.0.1/lb-health || exit 1

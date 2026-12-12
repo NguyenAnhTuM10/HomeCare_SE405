@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import {
+  mobilePaymentReturnUrl,
   paymentSucceededSchema,
   signVnpParams,
   verifyVnpSignature,
@@ -14,6 +15,7 @@ import {
   type CreatePaymentResponse,
   type MyEarnings,
   type UserRole,
+  type WeeklyPayouts,
 } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -35,6 +37,7 @@ import { CashAutoConfirmProcessor } from '../src/modules/payments/processor/cash
 import { EARNING_RELEASE } from '../src/modules/payments/processor/earning-release.job';
 import { EarningReleaseProcessor } from '../src/modules/payments/processor/earning-release.processor';
 import { PAYMENT_EXPIRY } from '../src/modules/payments/processor/payment-expiry.job';
+import { MockVnpayProvider } from '../src/modules/payments/provider/mock-vnpay.provider';
 import { PaymentExpiryProcessor } from '../src/modules/payments/processor/payment-expiry.processor';
 
 const PAYMENTS_PATH = '/api/v1/payments';
@@ -170,6 +173,21 @@ describe('Payments API (e2e)', () => {
     return call;
   };
 
+  // Dùng key mới mặc định để ca lặp kiểm cả chốt nghiệp vụ sau lớp idempotency HTTP.
+  const postCash = (
+    action: 'collected' | 'confirm',
+    body: Record<string, unknown>,
+    {
+      token = action === 'collected' ? technicianToken : ownerToken,
+      key = randomUUID(),
+    }: { token?: string | null; key?: string | null } = {},
+  ) => {
+    const call = request(http).post(`${PAYMENTS_PATH}/cash/${action}`).send(body);
+    if (token) call.set('Authorization', `Bearer ${token}`);
+    if (key) call.set('Idempotency-Key', key);
+    return call;
+  };
+
   const get = (id: string, token = ownerToken) =>
     request(http).get(`${PAYMENTS_PATH}/${id}`).set('Authorization', `Bearer ${token}`);
 
@@ -217,6 +235,51 @@ describe('Payments API (e2e)', () => {
     expect(await prisma.payment.count({ where: { bookingId: booking.id } })).toBe(0);
   });
 
+  it('restricts the latest payment for a booking to the owning customer', async () => {
+    const { id } = await seedBooking();
+    const route = `${PAYMENTS_PATH}/booking/${id}`;
+    const read = (token: string, path = route) =>
+      request(http).get(path).set('Authorization', `Bearer ${token}`);
+
+    await request(http).get(route).expect(401);
+    const forbidden = await read(technicianToken).expect(403);
+    expect(forbidden.body.code).toBe('FORBIDDEN');
+    const hidden = await read(otherToken).expect(404);
+    expect(hidden.body.code).toBe('NOT_FOUND');
+    const missing = await read(ownerToken, `${PAYMENTS_PATH}/booking/${randomUUID()}`).expect(404);
+    expect(missing.body.code).toBe('NOT_FOUND');
+    const invalid = await read(ownerToken, `${PAYMENTS_PATH}/booking/invalid`).expect(400);
+    expect(invalid.body.code).toBe('VALIDATION_FAILED');
+    await read(ownerToken).expect(200, { payment: null });
+
+    const created = await create(id);
+    const pending = await read(ownerToken).expect(200);
+    expect(pending.body.payment).toMatchObject({
+      bookingId: id,
+      paymentId: created.paymentId,
+      method: 'GATEWAY',
+      status: 'PENDING',
+      amount: TOTAL,
+    });
+    await ipn(callbackFor(created.paymentUrl));
+    const settled = await read(ownerToken).expect(200);
+    expect(settled.body.payment).toMatchObject({ status: 'SUCCEEDED', amount: TOTAL });
+  });
+
+  it('signs the fixed app return URL without accepting an arbitrary destination', async () => {
+    const { id } = await seedBooking();
+    const invalid = await post(id, { extra: { returnTo: 'https://example.test/' } }).expect(400);
+    expect(invalid.body.code).toBe('VALIDATION_FAILED');
+    const response = await post(id, { extra: { returnTo: 'MOBILE' } }).expect(201);
+    const url = new URL((response.body as CreatePaymentResponse).paymentUrl);
+    expect(url.searchParams.get('vnp_ReturnUrl')).toBe(mobilePaymentReturnUrl(id));
+    expect(
+      verifyVnpSignature(Object.fromEntries(url.searchParams), config.get('VNPAY_HASH_SECRET')),
+    ).toBe(true);
+    const payment = await get(response.body.paymentId).expect(200);
+    expect(payment.body.status).toBe('PENDING');
+  });
+
   // ADR-0009: đã làm xong và chưa trả tiền là điều kiện bắt buộc kể cả khi gọi API trực tiếp.
   it('refuses a booking before WORK_DONE and a booking already PAID', async () => {
     const inProgress = await seedBooking('IN_PROGRESS');
@@ -261,6 +324,30 @@ describe('Payments API (e2e)', () => {
   });
 
   // Chỉ chủ booking đọc kết quả sau returnUrl; 404 không phân biệt id thiếu và id thuộc khách khác.
+  it('reserves pending gateway refunds against the paid amount', async () => {
+    const admin = await seedActor('ADMIN');
+    const booking = await seedBooking();
+    const payment = await create(booking.id);
+    expect((await ipn(callbackFor(payment.paymentUrl))).body.RspCode).toBe('00');
+    await prisma.refund.create({
+      data: {
+        paymentId: payment.paymentId,
+        status: 'PENDING',
+        amount: TOTAL - 1,
+        reason: 'Awaiting gateway',
+      },
+    });
+
+    const response = await request(http)
+      .post(PAYMENTS_PATH + '/refunds')
+      .set('Authorization', 'Bearer ' + admin.token)
+      .set('Idempotency-Key', randomUUID())
+      .send({ bookingId: booking.id, amount: 2, reason: 'Partial refund' })
+      .expect(409);
+    expect(response.body.code).toBe('REFUND_AMOUNT_EXCEEDED');
+    expect(await prisma.refund.count({ where: { paymentId: payment.paymentId } })).toBe(1);
+  });
+
   it('returns the owner’s payment and hides it from another customer', async () => {
     const booking = await seedBooking();
     const payment = await create(booking.id);
@@ -536,7 +623,7 @@ describe('Payments API (e2e)', () => {
       const entry = await findEntry(event.aggregateId);
       scheduledJobs.add(jobIdOf(EARNING_RELEASE.name, entry.id));
       if (replay) await deliver(event);
-      return entry;
+      return { ...entry, bookingId: paymentSucceededSchema.parse(event.payload).bookingId };
     };
 
     const findJob = async (entryId: string) => {
@@ -742,6 +829,270 @@ describe('Payments API (e2e)', () => {
       expect((await findEntry(event.aggregateId)).status).toBe('AVAILABLE');
     });
 
+    it('appends refund recoveries before and after releasing the original earning', async () => {
+      const admin = await seedActor('ADMIN');
+      const event = await payBooking();
+      const original = await recordPayment(event);
+      const { amount: paid } = paymentSucceededSchema.parse(event.payload);
+      const disputeId = randomUUID();
+      await disputeEvent('dispute.opened', original.bookingId, disputeId);
+      const mockRefund = jest
+        .spyOn(app.get(MockVnpayProvider), 'refund')
+        .mockResolvedValue('accepted');
+      const refund = (amount: number) =>
+        request(http)
+          .post(`${PAYMENTS_PATH}/refunds`)
+          .set('Authorization', `Bearer ${admin.token}`)
+          .set('Idempotency-Key', randomUUID())
+          .send({ bookingId: original.bookingId, amount, reason: 'Service complaint' })
+          .expect(201);
+
+      try {
+        await refund(paid / 2);
+        const entries = () =>
+          prisma.technicianLedgerEntry.findMany({ where: { paymentId: event.aggregateId } });
+        expect(await entries()).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ kind: 'EARNING', status: 'HELD', amount: EXPECTED_EARNING }),
+            expect.objectContaining({
+              kind: 'REFUND_RECOVERY',
+              status: 'HELD',
+              amount: -EXPECTED_EARNING / 2,
+            }),
+          ]),
+        );
+        await disputeEvent('dispute.resolved', original.bookingId, disputeId);
+        await confirm(original.bookingId).expect(200);
+        expect(await releaseEvents(original.id)).toMatchObject([
+          { payload: { amount: EXPECTED_EARNING / 2 } },
+        ]);
+
+        await refund(paid / 2);
+        const final = await entries();
+        expect(final).toHaveLength(3);
+        expect(final.every(({ status }) => status === 'AVAILABLE')).toBe(true);
+        expect(final.find(({ id }) => id === original.id)?.amount).toBe(EXPECTED_EARNING);
+        expect(final.reduce((sum, { amount }) => sum + amount, 0)).toBe(0);
+      } finally {
+        mockRefund.mockRestore();
+      }
+    });
+
+    it('credits a paid cancellation fee once and ignores the assessed fee', async () => {
+      const booking = await seedBooking('CANCELLED', 'UNPAID', technicianId);
+      const paid = paymentSucceededSchema.parse((await payBooking()).payload);
+      const payload = {
+        paymentId: paid.paymentId,
+        bookingId: booking.id,
+        technicianId,
+        amount: 30_003,
+        technicianShare: 24_002,
+        paidAt: paid.paidAt,
+      };
+      const where = { bookingId: booking.id };
+      await deliver({ type: 'booking.cancellation_fee_assessed', payload });
+      expect(await prisma.technicianLedgerEntry.count({ where })).toBe(0);
+
+      const type = 'payment.cancellation_fee_confirmed';
+      await expect(
+        deliver({ type, payload: { ...payload, technicianId: randomUUID() } }),
+      ).rejects.toThrow();
+      await expect(
+        deliver({ type, payload: { ...payload, technicianShare: 1 } }),
+      ).rejects.toThrow();
+      await expect(
+        deliver({ type, payload: { ...payload, bookingId: paid.bookingId } }),
+      ).rejects.toThrow();
+      expect(await prisma.technicianLedgerEntry.count({ where })).toBe(0);
+
+      await prisma.$transaction((tx) =>
+        app.get(OutboxService).enqueue(tx, {
+          type,
+          aggregateType: 'payment',
+          aggregateId: paid.paymentId,
+          payload,
+        }),
+      );
+      const confirmed = await prisma.outboxEvent.findFirstOrThrow({
+        where: { type, aggregateId: paid.paymentId },
+      });
+      await Promise.all([deliver(confirmed), deliver(confirmed)]);
+      const entries = await prisma.technicianLedgerEntry.findMany({ where });
+      expect(entries).toMatchObject([
+        {
+          kind: 'CANCELLATION_FEE',
+          paymentId: paid.paymentId,
+          technicianId,
+          status: 'AVAILABLE',
+          amount: 24_002,
+          releasedAt: new Date(paid.paidAt),
+        },
+      ]);
+      expect(
+        await prisma.auditLog.count({
+          where: { entityId: entries[0].id, action: 'ledger.earning_recorded' },
+        }),
+      ).toBe(1);
+    });
+
+    it('pays only the positive available balance once and carries a later refund as debt', async () => {
+      const technician = await seedTechnician();
+      const debtor = await seedTechnician();
+      const admin = await seedActor('ADMIN');
+      const settled = await recordPayment(await payBooking(technician.id));
+      const pending = await recordPayment(await payBooking(technician.id));
+      const held = await recordPayment(await payBooking(technician.id));
+      await disputeEvent('dispute.opened', held.bookingId, randomUUID());
+      await confirm(settled.bookingId).expect(200);
+
+      const path = PAYMENTS_PATH + '/payouts';
+      const list = () =>
+        request(http)
+          .get(path)
+          .set('Authorization', 'Bearer ' + admin.token);
+      const mark = (
+        technicianId: string,
+        body: Record<string, unknown>,
+        {
+          token = admin.token,
+          key = randomUUID(),
+        }: { token?: string | null; key?: string | null } = {},
+      ) => {
+        const call = request(http)
+          .post(path + '/' + technicianId + '/transferred')
+          .send(body);
+        if (token) call.set('Authorization', 'Bearer ' + token);
+        if (key) call.set('Idempotency-Key', key);
+        return call;
+      };
+      const snapshot = async () => {
+        const { body } = await list().expect(200);
+        return body as WeeklyPayouts;
+      };
+      const markBody = ({ weekStart, eligible }: WeeklyPayouts) => {
+        const candidate = eligible.find(({ technicianId }) => technicianId === technician.id);
+        if (!candidate) throw new Error('Missing technician from weekly payout list');
+        return { weekStart, balanceRevision: candidate.balanceRevision };
+      };
+      const stale = markBody(await snapshot());
+
+      for (const actor of [technician, debtor]) {
+        const { id: bookingId } = await seedBooking('WORK_DONE', 'UNPAID', actor.id);
+        await postCash('collected', { bookingId }, { token: actor.token }).expect(201);
+        await postCash('confirm', { bookingId, paid: true }).expect(200);
+      }
+
+      await request(http).get(path).expect(401);
+      await request(http)
+        .get(path)
+        .set('Authorization', 'Bearer ' + technician.token)
+        .expect(403);
+      await mark(technician.id, stale, { token: null }).expect(401);
+      await mark(technician.id, stale, { token: ownerToken }).expect(403);
+      await mark(technician.id, stale, { key: null }).expect(400);
+      await mark(technician.id, { ...stale, amount: 1 }).expect(400);
+      await mark(technician.id, stale)
+        .expect(409)
+        .expect(({ body }) => {
+          expect(body.code).toBe('CONFLICT');
+        });
+
+      const available = 2 * EXPECTED_EARNING - TOTAL;
+      const fresh = await snapshot();
+      expect(fresh.eligible).toContainEqual(
+        expect.objectContaining({
+          technicianId: technician.id,
+          amount: available,
+        }),
+      );
+      expect(fresh.eligible.map(({ technicianId }) => technicianId)).not.toContain(debtor.id);
+      const input = markBody(fresh);
+      await mark(debtor.id, input).expect(409);
+      await mark(randomUUID(), input).expect(409);
+      await mark(technician.id, { ...input, weekStart: '2000-01-03' }).expect(409);
+
+      const key = randomUUID();
+      const failure = jest
+        .spyOn(app.get(OutboxService), 'enqueue')
+        .mockRejectedValueOnce(new Error('outbox unavailable'));
+      try {
+        await mark(technician.id, input, { key }).expect(500);
+      } finally {
+        failure.mockRestore();
+      }
+      const payoutWhere = { technicianId: technician.id, kind: 'PAYOUT' } as const;
+      expect(await prisma.technicianLedgerEntry.count({ where: payoutWhere })).toBe(0);
+
+      const [first, duplicate] = await Promise.all([
+        mark(technician.id, input, { key }).expect(201),
+        mark(technician.id, input).expect(201),
+      ]);
+      expect(duplicate.body).toEqual(first.body);
+      expect((await mark(technician.id, input, { key }).expect(201)).body).toEqual(first.body);
+      expect(first.body).toMatchObject({
+        technicianId: technician.id,
+        amount: available,
+        weekStart: input.weekStart,
+      });
+      expect(await prisma.technicianLedgerEntry.findMany({ where: payoutWhere })).toMatchObject([
+        { id: first.body.entryId, bookingId: null, status: 'AVAILABLE', amount: -available },
+      ]);
+      expect(
+        await prisma.auditLog.findMany({
+          where: { entityId: first.body.entryId, action: 'ledger.payout_transferred' },
+        }),
+      ).toMatchObject([{ actorId: admin.id, actorRole: 'ADMIN', metadata: first.body }]);
+      expect(
+        await prisma.outboxEvent.findMany({
+          where: { aggregateId: first.body.entryId, type: 'ledger.payout_transferred' },
+        }),
+      ).toMatchObject([{ payload: first.body }]);
+      expect((await getMine(technician.token).expect(200)).body.totals).toEqual({
+        available: 0,
+        pending: EXPECTED_EARNING,
+        held: EXPECTED_EARNING,
+      });
+
+      const provider = jest
+        .spyOn(app.get(MockVnpayProvider), 'refund')
+        .mockResolvedValue('accepted');
+      try {
+        await request(http)
+          .post(PAYMENTS_PATH + '/refunds')
+          .set('Authorization', 'Bearer ' + admin.token)
+          .set('Idempotency-Key', randomUUID())
+          .send({
+            bookingId: settled.bookingId,
+            amount: TOTAL - DISCOUNT,
+            reason: 'Service complaint after payout',
+          })
+          .expect(201);
+      } finally {
+        provider.mockRestore();
+      }
+      const { body } = await getMine(technician.token).expect(200);
+      expect(body.totals).toEqual({
+        available: -EXPECTED_EARNING,
+        pending: EXPECTED_EARNING,
+        held: EXPECTED_EARNING,
+      });
+      expect(body.entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: settled.id,
+            amount: EXPECTED_EARNING,
+            status: 'AVAILABLE',
+          }),
+          expect.objectContaining({ id: pending.id, status: 'PENDING' }),
+          expect.objectContaining({ id: held.id, status: 'HELD' }),
+          expect.objectContaining({ kind: 'REFUND_RECOVERY', amount: -EXPECTED_EARNING }),
+        ]),
+      );
+      const after = await snapshot();
+      expect(after.eligible.map(({ technicianId }) => technicianId)).not.toContain(technician.id);
+      expect(after.transferred).toContainEqual(first.body);
+    });
+
     // AC5: tổng theo từng trạng thái và dòng gần đây chỉ lấy từ sổ của KTV đang đăng nhập.
     it('returns only the signed-in technician’s earnings and forbids customers', async () => {
       const technician = await seedTechnician();
@@ -772,24 +1123,42 @@ describe('Payments API (e2e)', () => {
     const seedCashBooking = (status?: BookingStatus, paymentStatus?: BookingPaymentStatus) =>
       seedBooking(status, paymentStatus, technicianId);
 
-    // Dùng key mới mặc định để ca lặp kiểm cả chốt nghiệp vụ sau lớp idempotency HTTP.
-    const postCash = (
-      action: 'collected' | 'confirm',
-      body: Record<string, unknown>,
-      {
-        token = action === 'collected' ? technicianToken : ownerToken,
-        key = randomUUID(),
-      }: { token?: string | null; key?: string | null } = {},
-    ) => {
-      const call = request(http).post(`${PAYMENTS_PATH}/cash/${action}`).send(body);
-      if (token) call.set('Authorization', `Bearer ${token}`);
-      if (key) call.set('Idempotency-Key', key);
-      return call;
-    };
     const collect = async (bookingId: string): Promise<CashPaymentResponse> =>
       (await postCash('collected', { bookingId }).expect(201)).body as CashPaymentResponse;
     const confirm = (bookingId: string, paid: boolean) =>
       postCash('confirm', { bookingId, paid }).expect(200);
+
+    it('issues one cash refund voucher and records one recovery across retries', async () => {
+      const admin = await seedActor('ADMIN');
+      const { id: bookingId } = await seedCashBooking();
+      const { paymentId } = await collect(bookingId);
+      await confirm(bookingId, true);
+      const refund = (token: string, key: string, amount: number) =>
+        request(http)
+          .post(PAYMENTS_PATH + '/refunds')
+          .set('Authorization', 'Bearer ' + token)
+          .set('Idempotency-Key', key)
+          .send({ bookingId, amount, reason: 'Service complaint' });
+
+      await refund(ownerToken, randomUUID(), TOTAL).expect(403);
+      const key = randomUUID();
+      const first = await refund(admin.token, key, TOTAL).expect(201);
+      expect(first.body).toMatchObject({ paymentId, destination: 'VOUCHER', amount: TOTAL });
+      expect(first.body.voucherCode).toEqual(expect.any(String));
+      const replay = await refund(admin.token, key, TOTAL).expect(201);
+      expect(replay.body).toEqual(first.body);
+      await refund(admin.token, randomUUID(), 1).expect(409);
+      expect(await prisma.refund.count({ where: { paymentId } })).toBe(1);
+      const entries = await prisma.technicianLedgerEntry.findMany({ where: { paymentId } });
+      expect(entries).toHaveLength(2);
+      expect(entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: 'CASH_SETTLEMENT', amount: 160_000 - TOTAL }),
+          expect.objectContaining({ kind: 'REFUND_RECOVERY', amount: -160_000 }),
+        ]),
+      );
+      expect(entries.reduce((sum, { amount }) => sum + amount, 0)).toBe(-TOTAL);
+    });
 
     // AC1: role, phân công, body strict, key và trạng thái phải hợp lệ trước khi tạo giao dịch.
     it('requires the assigned technician, idempotency key, strict body and a payable booking', async () => {
@@ -1016,6 +1385,7 @@ describe('Payments API (e2e)', () => {
         version: 0,
       });
       expect(await prisma.bookingStatusHistory.count({ where: { bookingId } })).toBe(0);
+      expect(await prisma.technicianLedgerEntry.count({ where: { paymentId } })).toBe(0);
       expect(
         await prisma.auditLog.count({
           where: {
@@ -1087,6 +1457,17 @@ describe('Payments API (e2e)', () => {
             data: { expiresAt: new Date() },
           });
           await Promise.all([processor.process(job), processor.process(job)]);
+          const confirmed = await prisma.outboxEvent.findFirstOrThrow({
+            where: { aggregateId: payment.paymentId, type: 'payment.cash_confirmed' },
+          });
+          await worker.get(EventEmitter2).emitAsync(confirmed.type, confirmed.payload);
+          expect(
+            await prisma.technicianLedgerEntry.findMany({
+              where: { paymentId: payment.paymentId },
+            }),
+          ).toMatchObject([
+            { kind: 'CASH_SETTLEMENT', amount: 160_000 - TOTAL, status: 'AVAILABLE' },
+          ]);
           expect((await confirm(bookingId, false)).body.status).toBe('SUCCEEDED');
           expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
             status: 'COMPLETED',

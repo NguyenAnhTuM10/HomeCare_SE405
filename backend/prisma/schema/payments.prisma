@@ -62,22 +62,34 @@ enum RefundStatus {
 }
 
 model Refund {
-  id        String       @id @default(uuid(7)) @db.Uuid
-  paymentId String       @map("payment_id") @db.Uuid
-  amount    Int
-  reason    String
-  status    RefundStatus @default(PENDING)
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                String       @id @default(uuid(7)) @db.Uuid
+  paymentId         String       @map("payment_id") @db.Uuid
+  amount            Int
+  reason            String
+  status            RefundStatus @default(PENDING)
+  actorId           String?      @map("actor_id") @db.Uuid
+  idempotencyKey    String?      @map("idempotency_key") @db.VarChar(128)
+  disputeId         String?      @unique @map("dispute_id") @db.Uuid
+  recoverTechnician Boolean      @default(false) @map("recover_technician")
+  providerRefundRef String?      @map("provider_refund_ref")
+  voucherCode       String?      @map("voucher_code")
+  succeededAt       DateTime?    @map("succeeded_at") @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   payment Payment @relation(fields: [paymentId], references: [id])
 
+  @@unique([paymentId, actorId, idempotencyKey])
   @@index([paymentId])
   @@map("refunds")
 }
 
-// HC-57, ADR-0009 mục 3: payments sở hữu sổ cái; các loại bút toán khác sẽ bổ sung ở HC-77.
+// ADR-0009 mục 3: payments sở hữu sổ cái KTV.
 enum LedgerEntryKind {
   EARNING
+  REFUND_RECOVERY
+  CASH_SETTLEMENT
+  CANCELLATION_FEE
+  PAYOUT
 }
 
 enum LedgerEntryStatus {
@@ -86,20 +98,21 @@ enum LedgerEntryStatus {
   HELD
 }
 
-/// HC-57: Job và sự kiện chỉ đổi trạng thái/mốc giải ngân để số tiền gốc luôn đối soát được.
+/// Job và sự kiện chỉ đổi trạng thái và mốc giải ngân sau khi thêm bút toán.
 model TechnicianLedgerEntry {
-  id           String            @id @default(uuid(7)) @db.Uuid
-  technicianId String            @map("technician_id") @db.Uuid
-  bookingId     String            @map("booking_id") @db.Uuid
-  paymentId     String?           @map("payment_id") @db.Uuid
-  kind          LedgerEntryKind
-  amount        Int
-  status        LedgerEntryStatus @default(PENDING)
-  availableAt   DateTime          @map("available_at") @db.Timestamptz(3)
-  releasedAt    DateTime?         @map("released_at") @db.Timestamptz(3)
-  sourceKey     String            @unique @map("source_key")
-  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String            @id @default(uuid(7)) @db.Uuid
+  technicianId   String            @map("technician_id") @db.Uuid
+  bookingId      String?           @map("booking_id") @db.Uuid
+  paymentId      String?           @map("payment_id") @db.Uuid
+  kind           LedgerEntryKind
+  amount         Int
+  originalAmount Int?              @map("original_amount")
+  status         LedgerEntryStatus @default(PENDING)
+  availableAt    DateTime          @map("available_at") @db.Timestamptz(3)
+  releasedAt     DateTime?         @map("released_at") @db.Timestamptz(3)
+  sourceKey      String            @unique @map("source_key")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   technician TechnicianProfile @relation(fields: [technicianId], references: [userId], onDelete: Restrict)
 

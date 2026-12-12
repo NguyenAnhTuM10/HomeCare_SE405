@@ -55,11 +55,11 @@ export class CatalogService {
   }
 
   // Use case: tùy chọn đặt lịch. Ba truy vấn độc lập nên chạy song song (Promise.all). `now` tham số hóa để test.
-  async getBookingOptions(now = new Date()): Promise<BookingOptionsResponse> {
+  async getBookingOptions(now = new Date(), customerId?: string): Promise<BookingOptionsResponse> {
     const [settings, addOns, vouchers] = await Promise.all([
       this.getPricingSettings(),
       this.repo.findActiveAddOns(),
-      this.repo.findVouchersInWindow(now),
+      this.repo.findVouchersInWindow(now, customerId),
     ]);
     // Repository đã lọc theo thời gian; domain policy lọc nốt luật còn lại (hết lượt dùng) trước khi ra app.
     return toBookingOptions(
@@ -103,11 +103,23 @@ export class CatalogService {
   }
 
   // BKG-2: báo giá đã kiểm voucher bằng Policy, còn giữ lượt phải xác nhận bằng kết quả UPDATE trong tx của booking.
-  async reserveVoucher(code: string, now: Date, tx: DbClient): Promise<void> {
-    const updated = await this.repo.incrementVoucherUseIfAvailable(code, now, tx);
+  async reserveVoucher(code: string, now: Date, tx: DbClient, customerId?: string): Promise<void> {
+    const updated = await this.repo.incrementVoucherUseIfAvailable(code, now, tx, customerId);
     if (updated === 0) {
       throw new AppException('VOUCHER_INVALID', 'Mã giảm giá không còn khả dụng', 400);
     }
+  }
+
+  async issueRefundVoucher(
+    refundId: string,
+    customerId: string,
+    amount: number,
+    now: Date,
+    tx: DbClient,
+  ) {
+    const code = 'REFUND-' + refundId.toUpperCase();
+    await this.repo.createRefundVoucher(code, customerId, amount, now, tx);
+    return code;
   }
 
   /**
@@ -115,7 +127,7 @@ export class CatalogService {
    * [QUAN TRỌNG] Export qua `catalog/index.ts` để booking (HC-33) gọi lại ĐÚNG hàm này: một công thức cho mọi kênh.
    * Chỉ đọc. HTTP báo giá dùng client thường, còn booking truyền tx và mốc now của lần đặt lịch.
    */
-  async quote(input: QuoteRequest, now = new Date(), tx?: DbClient) {
+  async quote(input: QuoteRequest, now = new Date(), tx?: DbClient, customerId?: string) {
     const addOnIds = input.addOnIds ?? [];
     // Các lần đọc độc lập nhau nên chạy song song. Bỏ qua truy vấn khi client không gửi phần đó.
     const [service, settings, addOns, urgency, voucher] = await Promise.all([
@@ -126,7 +138,7 @@ export class CatalogService {
         ? this.repo.findActiveRepairUrgencyById(input.urgencyId, tx)
         : Promise.resolve(null),
       input.voucherCode
-        ? this.repo.findVoucherByCode(input.voucherCode, tx)
+        ? this.repo.findVoucherByCode(input.voucherCode, tx, customerId)
         : Promise.resolve(null),
     ]);
     // Cùng cách với getService: không có hoặc đã ngừng bán -> 404.

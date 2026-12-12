@@ -101,15 +101,15 @@ Mỗi gói đồng thời là **chủ luồng** của mình:
 
 Ghi vào `packages/shared` (zod schema, tên sự kiện, chữ ký service) trước khi code phần phụ thuộc; bên chờ làm tiếp bằng stub hoặc dữ liệu seed.
 
-| Giữa  | Hợp đồng                                                                                                                                                                                                  |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 ↔ 2 | Gói 2 chuyển trạng thái qua `BookingService` (state machine của gói 1); gói 1 phát `booking.status_changed`. `WORK_DONE` (gói 2) mở bước thanh toán (gói 1)                                               |
-| 1 ↔ 2 | Báo giá tại chỗ (gói 2) tính giá qua hàm quote của `catalog` (gói 1). Sổ cái (gói 1) phát `technician.dispatch_suspended` / `_resumed` để điều phối (gói 2) lọc thợ                                       |
-| 1 ↔ 3 | Chatbot gọi `CatalogService` (tìm, báo giá) và `BookingService` (lịch trống, lịch nháp). Khiếu nại (gói 3) phát `dispute.opened` / `_resolved`; gói 1 giữ thu nhập và cung cấp `PaymentsService.refund()` |
-| 1 ↔ 4 | Booking gọi `ProfileService.getOwnedAddress(userId, addressId)`; cột `Booking.deviceId` cho tem QR. Màn đối soát (gói 4) chỉ đọc API của `payments`                                                       |
-| 2 ↔ 3 | Vị trí, offer, trạng thái job phát qua Socket.IO gateway (gói 3). Push có nút (gói 3) gọi API nhận/từ chối offer của gói 2                                                                                |
-| 2 ↔ 4 | Admin tạo tài khoản thợ (gói 4) ghi hồ sơ thợ qua `TechnicianService` (gói 2). Thợ đăng ký thiết bị (gói 4) chỉ khi có job đang `ARRIVED` / `IN_PROGRESS`                                                 |
-| 3 ↔ 4 | Push gợi ý (gói 4) gửi qua `NotificationsService.send(userId, template, data)` (gói 3); khung app (gói 4) có sẵn chỗ cho màn thông báo, chat                                                              |
+| Giữa  | Hợp đồng                                                                                                                                                                                                |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 ↔ 2 | Gói 2 chuyển trạng thái qua `BookingService` (state machine của gói 1); gói 1 phát `booking.status_changed`. `WORK_DONE` (gói 2) mở bước thanh toán (gói 1)                                             |
+| 1 ↔ 2 | Báo giá tại chỗ (gói 2) tính giá qua hàm quote của `catalog` (gói 1). Sổ cái (gói 1) phát `technician.dispatch_suspended` / `_resumed` để điều phối (gói 2) lọc thợ                                     |
+| 1 ↔ 3 | Chatbot gọi `CatalogService` (tìm, báo giá) và `BookingService` (lịch trống, lịch nháp). Khiếu nại (gói 3) phát `dispute.opened` / `_resolved`; gói 1 giữ thu nhập và cung cấp `RefundService.refund()` |
+| 1 ↔ 4 | Booking gọi `ProfileService.getOwnedAddress(userId, addressId)`; cột `Booking.deviceId` cho tem QR. Màn đối soát (gói 4) chỉ đọc API của `payments`                                                     |
+| 2 ↔ 3 | Vị trí, offer, trạng thái job phát qua Socket.IO gateway (gói 3). Push có nút (gói 3) gọi API nhận/từ chối offer của gói 2                                                                              |
+| 2 ↔ 4 | Admin tạo tài khoản thợ (gói 4) ghi hồ sơ thợ qua `TechnicianService` (gói 2). Thợ đăng ký thiết bị (gói 4) chỉ khi có job đang `ARRIVED` / `IN_PROGRESS`                                               |
+| 3 ↔ 4 | Push gợi ý (gói 4) gửi qua `NotificationsService.send(userId, template, data)` (gói 3); khung app (gói 4) có sẵn chỗ cho màn thông báo, chat                                                            |
 
 ## 7. Mốc merge
 

@@ -14,6 +14,7 @@ export interface SandboxConfig {
   tmnCode: string;
   ipnUrl: URL;
   ipnDelayMs: number;
+  refundDirectory?: string;
 }
 
 // Chỉ chấp nhận HTTP(S), tuyệt đối, và không đưa thông tin đăng nhập vào URL.
@@ -57,6 +58,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): SandboxConfig {
     port: readInteger(env.SANDBOX_PORT, DEFAULT_PORT, 1, MAX_PORT, 'SANDBOX_PORT'),
     hashSecret,
     tmnCode,
+    refundDirectory: env.SANDBOX_REFUND_DIRECTORY?.trim() || undefined,
     ipnUrl,
     ipnDelayMs: readInteger(
       env.SANDBOX_IPN_DELAY_MS,

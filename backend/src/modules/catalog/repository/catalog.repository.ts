@@ -78,17 +78,40 @@ export class CatalogRepository {
 
   // HC-29: tìm voucher theo mã, KHÔNG lọc thời gian/lượt dùng ở đây: để domain (isVoucherRedeemable) quyết định
   // và báo đúng lý do (hết hạn/hết lượt). `code` là unique, so khớp đúng như lưu (phân biệt hoa/thường theo DB).
-  findVoucherByCode(code: string, tx?: DbClient): Promise<Voucher | null> {
-    return (tx ?? this.prisma).voucher.findUnique({ where: { code } });
+  findVoucherByCode(code: string, tx?: DbClient, customerId?: string): Promise<Voucher | null> {
+    return (tx ?? this.prisma).voucher.findUnique({
+      where: { code, OR: [{ ownerId: null }, { ownerId: customerId ?? null }] },
+    });
+  }
+
+  createRefundVoucher(code: string, ownerId: string, amount: number, startsAt: Date, tx: DbClient) {
+    return tx.voucher.create({
+      data: {
+        code,
+        ownerId,
+        discountType: 'FIXED',
+        value: amount,
+        minOrder: amount,
+        usageLimit: 1,
+        startsAt,
+        endsAt: new Date('9999-12-31T00:00:00.000Z'),
+      },
+    });
   }
 
   // [QUAN TRỌNG] BKG-2: kiểm lại thời gian và lượt ngay trong UPDATE. Khi hai transaction tranh lượt
   // cuối, PostgreSQL khóa dòng và kiểm lại điều kiện sau khi bên trước commit, nên chỉ một bên tăng được.
-  incrementVoucherUseIfAvailable(code: string, now: Date, tx: DbClient): Promise<number> {
+  incrementVoucherUseIfAvailable(
+    code: string,
+    now: Date,
+    tx: DbClient,
+    customerId?: string,
+  ): Promise<number> {
     return tx.$executeRaw`
       UPDATE vouchers
       SET used_count = used_count + 1
       WHERE code = ${code}
+        AND (owner_id IS NULL OR owner_id = ${customerId ?? null}::uuid)
         AND starts_at <= ${now}
         AND ends_at > ${now}
         AND (usage_limit IS NULL OR used_count < usage_limit)
@@ -102,9 +125,13 @@ export class CatalogRepository {
    * về mọi voucher đã hết hạn.
    */
   /** Time window only; the usage cap compares two columns, which is decided in `catalog.policy`. */
-  findVouchersInWindow(now: Date): Promise<Voucher[]> {
+  findVouchersInWindow(now: Date, customerId?: string): Promise<Voucher[]> {
     return this.prisma.voucher.findMany({
-      where: { startsAt: { lte: now }, endsAt: { gt: now } },
+      where: {
+        startsAt: { lte: now },
+        endsAt: { gt: now },
+        OR: [{ ownerId: null }, { ownerId: customerId ?? null }],
+      },
       orderBy: { code: 'asc' },
     });
   }

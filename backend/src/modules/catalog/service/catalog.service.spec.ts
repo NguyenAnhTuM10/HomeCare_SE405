@@ -14,6 +14,7 @@ const voucher = (over: Partial<Voucher>): Voucher => ({
   endsAt: new Date('2027-01-01T00:00:00Z'),
   usageLimit: null,
   usedCount: 0,
+  ownerId: null,
   ...over,
 });
 
@@ -42,7 +43,7 @@ describe('CatalogService', () => {
 
     const options = await service.getBookingOptions(now);
 
-    expect(findVouchersInWindow).toHaveBeenCalledWith(now);
+    expect(findVouchersInWindow).toHaveBeenCalledWith(now, undefined);
     expect(options.platformFee).toBe(15_000);
     expect(options.vouchers.map((v) => v.code)).toEqual(['OK']);
   });

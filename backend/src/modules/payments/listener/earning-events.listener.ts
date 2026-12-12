@@ -7,6 +7,8 @@ import { OnEvent } from '@nestjs/event-emitter';
 import {
   disputeOpenedSchema,
   disputeResolvedSchema,
+  paymentCancellationFeeConfirmedSchema,
+  paymentCashConfirmedSchema,
   paymentSucceededSchema,
 } from '@homecare/shared';
 import type { Queue } from 'bullmq';
@@ -37,6 +39,17 @@ export class EarningEventsListener {
         delay: Math.max(0, entry.availableAt.getTime() - Date.now()),
       },
     );
+  }
+
+  // Phát lại khoản tiền mặt từ worker cũ vẫn dùng chung source_key với xác nhận đồng bộ.
+  @OnEvent('payment.cash_confirmed', { suppressErrors: false })
+  async onCashConfirmed(payload: unknown): Promise<void> {
+    await this.earnings.recordCash(paymentCashConfirmedSchema.parse(payload));
+  }
+
+  @OnEvent('payment.cancellation_fee_confirmed', { suppressErrors: false })
+  async onCancellationFeeConfirmed(payload: unknown): Promise<void> {
+    await this.earnings.recordCancellationFee(paymentCancellationFeeConfirmedSchema.parse(payload));
   }
 
   // [GoF: Observer] HC-63 phát hai sự kiện qua Outbox; payments không gọi service của support.

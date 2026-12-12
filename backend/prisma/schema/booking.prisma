@@ -114,18 +114,18 @@ model BookingAddOn {
 }
 
 model BookingStatusHistory {
-  id        String            @id @default(uuid(7)) @db.Uuid
-  bookingId String            @map("booking_id") @db.Uuid
-  from      BookingStatus?
-  to        BookingStatus
-  actorId   String?           @map("actor_id") @db.Uuid
+  id                      String            @id @default(uuid(7)) @db.Uuid
+  bookingId               String            @map("booking_id") @db.Uuid
+  from                    BookingStatus?
+  to                      BookingStatus
+  actorId                 String?           @map("actor_id") @db.Uuid
   // Kiểu enum BookingActorKind riêng (trước dùng UserRole, không có SYSTEM nên không ghi được hệ thống).
-  actorRole BookingActorKind? @map("actor_role")
+  actorRole               BookingActorKind? @map("actor_role")
   // Cột mới: payload sự kiện + cờ như manualArrival, để tra cứu/tranh chấp sau này.
-  metadata  Json?
-  reason    String?
-  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  manualArrivalApprovedAt DateTime? @map("manual_arrival_approved_at") @db.Timestamptz(3)
+  metadata                Json?
+  reason                  String?
+  createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  manualArrivalApprovedAt DateTime?         @map("manual_arrival_approved_at") @db.Timestamptz(3)
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
