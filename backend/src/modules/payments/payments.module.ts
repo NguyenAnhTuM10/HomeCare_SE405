@@ -26,6 +26,7 @@ import { CashPaymentService } from './service/cash-payment.service';
 import { EarningService } from './service/earning.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
+import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
 import { RefundService } from './service/refund.service';
 import { RefundLedgerService } from './service/refund-ledger.service';
@@ -42,6 +43,7 @@ import { RefundLedgerService } from './service/refund-ledger.service';
     PaymentService,
     RefundService,
     RefundLedgerService,
+    PayoutService,
     RefundRepository,
     PaymentIpnService,
     CashPaymentService,

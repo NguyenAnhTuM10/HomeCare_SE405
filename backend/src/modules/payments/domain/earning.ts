@@ -16,6 +16,14 @@ export function computeEarning(serviceAmount: number, commissionRateBp: number):
   return Math.floor((serviceAmount * (BASIS_POINTS - commissionRateBp)) / BASIS_POINTS);
 }
 
+export function computeCashSettlement(earning: number, totalCollected: number): number {
+  return earning - totalCollected;
+}
+
+export function computeCancellationFeeShare(paidFee: number): number {
+  return Math.round((paidFee * 4) / 5);
+}
+
 // Luồng nghiệp vụ mục 10: hạn tuyệt đối tính từ lúc thu tiền để relay chậm không dời 24 giờ chờ.
 export function earningAvailableAt(paidAt: string): Date {
   return new Date(Date.parse(paidAt) + EARNING_HOLD_HOURS * HOUR_MS);

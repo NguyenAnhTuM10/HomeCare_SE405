@@ -607,7 +607,7 @@ describe('Payments API (e2e)', () => {
       const entry = await findEntry(event.aggregateId);
       scheduledJobs.add(jobIdOf(EARNING_RELEASE.name, entry.id));
       if (replay) await deliver(event);
-      return entry;
+      return { ...entry, bookingId: paymentSucceededSchema.parse(event.payload).bookingId };
     };
 
     const findJob = async (entryId: string) => {
@@ -931,9 +931,14 @@ describe('Payments API (e2e)', () => {
       await refund(admin.token, randomUUID(), 1).expect(409);
       expect(await prisma.refund.count({ where: { paymentId } })).toBe(1);
       const entries = await prisma.technicianLedgerEntry.findMany({ where: { paymentId } });
-      expect(entries).toHaveLength(1);
-      expect(entries[0].kind).toBe('REFUND_RECOVERY');
-      expect(entries[0].amount).toBeLessThan(0);
+      expect(entries).toHaveLength(2);
+      expect(entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: 'CASH_SETTLEMENT', amount: 160_000 - TOTAL }),
+          expect.objectContaining({ kind: 'REFUND_RECOVERY', amount: -160_000 }),
+        ]),
+      );
+      expect(entries.reduce((sum, { amount }) => sum + amount, 0)).toBe(-TOTAL);
     });
 
     // AC1: role, phân công, body strict, key và trạng thái phải hợp lệ trước khi tạo giao dịch.

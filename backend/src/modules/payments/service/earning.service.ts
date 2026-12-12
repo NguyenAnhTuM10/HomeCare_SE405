@@ -9,6 +9,8 @@ import {
   type EarningEntry,
   type EarningStatus,
   type MyEarnings,
+  type paymentCancellationFeeConfirmedSchema,
+  type paymentCashConfirmedSchema,
   type paymentSucceededSchema,
 } from '@homecare/shared';
 import type { z } from 'zod';
@@ -16,12 +18,14 @@ import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
-import type { TechnicianLedgerEntry } from '../../../generated/prisma/client';
+import type { Prisma, TechnicianLedgerEntry } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
 import { CatalogService } from '../../catalog';
 import {
   BASIS_POINTS,
   canReleaseEarning,
+  computeCancellationFeeShare,
+  computeCashSettlement,
   computeEarning,
   earningAvailableAt,
   type EarningReleaseReason,
@@ -62,6 +66,91 @@ export class EarningService {
     if (!technicianId) {
       throw AppException.conflict(ErrorCode.CONFLICT, 'Lịch đặt chưa có kỹ thuật viên');
     }
+    // PAY-2: có thể nhận khiếu nại trước sự kiện thanh toán; bút toán khi đó vào HELD ngay.
+    const held = await this.ledger.hasOpenDispute(bookingId, tx);
+    return this.recordEntry(
+      {
+        technicianId,
+        bookingId,
+        paymentId,
+        kind: 'EARNING',
+        amount: await this.calculateEarning(serviceAmount, tx),
+        status: held ? 'HELD' : 'PENDING',
+        availableAt: earningAvailableAt(paidAt),
+        sourceKey,
+      },
+      tx,
+    );
+  }
+
+  async recordCash(
+    event: z.output<typeof paymentCashConfirmedSchema>,
+    tx?: DbClient,
+  ): Promise<TechnicianLedgerEntry> {
+    if (!tx) return this.prisma.$transaction((transaction) => this.recordCash(event, transaction));
+
+    const { bookingId, technicianId, paymentId, amount, paidAt } = event;
+    await this.ledger.lockBooking(bookingId, tx);
+    const sourceKey = `payment.cash_confirmed:${paymentId.toLowerCase()}`;
+    const existing = await this.ledger.findBySourceKey(sourceKey, tx);
+    if (existing) return existing;
+
+    const booking = await this.bookings.getEarningContext(bookingId, tx);
+    if (booking.technicianId !== technicianId) {
+      throw AppException.conflict(ErrorCode.CONFLICT, 'Kỹ thuật viên không khớp lịch đặt');
+    }
+    const earning = await this.calculateEarning(booking.serviceAmount, tx);
+    return this.recordEntry(
+      {
+        technicianId,
+        bookingId,
+        paymentId,
+        kind: 'CASH_SETTLEMENT',
+        amount: computeCashSettlement(earning, amount),
+        originalAmount: earning,
+        status: 'AVAILABLE',
+        availableAt: new Date(paidAt),
+        releasedAt: new Date(paidAt),
+        sourceKey,
+      },
+      tx,
+    );
+  }
+
+  async recordCancellationFee(event: z.output<typeof paymentCancellationFeeConfirmedSchema>) {
+    return this.prisma.$transaction(async (tx) => {
+      const { bookingId, technicianId, paymentId, amount, technicianShare, paidAt } = event;
+      await this.ledger.lockBooking(bookingId, tx);
+      const sourceKey = `payment.cancellation_fee_confirmed:${bookingId.toLowerCase()}`;
+      const existing = await this.ledger.findBySourceKey(sourceKey, tx);
+      if (existing) return existing;
+
+      const booking = await this.bookings.getWorkflowContext(bookingId, tx, { lock: false });
+      if (
+        booking.status !== 'CANCELLED' ||
+        booking.technicianId !== technicianId ||
+        technicianShare !== computeCancellationFeeShare(amount)
+      ) {
+        throw AppException.conflict(ErrorCode.CONFLICT, 'Khoản phí hủy không khớp lịch đặt');
+      }
+      return this.recordEntry(
+        {
+          technicianId,
+          bookingId,
+          paymentId,
+          kind: 'CANCELLATION_FEE',
+          amount: technicianShare,
+          status: 'AVAILABLE',
+          availableAt: new Date(paidAt),
+          releasedAt: new Date(paidAt),
+          sourceKey,
+        },
+        tx,
+      );
+    });
+  }
+
+  private async calculateEarning(serviceAmount: number, tx: DbClient): Promise<number> {
     const rate = await this.catalog.getCommissionRateBp(tx);
     if (rate < 0 || rate > BASIS_POINTS) {
       throw new AppException(
@@ -70,22 +159,12 @@ export class EarningService {
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }
+    return computeEarning(serviceAmount, rate);
+  }
 
-    // PAY-2: có thể nhận khiếu nại trước sự kiện thanh toán; bút toán khi đó vào HELD ngay.
-    const held = await this.ledger.hasOpenDispute(bookingId, tx);
-    const { entry, inserted } = await this.ledger.insertEarning(
-      {
-        technicianId,
-        bookingId,
-        paymentId,
-        kind: 'EARNING',
-        amount: computeEarning(serviceAmount, rate),
-        status: held ? 'HELD' : 'PENDING',
-        availableAt: earningAvailableAt(paidAt),
-        sourceKey,
-      },
-      tx,
-    );
+  private async recordEntry(data: Prisma.TechnicianLedgerEntryCreateManyInput, tx: DbClient) {
+    if (data.status === 'AVAILABLE') await this.ledger.lockTechnician(data.technicianId, tx);
+    const { entry, inserted } = await this.ledger.insertEntry(data, tx);
     if (!inserted) return entry;
 
     // CLAUDE.md quy tắc 5: audit đi cùng bản ghi; listener đặt job sau khi commit.
@@ -94,7 +173,13 @@ export class EarningService {
         action: 'ledger.earning_recorded',
         entityType: LEDGER_ENTITY,
         entityId: entry.id,
-        metadata: { bookingId, paymentId, amount: entry.amount, status: entry.status },
+        metadata: {
+          bookingId: entry.bookingId,
+          paymentId: entry.paymentId,
+          kind: entry.kind,
+          amount: entry.amount,
+          status: entry.status,
+        },
       },
       tx,
     );
@@ -104,10 +189,17 @@ export class EarningService {
   async releaseDue(entryId: string): Promise<void> {
     // Đọc định danh booking và bỏ qua job chạy sớm hoặc đã xử lý để tránh giữ khóa thừa.
     const candidate = await this.ledger.findById(entryId);
-    if (!candidate || !canReleaseEarning(candidate, new Date(), 'TIMER')) return;
+    const bookingId = candidate?.bookingId;
+    if (
+      !bookingId ||
+      candidate.kind !== 'EARNING' ||
+      !canReleaseEarning(candidate, new Date(), 'TIMER')
+    ) {
+      return;
+    }
 
     await this.prisma.$transaction(async (tx) => {
-      await this.ledger.lockBooking(candidate.bookingId, tx);
+      await this.ledger.lockBooking(bookingId, tx);
       // Có thể vừa nhận khiếu nại hoặc khách vừa xác nhận trong lúc job đợi khóa.
       const entry = await this.ledger.findById(entryId, tx);
       if (entry) await this.release(entry, 'TIMER', tx);
@@ -214,15 +306,18 @@ export class EarningService {
     // [QUAN TRỌNG] Quy tắc 5: sau khi giữ khóa booking của sổ cái, job, API và xử lý khiếu nại
     // dùng chung Policy. Đổi trạng thái, audit và Outbox cùng commit để không phát giải ngân hai lần.
     const releasedAt = new Date();
-    if (!canReleaseEarning(entry, releasedAt, reason)) return entry;
+    const { bookingId, paymentId } = entry;
+    if (!bookingId || !canReleaseEarning(entry, releasedAt, reason)) return entry;
+
+    await this.ledger.lockTechnician(entry.technicianId, tx);
     const released = await this.ledger.markAvailable(entry.id, releasedAt, tx);
-    const adjustment = entry.paymentId
-      ? await this.ledger.releasePendingRecoveries(entry.bookingId, entry.paymentId, releasedAt, tx)
+    const adjustment = paymentId
+      ? await this.ledger.releasePendingRecoveries(bookingId, paymentId, releasedAt, tx)
       : 0;
     const payload = earningReleasedSchema.parse({
       entryId: entry.id,
       technicianId: entry.technicianId,
-      bookingId: entry.bookingId,
+      bookingId,
       paymentId: entry.paymentId,
       amount: entry.amount + adjustment,
       releasedAt: releasedAt.toISOString(),

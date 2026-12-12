@@ -3,8 +3,6 @@ import { AuditService } from '../../../common/audit/audit.service';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import type { Payment, Refund } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
-import { CatalogService } from '../../catalog';
-import { computeEarning } from '../domain/earning';
 import { technicianRefundShare } from '../domain/refund.policy';
 import { LedgerRepository } from '../repository/ledger.repository';
 import { EarningService } from './earning.service';
@@ -15,7 +13,6 @@ export class RefundLedgerService {
     private readonly ledger: LedgerRepository,
     private readonly earnings: EarningService,
     private readonly bookings: BookingQueryService,
-    private readonly catalog: CatalogService,
     private readonly audit: AuditService,
   ) {}
 
@@ -34,23 +31,17 @@ export class RefundLedgerService {
     if (!context.technicianId) return;
 
     // Có thể hoàn tiền trước khi Outbox chuyển payment.succeeded tới worker.
+    const completed = {
+      paymentId,
+      bookingId,
+      paidAt: paidAt.toISOString(),
+      amount: payment.amount,
+    };
     const earning =
       payment.method === 'GATEWAY'
-        ? await this.earnings.recordPayment(
-            {
-              paymentId,
-              bookingId,
-              paidAt: paidAt.toISOString(),
-              amount: payment.amount,
-            },
-            tx,
-          )
-        : null;
-    const previousRecovery = earning ? null : await this.ledger.findRefundRecovery(paymentId, tx);
-    const originalAmount = earning
-      ? (earning.originalAmount ?? earning.amount)
-      : (previousRecovery?.originalAmount ??
-        computeEarning(context.serviceAmount, await this.catalog.getCommissionRateBp(tx)));
+        ? await this.earnings.recordPayment(completed, tx)
+        : await this.earnings.recordCash({ ...completed, technicianId: context.technicianId }, tx);
+    const originalAmount = earning.originalAmount ?? earning.amount;
     const amount = technicianRefundShare(
       originalAmount,
       payment.amount,
@@ -60,8 +51,9 @@ export class RefundLedgerService {
     if (amount === 0) return;
 
     // Khoản thu hồi đi theo trạng thái của thu nhập gốc cho tới khi cả hai cùng khả dụng.
-    const pending = earning && earning.status !== 'AVAILABLE';
-    const entry = await this.ledger.insertRefundRecovery(
+    const pending = earning.status !== 'AVAILABLE';
+    if (!pending) await this.ledger.lockTechnician(earning.technicianId, tx);
+    const { entry, inserted } = await this.ledger.insertEntry(
       {
         technicianId: context.technicianId,
         bookingId,
@@ -76,6 +68,7 @@ export class RefundLedgerService {
       },
       tx,
     );
+    if (!inserted) return;
     await this.audit.record(
       {
         action: 'ledger.refund_recovered',

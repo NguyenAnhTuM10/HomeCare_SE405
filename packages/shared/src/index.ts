@@ -14,6 +14,7 @@ export * from './payments';
 export * from './refunds';
 // HC-57: API và worker cùng dùng hợp đồng sổ cái, support (HC-63) dùng hợp đồng khiếu nại.
 export * from './earnings';
+export * from './payouts';
 export * from './disputes';
 // HC-19 và HC-36 dùng chung chữ ký VNPay theo ADR-0003.
 export * from './vnpay';
