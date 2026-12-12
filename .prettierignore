@@ -2,6 +2,7 @@ legacy/
 pnpm-lock.yaml
 **/dist/
 **/coverage/
+mobile/.expo/
 backend/src/generated/
 backend/prisma/migrations/
 
