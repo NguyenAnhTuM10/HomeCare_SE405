@@ -3,7 +3,7 @@
  * Điều phối CatalogService, Policy khung giờ, port địa chỉ, Repository, audit và outbox trong một giao dịch.
  */
 import { randomBytes } from 'node:crypto';
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { forwardRef, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   bookingCreatedSchema,
   type BookingDetail,
@@ -14,6 +14,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
+import { PaymentService } from '../../payments';
 import { OWNED_ADDRESS_PORT, type OwnedAddressPort } from '../client/owned-address.port';
 import { getBookingSchedule } from '../domain/booking-schedule.policy';
 import { toBookingDetail } from '../mapper/booking.mapper';
@@ -33,12 +34,16 @@ export class BookingCommandService {
     @Inject(OWNED_ADDRESS_PORT) private readonly addresses: OwnedAddressPort,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    @Inject(forwardRef(() => PaymentService)) private readonly payments: PaymentService,
   ) {}
 
   create(customerId: string, input: CreateBookingRequest): Promise<BookingDetail> {
     // [QUAN TRỌNG] BKG-2 và CLAUDE.md quy tắc 5: giá chốt, giữ lượt, booking, lịch sử, audit và outbox
     // cùng một transaction. Lỗi ở bất kỳ bước ghi nào đều hoàn tác lượt voucher lẫn booking.
     return this.prisma.$transaction(async (tx) => {
+      if (await this.payments.hasOverdueDebt(customerId, tx)) {
+        throw AppException.conflict('CUSTOMER_DEBT_OVERDUE', 'Bạn cần thanh toán khoản nợ trước khi đặt lịch mới');
+      }
       const now = new Date();
       // Mục 3: dùng đúng báo giá HC-29, phía server quyết định mọi số tiền.
       const quote = await this.catalog.quote(input, now, tx, customerId);

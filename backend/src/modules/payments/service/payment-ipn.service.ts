@@ -2,7 +2,7 @@
  * Layer service HC-36: xử lý callback server-to-server từ PaymentsController.
  * Gọi Strategy xác thực, policy IPN, Repository và BookingTransitionService trong luồng ghi.
  */
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   paymentSucceededSchema,
   VNP_IPN_RESPONSE_CODE,
@@ -19,6 +19,8 @@ import { BookingQueryService, BookingTransitionService } from '../../booking';
 import { decideIpn } from '../domain/payment-ipn';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-provider';
 import { PaymentRepository } from '../repository/payment.repository';
+import { CustomerDebtService } from './customer-debt.service';
+import type { Payment } from '../../../generated/prisma/client';
 
 // Theo dõi lỗi và IPN lặp chỉ theo mã cố định, không đưa chữ ký hoặc mã giao dịch vào metric.
 const paymentIpnTotal = new Counter({
@@ -35,10 +37,11 @@ export class PaymentIpnService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly payments: PaymentRepository,
-    private readonly bookings: BookingQueryService,
-    private readonly transitions: BookingTransitionService,
+    @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
+    @Inject(forwardRef(() => BookingTransitionService)) private readonly transitions: BookingTransitionService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly debts: CustomerDebtService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
 
@@ -74,7 +77,15 @@ export class PaymentIpnService {
           tx,
         );
         if (succeeded) {
-          await this.confirmBooking(payment, now, tx);
+          if (!payment.debtId || await this.debts.isServiceDebt(payment.debtId, tx)) {
+            await this.confirmBooking(payment, now, tx);
+          } else {
+            await this.audit.record({
+              action: 'payment.succeeded', entityType: 'payment', entityId: payment.id,
+              metadata: { bookingId: payment.bookingId, debtId: payment.debtId, amount: payment.amount },
+            }, tx);
+          }
+          await this.debts.settlePayment(payment, now, tx);
         } else {
           // Khoản hủy/thất bại được kiểm toán riêng để khách có thể mở giao dịch mới (ADR-0009).
           await this.audit.record(
@@ -113,7 +124,7 @@ export class PaymentIpnService {
   }
 
   private async confirmBooking(
-    payment: { id: string; bookingId: string; amount: number },
+    payment: Payment,
     paidAt: Date,
     tx: DbClient,
   ) {

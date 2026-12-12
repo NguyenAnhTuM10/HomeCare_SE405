@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { AuditService } from '../../../common/audit/audit.service';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import type { Payment, Refund } from '../../../generated/prisma/client';
@@ -12,7 +12,7 @@ export class RefundLedgerService {
   constructor(
     private readonly ledger: LedgerRepository,
     private readonly earnings: EarningService,
-    private readonly bookings: BookingQueryService,
+    @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
     private readonly audit: AuditService,
   ) {}
 
