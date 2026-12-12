@@ -25,6 +25,10 @@ Người phụ trách review theo đường dẫn: điền GitHub username vào 
 - [x] Prisma schema cho **toàn bộ MVP** (identity, profile, catalog, booking, dispatch, payments, technician, tracking, notifications, platform), migration đầu tiên, seed dữ liệu mẫu chạy lặp lại được.
 - [x] **Module identity hoàn chỉnh** (spec: [specs/identity.md](specs/identity.md)): đăng ký, đăng nhập bằng email hoặc mã KTV, token 15 phút + refresh token xoay vòng có phát hiện đánh cắp, đăng xuất 1 thiết bị / tất cả, khóa tạm sau 5 lần sai, phân quyền 3 vai trò, admin xem và khóa/mở khóa người dùng.
 
+**Thanh toán**
+
+- [x] Thanh toán: [sổ cái kỹ thuật viên và API chi trả hằng tuần](specs/payments.md#12-sổ-cái-kỹ-thuật-viên-và-chi-trả-hc-77) (HC-77).
+
 **Frontend**
 
 - [x] App khách: [thanh toán qua cổng thử, deep link và xác nhận tiền mặt](specs/mobile-payment.md) (HC-38).
@@ -53,8 +57,6 @@ Người phụ trách review theo đường dẫn: điền GitHub username vào 
 - [x] [System design](architecture/system-design.md) (C4, ERD, sequence, ước lượng tải, chống bypass, load balancing, CI/CD), ADR 0001–0007, spec identity, [hướng dẫn giao diện](frontend-migration.md).
 - [x] Test: backend 17 unit + 14 e2e, frontend 6 (mock API).
 - [x] PR #1 (nền móng) đã merge vào `dev`.
-
-- [x] Thanh toán: [sổ cái kỹ thuật viên và API chi trả hằng tuần](specs/payments.md#12-sổ-cái-kỹ-thuật-viên-và-chi-trả-hc-77) (HC-77).
 
 ### 2.2 Việc tiếp theo
 
