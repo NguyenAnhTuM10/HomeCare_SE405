@@ -1,5 +1,5 @@
-import { toTechnicianJob, type BookingForJob } from './technician.service';
 import { technicianJobSchema } from '@homecare/shared';
+import { toTechnicianJob, type BookingForJob } from './technician.service';
 
 const booking: BookingForJob = {
   id: '01936b2f-0000-7000-8000-000000000001',

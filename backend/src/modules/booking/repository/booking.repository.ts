@@ -26,6 +26,7 @@ const cashPaymentOwnerColumn = {
   CUSTOMER: Prisma.sql`"customer_id"`,
   TECHNICIAN: Prisma.sql`"technician_id"`,
 };
+const manualArrivalHistory = { from: 'EN_ROUTE', to: 'ARRIVED', actorRole: 'TECHNICIAN' } as const;
 
 // Repository chỉ chọn trường cho thẻ lịch và serviceId để service tra tên qua catalog.
 export type BookingListRow = Pick<
@@ -170,6 +171,14 @@ export class BookingRepository {
     });
   }
 
+  // HC-57, luồng nghiệp vụ mục 3: subtotal là G đã chốt, chưa trừ voucher hoặc cộng phí sàn.
+  findEarningContext(id: string, tx?: DbClient) {
+    return (tx ?? this.prisma).booking.findUnique({
+      where: { id },
+      select: { technicianId: true, subtotal: true },
+    });
+  }
+
   // [QUAN TRỌNG] HC-105, CLAUDE.md quy tắc 3: lọc đúng khách/KTV ngay khi khóa.
   // Đọc và khóa trong cùng câu lệnh để không dùng một phân công vừa đổi mà chưa khóa.
   async lockCashPaymentContext(id: string, actor: BookingCashPaymentActor, tx: DbClient) {
@@ -243,7 +252,48 @@ export class BookingRepository {
     return result.count;
   }
 
-  // Lịch sử append-only dùng chung cho tạo và đổi trạng thái. HC-33 dùng from = null cho mốc khởi tạo (mục 4).
+  async lockManualArrivalQuota(technicianId: string, tx: DbClient): Promise<void> {
+    await tx.$queryRaw`
+      SELECT pg_advisory_xact_lock(hashtextextended('manual-arrival:' || ${technicianId}::text, 0))::text
+    `;
+  }
+
+  countManualArrivals(technicianId: string, since: Date, tx: DbClient) {
+    return tx.bookingStatusHistory.count({
+      where: { ...manualArrivalHistory, actorId: technicianId, createdAt: { gte: since } },
+    });
+  }
+
+  findLatestArrival(bookingId: string, tx: DbClient) {
+    return tx.bookingStatusHistory.findFirst({
+      where: { bookingId, to: 'ARRIVED' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { actorRole: true, manualArrivalApprovedAt: true },
+    });
+  }
+
+  listPendingManualArrivals() {
+    return this.prisma.bookingStatusHistory.findMany({
+      where: { ...manualArrivalHistory, manualArrivalApprovedAt: null },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: 50,
+      select: { id: true, bookingId: true, actorId: true, createdAt: true },
+    });
+  }
+
+  approveManualArrival(bookingId: string, historyId: string, tx: DbClient) {
+    return tx.bookingStatusHistory.updateMany({
+      where: {
+        ...manualArrivalHistory,
+        id: historyId,
+        bookingId,
+        manualArrivalApprovedAt: null,
+      },
+      data: { manualArrivalApprovedAt: new Date() },
+    });
+  }
+
+  // Ghi mốc lịch sử cho tạo và đổi trạng thái. HC-33 dùng from = null cho mốc khởi tạo (mục 4).
   addStatusHistory(
     data: {
       bookingId: string;

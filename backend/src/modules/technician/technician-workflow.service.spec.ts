@@ -1,20 +1,23 @@
 import { Prisma } from '../../generated/prisma/client';
+import sharp from 'sharp';
 import { technicianJobReportRequestSchema, technicianJobTransitionSchema } from '@homecare/shared';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { BookingQueryService, BookingTransitionService } from '../booking';
+import type { StorageService } from '../../infra/storage';
 import { TechnicianWorkflowService } from './technician-workflow.service';
 
 const technicianId = '01936b2f-0000-7000-8000-000000000001';
 const bookingId = '01936b2f-0000-7000-8000-000000000002';
 const photoKeys = {
-  beforePhotoKey: `technician-jobs/${technicianId}/${bookingId}/before.jpg`,
-  afterPhotoKey: `technician-jobs/${technicianId}/${bookingId}/after.jpg`,
+  beforePhotoKey: `technician-jobs/${technicianId}/${bookingId}/0/before/01936b2f-0000-4000-8000-000000000003`,
+  afterPhotoKey: `technician-jobs/${technicianId}/${bookingId}/0/after/01936b2f-0000-4000-8000-000000000004`,
 };
 
 type MockTransactionClient = {
   $queryRaw: jest.Mock;
   technicianProfile: { findUnique: jest.Mock };
   dispatchOffer: { findFirst: jest.Mock; updateMany: jest.Mock };
+  locationPing: { findFirst: jest.Mock };
   jobReport: { findUnique: jest.Mock; create: jest.Mock };
 };
 
@@ -23,6 +26,12 @@ describe('TechnicianWorkflowService', () => {
   let tx: MockTransactionClient;
   let prisma: { $transaction: jest.Mock };
   let bookingQuery: { getWorkflowContext: jest.Mock };
+  let storage: {
+    head: jest.Mock;
+    signUpload: jest.Mock;
+    assertUploadSignature: jest.Mock;
+    putOnce: jest.Mock;
+  };
   let transitions: {
     transition: jest.Mock;
   };
@@ -31,6 +40,7 @@ describe('TechnicianWorkflowService', () => {
     tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ user_id: technicianId }]),
       technicianProfile: { findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false }) },
+      locationPing: { findFirst: jest.fn().mockResolvedValue(null) },
       dispatchOffer: {
         findFirst: jest.fn().mockResolvedValue({ id: 'offer-id' }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -53,19 +63,125 @@ describe('TechnicianWorkflowService', () => {
         technicianId,
         status: 'ASSIGNED',
         serviceDomain: 'CLEANING',
+        version: 0,
       }),
     };
     transitions = {
       transition: jest.fn().mockResolvedValue({ id: bookingId, status: 'ARRIVED', version: 1 }),
     };
+    storage = {
+      head: jest.fn().mockResolvedValue({ size: 100, contentType: 'image/jpeg' }),
+      signUpload: jest.fn().mockReturnValue('a'.repeat(64)),
+      assertUploadSignature: jest.fn(),
+      putOnce: jest.fn(),
+    };
     service = new TechnicianWorkflowService(
       prisma as unknown as PrismaService,
       bookingQuery as unknown as BookingQueryService,
       transitions as unknown as BookingTransitionService,
+      storage as unknown as StorageService,
     );
   });
 
+  it('refuses to issue a photo URL when the technician does not own the booking', async () => {
+    await expect(
+      service.issueReportPhoto('other', bookingId, { phase: 'before' }),
+    ).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    expect(storage.signUpload).not.toHaveBeenCalled();
+  });
+
+  it('rejects an upload after the job leaves IN_PROGRESS', async () => {
+    bookingQuery.getWorkflowContext.mockResolvedValue({
+      technicianId,
+      status: 'WORK_DONE',
+      version: 1,
+    });
+    await expect(
+      service.uploadReportPhoto(
+        technicianId,
+        bookingId,
+        'photo-id',
+        {
+          phase: 'before',
+          expiresAt: Date.now() + 1000,
+          signature: 'a'.repeat(64),
+        },
+        {
+          buffer: Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=',
+            'base64',
+          ),
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: 'BOOKING_INVALID_TRANSITION',
+    });
+    expect(storage.putOnce).not.toHaveBeenCalled();
+  });
+
+  it('leaves the report and booking unchanged when a photo is absent', async () => {
+    bookingQuery.getWorkflowContext.mockResolvedValue({
+      technicianId,
+      status: 'IN_PROGRESS',
+      version: 0,
+    });
+    storage.head.mockResolvedValueOnce(null);
+    await expect(service.submitReport(technicianId, bookingId, photoKeys)).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+    expect(tx.jobReport.create).not.toHaveBeenCalled();
+    expect(transitions.transition).not.toHaveBeenCalled();
+  });
+
+  it('writes outside the transaction and rejects a PUT that races a booking version change', async () => {
+    const active = { technicianId, status: 'IN_PROGRESS', version: 0 };
+    bookingQuery.getWorkflowContext.mockResolvedValue(active);
+    storage.putOnce.mockImplementation(async () => {
+      bookingQuery.getWorkflowContext.mockResolvedValue({ ...active, version: 1 });
+    });
+    const buffer = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: 'white' },
+    })
+      .png()
+      .toBuffer();
+    const photoId = photoKeys.beforePhotoKey.split('/').pop()!;
+
+    await expect(
+      service.uploadReportPhoto(
+        technicianId,
+        bookingId,
+        photoId,
+        {
+          phase: 'before',
+          expiresAt: Date.now() + 60_000,
+          signature: 'a'.repeat(64),
+        },
+        { buffer },
+      ),
+    ).rejects.toMatchObject({ code: 'BOOKING_VERSION_CONFLICT' });
+    expect(storage.putOnce).toHaveBeenCalledWith(photoKeys.beforePhotoKey, 'image/png', buffer);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(bookingQuery.getWorkflowContext.mock.calls).toEqual(
+      Array.from({ length: 3 }, () => [bookingId, prisma, { lock: false }]),
+    );
+
+    await expect(service.submitReport(technicianId, bookingId, photoKeys)).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+    expect(storage.head).not.toHaveBeenCalled();
+    expect(tx.jobReport.create).not.toHaveBeenCalled();
+  });
+
   it('routes technician status changes through BookingTransitionService and marks manual arrival', async () => {
+    bookingQuery.getWorkflowContext.mockResolvedValue({ technicianId, status: 'EN_ROUTE' });
+    tx.locationPing.findFirst.mockResolvedValue({
+      accuracy: 150,
+      flagged: false,
+      recordedAt: new Date(),
+      receivedAt: new Date(),
+    });
     await expect(service.transition(technicianId, bookingId, { to: 'ARRIVED' })).resolves.toEqual({
       bookingId,
       status: 'ARRIVED',
@@ -125,6 +241,7 @@ describe('TechnicianWorkflowService', () => {
       bookingId,
       technicianId,
       status: 'IN_PROGRESS',
+      version: 0,
       serviceDomain: 'CLEANING',
     });
     transitions.transition.mockResolvedValue({ id: bookingId, status: 'WORK_DONE', version: 4 });
@@ -179,6 +296,7 @@ describe('TechnicianWorkflowService', () => {
       bookingId,
       technicianId,
       status: 'IN_PROGRESS',
+      version: 0,
       serviceDomain: 'CLEANING',
     });
     tx.jobReport.create.mockRejectedValue(

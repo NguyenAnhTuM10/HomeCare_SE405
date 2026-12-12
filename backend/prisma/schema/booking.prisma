@@ -125,10 +125,13 @@ model BookingStatusHistory {
   metadata  Json?
   reason    String?
   createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  manualArrivalApprovedAt DateTime? @map("manual_arrival_approved_at") @db.Timestamptz(3)
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
   @@index([bookingId, createdAt])
+  @@index([actorId, actorRole, to, createdAt], map: "booking_history_actor_arrival_idx")
+  @@index([actorRole, to, manualArrivalApprovedAt, createdAt], map: "booking_history_arrival_review_idx")
   @@map("booking_status_history")
 }
 

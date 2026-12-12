@@ -24,16 +24,35 @@ export const envSchema = z
           .map((o) => o.trim())
           .filter(Boolean),
       ),
-    /** Number of reverse-proxy hops to trust for X-Forwarded-For (1 behind Nginx). */
+    /**
+     * Number of reverse-proxy hops to trust for X-Forwarded-For (1 behind Nginx).
+     * Production behind Nginx MUST set 1: with 0 every request carries the proxy address, so the
+     * per-IP login lockout would hit all users at once (docs/specs/identity-login-lockout.md).
+     */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 
     DATABASE_URL: z.string().min(1),
     REDIS_URL: z.string().min(1),
 
+    S3_ENDPOINT: httpUrl.default('http://127.0.0.1:9000'),
+    S3_BUCKET: z.string().min(3).default('homecare-photos'),
+    S3_ACCESS_KEY: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
+    S3_SECRET_KEY: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
+
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
     COOKIE_SECURE: bool.default(false),
+
+    /** HC-22: trang nhận `?token=...`; token đặt lại sống PASSWORD_RESET_TTL_MINUTES phút và chỉ dùng một lần. */
+    PASSWORD_RESET_URL: httpUrl.default('http://localhost:3020/reset-password'),
+    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
 
     // ADR-0003: backend và sandbox dùng cùng mã merchant và khóa HMAC; cấu hình sai dừng lúc khởi động.
     // Có mặc định cho máy dev để `pnpm dev` của cả nhóm chạy ngay sau khi pull, không phải tự điền khóa.
@@ -82,6 +101,20 @@ export const envSchema = z
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
+      if (!env.S3_ACCESS_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_ACCESS_KEY'],
+          message: 'Required in production',
+        });
+      }
+      if (!env.S3_SECRET_KEY || env.S3_SECRET_KEY === 'homecare-secret') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_SECRET_KEY'],
+          message: 'A non-development storage secret is required in production',
+        });
+      }
       if (env.JWT_ACCESS_SECRET.startsWith('dev-')) {
         ctx.addIssue({
           code: 'custom',
@@ -105,7 +138,12 @@ export const envSchema = z
         });
       }
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    S3_ACCESS_KEY: env.S3_ACCESS_KEY ?? 'homecare',
+    S3_SECRET_KEY: env.S3_SECRET_KEY ?? 'homecare-secret',
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 

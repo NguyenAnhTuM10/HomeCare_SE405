@@ -90,7 +90,18 @@ export const technicianJobTransitionSchema = z
 /** Only state-machine transitions that are initiated by the technician API. */
 export type TechnicianJobTransition = z.infer<typeof technicianJobTransitionSchema>;
 
-/** HC-72 will verify these opaque object keys against MinIO; reject URLs and traversal segments. */
+/** Foreground GPS fix captured while the technician is on the way. */
+export const technicianJobLocationSchema = z
+  .object({
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+    accuracy: z.number().positive().nullable(),
+    recordedAt: z.iso.datetime(),
+  })
+  .strict();
+export type TechnicianJobLocation = z.infer<typeof technicianJobLocationSchema>;
+
+/** Opaque storage keys; reject URLs and traversal segments. */
 const technicianPhotoObjectKeySchema = z
   .string()
   .trim()
@@ -111,6 +122,39 @@ export const technicianJobReportRequestSchema = z
     message: 'Ảnh trước và ảnh sau phải là hai ảnh khác nhau',
   });
 export type TechnicianJobReportRequest = z.infer<typeof technicianJobReportRequestSchema>;
+
+export const technicianReportPhotoMaxBytes = 5 * 1024 * 1024;
+export const technicianReportPhotoContentTypeSchema = z.enum([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+const technicianReportPhotoPhaseSchema = z.enum(['before', 'after']);
+
+export const technicianReportPhotoRequestSchema = z
+  .object({ phase: technicianReportPhotoPhaseSchema })
+  .strict();
+export type TechnicianReportPhotoRequest = z.infer<typeof technicianReportPhotoRequestSchema>;
+
+export const technicianReportPhotoUploadQuerySchema = z
+  .object({
+    phase: technicianReportPhotoPhaseSchema,
+    expiresAt: z.coerce.number().int().positive(),
+    signature: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .strict();
+export type TechnicianReportPhotoUploadQuery = z.infer<
+  typeof technicianReportPhotoUploadQuerySchema
+>;
+
+export const technicianReportPhotoResponseSchema = z
+  .object({
+    objectKey: technicianPhotoObjectKeySchema,
+    uploadUrl: z.string().startsWith('/technician/jobs/'),
+    expiresAt: z.iso.datetime(),
+  })
+  .strict();
+export type TechnicianReportPhotoResponse = z.infer<typeof technicianReportPhotoResponseSchema>;
 
 export const technicianJobActionResponseSchema = z
   .object({
@@ -154,3 +198,53 @@ export const technicianDispatchSuspensionEventSchema = z
 export type TechnicianDispatchSuspensionEvent = z.infer<
   typeof technicianDispatchSuspensionEventSchema
 >;
+
+export const techniciansQuerySchema = z
+  .object({
+    skill: z.enum(['CLEANING', 'REPAIR', 'APPLIANCE']).optional(),
+    area: z.string().trim().min(1).max(120).optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(25),
+  })
+  .strict();
+export type TechniciansQuery = z.infer<typeof techniciansQuerySchema>;
+
+export const technicianAvailabilityQuerySchema = z
+  .object({
+    serviceId: z.uuid(),
+    area: z.string().trim().min(1).max(120),
+    scheduledStart: z.iso.datetime({ offset: true }),
+  })
+  .strict();
+export type TechnicianAvailabilityQuery = z.infer<typeof technicianAvailabilityQuerySchema>;
+
+export const technicianPublicSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    domains: z.array(z.enum(['CLEANING', 'REPAIR', 'APPLIANCE'])),
+    specialty: z.string(),
+    distance: z.string().nullable(),
+    area: z.string(),
+    experience: z.string(),
+    jobs: z.number().int().nonnegative(),
+    skills: z.array(z.enum(['CLEANING', 'REPAIR', 'APPLIANCE'])),
+    serviceAreas: z.array(z.string()),
+    experienceYears: z.number().int().nonnegative(),
+    rating: z.number().min(0).max(5),
+    completedJobs: z.number().int().nonnegative(),
+  })
+  .strict();
+export type TechnicianPublic = z.infer<typeof technicianPublicSchema>;
+
+export const technicianAvailabilitySchema = z
+  .object({
+    serviceId: z.uuid(),
+    area: z.string(),
+    time: z.string(),
+    scheduledStart: z.iso.datetime(),
+    scheduledEnd: z.iso.datetime(),
+    capacity: z.number().int().nonnegative(),
+    available: z.boolean(),
+  })
+  .strict();
+export type TechnicianAvailability = z.infer<typeof technicianAvailabilitySchema>;

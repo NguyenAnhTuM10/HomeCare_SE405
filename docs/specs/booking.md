@@ -124,13 +124,13 @@ booking.status_changed qua outbox: bookingId, from, to, actorId nullable, actorR
 
 - Unit: toàn bộ 8×8×4 trường hợp từ bảng kỳ vọng độc lập, biên giờ hẹn, guard thiếu, sở hữu, báo tay.
 - E2E: DB thật, history/audit/outbox, tranh chấp version, rollback caller, dữ liệu legacy migration.
-- HC-33: unit kiểm hai biên giờ và thời lượng. E2E kiểm giá từ `/quotes`, chống sửa giá, phát lại key, quyền và IDOR, giữ lượt đồng thời, rollback và adapter mặc định trả 503.
+- HC-33: unit kiểm hai biên giờ và thời lượng. E2E kiểm giá từ `/quotes`, chống sửa giá, phát lại key, quyền và IDOR, giữ lượt đồng thời, rollback và adapter địa chỉ thật (trả 404 với id không thuộc khách).
 - HC-33 vòng 3: unit kiểm một lần đọc trang và một lần tra catalog theo lô. E2E kiểm đủ trạng thái, thứ tự, cursor khi trùng giờ, quyền truy cập, IDOR và query sai.
 - Lệnh: pnpm lint, pnpm typecheck, pnpm test, pnpm test:e2e.
 
 ## 9. Câu hỏi mở
 
-- HC-21 sẽ nối `OwnedAddressPort` với `ProfileService.getOwnedAddress` qua `modules/profile/index.ts`. Endpoint tạo trả 503 đến khi có tích hợp này.
+- ~~HC-21 nối `OwnedAddressPort` với `ProfileService.getOwnedAddress`~~ — đã nối (xem [profile.md](profile.md)); `ProfileAddressAdapter` chỉ trả địa chỉ thuộc khách, id khác 404.
 - HC-31 sẽ cung cấp kiểm tra năng lực phục vụ (BKG-4). Cần tích hợp trước khi áp dụng giới hạn số booking cùng khung giờ.
 - BKG-2 còn quy tắc giới hạn voucher theo từng khách và trả lượt khi hủy. Vòng này giữ lượt theo giới hạn tổng của voucher theo phạm vi đã duyệt.
 

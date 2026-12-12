@@ -1,0 +1,110 @@
+/// <reference types="jest" />
+import type { AuthResponse, AuthUser } from '@homecare/shared';
+import * as SecureStore from 'expo-secure-store';
+import { restoreSession, signIn } from './api-client';
+
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { hostUri: '127.0.0.1:8081' } },
+}));
+
+jest.mock('expo-secure-store', () => ({
+  __esModule: true,
+  getItemAsync: jest.fn(),
+  setItemAsync: jest.fn(),
+  deleteItemAsync: jest.fn(),
+}));
+
+const REFRESH_TOKEN_KEY = 'homecare.refresh_token';
+
+function appUser(role: AuthUser['role']): AuthUser {
+  return {
+    id: 'user-1',
+    email: 'khang@example.com',
+    fullName: 'Khang',
+    role,
+    technicianCode: null,
+  };
+}
+
+function authResponse(role: AuthUser['role']): AuthResponse {
+  return {
+    accessToken: 'access-token',
+    refreshToken: 'refresh-token',
+    expiresIn: 900,
+    user: appUser(role),
+  };
+}
+
+function respond(status: number, body?: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  } as Response;
+}
+
+describe('api-client session policy', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // The client calls .catch() on these promises, so every mock must return one.
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+    jest.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined);
+    jest.mocked(SecureStore.deleteItemAsync).mockResolvedValue(undefined);
+  });
+
+  it('rejects an admin sign-in before storing any token', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(respond(200, authResponse('ADMIN')))
+      .mockResolvedValueOnce(respond(204));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(
+      signIn({ identifier: 'admin@homecare.test', password: 'Secret123' }),
+    ).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+
+    // Nothing reached the keychain that a killed app could reopen ...
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+    // ... and the session the API had just issued was revoked.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[0]).toContain('/auth/logout');
+  });
+
+  it('discards an admin refresh token instead of restoring a session', async () => {
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('admin-refresh');
+    globalThis.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(respond(200, authResponse('ADMIN'))) as unknown as typeof fetch;
+
+    await expect(restoreSession()).resolves.toBeNull();
+
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(REFRESH_TOKEN_KEY);
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  });
+
+  it('restores a customer session and persists the rotated token', async () => {
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('old-refresh');
+    globalThis.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(respond(200, authResponse('CUSTOMER'))) as unknown as typeof fetch;
+
+    await expect(restoreSession()).resolves.toMatchObject({ role: 'CUSTOMER' });
+
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith(REFRESH_TOKEN_KEY, 'refresh-token');
+  });
+
+  it('keeps the refresh token when the API is temporarily unavailable (503)', async () => {
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('customer-refresh');
+    globalThis.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(
+        respond(503, { code: 'INTERNAL', message: 'Tạm thời không khả dụng' }),
+      ) as unknown as typeof fetch;
+
+    await expect(restoreSession()).resolves.toBeNull();
+
+    // The session survives so the user can simply try again later.
+    expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+  });
+});

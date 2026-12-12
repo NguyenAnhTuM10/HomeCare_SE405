@@ -1,6 +1,6 @@
 /**
- * Layer controller HC-36/HC-105: khai báo HTTP và quyền truy cập cho API thanh toán.
- * Gọi PaymentService cho checkout/đọc, PaymentIpnService cho cổng, CashPaymentService cho hai bên.
+ * Layer controller HC-36/HC-105/HC-57: khai báo HTTP và quyền cho thanh toán, thu nhập.
+ * Các service xử lý checkout, IPN, tiền mặt và sổ cái sau khi controller kiểm vai trò.
  */
 import {
   Body,
@@ -21,7 +21,9 @@ import { Public } from '../../../common/http/public.decorator';
 import { CurrentUser, Roles, type AuthenticatedUser } from '../../identity';
 import { CollectCashPaymentDto, ConfirmCashPaymentDto } from '../dto/cash-payment.dto';
 import { CreatePaymentDto } from '../dto/create-payment.dto';
+import { ConfirmSatisfactionDto } from '../dto/earning.dto';
 import { CashPaymentService } from '../service/cash-payment.service';
+import { EarningService } from '../service/earning.service';
 import { PaymentIpnService } from '../service/payment-ipn.service';
 import { PaymentService } from '../service/payment.service';
 
@@ -32,6 +34,7 @@ export class PaymentsController {
     private readonly payments: PaymentService,
     private readonly ipn: PaymentIpnService,
     private readonly cash: CashPaymentService,
+    private readonly earnings: EarningService,
   ) {}
 
   // CLAUDE.md quy tắc 5: Idempotency-Key theo khách giúp gửi lại lệnh tạo khi mất phản hồi.
@@ -60,6 +63,24 @@ export class PaymentsController {
   @Idempotent('payment:cash-confirm')
   confirmCash(@CurrentUser() user: AuthenticatedUser, @Body() dto: ConfirmCashPaymentDto) {
     return this.cash.confirm(dto.bookingId, user.id, dto.paid);
+  }
+
+  // PAY-2: khách chính chủ xác nhận sau khi hoàn tất; key để gửi lại lệnh an toàn (quy tắc 5).
+  @Post('earnings/confirm-satisfaction')
+  @HttpCode(HttpStatus.OK)
+  @Roles('CUSTOMER')
+  @ApiBearerAuth()
+  @Idempotent('earning:confirm-satisfaction')
+  confirmSatisfaction(@CurrentUser() user: AuthenticatedUser, @Body() dto: ConfirmSatisfactionDto) {
+    return this.earnings.confirmSatisfaction(dto.bookingId, user.id);
+  }
+
+  // Quy tắc 3: lấy KTV từ token để không cho client yêu cầu sổ cái của người khác.
+  @Get('earnings/me')
+  @Roles('TECHNICIAN')
+  @ApiBearerAuth()
+  getMyEarnings(@CurrentUser() user: AuthenticatedUser) {
+    return this.earnings.getMine(user.id);
   }
 
   // ADR-0003: IPN là server-to-server nên không dùng JWT. Provider xác thực bằng HMAC.

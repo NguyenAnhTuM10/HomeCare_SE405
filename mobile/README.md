@@ -1,6 +1,8 @@
 # HomeCare mobile (Expo)
 
-App cho **khách hàng và kỹ thuật viên**. Hiện mới là khung: một màn chào. Đăng nhập và các tab theo vai trò làm ở các ticket sau (xem `docs/backlog.md`).
+App cho **khách hàng và kỹ thuật viên** (quản trị dùng web). Đã có khung: đăng nhập thật qua API
+identity, phiên lưu bằng SecureStore, tab riêng cho từng vai trò và một thư mục cho mỗi màn để mỗi
+người chỉ sửa phần của mình.
 
 | Thành phần | Phiên bản                                      |
 | ---------- | ---------------------------------------------- |
@@ -8,18 +10,54 @@ App cho **khách hàng và kỹ thuật viên**. Hiện mới là khung: một m
 | Điều hướng | Expo Router, màn hình nằm trong `src/app/`     |
 | Giao diện  | NativeWind 4.2.7 + Tailwind 3.4.19 (giống web) |
 | Icon       | lucide-react-native 1.71.0 (giống web)         |
+| Phiên      | `expo-secure-store` (refresh token)            |
 
 ## Chạy thử
 
 ```bash
-pnpm install                       # ở thư mục gốc repo
-pnpm --filter @homecare/mobile start
+pnpm install                                  # ở thư mục gốc repo
+pnpm --filter @homecare/mobile start          # Android dev build / iPhone dev build
+pnpm --filter @homecare/mobile start:go       # iPhone chạy Expo Go (không cần dev build)
 ```
 
-Quét mã QR hiện ra bằng app **Expo Go** (Android hoặc iPhone, cùng mạng Wi-Fi với máy tính).
+- **Android:** bản dev build (EAS): `pnpm --filter @homecare/mobile build:android`
+  (cần đăng nhập `eas login`; cài APK trả về, sau đó `start` để nạp JS).
+- **iPhone:** Expo Go quét mã QR với `start:go` (hoặc bấm `s` trong terminal để đổi chế độ).
+- Máy thật và máy tính phải **cùng mạng Wi-Fi**. App tự lấy IP LAN của máy chạy Expo và gọi API ở
+  cổng `4000`; nếu API ở chỗ khác, đặt biến môi trường:
+
+```bash
+EXPO_PUBLIC_API_URL=https://api.example.com/api/v1 pnpm --filter @homecare/mobile start
+```
+
+Đăng nhập bằng email khách hàng hoặc mã kỹ thuật viên (`TECH-088`). Tài khoản mẫu và mật khẩu lấy
+theo `SEED_*` trong `backend/.env` ([README gốc](../README.md)). Tài khoản `ADMIN` bị từ chối trên
+app — quản trị dùng web.
+
+## Cấu trúc
+
+```
+src/app/                     route (mỏng, chỉ re-export màn trong src/features)
+  (auth)/login.tsx           đăng nhập (chưa đăng nhập)
+  (auth)/register.tsx        HC-88
+  (auth)/forgot-password.tsx HC-89
+  (app)/customer/            tab khách: home, booking, tracking, payment, profile
+  (app)/technician/          tab thợ: dashboard, jobs, location, reports, profile
+src/features/<vai trò>/<màn>/index.tsx   ← mỗi người sửa đúng thư mục của màn mình
+src/auth/                    AuthProvider, `homeRouteFor`
+src/lib/api-client.ts        fetch + refresh token + SecureStore
+src/components/              khung màn hình, splash, thẻ đăng xuất
+```
+
+Luồng: mở app → đổi refresh token trong SecureStore lấy access token mới → vào tab theo vai trò.
+Access token chỉ nằm trong RAM 15 phút; mọi request 401 được refresh **một lần** (single-flight để
+không tự kích hoạt phát hiện đánh cắp token, ADR-0004). Phiên bị thu hồi → quay lại màn đăng nhập.
 
 ## Quy ước
 
 - Chỉ cài thư viện bằng `npx expo install <tên>` (chạy trong `mobile/`) để lấy đúng phiên bản hợp với SDK.
 - Giao diện giống ≥ 90% prototype: dùng lại màu, font, icon, câu chữ; bố cục theo điện thoại.
 - `react-native-css-interop` được khai báo trực tiếp vì pnpm cài thư viện tách biệt: NativeWind cần nó ở cấp app. Khi nâng NativeWind phải nâng cả gói này cho khớp.
+- Trước khi mở PR: `pnpm --filter @homecare/mobile lint` và `pnpm --filter @homecare/mobile typecheck`
+  (CI chạy hai lệnh này trong job **Mobile · Lint · Typecheck**).
+- Kiểm tra quyền chỉ là UX; API kiểm tra lại vai trò ở mọi request.
