@@ -63,7 +63,10 @@ export class BookingCommandService {
       // Serialize the debt check with debt creation and settlement only after the read-only
       // quote/address checks, so concurrent bookings can reach the voucher reservation race.
       if (await this.payments.hasOverdueDebt(customerId, tx)) {
-        throw AppException.conflict('CUSTOMER_DEBT_OVERDUE', 'Bạn cần thanh toán khoản nợ trước khi đặt lịch mới');
+        throw AppException.conflict(
+          'CUSTOMER_DEBT_OVERDUE',
+          'Bạn cần thanh toán khoản nợ trước khi đặt lịch mới',
+        );
       }
 
       // BKG-2: chốt lượt sau khi kiểm giờ và địa chỉ, trước khi ghi booking. Báo giá chỉ kiểm điều kiện đọc.

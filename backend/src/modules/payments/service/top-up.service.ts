@@ -144,6 +144,16 @@ export class TopUpService {
         },
         tx,
       );
+      await this.outbox.enqueue(tx, {
+        type: 'technician.top_up_failed',
+        aggregateType: 'technician_top_up',
+        aggregateId: current.id,
+        payload: {
+          topUpId: current.id,
+          technicianId: current.technicianId,
+          status: decision.status,
+        },
+      });
       return decision.code;
     }
     await this.ledger.lockTechnician(current.technicianId, tx);

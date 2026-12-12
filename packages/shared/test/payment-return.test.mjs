@@ -14,5 +14,6 @@ test('allows only exact mobile booking and debt return URLs', () => {
     `${mobilePaymentReturnUrl(bookingId)}&debtId=${debtId}`,
     'homecare://customer/payment?debtId=invalid',
     `https://example.test/?debtId=${debtId}`,
-  ]) assert.equal(isMobilePaymentReturnUrl(new URL(url)), false);
+  ])
+    assert.equal(isMobilePaymentReturnUrl(new URL(url)), false);
 });

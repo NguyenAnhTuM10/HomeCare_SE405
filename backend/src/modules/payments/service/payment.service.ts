@@ -60,48 +60,73 @@ export class PaymentService {
       if (!debt || debt.status !== 'OPEN') {
         throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Khoản nợ đã được thanh toán');
       }
-      if (debt.kind === 'UNPAID_SERVICE' &&
-          (booking.status !== 'WORK_DONE' || booking.paymentStatus === 'PAID')) {
+      if (
+        debt.kind === 'UNPAID_SERVICE' &&
+        (booking.status !== 'WORK_DONE' || booking.paymentStatus === 'PAID')
+      ) {
         throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt không còn chờ thanh toán');
       }
-      if (debt.kind === 'UNPAID_SERVICE' &&
-          (await this.payments.findLatestCash(debt.bookingId, tx))?.status === 'PENDING') {
+      if (
+        debt.kind === 'UNPAID_SERVICE' &&
+        (await this.payments.findLatestCash(debt.bookingId, tx))?.status === 'PENDING'
+      ) {
         throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt đang chờ xác nhận tiền mặt');
       }
       const now = new Date();
-      const active = await this.debts.findActiveGateway(debtId, now, tx) ??
+      const active =
+        (await this.debts.findActiveGateway(debtId, now, tx)) ??
         (debt.kind === 'UNPAID_SERVICE'
-          ? await this.payments.findActiveGateway(debt.bookingId, now, tx) : null);
+          ? await this.payments.findActiveGateway(debt.bookingId, now, tx)
+          : null);
       if (active) return { payment: active, bookingCode: booking.code };
-      const payment = await this.payments.create({
-        bookingId: debt.bookingId,
-        debtId: debt.id,
-        amount: debt.amount,
-        method: 'GATEWAY',
-        provider: this.provider.name,
-        txnRef: randomBytes(TXN_REF_BYTES).toString('hex').toUpperCase(),
-        createdAt: now,
-        expiresAt: new Date(now.getTime() + EXPIRY_MINUTES * MINUTE_MS),
-      }, tx);
+      const payment = await this.payments.create(
+        {
+          bookingId: debt.bookingId,
+          debtId: debt.id,
+          amount: debt.amount,
+          method: 'GATEWAY',
+          provider: this.provider.name,
+          txnRef: randomBytes(TXN_REF_BYTES).toString('hex').toUpperCase(),
+          createdAt: now,
+          expiresAt: new Date(now.getTime() + EXPIRY_MINUTES * MINUTE_MS),
+        },
+        tx,
+      );
       const payload = paymentCreatedSchema.parse({
-        paymentId: payment.id, bookingId: debt.bookingId,
-        amount: payment.amount, expiresAt: payment.expiresAt.toISOString(),
+        paymentId: payment.id,
+        bookingId: debt.bookingId,
+        amount: payment.amount,
+        expiresAt: payment.expiresAt.toISOString(),
       });
-      await this.audit.record({
-        action: 'payment.created', entityType: 'payment', entityId: payment.id,
-        actorId: customerId, actorRole: 'CUSTOMER', metadata: { ...payload, debtId },
-      }, tx);
+      await this.audit.record(
+        {
+          action: 'payment.created',
+          entityType: 'payment',
+          entityId: payment.id,
+          actorId: customerId,
+          actorRole: 'CUSTOMER',
+          metadata: { ...payload, debtId },
+        },
+        tx,
+      );
       await this.outbox.enqueue(tx, {
-        type: 'payment.created', aggregateType: 'payment', aggregateId: payment.id, payload,
+        type: 'payment.created',
+        aggregateType: 'payment',
+        aggregateId: payment.id,
+        payload,
       });
       return { payment, bookingCode: booking.code };
     });
     return {
-      paymentId: payment.id, status: payment.status, amount: payment.amount,
+      paymentId: payment.id,
+      status: payment.status,
+      amount: payment.amount,
       expiresAt: payment.expiresAt.toISOString(),
       paymentUrl: this.provider.createPaymentUrl(
         { ...payment, bookingCode },
-        returnTo === 'MOBILE' ? mobileDebtPaymentReturnUrl(debtId) : this.config.get('VNPAY_RETURN_URL'),
+        returnTo === 'MOBILE'
+          ? mobileDebtPaymentReturnUrl(debtId)
+          : this.config.get('VNPAY_RETURN_URL'),
         ipAddr,
       ),
     };

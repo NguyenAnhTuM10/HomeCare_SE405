@@ -42,7 +42,9 @@ export const collectCashPaymentSchema = bookingIdSchema;
 export const confirmCashPaymentSchema = collectCashPaymentSchema.extend({ paid: z.boolean() });
 
 export const reportUncollectedSchema = bookingIdSchema;
-export const createDebtCheckoutSchema = z.object({ returnTo: z.literal('MOBILE').optional() }).strict();
+export const createDebtCheckoutSchema = z
+  .object({ returnTo: z.literal('MOBILE').optional() })
+  .strict();
 
 export type CustomerDebtKind = 'UNPAID_SERVICE' | 'LATE_CANCELLATION';
 export type CustomerDebtStatus = 'OPEN' | 'PAID';
@@ -55,14 +57,18 @@ export interface CustomerDebtDetail {
   createdAt: string;
   paidAt: string | null;
 }
-export interface CustomerDebtListResponse { debts: CustomerDebtDetail[] }
+export interface CustomerDebtListResponse {
+  debts: CustomerDebtDetail[];
+}
 export interface ReportableUncollectedBooking {
   bookingId: string;
   code: string;
   total: number;
   workDoneAt: string;
 }
-export interface ReportableUncollectedResponse { bookings: ReportableUncollectedBooking[] }
+export interface ReportableUncollectedResponse {
+  bookings: ReportableUncollectedBooking[];
+}
 
 export interface CreatePaymentResponse {
   paymentId: string;

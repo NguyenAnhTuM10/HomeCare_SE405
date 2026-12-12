@@ -4,12 +4,12 @@ Khoản nợ được ghi bằng VND nguyên và chỉ được tất toán khi 
 
 ## API
 
-| Phương thức | Đường dẫn | Quyền | Dữ liệu | Kết quả |
-| --- | --- | --- | --- | --- |
-| GET | `/api/v1/payments/debts/reportable` | KTV | Không | `{ bookings: [{ bookingId, code, total, workDoneAt }] }` |
-| POST | `/api/v1/payments/debts/uncollected` | KTV được gán | `Idempotency-Key`, `{ bookingId }` | `201` khoản nợ `UNPAID_SERVICE` |
-| GET | `/api/v1/payments/debts/me` | Khách chính chủ | Không | `{ debts: [...] }`, chỉ có nợ `OPEN` |
-| POST | `/api/v1/payments/debts/:id/checkout` | Khách chính chủ | `Idempotency-Key`, `{ returnTo?: "MOBILE" }` | `201` `{ paymentId, status, amount, expiresAt, paymentUrl }` |
+| Phương thức | Đường dẫn                             | Quyền           | Dữ liệu                                      | Kết quả                                                      |
+| ----------- | ------------------------------------- | --------------- | -------------------------------------------- | ------------------------------------------------------------ |
+| GET         | `/api/v1/payments/debts/reportable`   | KTV             | Không                                        | `{ bookings: [{ bookingId, code, total, workDoneAt }] }`     |
+| POST        | `/api/v1/payments/debts/uncollected`  | KTV được gán    | `Idempotency-Key`, `{ bookingId }`           | `201` khoản nợ `UNPAID_SERVICE`                              |
+| GET         | `/api/v1/payments/debts/me`           | Khách chính chủ | Không                                        | `{ debts: [...] }`, chỉ có nợ `OPEN`                         |
+| POST        | `/api/v1/payments/debts/:id/checkout` | Khách chính chủ | `Idempotency-Key`, `{ returnTo?: "MOBILE" }` | `201` `{ paymentId, status, amount, expiresAt, paymentUrl }` |
 
 Body dùng schema strict. KTV khác và khách khác nhận `404 NOT_FOUND`; sai vai trò nhận `403 FORBIDDEN`. Khoản nợ đã trả hoặc lịch đang xử lý tiền mặt/cổng trả `409 PAYMENT_NOT_ALLOWED` khi tạo lượt thanh toán mới.
 
@@ -21,6 +21,7 @@ Body dùng schema strict. KTV khác và khách khác nhận `404 NOT_FOUND`; sai
 - Checkout lấy số tiền từ khoản nợ. Một khoản chỉ có một lượt qua cổng còn hạn; các lần thử sau khi giao dịch kết thúc tạo lượt mới. URL quay về mobile cố định với `debtId`.
 - IPN hợp lệ đánh dấu nợ `PAID` cùng transaction với payment. Nợ dịch vụ hoàn tất booking và phát `payment.succeeded`; phí hủy giữ booking `CANCELLED` và phát `payment.cancellation_fee_confirmed` để ghi có KTV. IPN lặp không phát lại sự kiện.
 - Khi đã báo nợ dịch vụ, KTV không thể mở thêm luồng thu tiền mặt cho lịch đó.
+- Khi tất toán, ghi `customer_debt.paid` đúng một lần trong cùng giao dịch. Nếu quản trị viên hoàn phí hủy và chọn thu hồi phần của kỹ thuật viên, tính theo tỷ lệ phí thực nhận. Khi sự kiện xác nhận phí chưa đến worker, ghi nhận phí gốc trước khi thu hồi. Không tính thu nhập dịch vụ cho lịch đã hủy.
 
 ## Kiểm thử
 

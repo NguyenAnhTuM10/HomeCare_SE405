@@ -85,12 +85,14 @@ export class BookingQueryService {
 
   async listUncollectedForTechnician(technicianId: string, cutoff: Date) {
     const rows = await this.bookings.listUncollectedForTechnician(technicianId, cutoff);
-    return rows.filter((row) => row.statusHistory[0]).map((row) => ({
-      bookingId: row.id,
-      code: row.code,
-      total: row.total,
-      workDoneAt: row.statusHistory[0]!.createdAt,
-    }));
+    return rows
+      .filter((row) => row.statusHistory[0])
+      .map((row) => ({
+        bookingId: row.id,
+        code: row.code,
+        total: row.total,
+        workDoneAt: row.statusHistory[0]!.createdAt,
+      }));
   }
 
   // [QUAN TRỌNG] CLAUDE.md quy tắc 1 và 3: API chỉ thấy lịch thuộc người gọi;

@@ -119,37 +119,42 @@ export class EarningService {
     );
   }
 
-  async recordCancellationFee(event: z.output<typeof paymentCancellationFeeConfirmedSchema>) {
-    return this.prisma.$transaction(async (tx) => {
-      const { bookingId, technicianId, paymentId, amount, technicianShare, paidAt } = event;
-      await this.ledger.lockBooking(bookingId, tx);
-      const sourceKey = `payment.cancellation_fee_confirmed:${bookingId.toLowerCase()}`;
-      const existing = await this.ledger.findBySourceKey(sourceKey, tx);
-      if (existing) return existing;
-
-      const booking = await this.bookings.getWorkflowContext(bookingId, tx, { lock: false });
-      if (
-        booking.status !== 'CANCELLED' ||
-        booking.technicianId !== technicianId ||
-        technicianShare !== computeCancellationFeeShare(amount)
-      ) {
-        throw AppException.conflict(ErrorCode.CONFLICT, 'Khoản phí hủy không khớp lịch đặt');
-      }
-      return this.recordEntry(
-        {
-          technicianId,
-          bookingId,
-          paymentId,
-          kind: 'CANCELLATION_FEE',
-          amount: technicianShare,
-          status: 'AVAILABLE',
-          availableAt: new Date(paidAt),
-          releasedAt: new Date(paidAt),
-          sourceKey,
-        },
-        tx,
+  async recordCancellationFee(
+    event: z.output<typeof paymentCancellationFeeConfirmedSchema>,
+    tx?: DbClient,
+  ): Promise<TechnicianLedgerEntry> {
+    if (!tx)
+      return this.prisma.$transaction((transaction) =>
+        this.recordCancellationFee(event, transaction),
       );
-    });
+    const { bookingId, technicianId, paymentId, amount, technicianShare, paidAt } = event;
+    await this.ledger.lockBooking(bookingId, tx);
+    const sourceKey = `payment.cancellation_fee_confirmed:${bookingId.toLowerCase()}`;
+    const existing = await this.ledger.findBySourceKey(sourceKey, tx);
+    if (existing) return existing;
+
+    const booking = await this.bookings.getWorkflowContext(bookingId, tx, { lock: false });
+    if (
+      booking.status !== 'CANCELLED' ||
+      booking.technicianId !== technicianId ||
+      technicianShare !== computeCancellationFeeShare(amount)
+    ) {
+      throw AppException.conflict(ErrorCode.CONFLICT, 'Khoản phí hủy không khớp lịch đặt');
+    }
+    return this.recordEntry(
+      {
+        technicianId,
+        bookingId,
+        paymentId,
+        kind: 'CANCELLATION_FEE',
+        amount: technicianShare,
+        status: 'AVAILABLE',
+        availableAt: new Date(paidAt),
+        releasedAt: new Date(paidAt),
+        sourceKey,
+      },
+      tx,
+    );
   }
 
   private async calculateEarning(serviceAmount: number, tx: DbClient): Promise<number> {

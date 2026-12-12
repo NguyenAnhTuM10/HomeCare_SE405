@@ -177,53 +177,134 @@ describe('Booking API (e2e)', () => {
   it('blocks new bookings for a reported debt and permits them after a signed gateway IPN', async () => {
     const booking = await prisma.booking.create({
       data: {
-        code: `HC106-${randomUUID()}`, customerId: ownerId, serviceId,
-        addressSnapshot: {}, lat: 10.78, lng: 106.7,
+        code: `HC106-${randomUUID()}`,
+        customerId: ownerId,
+        serviceId,
+        addressSnapshot: {},
+        lat: 10.78,
+        lng: 106.7,
         scheduledStart: new Date(Date.now() - 28 * HOUR_MS),
         scheduledEnd: new Date(Date.now() - 27 * HOUR_MS),
-        subtotal: 180_000, platformFee: 15_000, total: 195_000,
-        status: 'WORK_DONE', paymentStatus: 'UNPAID', technicianId,
-        statusHistory: { create: { to: 'WORK_DONE', createdAt: new Date(Date.now() - 25 * HOUR_MS) } },
+        subtotal: 180_000,
+        platformFee: 15_000,
+        total: 195_000,
+        status: 'WORK_DONE',
+        paymentStatus: 'UNPAID',
+        technicianId,
+        statusHistory: {
+          create: { to: 'WORK_DONE', createdAt: new Date(Date.now() - 25 * HOUR_MS) },
+        },
       },
     });
-    const reportable = await request(http).get(`${API}/payments/debts/reportable`)
-      .set('Authorization', `Bearer ${technicianToken}`).expect(200);
-    expect(reportable.body.bookings).toEqual(expect.arrayContaining([
-      expect.objectContaining({ bookingId: booking.id, total: 195_000 }),
-    ]));
-    const reported = await request(http).post(`${API}/payments/debts/uncollected`)
+    const reportable = await request(http)
+      .get(`${API}/payments/debts/reportable`)
       .set('Authorization', `Bearer ${technicianToken}`)
-      .set('Idempotency-Key', randomUUID()).send({ bookingId: booking.id }).expect(201);
+      .expect(200);
+    expect(reportable.body.bookings).toEqual(
+      expect.arrayContaining([expect.objectContaining({ bookingId: booking.id, total: 195_000 })]),
+    );
+    const unassigned = await createActor('TECHNICIAN');
+    await request(http)
+      .post(`${API}/payments/debts/uncollected`)
+      .set('Authorization', `Bearer ${unassigned.token}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({ bookingId: booking.id })
+      .expect(404);
+    await request(http)
+      .get(`${API}/payments/debts/reportable`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(403);
+    const reported = await request(http)
+      .post(`${API}/payments/debts/uncollected`)
+      .set('Authorization', `Bearer ${technicianToken}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({ bookingId: booking.id })
+      .expect(201);
     expect(reported.body).toMatchObject({
-      bookingId: booking.id, kind: 'UNPAID_SERVICE', amount: 195_000, status: 'OPEN',
+      bookingId: booking.id,
+      kind: 'UNPAID_SERVICE',
+      amount: 195_000,
+      status: 'OPEN',
     });
     expect((await postBooking(bookingInput()).expect(409)).body.code).toBe('CUSTOMER_DEBT_OVERDUE');
-    const listed = await request(http).get(`${API}/payments/debts/me`)
-      .set('Authorization', `Bearer ${ownerToken}`).expect(200);
-    expect(listed.body.debts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: reported.body.id }),
-    ]));
-    const checkout = await request(http).post(`${API}/payments/debts/${reported.body.id}/checkout`)
+    const listed = await request(http)
+      .get(`${API}/payments/debts/me`)
       .set('Authorization', `Bearer ${ownerToken}`)
-      .set('Idempotency-Key', randomUUID()).send({ returnTo: 'MOBILE' }).expect(201);
+      .expect(200);
+    expect(listed.body.debts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: reported.body.id })]),
+    );
+    await request(http)
+      .post(`${API}/payments/debts/${reported.body.id}/checkout`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({})
+      .expect(404);
+    await request(http)
+      .post(`${API}/payments/debts/${reported.body.id}/checkout`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({ amount: 1 })
+      .expect(400);
+    const checkout = await request(http)
+      .post(`${API}/payments/debts/${reported.body.id}/checkout`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({ returnTo: 'MOBILE' })
+      .expect(201);
     const url = new URL(checkout.body.paymentUrl as string);
-    expect(url.searchParams.get('vnp_ReturnUrl')).toBe(mobileDebtPaymentReturnUrl(reported.body.id));
+    expect(url.searchParams.get('vnp_ReturnUrl')).toBe(
+      mobileDebtPaymentReturnUrl(reported.body.id),
+    );
     const config = app.get(AppConfig);
     const callback = {
       vnp_TmnCode: url.searchParams.get('vnp_TmnCode')!,
       vnp_TxnRef: url.searchParams.get('vnp_TxnRef')!,
       vnp_Amount: url.searchParams.get('vnp_Amount')!,
       vnp_OrderInfo: url.searchParams.get('vnp_OrderInfo')!,
-      vnp_PayDate: '20261212000000', vnp_TransactionNo: '106000001',
-      vnp_ResponseCode: '00', vnp_TransactionStatus: '00',
-      vnp_BankCode: 'NCB', vnp_CardType: 'ATM',
+      vnp_PayDate: '20261212000000',
+      vnp_TransactionNo: '106000001',
+      vnp_ResponseCode: '00',
+      vnp_TransactionStatus: '00',
+      vnp_BankCode: 'NCB',
+      vnp_CardType: 'ATM',
     };
-    const signed = { ...callback, vnp_SecureHash: signVnpParams(callback, config.get('VNPAY_HASH_SECRET')) };
-    expect((await request(http).get(`${API}/payments/vnpay/ipn`)
-      .query(new URLSearchParams(signed).toString()).expect(200)).body.RspCode).toBe('00');
-    expect((await prisma.customerDebt.findUniqueOrThrow({ where: { id: reported.body.id } })).status).toBe('PAID');
-    expect((await request(http).get(`${API}/payments/debts/me`)
-      .set('Authorization', `Bearer ${ownerToken}`).expect(200)).body.debts).toEqual([]);
+    const signed = {
+      ...callback,
+      vnp_SecureHash: signVnpParams(callback, config.get('VNPAY_HASH_SECRET')),
+    };
+    expect(
+      (
+        await request(http)
+          .get(`${API}/payments/vnpay/ipn`)
+          .query(new URLSearchParams(signed).toString())
+          .expect(200)
+      ).body.RspCode,
+    ).toBe('00');
+    expect(
+      (
+        await request(http)
+          .get(`${API}/payments/vnpay/ipn`)
+          .query(new URLSearchParams(signed).toString())
+          .expect(200)
+      ).body.RspCode,
+    ).toBe('02');
+    expect(
+      await prisma.outboxEvent.count({
+        where: { type: 'customer_debt.paid', aggregateId: reported.body.id },
+      }),
+    ).toBe(1);
+    expect(
+      (await prisma.customerDebt.findUniqueOrThrow({ where: { id: reported.body.id } })).status,
+    ).toBe('PAID');
+    expect(
+      (
+        await request(http)
+          .get(`${API}/payments/debts/me`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(200)
+      ).body.debts,
+    ).toEqual([]);
     await postBooking(bookingInput()).expect(201);
   });
 

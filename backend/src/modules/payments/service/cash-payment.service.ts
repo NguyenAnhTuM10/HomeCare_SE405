@@ -40,7 +40,8 @@ export class CashPaymentService {
     @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
     private readonly payments: PaymentRepository,
     private readonly debts: CustomerDebtRepository,
-    @Inject(forwardRef(() => BookingTransitionService)) private readonly transitions: BookingTransitionService,
+    @Inject(forwardRef(() => BookingTransitionService))
+    private readonly transitions: BookingTransitionService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly earnings: EarningService,
@@ -53,7 +54,10 @@ export class CashPaymentService {
       const booking = await this.bookings.getCashPaymentContext(bookingId, actor, tx);
       this.requirePayableTechnician(booking);
       if (await this.debts.findByBookingKind(bookingId, 'UNPAID_SERVICE', tx)) {
-        throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt đã chuyển thành khoản nợ cần thanh toán qua cổng');
+        throw AppException.conflict(
+          'PAYMENT_NOT_ALLOWED',
+          'Lịch đặt đã chuyển thành khoản nợ cần thanh toán qua cổng',
+        );
       }
 
       // [QUAN TRỌNG] Hai key vẫn dùng một khoản chờ. Sau khi khách phủ nhận, chờ HC-63 xử lý

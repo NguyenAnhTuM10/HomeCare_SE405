@@ -6,14 +6,35 @@ import { PrismaService, type DbClient } from '../../../common/prisma/prisma.serv
 export class CustomerDebtRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async blockedReports(bookingIds: string[], now: Date): Promise<Set<string>> {
+    const [debts, pending] = await Promise.all([
+      this.prisma.customerDebt.findMany({
+        where: { bookingId: { in: bookingIds }, kind: 'UNPAID_SERVICE' },
+        select: { bookingId: true },
+      }),
+      this.prisma.payment.findMany({
+        where: {
+          bookingId: { in: bookingIds },
+          status: 'PENDING',
+          OR: [{ method: 'CASH' }, { method: 'GATEWAY', expiresAt: { gt: now } }],
+        },
+        select: { bookingId: true },
+      }),
+    ]);
+    return new Set([...debts, ...pending].map(({ bookingId }) => bookingId));
+  }
+
   async lockCustomer(customerId: string, tx: DbClient): Promise<void> {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('customer-debt:' || ${customerId}::text, 0))::text`;
   }
 
   hasOpen(customerId: string, tx?: DbClient): Promise<boolean> {
-    return (tx ?? this.prisma).customerDebt.findFirst({
-      where: { customerId, status: 'OPEN' }, select: { id: true },
-    }).then(Boolean);
+    return (tx ?? this.prisma).customerDebt
+      .findFirst({
+        where: { customerId, status: 'OPEN' },
+        select: { id: true },
+      })
+      .then(Boolean);
   }
 
   listOpen(customerId: string) {
@@ -32,7 +53,9 @@ export class CustomerDebtRepository {
   }
 
   findByBookingKind(bookingId: string, kind: CustomerDebtKind, tx?: DbClient) {
-    return (tx ?? this.prisma).customerDebt.findUnique({ where: { bookingId_kind: { bookingId, kind } } });
+    return (tx ?? this.prisma).customerDebt.findUnique({
+      where: { bookingId_kind: { bookingId, kind } },
+    });
   }
 
   async lockById(id: string, tx: DbClient): Promise<void> {
@@ -44,7 +67,10 @@ export class CustomerDebtRepository {
   }
 
   markPaid(id: string, paidAt: Date, tx: DbClient) {
-    return tx.customerDebt.updateMany({ where: { id, status: 'OPEN' }, data: { status: 'PAID', paidAt } });
+    return tx.customerDebt.updateMany({
+      where: { id, status: 'OPEN' },
+      data: { status: 'PAID', paidAt },
+    });
   }
 
   findActiveGateway(id: string, now: Date, tx: DbClient) {

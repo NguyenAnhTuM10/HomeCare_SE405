@@ -49,7 +49,8 @@ export class BookingTransitionService {
     private readonly outbox: OutboxService,
     private readonly catalog: CatalogService,
     private readonly config: AppConfig,
-    @Inject(forwardRef(() => CustomerDebtService)) private readonly customerDebts: CustomerDebtService,
+    @Inject(forwardRef(() => CustomerDebtService))
+    private readonly customerDebts: CustomerDebtService,
   ) {}
 
   // Cho phép caller truyền tx sẵn có (vd payments xác nhận tiền + hoàn tất booking cùng một transaction);

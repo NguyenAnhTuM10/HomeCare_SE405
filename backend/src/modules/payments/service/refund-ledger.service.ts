@@ -5,6 +5,7 @@ import type { Payment, Refund } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
 import { technicianRefundShare } from '../domain/refund.policy';
 import { LedgerRepository } from '../repository/ledger.repository';
+import { CustomerDebtRepository } from '../repository/customer-debt.repository';
 import { EarningService } from './earning.service';
 import { DispatchLimitService } from './dispatch-limit.service';
 
@@ -12,6 +13,7 @@ import { DispatchLimitService } from './dispatch-limit.service';
 export class RefundLedgerService {
   constructor(
     private readonly ledger: LedgerRepository,
+    private readonly debts: CustomerDebtRepository,
     private readonly earnings: EarningService,
     @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
     private readonly audit: AuditService,
@@ -39,10 +41,26 @@ export class RefundLedgerService {
       paidAt: paidAt.toISOString(),
       amount: payment.amount,
     };
-    const earning =
-      payment.method === 'GATEWAY'
-        ? await this.earnings.recordPayment(completed, tx)
-        : await this.earnings.recordCash({ ...completed, technicianId: context.technicianId }, tx);
+    const debt = payment.debtId ? await this.debts.findById(payment.debtId, tx) : null;
+    let earning;
+    if (debt?.kind === 'LATE_CANCELLATION') {
+      if (!debt.technicianId || !debt.technicianShare) return;
+      earning = await this.earnings.recordCancellationFee(
+        {
+          ...completed,
+          technicianId: debt.technicianId,
+          technicianShare: debt.technicianShare,
+        },
+        tx,
+      );
+    } else if (payment.method === 'GATEWAY') {
+      earning = await this.earnings.recordPayment(completed, tx);
+    } else {
+      earning = await this.earnings.recordCash(
+        { ...completed, technicianId: context.technicianId },
+        tx,
+      );
+    }
     const originalAmount = earning.originalAmount ?? earning.amount;
     const amount = technicianRefundShare(
       originalAmount,

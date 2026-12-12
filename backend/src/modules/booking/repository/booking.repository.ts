@@ -120,8 +120,17 @@ export class BookingRepository {
     return (tx ?? this.prisma).booking.findFirst({
       where: { id, technicianId, status: 'WORK_DONE', paymentStatus: 'UNPAID' },
       select: {
-        id: true, code: true, customerId: true, technicianId: true, total: true,
-        statusHistory: { where: { to: 'WORK_DONE' }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } },
+        id: true,
+        code: true,
+        customerId: true,
+        technicianId: true,
+        total: true,
+        statusHistory: {
+          where: { to: 'WORK_DONE' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
       },
     });
   }
@@ -129,15 +138,24 @@ export class BookingRepository {
   listUncollectedForTechnician(technicianId: string, cutoff: Date) {
     return this.prisma.booking.findMany({
       where: {
-        technicianId, status: 'WORK_DONE', paymentStatus: 'UNPAID',
+        technicianId,
+        status: 'WORK_DONE',
+        paymentStatus: 'UNPAID',
         statusHistory: { some: { to: 'WORK_DONE', createdAt: { lte: cutoff } } },
       },
       select: {
-        id: true, code: true, customerId: true, total: true,
-        statusHistory: { where: { to: 'WORK_DONE' }, orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true } },
+        id: true,
+        code: true,
+        customerId: true,
+        total: true,
+        statusHistory: {
+          where: { to: 'WORK_DONE' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
       },
       orderBy: { updatedAt: 'desc' },
-      take: 100,
     });
   }
 

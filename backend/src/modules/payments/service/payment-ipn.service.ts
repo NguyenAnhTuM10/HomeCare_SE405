@@ -39,7 +39,8 @@ export class PaymentIpnService {
     private readonly prisma: PrismaService,
     private readonly payments: PaymentRepository,
     @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
-    @Inject(forwardRef(() => BookingTransitionService)) private readonly transitions: BookingTransitionService,
+    @Inject(forwardRef(() => BookingTransitionService))
+    private readonly transitions: BookingTransitionService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly debts: CustomerDebtService,
@@ -84,13 +85,22 @@ export class PaymentIpnService {
           tx,
         );
         if (succeeded) {
-          if (!payment.debtId || await this.debts.isServiceDebt(payment.debtId, tx)) {
+          if (!payment.debtId || (await this.debts.isServiceDebt(payment.debtId, tx))) {
             await this.confirmBooking(payment, now, tx);
           } else {
-            await this.audit.record({
-              action: 'payment.succeeded', entityType: 'payment', entityId: payment.id,
-              metadata: { bookingId: payment.bookingId, debtId: payment.debtId, amount: payment.amount },
-            }, tx);
+            await this.audit.record(
+              {
+                action: 'payment.succeeded',
+                entityType: 'payment',
+                entityId: payment.id,
+                metadata: {
+                  bookingId: payment.bookingId,
+                  debtId: payment.debtId,
+                  amount: payment.amount,
+                },
+              },
+              tx,
+            );
           }
           await this.debts.settlePayment(payment, now, tx);
         } else {
@@ -130,11 +140,7 @@ export class PaymentIpnService {
     return this.payments.lockById(payment.id, tx);
   }
 
-  private async confirmBooking(
-    payment: Payment,
-    paidAt: Date,
-    tx: DbClient,
-  ) {
+  private async confirmBooking(payment: Payment, paidAt: Date, tx: DbClient) {
     // ADR-0009: BookingTransitionService tự đặt PAID và ghi lịch sử khi chuyển COMPLETED.
     await this.transitions.transition(
       payment.bookingId,
