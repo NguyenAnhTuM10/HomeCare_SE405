@@ -4,6 +4,7 @@
  */
 import { forwardRef, Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog';
+import { UserDirectoryModule } from '../identity';
 import { ProfileModule } from '../profile';
 import { PaymentsModule } from '../payments';
 import { OWNED_ADDRESS_PORT } from './client/owned-address.port';
@@ -15,7 +16,7 @@ import { BookingQueryService } from './service/booking-query.service';
 import { BookingTransitionService } from './service/booking-transition.service';
 import { BookingRepository } from './repository/booking.repository';
 @Module({
-  imports: [CatalogModule, ProfileModule, forwardRef(() => PaymentsModule)],
+  imports: [CatalogModule, ProfileModule, UserDirectoryModule, forwardRef(() => PaymentsModule)],
   controllers: [BookingController, AdminManualArrivalController],
   providers: [
     BookingRepository,

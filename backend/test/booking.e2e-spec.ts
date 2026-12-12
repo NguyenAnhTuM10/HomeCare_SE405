@@ -435,6 +435,26 @@ describe('Booking API (e2e)', () => {
     expect((await request(http).get(path).expect(401)).body.code).toBe('UNAUTHENTICATED');
   });
 
+  it('includes the assigned technician name only for the booking owner', async () => {
+    const created = await postBooking(bookingInput()).expect(201);
+    const id = (created.body as BookingDetail).id;
+    await prisma.booking.update({ where: { id }, data: { status: 'ASSIGNED', technicianId } });
+    const path = `${API}/bookings/${id}`;
+    const owner = await request(http)
+      .get(path)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(200);
+    expect(owner.body.technician).toEqual({
+      id: technicianId,
+      name: 'Người dùng kiểm thử booking',
+    });
+    expect(owner.body.technician).not.toHaveProperty('email');
+    expect(
+      (await request(http).get(path).set('Authorization', `Bearer ${otherToken}`).expect(404)).body
+        .code,
+    ).toBe('NOT_FOUND');
+  });
+
   describe('GET /bookings', () => {
     type Tab = ListBookingsQuery['tab'];
     let listOwnerToken: string;

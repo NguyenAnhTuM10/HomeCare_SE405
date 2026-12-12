@@ -19,6 +19,7 @@ import {
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
+import { UserDirectoryService } from '../../identity';
 import { toBookingDetail, toBookingListItem } from '../mapper/booking.mapper';
 import {
   BookingRepository,
@@ -55,6 +56,7 @@ export class BookingQueryService {
   constructor(
     private readonly bookings: BookingRepository,
     private readonly catalog: CatalogService,
+    private readonly users: UserDirectoryService,
   ) {}
 
   // [QUAN TRỌNG] PAY-7: lấy tổng từ booking đã chốt. Với tx của lệnh tạo, khóa dòng
@@ -159,7 +161,15 @@ export class BookingQueryService {
     if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
 
     // CLAUDE.md quy tắc 1: đọc tên và nhóm dịch vụ qua catalog, kể cả khi dịch vụ đã tắt bán.
-    return toBookingDetail(row, await this.catalog.getServiceSummary(row.serviceId));
+    const [service, contact] = await Promise.all([
+      this.catalog.getServiceSummary(row.serviceId),
+      row.technicianId ? this.users.getContact(row.technicianId) : Promise.resolve(null),
+    ]);
+    return toBookingDetail(
+      row,
+      service,
+      row.technicianId && contact ? { id: row.technicianId, name: contact.fullName } : null,
+    );
   }
 
   async findTechnicianIdsWithOverlappingBookings(
