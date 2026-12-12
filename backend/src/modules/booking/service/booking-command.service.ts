@@ -41,9 +41,6 @@ export class BookingCommandService {
     // [QUAN TRỌNG] BKG-2 và CLAUDE.md quy tắc 5: giá chốt, giữ lượt, booking, lịch sử, audit và outbox
     // cùng một transaction. Lỗi ở bất kỳ bước ghi nào đều hoàn tác lượt voucher lẫn booking.
     return this.prisma.$transaction(async (tx) => {
-      if (await this.payments.hasOverdueDebt(customerId, tx)) {
-        throw AppException.conflict('CUSTOMER_DEBT_OVERDUE', 'Bạn cần thanh toán khoản nợ trước khi đặt lịch mới');
-      }
       const now = new Date();
       // Mục 3: dùng đúng báo giá HC-29, phía server quyết định mọi số tiền.
       const quote = await this.catalog.quote(input, now, tx, customerId);
@@ -62,6 +59,12 @@ export class BookingCommandService {
       // CLAUDE.md quy tắc 1 và 3: port tra theo chủ sở hữu ở module profile. Null trả 404 để tránh dò địa chỉ.
       const address = await this.addresses.getOwnedAddress(customerId, input.addressId);
       if (!address) throw AppException.notFound('Không tìm thấy địa chỉ');
+
+      // Serialize the debt check with debt creation and settlement only after the read-only
+      // quote/address checks, so concurrent bookings can reach the voucher reservation race.
+      if (await this.payments.hasOverdueDebt(customerId, tx)) {
+        throw AppException.conflict('CUSTOMER_DEBT_OVERDUE', 'Bạn cần thanh toán khoản nợ trước khi đặt lịch mới');
+      }
 
       // BKG-2: chốt lượt sau khi kiểm giờ và địa chỉ, trước khi ghi booking. Báo giá chỉ kiểm điều kiện đọc.
       if (quote.voucherCode !== null) {
