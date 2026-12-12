@@ -23,6 +23,12 @@ const serviceSummarySelect = { id: true, title: true, domain: true } as const;
 /** The only place in the catalog module that talks to Prisma. Returns raw rows, never DTOs. */
 @Injectable()
 export class CatalogRepository {
+  async releaseVoucher(code: string, tx: DbClient): Promise<void> {
+    await tx.voucher.updateMany({
+      where: { code, usedCount: { gt: 0 } },
+      data: { usedCount: { decrement: 1 } },
+    });
+  }
   constructor(private readonly prisma: PrismaService) {}
 
   // `isActive: true`: dịch vụ ngừng bán không bao giờ ra app. Sắp xếp theo sortOrder rồi tên để thứ tự ổn định.

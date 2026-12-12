@@ -79,6 +79,14 @@ export class ChatMessageRepository {
     });
   }
 
+  findLatestTechnicianMessage(chat: ChatScope) {
+    return this.prisma.chatMessage.findFirst({
+      where: { ...chat, senderId: chat.technicianId, senderRole: 'TECHNICIAN' },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+  }
+
   /** Messages of this sender in which something was masked, every booking */
   countMaskedBySender(senderId: string, tx?: DbClient): Promise<number> {
     return (tx ?? this.prisma).chatMessage.count({

@@ -10,7 +10,9 @@
 | `POST /bookings/:id/reschedule` | Khách sở hữu lịch | `{ scheduledStart: ISO 8601 có múi giờ }` | `200` với `bookingId, status, version, scheduledStart, scheduledEnd` |
 | `POST /technician/jobs/:id/no-show` | KTV đang được gán | `{ reason?: string }`, tối đa 500 ký tự | Cùng dạng kết quả hủy |
 
-Cả ba tuyến yêu cầu `Idempotency-Key`. Dữ liệu sai trả `VALIDATION_ERROR`. Sai vai trò trả `FORBIDDEN`; sai chủ lịch hoặc KTV trả `NOT_FOUND`. Trạng thái không hợp lệ trả `BOOKING_INVALID_TRANSITION`. Không đủ thời gian hoặc bằng chứng trả `BOOKING_GUARD_FAILED`; giờ mới ngoài cửa sổ đặt lịch trả `BOOKING_TIME_INVALID`. Xung đột phiên bản trả `BOOKING_VERSION_CONFLICT`.
+Cả ba tuyến POST yêu cầu `Idempotency-Key`. Dữ liệu sai trả `VALIDATION_FAILED`. Sai vai trò trả `FORBIDDEN`. Sai chủ lịch hoặc KTV trả `NOT_FOUND`. Trạng thái không hợp lệ trả `BOOKING_INVALID_TRANSITION`. Không đủ thời gian hoặc bằng chứng trả `BOOKING_GUARD_FAILED`. Giờ mới ngoài cửa sổ đặt lịch trả `BOOKING_TIME_INVALID`. Xung đột phiên bản trả `BOOKING_VERSION_CONFLICT`.
+
+`PUT /technician/jobs/:id/status` với mã `CUSTOMER_NO_SHOW` dùng chung điều kiện kiểm tra. Phản hồi tiếp tục gồm `bookingId, status, version`. Lịch đã hủy không thể tạo thêm khoản phí.
 
 ## Luật và dữ liệu
 
