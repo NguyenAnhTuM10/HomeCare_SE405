@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
-import { ClipboardList, CreditCard, Home, Radar, UserRound } from 'lucide-react-native';
+import { CalendarDays, ClipboardList, CreditCard, Home, UserRound } from 'lucide-react-native';
+import { Platform } from 'react-native';
 
 /** First tab the customer sees. */
 export const unstable_settings = { anchor: 'home' };
@@ -12,8 +13,12 @@ export default function CustomerLayout() {
         headerShown: false,
         tabBarActiveTintColor: '#020617',
         tabBarInactiveTintColor: '#64748b',
-        tabBarStyle: { backgroundColor: '#ffffff', borderTopColor: '#e2e8f0' },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        tabBarStyle: {
+          backgroundColor: '#ffffff',
+          borderTopColor: '#e2e8f0',
+          ...(Platform.OS === 'web' ? { height: 64, paddingTop: 6, paddingBottom: 6 } : {}),
+        },
+        tabBarLabelStyle: { fontSize: Platform.OS === 'web' ? 10 : 11, fontWeight: '600' },
       }}
     >
       <Tabs.Screen
@@ -31,10 +36,10 @@ export default function CustomerLayout() {
         }}
       />
       <Tabs.Screen
-        name="tracking"
+        name="schedule"
         options={{
-          title: 'Theo dõi',
-          tabBarIcon: ({ color }) => <Radar size={22} color={color} />,
+          title: 'Lịch của tôi',
+          tabBarIcon: ({ color }) => <CalendarDays size={22} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -55,6 +60,7 @@ export default function CustomerLayout() {
       <Tabs.Screen name="cleaning" options={{ href: null }} />
       <Tabs.Screen name="repair" options={{ href: null }} />
       <Tabs.Screen name="devices" options={{ href: null }} />
+      <Tabs.Screen name="tracking" options={{ tabBarButton: () => null }} />
     </Tabs>
   );
 }

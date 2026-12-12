@@ -1,0 +1,77 @@
+import type { BookingDetail } from '@homecare/shared';
+import {
+  allowedActions,
+  mergeBookingPage,
+  nextScheduleAttempt,
+  tabForStatus,
+} from './schedule-state';
+
+const booking = {
+  status: 'ASSIGNED',
+  paymentStatus: 'UNPAID',
+  scheduledStart: '2026-12-12T09:00:00.000Z',
+} as BookingDetail;
+
+it('maps every server booking status to one tab', () => {
+  expect(tabForStatus('PENDING_DISPATCH')).toBe('upcoming');
+  expect(tabForStatus('ASSIGNED')).toBe('upcoming');
+  expect(tabForStatus('EN_ROUTE')).toBe('active');
+  expect(tabForStatus('ARRIVED')).toBe('active');
+  expect(tabForStatus('IN_PROGRESS')).toBe('active');
+  expect(tabForStatus('WORK_DONE')).toBe('active');
+  expect(tabForStatus('COMPLETED')).toBe('done');
+  expect(tabForStatus('CANCELLED')).toBe('cancelled');
+});
+
+it('offers only transitions allowed for the current status and time', () => {
+  const now = Date.parse('2026-12-12T06:00:00.000Z');
+  expect(allowedActions(booking, now)).toEqual({
+    cancel: true,
+    reschedule: true,
+    tracking: false,
+    payment: false,
+    satisfaction: false,
+  });
+  expect(allowedActions(booking, Date.parse('2026-12-12T08:00:00.000Z')).reschedule).toBe(false);
+  expect(allowedActions({ ...booking, status: 'EN_ROUTE' }, now)).toMatchObject({
+    cancel: true,
+    reschedule: false,
+    tracking: true,
+  });
+  expect(allowedActions({ ...booking, status: 'WORK_DONE' }, now)).toMatchObject({
+    cancel: false,
+    payment: true,
+    satisfaction: false,
+  });
+  expect(
+    allowedActions({ ...booking, status: 'COMPLETED', paymentStatus: 'PAID' }, now),
+  ).toMatchObject({
+    satisfaction: true,
+    payment: false,
+  });
+  expect(allowedActions({ ...booking, status: 'CANCELLED' }, now)).toEqual({
+    cancel: false,
+    reschedule: false,
+    tracking: false,
+    payment: false,
+    satisfaction: false,
+  });
+});
+
+it('appends pages once, keeping the last cursor', () => {
+  const first = { items: [{ id: 'a' }], nextCursor: 'a' } as never;
+  const second = { items: [{ id: 'a' }, { id: 'b' }], nextCursor: null } as never;
+  expect(mergeBookingPage(first, second).items.map((item) => item.id)).toEqual(['a', 'b']);
+  expect(mergeBookingPage(first, second).nextCursor).toBeNull();
+});
+
+it('reuses an action key only for the same booking and body', () => {
+  let number = 0;
+  const createKey = () => `key-${++number}`;
+  const first = nextScheduleAttempt(null, 'booking-a', 'cancel', 'reason', createKey);
+  expect(nextScheduleAttempt(first, 'booking-a', 'cancel', 'reason', createKey)).toBe(first);
+  expect(nextScheduleAttempt(first, 'booking-b', 'cancel', 'reason', createKey).key).toBe('key-2');
+  expect(nextScheduleAttempt(first, 'booking-a', 'cancel', 'new reason', createKey).key).toBe(
+    'key-3',
+  );
+});
