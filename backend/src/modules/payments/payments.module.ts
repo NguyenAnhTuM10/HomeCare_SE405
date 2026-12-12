@@ -2,7 +2,7 @@
  * Cấu hình HC-36/HC-105/HC-57: API thanh toán và thu nhập, worker nghe sự kiện và chạy job nền.
  * AppModule và WorkerModule nạp qua index.ts để đăng ký đúng provider cho từng tiến trình.
  */
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { AppConfig } from '../../common/config/app-config';
 import { QueueModule } from '../../infra/queue';
 import { BookingModule } from '../booking';
@@ -21,6 +21,8 @@ import { MockVnpayProvider } from './provider/mock-vnpay.provider';
 import { PAYMENT_PROVIDER } from './provider/payment-provider';
 import { LedgerRepository } from './repository/ledger.repository';
 import { PaymentRepository } from './repository/payment.repository';
+import { CustomerDebtRepository } from './repository/customer-debt.repository';
+import { CustomerDebtService } from './service/customer-debt.service';
 import { RefundRepository } from './repository/refund.repository';
 import { CashPaymentService } from './service/cash-payment.service';
 import { EarningService } from './service/earning.service';
@@ -35,9 +37,9 @@ import { TopUpService } from './service/top-up.service';
 import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstrap.service';
 
 @Module({
-  imports: [BookingModule, CatalogModule],
+  imports: [forwardRef(() => BookingModule), CatalogModule],
   controllers: [PaymentsController],
-  exports: [RefundService],
+  exports: [RefundService, PaymentService, CustomerDebtService],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,
@@ -45,6 +47,8 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     TopUpService,
     EarningService,
     PaymentRepository,
+    CustomerDebtRepository,
+    CustomerDebtService,
     PaymentService,
     RefundService,
     RefundLedgerService,
@@ -69,7 +73,7 @@ export class PaymentsModule {}
 // HC-105/HC-57: worker dùng service chung với API; HC-86 giao queue riêng cho mỗi processor.
 @Module({
   imports: [
-    BookingModule,
+    forwardRef(() => BookingModule),
     CatalogModule,
     QueueModule.registerQueue({ name: PAYMENT_EXPIRY.queueName }),
     QueueModule.registerQueue({ name: CASH_AUTO_CONFIRM.queueName }),
@@ -77,6 +81,7 @@ export class PaymentsModule {}
   ],
   providers: [
     PaymentRepository,
+    CustomerDebtRepository,
     PaymentCreatedListener,
     PaymentExpiryService,
     PaymentExpiryProcessor,

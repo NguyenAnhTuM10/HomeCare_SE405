@@ -3,7 +3,7 @@
  * Điều phối CatalogService, Policy khung giờ, port địa chỉ, Repository, audit và outbox trong một giao dịch.
  */
 import { randomBytes } from 'node:crypto';
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { forwardRef, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   bookingCreatedSchema,
   type BookingDetail,
@@ -14,6 +14,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
+import { PaymentService } from '../../payments';
 import { OWNED_ADDRESS_PORT, type OwnedAddressPort } from '../client/owned-address.port';
 import { getBookingSchedule } from '../domain/booking-schedule.policy';
 import { toBookingDetail } from '../mapper/booking.mapper';
@@ -33,6 +34,7 @@ export class BookingCommandService {
     @Inject(OWNED_ADDRESS_PORT) private readonly addresses: OwnedAddressPort,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    @Inject(forwardRef(() => PaymentService)) private readonly payments: PaymentService,
   ) {}
 
   create(customerId: string, input: CreateBookingRequest): Promise<BookingDetail> {
@@ -57,6 +59,15 @@ export class BookingCommandService {
       // CLAUDE.md quy tắc 1 và 3: port tra theo chủ sở hữu ở module profile. Null trả 404 để tránh dò địa chỉ.
       const address = await this.addresses.getOwnedAddress(customerId, input.addressId);
       if (!address) throw AppException.notFound('Không tìm thấy địa chỉ');
+
+      // Serialize the debt check with debt creation and settlement only after the read-only
+      // quote/address checks, so concurrent bookings can reach the voucher reservation race.
+      if (await this.payments.hasOverdueDebt(customerId, tx)) {
+        throw AppException.conflict(
+          'CUSTOMER_DEBT_OVERDUE',
+          'Bạn cần thanh toán khoản nợ trước khi đặt lịch mới',
+        );
+      }
 
       // BKG-2: chốt lượt sau khi kiểm giờ và địa chỉ, trước khi ghi booking. Báo giá chỉ kiểm điều kiện đọc.
       if (quote.voucherCode !== null) {

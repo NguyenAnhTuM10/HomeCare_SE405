@@ -116,6 +116,49 @@ export class BookingRepository {
     return (tx ?? this.prisma).booking.findUnique({ where: { id } });
   }
 
+  findUncollectedById(id: string, technicianId: string, tx?: DbClient) {
+    return (tx ?? this.prisma).booking.findFirst({
+      where: { id, technicianId, status: 'WORK_DONE', paymentStatus: 'UNPAID' },
+      select: {
+        id: true,
+        code: true,
+        customerId: true,
+        technicianId: true,
+        total: true,
+        statusHistory: {
+          where: { to: 'WORK_DONE' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
+    });
+  }
+
+  listUncollectedForTechnician(technicianId: string, cutoff: Date) {
+    return this.prisma.booking.findMany({
+      where: {
+        technicianId,
+        status: 'WORK_DONE',
+        paymentStatus: 'UNPAID',
+        statusHistory: { some: { to: 'WORK_DONE', createdAt: { lte: cutoff } } },
+      },
+      select: {
+        id: true,
+        code: true,
+        customerId: true,
+        total: true,
+        statusHistory: {
+          where: { to: 'WORK_DONE' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
   /** Returns null when the booking does not belong to the customer (IDOR guard). */
   // Điều kiện sở hữu nằm ngay trong WHERE (id + customerId). Booking của người khác trả null để controller
   // trả 404 chứ không phải 403: 403 sẽ lộ "id này có tồn tại", 404 thì kẻ dò id không phân biệt được (chống IDOR).

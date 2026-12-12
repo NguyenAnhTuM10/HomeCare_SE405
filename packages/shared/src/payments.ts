@@ -19,19 +19,56 @@ export function mobilePaymentReturnUrl(bookingId: string): string {
   return `${MOBILE_PAYMENT_RETURN_URL}?bookingId=${bookingId}`;
 }
 
+export function mobileDebtPaymentReturnUrl(debtId: string): string {
+  return `${MOBILE_PAYMENT_RETURN_URL}?debtId=${debtId}`;
+}
+
 export function isMobilePaymentReturnUrl(url: URL): boolean {
   if (url.href === MOBILE_TOP_UP_RETURN_URL) return true;
   const bookingId = url.searchParams.get('bookingId');
+  const debtId = url.searchParams.get('debtId');
   return (
-    bookingId !== null &&
-    bookingIdSchema.safeParse({ bookingId }).success &&
-    url.href === mobilePaymentReturnUrl(bookingId)
+    (bookingId !== null &&
+      bookingIdSchema.safeParse({ bookingId }).success &&
+      url.href === mobilePaymentReturnUrl(bookingId)) ||
+    (debtId !== null &&
+      bookingIdSchema.safeParse({ bookingId: debtId }).success &&
+      url.href === mobileDebtPaymentReturnUrl(debtId))
   );
 }
 
 // PAY-6: KTV và khách chỉ gửi mã lịch, khách gửi thêm câu trả lời. Server lấy tổng tiền đã chốt.
 export const collectCashPaymentSchema = bookingIdSchema;
 export const confirmCashPaymentSchema = collectCashPaymentSchema.extend({ paid: z.boolean() });
+
+export const reportUncollectedSchema = bookingIdSchema;
+export const createDebtCheckoutSchema = z
+  .object({ returnTo: z.literal('MOBILE').optional() })
+  .strict();
+
+export type CustomerDebtKind = 'UNPAID_SERVICE' | 'LATE_CANCELLATION';
+export type CustomerDebtStatus = 'OPEN' | 'PAID';
+export interface CustomerDebtDetail {
+  id: string;
+  bookingId: string;
+  kind: CustomerDebtKind;
+  amount: number;
+  status: CustomerDebtStatus;
+  createdAt: string;
+  paidAt: string | null;
+}
+export interface CustomerDebtListResponse {
+  debts: CustomerDebtDetail[];
+}
+export interface ReportableUncollectedBooking {
+  bookingId: string;
+  code: string;
+  total: number;
+  workDoneAt: string;
+}
+export interface ReportableUncollectedResponse {
+  bookings: ReportableUncollectedBooking[];
+}
 
 export interface CreatePaymentResponse {
   paymentId: string;
