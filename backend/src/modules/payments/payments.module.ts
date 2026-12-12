@@ -73,7 +73,7 @@ export class PaymentsModule {}
 // HC-105/HC-57: worker dùng service chung với API; HC-86 giao queue riêng cho mỗi processor.
 @Module({
   imports: [
-    BookingModule,
+    forwardRef(() => BookingModule),
     CatalogModule,
     QueueModule.registerQueue({ name: PAYMENT_EXPIRY.queueName }),
     QueueModule.registerQueue({ name: CASH_AUTO_CONFIRM.queueName }),
