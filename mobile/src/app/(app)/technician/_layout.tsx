@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router';
+import { Platform } from 'react-native';
 import {
   BriefcaseBusiness,
   ClipboardCheck,
@@ -18,8 +19,12 @@ export default function TechnicianLayout() {
         headerShown: false,
         tabBarActiveTintColor: '#0284c7',
         tabBarInactiveTintColor: '#64748b',
-        tabBarStyle: { backgroundColor: '#ffffff', borderTopColor: '#e2e8f0' },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        tabBarStyle: {
+          backgroundColor: '#ffffff',
+          borderTopColor: '#e2e8f0',
+          ...(Platform.OS === 'web' ? { height: 64, paddingTop: 6, paddingBottom: 6 } : {}),
+        },
+        tabBarLabelStyle: { fontSize: Platform.OS === 'web' ? 10 : 11, fontWeight: '600' },
       }}
     >
       <Tabs.Screen
