@@ -13,6 +13,7 @@ import { DispatchLimitService } from '../src/modules/payments/service/dispatch-l
 import { TechnicianDispatchEventsHandler } from '../src/modules/technician/technician-dispatch-events.handler';
 
 const PATH = '/api/v1/payments/top-ups';
+const testArea = 'HC107-' + randomUUID();
 
 describe('Technician debt top-up (e2e)', () => {
   let app: NestExpressApplication;
@@ -87,7 +88,7 @@ describe('Technician debt top-up (e2e)', () => {
       data: {
         userId: technicianId,
         skills: ['CLEANING'],
-        serviceAreas: ['Quận 4'],
+        serviceAreas: [testArea],
         isOnline: true,
       },
     });
@@ -122,6 +123,7 @@ describe('Technician debt top-up (e2e)', () => {
       (
         await request(http)
           .get('/api/v1/technicians')
+          .query({ area: testArea, skill: 'CLEANING' })
           .set('Authorization', `Bearer ${customerToken}`)
           .expect(200)
       ).body,
@@ -187,6 +189,7 @@ describe('Technician debt top-up (e2e)', () => {
       (
         await request(http)
           .get('/api/v1/technicians')
+          .query({ area: testArea, skill: 'CLEANING' })
           .set('Authorization', `Bearer ${customerToken}`)
           .expect(200)
       ).body,
