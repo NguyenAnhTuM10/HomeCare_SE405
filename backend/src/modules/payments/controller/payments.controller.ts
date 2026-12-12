@@ -23,11 +23,13 @@ import { CurrentUser, Roles, type AuthenticatedUser } from '../../identity';
 import { CollectCashPaymentDto, ConfirmCashPaymentDto } from '../dto/cash-payment.dto';
 import { CreatePaymentDto } from '../dto/create-payment.dto';
 import { ConfirmSatisfactionDto } from '../dto/earning.dto';
+import { MarkPayoutTransferredDto } from '../dto/payout.dto';
 import { CreateRefundDto } from '../dto/refund.dto';
 import { CashPaymentService } from '../service/cash-payment.service';
 import { EarningService } from '../service/earning.service';
 import { PaymentIpnService } from '../service/payment-ipn.service';
 import { PaymentService } from '../service/payment.service';
+import { PayoutService } from '../service/payout.service';
 import { RefundService } from '../service/refund.service';
 
 @ApiTags('payments')
@@ -39,6 +41,7 @@ export class PaymentsController {
     private readonly cash: CashPaymentService,
     private readonly earnings: EarningService,
     private readonly refunds: RefundService,
+    private readonly payouts: PayoutService,
   ) {}
 
   // CLAUDE.md quy tắc 5: Idempotency-Key theo khách giúp gửi lại lệnh tạo khi mất phản hồi.
@@ -60,6 +63,25 @@ export class PaymentsController {
     @Body() dto: CreateRefundDto,
   ) {
     return this.refunds.refund({ ...dto, actor, idempotencyKey });
+  }
+
+  @Get('payouts')
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  getWeeklyPayouts() {
+    return this.payouts.list();
+  }
+
+  @Post('payouts/:technicianId/transferred')
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  @Idempotent('earning:mark-payout-transferred')
+  markPayoutTransferred(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('technicianId', ParseUUIDPipe) technicianId: string,
+    @Body() dto: MarkPayoutTransferredDto,
+  ) {
+    return this.payouts.markTransferred(technicianId, dto, actor.id);
   }
 
   // PAY-6: KTV chỉ báo đã thu. Service kiểm đúng phân công trước khi tạo khoản chờ xác nhận.

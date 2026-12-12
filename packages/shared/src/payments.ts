@@ -102,6 +102,16 @@ export const paymentCashConfirmedSchema = z
   })
   .strict();
 
+// HC-106 phát sau khi thu phí hủy. amount là phí đã thu, technicianShare là phần đã chốt từ HC-71.
+export const paymentCancellationFeeConfirmedSchema = z
+  .object({
+    ...paymentEventFields,
+    technicianId: z.uuid(),
+    technicianShare: z.number().int().positive().max(2_147_483_647),
+    paidAt: z.iso.datetime(),
+  })
+  .strict();
+
 // HC-63 nhận đủ hai bên và định danh giao dịch để mở khiếu nại một lần.
 export const paymentCashDisputedSchema = z
   .object({ ...paymentEventIds, customerId: z.uuid(), technicianId: z.uuid() })

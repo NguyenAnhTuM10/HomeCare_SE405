@@ -22,6 +22,39 @@ export class LedgerRepository {
     `;
   }
 
+  // Mọi khoản làm đổi số dư khả dụng và lệnh chi trả nối tiếp nhau theo từng KTV.
+  async lockTechnician(technicianId: string, tx: DbClient): Promise<void> {
+    await tx.$queryRaw`
+      SELECT 1 FROM pg_advisory_xact_lock(
+        hashtext('payments.ledger.balance'), hashtext(${technicianId}::uuid::text)
+      )
+    `;
+  }
+
+  sumAvailable(technicianId: string, tx: DbClient) {
+    return tx.technicianLedgerEntry.aggregate({
+      where: { technicianId, status: 'AVAILABLE' },
+      _sum: { amount: true },
+    });
+  }
+
+  findPositiveBalances(tx: DbClient) {
+    return tx.technicianLedgerEntry.groupBy({
+      by: ['technicianId'],
+      where: { status: 'AVAILABLE' },
+      _sum: { amount: true },
+      having: { amount: { _sum: { gt: 0 } } },
+      orderBy: { technicianId: 'asc' },
+    });
+  }
+
+  findPayouts(sourceKeyPrefix: string, tx: DbClient) {
+    return tx.technicianLedgerEntry.findMany({
+      where: { kind: 'PAYOUT', sourceKey: { startsWith: sourceKeyPrefix } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
   findById(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).technicianLedgerEntry.findUnique({ where: { id } });
   }
@@ -37,9 +70,8 @@ export class LedgerRepository {
     });
   }
 
-  // [QUAN TRỌNG] source_key gắn với payment.succeeded. Bỏ qua xung đột duy nhất ở DB để
-  // Outbox phát lại vẫn tìm được bút toán gốc, giữ nguyên số tiền và hạn đã ghi (quy tắc 5).
-  async insertEarning(data: Prisma.TechnicianLedgerEntryCreateManyInput, tx: DbClient) {
+  // Outbox phát lại vẫn tìm được bút toán gốc với số tiền và hạn đã ghi (quy tắc 5).
+  async insertEntry(data: Prisma.TechnicianLedgerEntryCreateManyInput, tx: DbClient) {
     const [created] = await tx.technicianLedgerEntry.createManyAndReturn({
       data,
       skipDuplicates: true,
@@ -51,7 +83,21 @@ export class LedgerRepository {
     return { entry: existing, inserted: false };
   }
 
-  // ADR-0009 mục 3: giữ lịch sử append-only cho số tiền; chỉ sửa trạng thái và mốc giải ngân.
+  // ADR-0009: tiền gốc và bút toán thu hồi chờ cùng khả dụng trong một transaction.
+  async releasePendingRecoveries(
+    bookingId: string,
+    paymentId: string,
+    releasedAt: Date,
+    tx: DbClient,
+  ): Promise<number> {
+    const recoveries = await tx.technicianLedgerEntry.updateManyAndReturn({
+      where: { bookingId, paymentId, kind: 'REFUND_RECOVERY', status: 'PENDING' },
+      data: { status: 'AVAILABLE', releasedAt },
+      select: { amount: true },
+    });
+    return recoveries.reduce((total, recovery) => total + recovery.amount, 0);
+  }
+
   markAvailable(id: string, releasedAt: Date, tx: DbClient) {
     return tx.technicianLedgerEntry.update({
       where: { id, status: 'PENDING' },
@@ -61,7 +107,7 @@ export class LedgerRepository {
 
   changeDisputeHold(bookingId: string, held: boolean, tx: DbClient) {
     return tx.technicianLedgerEntry.updateManyAndReturn({
-      where: { bookingId, kind: 'EARNING', status: held ? 'PENDING' : 'HELD' },
+      where: { bookingId, status: held ? 'PENDING' : 'HELD' },
       data: { status: held ? 'HELD' : 'PENDING' },
     });
   }
@@ -89,24 +135,6 @@ export class LedgerRepository {
       select: { disputeId: true },
     });
     return dispute !== null;
-  }
-
-  reducePendingEarning(id: string, amount: number, originalAmount: number, tx: DbClient) {
-    return tx.technicianLedgerEntry.update({
-      where: { id, status: { in: ['PENDING', 'HELD'] } },
-      data: { amount: { decrement: amount }, originalAmount },
-    });
-  }
-
-  findRefundRecovery(paymentId: string, tx: DbClient) {
-    return tx.technicianLedgerEntry.findFirst({
-      where: { paymentId, kind: 'REFUND_RECOVERY' },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-  }
-
-  insertRefundRecovery(data: Prisma.TechnicianLedgerEntryCreateManyInput, tx: DbClient) {
-    return tx.technicianLedgerEntry.create({ data });
   }
 
   // Quy tắc 3: cả tổng toàn sổ và danh sách giới hạn đều lọc cùng KTV; id phá hòa khi trùng giờ.
