@@ -249,6 +249,17 @@ export class BookingTransitionService {
       throw this.versionConflict();
     // Bước 3: kiểm luật nghiệp vụ bằng bảng trạng thái (domain). Ném lỗi thì transaction rollback, chưa ghi gì.
     const now = new Date();
+    if (
+      to === 'CANCELLED' &&
+      ctx.cancelReasonCode === 'CUSTOMER_NO_SHOW' &&
+      booking.status !== 'ARRIVED'
+    ) {
+      throw new AppException(
+        'BOOKING_INVALID_TRANSITION',
+        'Chỉ được báo khách vắng sau khi đã đến',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     assertTransition(booking, to, actor, ctx, now);
 
     if (

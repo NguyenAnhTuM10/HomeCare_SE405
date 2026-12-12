@@ -415,6 +415,19 @@ describe('Booking changes (HC-71)', () => {
     }
   });
 
+  it('rejects no-show before arrival as an invalid state on both technician routes', async () => {
+    const technician = await actor('TECHNICIAN');
+    const assigned = await booking('ASSIGNED', later(4), technician.id);
+    const enRoute = await booking('EN_ROUTE', later(1), technician.id);
+    const report = await post(noShowPath(assigned.id), technician.token).send({}).expect(400);
+    expect(report.body.code).toBe('BOOKING_INVALID_TRANSITION');
+    const update = await status(enRoute.id, technician.token, {
+      to: 'CANCELLED',
+      cancelReasonCode: 'CUSTOMER_NO_SHOW',
+    }).expect(400);
+    expect(update.body.code).toBe('BOOKING_INVALID_TRANSITION');
+  });
+
   it('enforces the wait and contact evidence for both technician routes and charges once', async () => {
     const technician = await actor('TECHNICIAN');
     const row = await booking('EN_ROUTE', later(1), technician.id);
