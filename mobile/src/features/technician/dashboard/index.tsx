@@ -41,7 +41,7 @@ export default function TechnicianDashboardScreen() {
           <Text className="font-semibold text-sky-700">
             {data && data.totals.available < 0
               ? 'Xem công nợ và nạp tiền'
-              : 'Xem chi tiết thu nhập'}
+              : 'Xem thu nhập và các lịch chưa thu tiền'}
           </Text>
         </Pressable>
       </ScrollView>

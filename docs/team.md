@@ -29,6 +29,8 @@ Người phụ trách review theo đường dẫn: điền GitHub username vào 
 
 - [x] Thanh toán: [sổ cái kỹ thuật viên và API chi trả hằng tuần](specs/payments.md#12-sổ-cái-kỹ-thuật-viên-và-chi-trả-hc-77) (HC-77).
 - [x] Thanh toán: [KTV nạp tiền trả nợ và hạn mức nhận việc](specs/technician-top-up.md) (HC-107).
+- [x] [Nợ của khách và điều kiện đặt lịch](specs/customer-debts.md) (HC-106).
+- [x] [Ứng dụng trả nợ, báo chưa thu được và nạp tiền](specs/mobile-debt.md) (HC-106, HC-107).
 
 **Frontend**
 

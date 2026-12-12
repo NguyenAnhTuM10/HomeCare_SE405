@@ -22,6 +22,7 @@ import { Public } from '../../../common/http/public.decorator';
 import { CurrentUser, Roles, type AuthenticatedUser } from '../../identity';
 import { CollectCashPaymentDto, ConfirmCashPaymentDto } from '../dto/cash-payment.dto';
 import { CreatePaymentDto } from '../dto/create-payment.dto';
+import { CreateDebtCheckoutDto, ReportUncollectedDto } from '../dto/customer-debt.dto';
 import { CreateTopUpDto } from '../dto/create-top-up.dto';
 import { ConfirmSatisfactionDto } from '../dto/earning.dto';
 import { MarkPayoutTransferredDto } from '../dto/payout.dto';
@@ -32,6 +33,7 @@ import { PaymentIpnService } from '../service/payment-ipn.service';
 import { PaymentService } from '../service/payment.service';
 import { PayoutService } from '../service/payout.service';
 import { RefundService } from '../service/refund.service';
+import { CustomerDebtService } from '../service/customer-debt.service';
 import { TopUpService } from '../service/top-up.service';
 
 @ApiTags('payments')
@@ -44,8 +46,44 @@ export class PaymentsController {
     private readonly earnings: EarningService,
     private readonly refunds: RefundService,
     private readonly payouts: PayoutService,
+    private readonly debts: CustomerDebtService,
     private readonly topUps: TopUpService,
   ) {}
+
+  @Get('debts/reportable')
+  @Roles('TECHNICIAN')
+  @ApiBearerAuth()
+  listReportable(@CurrentUser() user: AuthenticatedUser) {
+    return this.debts.listReportable(user.id);
+  }
+
+  @Post('debts/uncollected')
+  @Roles('TECHNICIAN')
+  @ApiBearerAuth()
+  @Idempotent('customer-debt:uncollected')
+  reportUncollected(@CurrentUser() user: AuthenticatedUser, @Body() dto: ReportUncollectedDto) {
+    return this.debts.reportUncollected(dto.bookingId, user.id);
+  }
+
+  @Get('debts/me')
+  @Roles('CUSTOMER')
+  @ApiBearerAuth()
+  listMyDebts(@CurrentUser() user: AuthenticatedUser) {
+    return this.debts.listMine(user.id);
+  }
+
+  @Post('debts/:id/checkout')
+  @Roles('CUSTOMER')
+  @ApiBearerAuth()
+  @Idempotent('customer-debt:checkout')
+  checkoutDebt(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateDebtCheckoutDto,
+    @Ip() ip: string,
+  ) {
+    return this.payments.createDebtCheckout(id, user.id, ip, dto.returnTo);
+  }
 
   @Post('top-ups')
   @Roles('TECHNICIAN')

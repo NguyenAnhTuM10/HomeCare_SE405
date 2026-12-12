@@ -13,6 +13,7 @@ enum PaymentStatus {
 model Payment {
   id             String        @id @default(uuid(7)) @db.Uuid
   bookingId      String        @map("booking_id") @db.Uuid
+  debtId         String?       @map("debt_id") @db.Uuid
   amount         Int
   currency       String        @default("VND")
   method         PaymentMethod
@@ -33,10 +34,41 @@ model Payment {
   booking Booking        @relation(fields: [bookingId], references: [id])
   events  PaymentEvent[]
   refunds Refund[]
+  debt    CustomerDebt? @relation(fields: [debtId], references: [id])
 
   @@index([bookingId])
+  @@index([debtId])
   @@index([status, expiresAt])
   @@map("payments")
+}
+
+enum CustomerDebtKind {
+  UNPAID_SERVICE
+  LATE_CANCELLATION
+}
+
+enum CustomerDebtStatus {
+  OPEN
+  PAID
+}
+
+/// One debt per booking and reason. Payments can be retried without creating another debt.
+model CustomerDebt {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  customerId      String             @map("customer_id") @db.Uuid
+  bookingId       String             @map("booking_id") @db.Uuid
+  technicianId    String?            @map("technician_id") @db.Uuid
+  kind            CustomerDebtKind
+  amount          Int
+  technicianShare Int                @default(0) @map("technician_share")
+  status          CustomerDebtStatus @default(OPEN)
+  paidAt          DateTime?          @map("paid_at") @db.Timestamptz(3)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  payments        Payment[]
+
+  @@unique([bookingId, kind])
+  @@index([customerId, status])
+  @@map("customer_debts")
 }
 
 /// Raw, append-only log of every gateway callback (IPN/return), valid or not. Useful for audits and replay.

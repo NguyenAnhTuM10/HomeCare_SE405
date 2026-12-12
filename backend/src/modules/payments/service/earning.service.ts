@@ -2,7 +2,7 @@
  * Layer service HC-57: điều phối ghi, giữ và giải ngân thu nhập KTV theo ADR-0009 mục 3.
  * API và worker dùng chung Policy, Repository, audit và Transactional Outbox.
  */
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { forwardRef, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   earningReleasedSchema,
   ErrorCode,
@@ -42,7 +42,7 @@ export class EarningService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerRepository,
-    private readonly bookings: BookingQueryService,
+    @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
     private readonly catalog: CatalogService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
@@ -119,37 +119,42 @@ export class EarningService {
     );
   }
 
-  async recordCancellationFee(event: z.output<typeof paymentCancellationFeeConfirmedSchema>) {
-    return this.prisma.$transaction(async (tx) => {
-      const { bookingId, technicianId, paymentId, amount, technicianShare, paidAt } = event;
-      await this.ledger.lockBooking(bookingId, tx);
-      const sourceKey = `payment.cancellation_fee_confirmed:${bookingId.toLowerCase()}`;
-      const existing = await this.ledger.findBySourceKey(sourceKey, tx);
-      if (existing) return existing;
-
-      const booking = await this.bookings.getWorkflowContext(bookingId, tx, { lock: false });
-      if (
-        booking.status !== 'CANCELLED' ||
-        booking.technicianId !== technicianId ||
-        technicianShare !== computeCancellationFeeShare(amount)
-      ) {
-        throw AppException.conflict(ErrorCode.CONFLICT, 'Khoản phí hủy không khớp lịch đặt');
-      }
-      return this.recordEntry(
-        {
-          technicianId,
-          bookingId,
-          paymentId,
-          kind: 'CANCELLATION_FEE',
-          amount: technicianShare,
-          status: 'AVAILABLE',
-          availableAt: new Date(paidAt),
-          releasedAt: new Date(paidAt),
-          sourceKey,
-        },
-        tx,
+  async recordCancellationFee(
+    event: z.output<typeof paymentCancellationFeeConfirmedSchema>,
+    tx?: DbClient,
+  ): Promise<TechnicianLedgerEntry> {
+    if (!tx)
+      return this.prisma.$transaction((transaction) =>
+        this.recordCancellationFee(event, transaction),
       );
-    });
+    const { bookingId, technicianId, paymentId, amount, technicianShare, paidAt } = event;
+    await this.ledger.lockBooking(bookingId, tx);
+    const sourceKey = `payment.cancellation_fee_confirmed:${bookingId.toLowerCase()}`;
+    const existing = await this.ledger.findBySourceKey(sourceKey, tx);
+    if (existing) return existing;
+
+    const booking = await this.bookings.getWorkflowContext(bookingId, tx, { lock: false });
+    if (
+      booking.status !== 'CANCELLED' ||
+      booking.technicianId !== technicianId ||
+      technicianShare !== computeCancellationFeeShare(amount)
+    ) {
+      throw AppException.conflict(ErrorCode.CONFLICT, 'Khoản phí hủy không khớp lịch đặt');
+    }
+    return this.recordEntry(
+      {
+        technicianId,
+        bookingId,
+        paymentId,
+        kind: 'CANCELLATION_FEE',
+        amount: technicianShare,
+        status: 'AVAILABLE',
+        availableAt: new Date(paidAt),
+        releasedAt: new Date(paidAt),
+        sourceKey,
+      },
+      tx,
+    );
   }
 
   private async calculateEarning(serviceAmount: number, tx: DbClient): Promise<number> {
