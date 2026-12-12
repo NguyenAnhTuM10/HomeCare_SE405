@@ -1,7 +1,13 @@
 /**
  * Unit test HC-57 kiểm công thức ADR-0009 mục 3 và hai biên của chính sách giải ngân.
  */
-import { canReleaseEarning, computeEarning, earningAvailableAt } from './earning';
+import {
+  canReleaseEarning,
+  computeCancellationFeeShare,
+  computeCashSettlement,
+  computeEarning,
+  earningAvailableAt,
+} from './earning';
 
 describe('earning policy', () => {
   // Voucher do sàn tài trợ, đầu vào chỉ gồm G và hoa hồng; làm tròn xuống đến đồng.
@@ -13,6 +19,24 @@ describe('earning policy', () => {
     [2_147_483_647, 2_000, 1_717_986_917],
   ])('calculates the earning on service amount %i with %i bp', (amount, rate, expected) => {
     expect(computeEarning(amount, rate)).toBe(expected);
+  });
+
+  it.each([
+    [160_000, 215_000, -55_000],
+    [160_000, 160_000, 0],
+    [160_000, 135_000, 25_000],
+    [160_000, 0, 160_000],
+  ])('settles cash earning %i against the collected amount %i', (earning, collected, expected) => {
+    expect(computeCashSettlement(earning, collected)).toBe(expected);
+  });
+
+  it.each([
+    [30_000, 24_000],
+    [30_001, 24_001],
+    [30_003, 24_002],
+    [2_147_483_647, 1_717_986_918],
+  ])('credits the rounded 80 percent share of a paid late fee of %i', (fee, expected) => {
+    expect(computeCancellationFeeShare(fee)).toBe(expected);
   });
 
   // Hạn giữ tính từ lúc thu tiền, có hiệu lực đến đúng biên 24 giờ.

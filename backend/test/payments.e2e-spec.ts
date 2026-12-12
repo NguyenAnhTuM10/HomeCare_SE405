@@ -15,6 +15,7 @@ import {
   type CreatePaymentResponse,
   type MyEarnings,
   type UserRole,
+  type WeeklyPayouts,
 } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -167,6 +168,21 @@ describe('Payments API (e2e)', () => {
     const call = request(http)
       .post(PAYMENTS_PATH)
       .send({ bookingId, ...extra });
+    if (token) call.set('Authorization', `Bearer ${token}`);
+    if (key) call.set('Idempotency-Key', key);
+    return call;
+  };
+
+  // Dùng key mới mặc định để ca lặp kiểm cả chốt nghiệp vụ sau lớp idempotency HTTP.
+  const postCash = (
+    action: 'collected' | 'confirm',
+    body: Record<string, unknown>,
+    {
+      token = action === 'collected' ? technicianToken : ownerToken,
+      key = randomUUID(),
+    }: { token?: string | null; key?: string | null } = {},
+  ) => {
+    const call = request(http).post(`${PAYMENTS_PATH}/cash/${action}`).send(body);
     if (token) call.set('Authorization', `Bearer ${token}`);
     if (key) call.set('Idempotency-Key', key);
     return call;
@@ -820,7 +836,9 @@ describe('Payments API (e2e)', () => {
       const { amount: paid } = paymentSucceededSchema.parse(event.payload);
       const disputeId = randomUUID();
       await disputeEvent('dispute.opened', original.bookingId, disputeId);
-      const mockRefund = jest.spyOn(app.get(MockVnpayProvider), 'refund').mockResolvedValue('accepted');
+      const mockRefund = jest
+        .spyOn(app.get(MockVnpayProvider), 'refund')
+        .mockResolvedValue('accepted');
       const refund = (amount: number) =>
         request(http)
           .post(`${PAYMENTS_PATH}/refunds`)
@@ -860,6 +878,221 @@ describe('Payments API (e2e)', () => {
       }
     });
 
+    it('credits a paid cancellation fee once and ignores the assessed fee', async () => {
+      const booking = await seedBooking('CANCELLED', 'UNPAID', technicianId);
+      const paid = paymentSucceededSchema.parse((await payBooking()).payload);
+      const payload = {
+        paymentId: paid.paymentId,
+        bookingId: booking.id,
+        technicianId,
+        amount: 30_003,
+        technicianShare: 24_002,
+        paidAt: paid.paidAt,
+      };
+      const where = { bookingId: booking.id };
+      await deliver({ type: 'booking.cancellation_fee_assessed', payload });
+      expect(await prisma.technicianLedgerEntry.count({ where })).toBe(0);
+
+      const type = 'payment.cancellation_fee_confirmed';
+      await expect(
+        deliver({ type, payload: { ...payload, technicianId: randomUUID() } }),
+      ).rejects.toThrow();
+      await expect(
+        deliver({ type, payload: { ...payload, technicianShare: 1 } }),
+      ).rejects.toThrow();
+      await expect(
+        deliver({ type, payload: { ...payload, bookingId: paid.bookingId } }),
+      ).rejects.toThrow();
+      expect(await prisma.technicianLedgerEntry.count({ where })).toBe(0);
+
+      await prisma.$transaction((tx) =>
+        app.get(OutboxService).enqueue(tx, {
+          type,
+          aggregateType: 'payment',
+          aggregateId: paid.paymentId,
+          payload,
+        }),
+      );
+      const confirmed = await prisma.outboxEvent.findFirstOrThrow({
+        where: { type, aggregateId: paid.paymentId },
+      });
+      await Promise.all([deliver(confirmed), deliver(confirmed)]);
+      const entries = await prisma.technicianLedgerEntry.findMany({ where });
+      expect(entries).toMatchObject([
+        {
+          kind: 'CANCELLATION_FEE',
+          paymentId: paid.paymentId,
+          technicianId,
+          status: 'AVAILABLE',
+          amount: 24_002,
+          releasedAt: new Date(paid.paidAt),
+        },
+      ]);
+      expect(
+        await prisma.auditLog.count({
+          where: { entityId: entries[0].id, action: 'ledger.earning_recorded' },
+        }),
+      ).toBe(1);
+    });
+
+    it('pays only the positive available balance once and carries a later refund as debt', async () => {
+      const technician = await seedTechnician();
+      const debtor = await seedTechnician();
+      const admin = await seedActor('ADMIN');
+      const settled = await recordPayment(await payBooking(technician.id));
+      const pending = await recordPayment(await payBooking(technician.id));
+      const held = await recordPayment(await payBooking(technician.id));
+      await disputeEvent('dispute.opened', held.bookingId, randomUUID());
+      await confirm(settled.bookingId).expect(200);
+
+      const path = PAYMENTS_PATH + '/payouts';
+      const list = () =>
+        request(http)
+          .get(path)
+          .set('Authorization', 'Bearer ' + admin.token);
+      const mark = (
+        technicianId: string,
+        body: Record<string, unknown>,
+        {
+          token = admin.token,
+          key = randomUUID(),
+        }: { token?: string | null; key?: string | null } = {},
+      ) => {
+        const call = request(http)
+          .post(path + '/' + technicianId + '/transferred')
+          .send(body);
+        if (token) call.set('Authorization', 'Bearer ' + token);
+        if (key) call.set('Idempotency-Key', key);
+        return call;
+      };
+      const snapshot = async () => {
+        const { body } = await list().expect(200);
+        return body as WeeklyPayouts;
+      };
+      const markBody = ({ weekStart, eligible }: WeeklyPayouts) => {
+        const candidate = eligible.find(({ technicianId }) => technicianId === technician.id);
+        if (!candidate) throw new Error('Missing technician from weekly payout list');
+        return { weekStart, balanceRevision: candidate.balanceRevision };
+      };
+      const stale = markBody(await snapshot());
+
+      for (const actor of [technician, debtor]) {
+        const { id: bookingId } = await seedBooking('WORK_DONE', 'UNPAID', actor.id);
+        await postCash('collected', { bookingId }, { token: actor.token }).expect(201);
+        await postCash('confirm', { bookingId, paid: true }).expect(200);
+      }
+
+      await request(http).get(path).expect(401);
+      await request(http)
+        .get(path)
+        .set('Authorization', 'Bearer ' + technician.token)
+        .expect(403);
+      await mark(technician.id, stale, { token: null }).expect(401);
+      await mark(technician.id, stale, { token: ownerToken }).expect(403);
+      await mark(technician.id, stale, { key: null }).expect(400);
+      await mark(technician.id, { ...stale, amount: 1 }).expect(400);
+      await mark(technician.id, stale)
+        .expect(409)
+        .expect(({ body }) => {
+          expect(body.code).toBe('CONFLICT');
+        });
+
+      const available = 2 * EXPECTED_EARNING - TOTAL;
+      const fresh = await snapshot();
+      expect(fresh.eligible).toContainEqual(
+        expect.objectContaining({
+          technicianId: technician.id,
+          amount: available,
+        }),
+      );
+      expect(fresh.eligible.map(({ technicianId }) => technicianId)).not.toContain(debtor.id);
+      const input = markBody(fresh);
+      await mark(debtor.id, input).expect(409);
+      await mark(randomUUID(), input).expect(409);
+      await mark(technician.id, { ...input, weekStart: '2000-01-03' }).expect(409);
+
+      const key = randomUUID();
+      const failure = jest
+        .spyOn(app.get(OutboxService), 'enqueue')
+        .mockRejectedValueOnce(new Error('outbox unavailable'));
+      try {
+        await mark(technician.id, input, { key }).expect(500);
+      } finally {
+        failure.mockRestore();
+      }
+      const payoutWhere = { technicianId: technician.id, kind: 'PAYOUT' } as const;
+      expect(await prisma.technicianLedgerEntry.count({ where: payoutWhere })).toBe(0);
+
+      const [first, duplicate] = await Promise.all([
+        mark(technician.id, input, { key }).expect(201),
+        mark(technician.id, input).expect(201),
+      ]);
+      expect(duplicate.body).toEqual(first.body);
+      expect((await mark(technician.id, input, { key }).expect(201)).body).toEqual(first.body);
+      expect(first.body).toMatchObject({
+        technicianId: technician.id,
+        amount: available,
+        weekStart: input.weekStart,
+      });
+      expect(await prisma.technicianLedgerEntry.findMany({ where: payoutWhere })).toMatchObject([
+        { id: first.body.entryId, bookingId: null, status: 'AVAILABLE', amount: -available },
+      ]);
+      expect(
+        await prisma.auditLog.findMany({
+          where: { entityId: first.body.entryId, action: 'ledger.payout_transferred' },
+        }),
+      ).toMatchObject([{ actorId: admin.id, actorRole: 'ADMIN', metadata: first.body }]);
+      expect(
+        await prisma.outboxEvent.findMany({
+          where: { aggregateId: first.body.entryId, type: 'ledger.payout_transferred' },
+        }),
+      ).toMatchObject([{ payload: first.body }]);
+      expect((await getMine(technician.token).expect(200)).body.totals).toEqual({
+        available: 0,
+        pending: EXPECTED_EARNING,
+        held: EXPECTED_EARNING,
+      });
+
+      const provider = jest
+        .spyOn(app.get(MockVnpayProvider), 'refund')
+        .mockResolvedValue('accepted');
+      try {
+        await request(http)
+          .post(PAYMENTS_PATH + '/refunds')
+          .set('Authorization', 'Bearer ' + admin.token)
+          .set('Idempotency-Key', randomUUID())
+          .send({
+            bookingId: settled.bookingId,
+            amount: TOTAL - DISCOUNT,
+            reason: 'Service complaint after payout',
+          })
+          .expect(201);
+      } finally {
+        provider.mockRestore();
+      }
+      const { body } = await getMine(technician.token).expect(200);
+      expect(body.totals).toEqual({
+        available: -EXPECTED_EARNING,
+        pending: EXPECTED_EARNING,
+        held: EXPECTED_EARNING,
+      });
+      expect(body.entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: settled.id,
+            amount: EXPECTED_EARNING,
+            status: 'AVAILABLE',
+          }),
+          expect.objectContaining({ id: pending.id, status: 'PENDING' }),
+          expect.objectContaining({ id: held.id, status: 'HELD' }),
+          expect.objectContaining({ kind: 'REFUND_RECOVERY', amount: -EXPECTED_EARNING }),
+        ]),
+      );
+      const after = await snapshot();
+      expect(after.eligible.map(({ technicianId }) => technicianId)).not.toContain(technician.id);
+      expect(after.transferred).toContainEqual(first.body);
+    });
+
     // AC5: tổng theo từng trạng thái và dòng gần đây chỉ lấy từ sổ của KTV đang đăng nhập.
     it('returns only the signed-in technician’s earnings and forbids customers', async () => {
       const technician = await seedTechnician();
@@ -890,20 +1123,6 @@ describe('Payments API (e2e)', () => {
     const seedCashBooking = (status?: BookingStatus, paymentStatus?: BookingPaymentStatus) =>
       seedBooking(status, paymentStatus, technicianId);
 
-    // Dùng key mới mặc định để ca lặp kiểm cả chốt nghiệp vụ sau lớp idempotency HTTP.
-    const postCash = (
-      action: 'collected' | 'confirm',
-      body: Record<string, unknown>,
-      {
-        token = action === 'collected' ? technicianToken : ownerToken,
-        key = randomUUID(),
-      }: { token?: string | null; key?: string | null } = {},
-    ) => {
-      const call = request(http).post(`${PAYMENTS_PATH}/cash/${action}`).send(body);
-      if (token) call.set('Authorization', `Bearer ${token}`);
-      if (key) call.set('Idempotency-Key', key);
-      return call;
-    };
     const collect = async (bookingId: string): Promise<CashPaymentResponse> =>
       (await postCash('collected', { bookingId }).expect(201)).body as CashPaymentResponse;
     const confirm = (bookingId: string, paid: boolean) =>
@@ -1166,6 +1385,7 @@ describe('Payments API (e2e)', () => {
         version: 0,
       });
       expect(await prisma.bookingStatusHistory.count({ where: { bookingId } })).toBe(0);
+      expect(await prisma.technicianLedgerEntry.count({ where: { paymentId } })).toBe(0);
       expect(
         await prisma.auditLog.count({
           where: {
@@ -1237,6 +1457,17 @@ describe('Payments API (e2e)', () => {
             data: { expiresAt: new Date() },
           });
           await Promise.all([processor.process(job), processor.process(job)]);
+          const confirmed = await prisma.outboxEvent.findFirstOrThrow({
+            where: { aggregateId: payment.paymentId, type: 'payment.cash_confirmed' },
+          });
+          await worker.get(EventEmitter2).emitAsync(confirmed.type, confirmed.payload);
+          expect(
+            await prisma.technicianLedgerEntry.findMany({
+              where: { paymentId: payment.paymentId },
+            }),
+          ).toMatchObject([
+            { kind: 'CASH_SETTLEMENT', amount: 160_000 - TOTAL, status: 'AVAILABLE' },
+          ]);
           expect((await confirm(bookingId, false)).body.status).toBe('SUCCEEDED');
           expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
             status: 'COMPLETED',

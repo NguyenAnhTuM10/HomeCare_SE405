@@ -10,7 +10,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import type { TechnicianLedgerEntry } from '../../../generated/prisma/client';
-import { canTransferPayout, payoutBalanceRevision, payoutWeekStart } from '../domain/payout';
+import { payoutAmount, payoutBalanceRevision, payoutWeekStart } from '../domain/payout';
 import { LedgerRepository } from '../repository/ledger.repository';
 
 const PAYOUT_TRANSFERRED = 'ledger.payout_transferred';
@@ -34,12 +34,13 @@ export class PayoutService {
         const eligible = [];
         for (const balance of await this.ledger.findPositiveBalances(tx)) {
           const { technicianId } = balance;
-          const amount = balance._sum.amount ?? 0;
-          if (alreadyPaid.has(technicianId) || !canTransferPayout(amount)) continue;
+          const available = balance._sum.amount ?? 0;
+          const amount = payoutAmount(available);
+          if (alreadyPaid.has(technicianId) || amount === 0) continue;
           eligible.push({
             technicianId,
             amount,
-            balanceRevision: payoutBalanceRevision(weekStart, technicianId, amount),
+            balanceRevision: payoutBalanceRevision(weekStart, technicianId, available),
           });
         }
         return {
@@ -70,10 +71,11 @@ export class PayoutService {
         throw AppException.conflict('CONFLICT', 'Đợt chi trả đã đổi, vui lòng tải lại danh sách');
       }
       const balance = await this.ledger.sumAvailable(canonicalTechnicianId, tx);
-      const amount = balance._sum.amount ?? 0;
+      const available = balance._sum.amount ?? 0;
+      const amount = payoutAmount(available);
       if (
-        !canTransferPayout(amount) ||
-        payoutBalanceRevision(weekStart, canonicalTechnicianId, amount) !== balanceRevision
+        amount === 0 ||
+        payoutBalanceRevision(weekStart, canonicalTechnicianId, available) !== balanceRevision
       ) {
         throw AppException.conflict('CONFLICT', 'Số dư không còn đủ điều kiện, vui lòng tải lại');
       }

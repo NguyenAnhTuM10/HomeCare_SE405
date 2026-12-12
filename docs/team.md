@@ -54,6 +54,8 @@ Người phụ trách review theo đường dẫn: điền GitHub username vào 
 - [x] Test: backend 17 unit + 14 e2e, frontend 6 (mock API).
 - [x] PR #1 (nền móng) đã merge vào `dev`.
 
+- [x] Thanh toán: [sổ cái kỹ thuật viên và API chi trả hằng tuần](specs/payments.md#12-sổ-cái-kỹ-thuật-viên-và-chi-trả-hc-77) (HC-77).
+
 ### 2.2 Việc tiếp theo
 
 Xem [ke-hoach.md](ke-hoach.md) (kế hoạch, Jira, cách tránh conflict) và [backlog.md](backlog.md). Tính năng cần đạt: [README](../README.md#sản-phẩm-khi-hoàn-thành-cuối-122026--nhóm-bám-theo-phần-này).

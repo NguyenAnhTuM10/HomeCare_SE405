@@ -14,6 +14,8 @@ export function payoutBalanceRevision(weekStart: string, technicianId: string, a
   return createHash('sha256').update(`${weekStart}:${technicianId}:${amount}`).digest('hex');
 }
 
-export function canTransferPayout(amount: number): boolean {
-  return Number.isSafeInteger(amount) && amount > 0 && amount <= MAX_LEDGER_ENTRY_AMOUNT;
+export function payoutAmount(available: number): number {
+  if (!Number.isSafeInteger(available) || available <= 0) return 0;
+  // Số dư lớn hơn một bút toán Int tiếp tục khả dụng ở đợt sau.
+  return Math.min(available, MAX_LEDGER_ENTRY_AMOUNT);
 }
