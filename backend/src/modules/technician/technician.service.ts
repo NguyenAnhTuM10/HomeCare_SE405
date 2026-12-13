@@ -129,6 +129,16 @@ export class TechnicianService implements OnModuleInit {
       .slice(0, query.limit);
   }
 
+  /**
+   * HC-43: số KTV đang nhận việc và có khu vực phục vụ này. Đây là proxy "thợ gần" ở mức quận
+   * (schema chưa lưu toạ độ nhà thợ); recommendation dùng để giải thích độ sẵn sàng.
+   */
+  countServingArea(area: string): Promise<number> {
+    return this.prisma.technicianProfile.count({
+      where: { serviceAreas: { has: area }, dispatchSuspended: false },
+    });
+  }
+
   private async resolveCursor(
     technicianId: string,
     cursor: string,

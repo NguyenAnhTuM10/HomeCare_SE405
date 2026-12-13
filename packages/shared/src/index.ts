@@ -7,6 +7,8 @@ export * from './booking';
 export * from './catalog';
 export * from './technician';
 export * from './notifications';
+// HC-43: hợp đồng gợi ý theo ngữ cảnh (điểm + lý do) cho app.
+export * from './recommendation';
 // HC-21: hồ sơ, địa chỉ có toạ độ và phương thức thanh toán của chính người dùng.
 export * from './profile';
 export * from './assistant';

@@ -59,7 +59,6 @@ export default function CustomerLayout() {
       {/* Reachable from the service cards later; no tab button of their own. */}
       <Tabs.Screen name="cleaning" options={{ href: null }} />
       <Tabs.Screen name="repair" options={{ href: null }} />
-      <Tabs.Screen name="devices" options={{ href: null }} />
       <Tabs.Screen name="tracking" options={{ tabBarButton: () => null }} />
     </Tabs>
   );
