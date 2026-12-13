@@ -22,7 +22,7 @@ Lỗi quyền/sở hữu được API trả `FORBIDDEN` hoặc `NOT_FOUND`. Curs
 
 ## Dữ liệu và quy tắc chống bypass
 
-Không thêm bảng hoặc migration. Booking chỉ trả tên và id của KTV được gán, lấy sau khi kiểm chủ lịch qua module identity; không trả liên hệ cá nhân. Tất cả giá, phí hủy, trạng thái và chủ sở hữu do máy chủ quyết định. App chỉ gửi lý do hoặc giờ mới; không gửi phí, KTV, version hay giá. Hủy chỉ hiện ở `PENDING_DISPATCH`, `ASSIGNED`, `EN_ROUTE`, `ARRIVED`. Đổi lịch chỉ hiện ở `PENDING_DISPATCH`/`ASSIGNED` khi còn ít nhất 2 giờ; giờ mới từ 2 giờ đến 30 ngày theo giờ Việt Nam. Nút thanh toán chỉ hiện khi `WORK_DONE` và `UNPAID`. Xác nhận hài lòng chỉ hiện khi `COMPLETED` và `PAID`. API vẫn kiểm lại toàn bộ điều kiện tại thời điểm xử lý.
+Không thêm bảng hoặc migration. Booking chỉ trả tên và id của KTV được gán, lấy sau khi kiểm chủ lịch qua module identity; không trả liên hệ cá nhân. Tất cả giá, phí hủy, trạng thái và chủ sở hữu do máy chủ quyết định. App chỉ gửi lý do hoặc giờ mới; không gửi phí, KTV, version hay giá. Hủy chỉ hiện ở `PENDING_DISPATCH`, `ASSIGNED`, `EN_ROUTE`, `ARRIVED`. Đổi lịch chỉ hiện ở `PENDING_DISPATCH`/`ASSIGNED` khi còn ít nhất 2 giờ; giờ mới từ 2 giờ đến 30 ngày theo giờ Việt Nam. Nút thanh toán chỉ hiện khi `WORK_DONE` và `UNPAID`. Xác nhận hài lòng chỉ hiện khi `COMPLETED`, `PAID` và đơn trả qua cổng (`GATEWAY`): đơn tiền mặt không có khoản thu nhập đang giữ nên máy chủ luôn trả `EARNING_NOT_READY`. API vẫn kiểm lại toàn bộ điều kiện tại thời điểm xử lý.
 
 ## Sự kiện và phụ thuộc
 
