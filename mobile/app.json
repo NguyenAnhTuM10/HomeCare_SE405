@@ -18,7 +18,7 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-router", "expo-status-bar"],
+    "plugins": ["expo-router", "expo-status-bar", "expo-secure-store"],
     "scheme": "homecare",
     "experiments": {
       "typedRoutes": true

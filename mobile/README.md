@@ -1,6 +1,6 @@
 # HomeCare mobile (Expo)
 
-App cho **khách hàng và kỹ thuật viên**. Hiện mới là khung: một màn chào. Đăng nhập và các tab theo vai trò làm ở các ticket sau (xem `docs/backlog.md`).
+App cho **khách hàng và kỹ thuật viên**. Sau khi đăng nhập bằng tài khoản kỹ thuật viên, app mở tab **Công việc** với danh sách, chi tiết và thao tác trạng thái qua API thật.
 
 | Thành phần | Phiên bản                                      |
 | ---------- | ---------------------------------------------- |
@@ -17,6 +17,8 @@ pnpm --filter @homecare/mobile start
 ```
 
 Quét mã QR hiện ra bằng app **Expo Go** (Android hoặc iPhone, cùng mạng Wi-Fi với máy tính).
+
+Đặt `EXPO_PUBLIC_API_URL` thành URL API kết thúc bằng `/api/v1` khi dùng máy chủ riêng. Xem [spec HC-34](../docs/specs/technician-mobile-jobs.md) để kiểm tra luồng công việc.
 
 ## Quy ước
 

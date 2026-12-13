@@ -172,6 +172,33 @@ describe('Technician jobs (e2e)', () => {
     expect(JSON.stringify(response.body)).not.toContain('customer@example.com');
   });
 
+  it('returns job detail only to the technician who can see the job', async () => {
+    const owner = await createTechnician();
+    const other = await createTechnician();
+    const customer = await registerCustomer();
+    const booking = await createBooking({ technicianId: owner.id });
+    const path = `${API}/technician/jobs/${booking.id}`;
+    const detail = (token: string) =>
+      request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`);
+
+    await request(app.getHttpServer()).get(path).expect(401);
+    await detail(customer.accessToken)
+      .expect(403)
+      .expect(({ body }) => {
+        expect(body.code).toBe('FORBIDDEN');
+      });
+    await detail(other.token)
+      .expect(404)
+      .expect(({ body }) => {
+        expect(body.code).toBe('NOT_FOUND');
+      });
+    await detail(owner.token)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({ id: booking.id, status: 'ASSIGNED' });
+      });
+  });
+
   it('returns only pending, unexpired offers with offer-level customer details', async () => {
     const technician = await createTechnician();
     const valid = await createBooking({ status: 'PENDING_DISPATCH' });

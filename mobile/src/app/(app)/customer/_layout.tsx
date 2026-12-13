@@ -1,0 +1,60 @@
+import { Tabs } from 'expo-router';
+import { ClipboardList, CreditCard, Home, Radar, UserRound } from 'lucide-react-native';
+
+/** First tab the customer sees. */
+export const unstable_settings = { anchor: 'home' };
+
+/** Prototype customer navigation (sidebar) becomes the phone's bottom tab bar. */
+export default function CustomerLayout() {
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: '#020617',
+        tabBarInactiveTintColor: '#64748b',
+        tabBarStyle: { backgroundColor: '#ffffff', borderTopColor: '#e2e8f0' },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+      }}
+    >
+      <Tabs.Screen
+        name="home"
+        options={{
+          title: 'Tổng quan',
+          tabBarIcon: ({ color }) => <Home size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="booking"
+        options={{
+          title: 'Đặt lịch',
+          tabBarIcon: ({ color }) => <ClipboardList size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="tracking"
+        options={{
+          title: 'Theo dõi',
+          tabBarIcon: ({ color }) => <Radar size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="payment"
+        options={{
+          title: 'Thanh toán',
+          tabBarIcon: ({ color }) => <CreditCard size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Hồ sơ',
+          tabBarIcon: ({ color }) => <UserRound size={22} color={color} />,
+        }}
+      />
+      {/* Reachable from the service cards later; no tab button of their own. */}
+      <Tabs.Screen name="cleaning" options={{ href: null }} />
+      <Tabs.Screen name="repair" options={{ href: null }} />
+      <Tabs.Screen name="devices" options={{ href: null }} />
+    </Tabs>
+  );
+}
