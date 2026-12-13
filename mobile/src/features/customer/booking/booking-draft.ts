@@ -7,6 +7,7 @@ import type {
 
 export type BookingDomain = 'CLEANING' | 'REPAIR';
 
+// Quy tắc đặt trước 2 giờ đến 30 ngày. App chỉ dùng để khóa lựa chọn; server vẫn là nơi kiểm thật.
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const VIETNAM_OFFSET_MS = 7 * HOUR_MS;
@@ -32,6 +33,8 @@ export const formatBookingTime = (instant: string) =>
   appointmentFormatter.format(new Date(instant));
 export const formatBookingAmount = (amount: number) => currencyFormatter.format(amount);
 
+// Danh sách hôm nay và 30 ngày tới theo ngày Việt Nam, không phụ thuộc múi giờ của điện thoại
+// (cộng 7 giờ rồi đọc phần ngày theo UTC).
 export function getBookingDays(now: number) {
   const vietnamDay = new Date(now + VIETNAM_OFFSET_MS).toISOString().slice(0, 10);
   const dayStart = Date.parse(vietnamDay);
@@ -40,6 +43,7 @@ export function getBookingDays(now: number) {
   );
 }
 
+// 14 khung giờ tròn từ 07:00 đến 20:00 giờ Việt Nam; khung ngoài hạn đặt vẫn hiện nhưng bị khóa.
 export function getBookingSlots(day: string, now: number) {
   return Array.from({ length: 14 }, (_, index) => {
     const time = `${String(index + 7).padStart(2, '0')}:00`;
@@ -57,6 +61,7 @@ export function formatBookingAddress(address: AddressView) {
   return [address.line1, address.ward, address.district, address.city].filter(Boolean).join(', ');
 }
 
+// Khu vực dùng để tìm KTV là quận/huyện của địa chỉ.
 export function bookingArea(address: AddressView) {
   return address.district;
 }
@@ -68,6 +73,8 @@ interface QuoteSelections {
   voucherCode: string;
 }
 
+// Chỉ gửi id và mã, không gửi giá: server tính tiền từ catalog. Vệ sinh mới có phụ phí, sửa chữa mới
+// có mức khẩn cấp. Sắp xếp phụ phí để cùng một lựa chọn luôn ra cùng body, dù khách bấm theo thứ tự nào.
 export function toQuoteRequest({
   service,
   addOnIds,
@@ -112,6 +119,7 @@ export interface BookingAttempt {
   key: string;
 }
 
+// Body y hệt lần trước thì dùng lại Idempotency-Key (server trả lại lịch cũ); body đổi thì sinh khóa mới.
 export function bookingAttempt(
   previous: BookingAttempt | null,
   body: CreateBookingRequest,
