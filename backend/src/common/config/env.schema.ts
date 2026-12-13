@@ -67,6 +67,7 @@ export const envSchema = z
       .refine((value) => value.trim().length > 0, 'Thiếu khóa HMAC VNPay')
       .default('dev-local-vnpay-secret'),
     VNPAY_PAYMENT_URL: httpUrl.default('http://127.0.0.1:4100/paymentv2/vpcpay.html'),
+    VNPAY_REFUND_URL: httpUrl.optional(),
     VNPAY_RETURN_URL: httpUrl.default('http://127.0.0.1:3020/'),
 
     /** Disables rate limiting (e2e tests only). Ignored in production. */
@@ -84,6 +85,7 @@ export const envSchema = z
     // HC-44: outgoing email. The defaults point at Mailpit (`pnpm infra:up`, UI http://localhost:8025)
     // so dev machines and CI start without SMTP settings; staging/production set real values.
     /** SMTP server as a URL, e.g. smtp://127.0.0.1:1025 or smtps://user:pass@smtp.example.com:465 */
+    EXPO_ACCESS_TOKEN: z.string().trim().min(1).optional(),
     SMTP_URL: z.string().min(1).default('smtp://127.0.0.1:1025'),
     /** Sender of every email, e.g. "HomeCare <no-reply@homecare.vn>" */
     MAIL_FROM: z.string().min(1).default('HomeCare <no-reply@homecare.local>'),

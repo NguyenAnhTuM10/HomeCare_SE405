@@ -54,11 +54,12 @@ function emitSession(user: AuthUser | null): void {
 interface SendOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
+  idempotencyKey?: string;
 }
 
 async function send(
   path: string,
-  { method = 'GET', body }: SendOptions,
+  { method = 'GET', body, idempotencyKey }: SendOptions,
   token: string | null,
 ): Promise<Response> {
   try {
@@ -69,6 +70,7 @@ async function send(
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         // ADR-0004: mobile clients get the refresh token in the body (web uses a cookie).
         'x-client-type': 'mobile',
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,

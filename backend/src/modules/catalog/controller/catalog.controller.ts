@@ -8,6 +8,7 @@ import type {
 } from '@homecare/shared';
 import { ListServicesQueryDto, QuoteRequestDto } from '../dto/catalog.dto';
 import { Authenticated } from '../../../common/http/authenticated.decorator';
+import { CurrentUser, type AuthenticatedUser } from '../../identity';
 import { CatalogService } from '../service/catalog.service';
 
 /**
@@ -42,8 +43,8 @@ export class CatalogController {
 
   // Dữ liệu màn đặt lịch vệ sinh: phí sàn F, add-on, voucher còn dùng được (để tính G và D phía app).
   @Get('booking-options')
-  getBookingOptions(): Promise<BookingOptionsResponse> {
-    return this.catalog.getBookingOptions();
+  getBookingOptions(@CurrentUser() user: AuthenticatedUser): Promise<BookingOptionsResponse> {
+    return this.catalog.getBookingOptions(undefined, user.id);
   }
 
   // Dữ liệu màn sửa chữa: phí kiểm tra, tỷ lệ/ngày bảo hành, mức khẩn cấp, danh sách phòng.
@@ -56,9 +57,17 @@ export class CatalogController {
   // Body đã qua zod strict (QuoteRequestDto): client chỉ gửi ID/mã voucher, không gửi được tiền.
   @Post('quotes')
   @HttpCode(200)
-  async quote(@Body() body: QuoteRequestDto): Promise<QuoteResponse> {
+  async quote(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: QuoteRequestDto,
+  ): Promise<QuoteResponse> {
     // Giữ hợp đồng HTTP của HC-29, dữ liệu snapshot HC-33 chỉ dùng ở phía server.
-    const { booking: _booking, ...response } = await this.catalog.quote(body);
+    const { booking: _booking, ...response } = await this.catalog.quote(
+      body,
+      undefined,
+      undefined,
+      user.id,
+    );
     return response;
   }
 }

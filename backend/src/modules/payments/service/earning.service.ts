@@ -43,57 +43,62 @@ export class EarningService {
     private readonly outbox: OutboxService,
   ) {}
 
-  async recordPayment({ paymentId, bookingId, paidAt }: z.output<typeof paymentSucceededSchema>) {
-    return this.prisma.$transaction(async (tx) => {
-      // [QUAN TRỌNG] Giữ cùng khóa với khiếu nại; khi phát lại ưu tiên snapshot đã ghi để
-      // thay đổi hoa hồng sau này không đổi số tiền hoặc chặn đặt lại job bị lỗi.
-      await this.ledger.lockBooking(bookingId, tx);
-      const sourceKey = `payment.succeeded:${paymentId.toLowerCase()}`;
-      const existing = await this.ledger.findBySourceKey(sourceKey, tx);
-      if (existing) return existing;
+  async recordPayment(
+    event: z.output<typeof paymentSucceededSchema>,
+    tx?: DbClient,
+  ): Promise<TechnicianLedgerEntry> {
+    if (!tx)
+      return this.prisma.$transaction((transaction) => this.recordPayment(event, transaction));
 
-      const { technicianId, serviceAmount } = await this.bookings.getEarningContext(bookingId, tx);
-      if (!technicianId) {
-        throw AppException.conflict(ErrorCode.CONFLICT, 'Lịch đặt chưa có kỹ thuật viên');
-      }
-      const rate = await this.catalog.getCommissionRateBp(tx);
-      if (rate < 0 || rate > BASIS_POINTS) {
-        throw new AppException(
-          ErrorCode.INTERNAL,
-          'Tỷ lệ hoa hồng không hợp lệ',
-          HttpStatus.INTERNAL_SERVER_ERROR,
-        );
-      }
+    const { paymentId, bookingId, paidAt } = event;
+    // [QUAN TRỌNG] Giữ cùng khóa với khiếu nại; khi phát lại ưu tiên snapshot đã ghi để
+    // thay đổi hoa hồng sau này không đổi số tiền hoặc chặn đặt lại job bị lỗi.
+    await this.ledger.lockBooking(bookingId, tx);
+    const sourceKey = `payment.succeeded:${paymentId.toLowerCase()}`;
+    const existing = await this.ledger.findBySourceKey(sourceKey, tx);
+    if (existing) return existing;
 
-      // PAY-2: có thể nhận khiếu nại trước sự kiện thanh toán; bút toán khi đó vào HELD ngay.
-      const held = await this.ledger.hasOpenDispute(bookingId, tx);
-      const { entry, inserted } = await this.ledger.insertEarning(
-        {
-          technicianId,
-          bookingId,
-          paymentId,
-          kind: 'EARNING',
-          amount: computeEarning(serviceAmount, rate),
-          status: held ? 'HELD' : 'PENDING',
-          availableAt: earningAvailableAt(paidAt),
-          sourceKey,
-        },
-        tx,
+    const { technicianId, serviceAmount } = await this.bookings.getEarningContext(bookingId, tx);
+    if (!technicianId) {
+      throw AppException.conflict(ErrorCode.CONFLICT, 'Lịch đặt chưa có kỹ thuật viên');
+    }
+    const rate = await this.catalog.getCommissionRateBp(tx);
+    if (rate < 0 || rate > BASIS_POINTS) {
+      throw new AppException(
+        ErrorCode.INTERNAL,
+        'Tỷ lệ hoa hồng không hợp lệ',
+        HttpStatus.INTERNAL_SERVER_ERROR,
       );
-      if (!inserted) return entry;
+    }
 
-      // CLAUDE.md quy tắc 5: audit đi cùng bản ghi; listener đặt job sau khi commit.
-      await this.audit.record(
-        {
-          action: 'ledger.earning_recorded',
-          entityType: LEDGER_ENTITY,
-          entityId: entry.id,
-          metadata: { bookingId, paymentId, amount: entry.amount, status: entry.status },
-        },
-        tx,
-      );
-      return entry;
-    });
+    // PAY-2: có thể nhận khiếu nại trước sự kiện thanh toán; bút toán khi đó vào HELD ngay.
+    const held = await this.ledger.hasOpenDispute(bookingId, tx);
+    const { entry, inserted } = await this.ledger.insertEarning(
+      {
+        technicianId,
+        bookingId,
+        paymentId,
+        kind: 'EARNING',
+        amount: computeEarning(serviceAmount, rate),
+        status: held ? 'HELD' : 'PENDING',
+        availableAt: earningAvailableAt(paidAt),
+        sourceKey,
+      },
+      tx,
+    );
+    if (!inserted) return entry;
+
+    // CLAUDE.md quy tắc 5: audit đi cùng bản ghi; listener đặt job sau khi commit.
+    await this.audit.record(
+      {
+        action: 'ledger.earning_recorded',
+        entityType: LEDGER_ENTITY,
+        entityId: entry.id,
+        metadata: { bookingId, paymentId, amount: entry.amount, status: entry.status },
+      },
+      tx,
+    );
+    return entry;
   }
 
   async releaseDue(entryId: string): Promise<void> {

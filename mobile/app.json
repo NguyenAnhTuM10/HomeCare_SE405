@@ -20,7 +20,7 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-router", "expo-status-bar"],
+    "plugins": ["expo-router", "expo-status-bar", "expo-web-browser"],
     "scheme": "homecare",
     "experiments": {
       "typedRoutes": true

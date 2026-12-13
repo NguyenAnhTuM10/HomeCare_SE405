@@ -91,18 +91,36 @@ export class LedgerRepository {
     return dispute !== null;
   }
 
+  reducePendingEarning(id: string, amount: number, originalAmount: number, tx: DbClient) {
+    return tx.technicianLedgerEntry.update({
+      where: { id, status: { in: ['PENDING', 'HELD'] } },
+      data: { amount: { decrement: amount }, originalAmount },
+    });
+  }
+
+  findRefundRecovery(paymentId: string, tx: DbClient) {
+    return tx.technicianLedgerEntry.findFirst({
+      where: { paymentId, kind: 'REFUND_RECOVERY' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  insertRefundRecovery(data: Prisma.TechnicianLedgerEntryCreateManyInput, tx: DbClient) {
+    return tx.technicianLedgerEntry.create({ data });
+  }
+
   // Quy tắc 3: cả tổng toàn sổ và danh sách giới hạn đều lọc cùng KTV; id phá hòa khi trùng giờ.
   sumEarningsByStatus(technicianId: string, tx: DbClient) {
     return tx.technicianLedgerEntry.groupBy({
       by: ['status'],
-      where: { technicianId, kind: 'EARNING' },
+      where: { technicianId },
       _sum: { amount: true },
     });
   }
 
   findRecentEarnings(technicianId: string, tx: DbClient) {
     return tx.technicianLedgerEntry.findMany({
-      where: { technicianId, kind: 'EARNING' },
+      where: { technicianId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: RECENT_EARNING_LIMIT,
     });

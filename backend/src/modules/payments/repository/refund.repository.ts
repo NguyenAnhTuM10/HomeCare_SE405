@@ -1,0 +1,48 @@
+import { Injectable } from '@nestjs/common';
+import type { DbClient } from '../../../common/prisma/prisma.service';
+import type { Prisma } from '../../../generated/prisma/client';
+
+@Injectable()
+export class RefundRepository {
+  findById(id: string, tx: DbClient) {
+    return tx.refund.findUniqueOrThrow({ where: { id } });
+  }
+
+  findDecision(
+    paymentId: string,
+    actorId: string,
+    idempotencyKey: string,
+    disputeId: string | undefined,
+    tx: DbClient,
+  ) {
+    return tx.refund.findFirst({
+      where: {
+        OR: [{ paymentId, actorId, idempotencyKey }, ...(disputeId ? [{ disputeId }] : [])],
+      },
+    });
+  }
+
+  async reserve(data: Prisma.RefundCreateManyInput, tx: DbClient) {
+    const [refund] = await tx.refund.createManyAndReturn({ data, skipDuplicates: true });
+    return refund;
+  }
+
+  async sum(paymentId: string, where: Prisma.RefundWhereInput, tx: DbClient): Promise<number> {
+    const { _sum } = await tx.refund.aggregate({
+      where: { ...where, paymentId },
+      _sum: { amount: true },
+    });
+    return _sum.amount ?? 0;
+  }
+
+  succeed(
+    id: string,
+    data: { succeededAt: Date; providerRefundRef: string | null; voucherCode: string | null },
+    tx: DbClient,
+  ) {
+    return tx.refund.update({
+      where: { id, status: 'PENDING' },
+      data: { ...data, status: 'SUCCEEDED' },
+    });
+  }
+}
