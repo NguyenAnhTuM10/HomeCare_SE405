@@ -83,10 +83,13 @@ model Refund {
   @@map("refunds")
 }
 
-// HC-57, ADR-0009 mục 3: payments sở hữu sổ cái; các loại bút toán khác sẽ bổ sung ở HC-77.
+// ADR-0009 mục 3: payments sở hữu sổ cái KTV.
 enum LedgerEntryKind {
   EARNING
   REFUND_RECOVERY
+  CASH_SETTLEMENT
+  CANCELLATION_FEE
+  PAYOUT
 }
 
 enum LedgerEntryStatus {
@@ -95,11 +98,11 @@ enum LedgerEntryStatus {
   HELD
 }
 
-/// HC-57: Job và sự kiện chỉ đổi trạng thái/mốc giải ngân để số tiền gốc luôn đối soát được.
+/// Job và sự kiện chỉ đổi trạng thái và mốc giải ngân sau khi thêm bút toán.
 model TechnicianLedgerEntry {
   id             String            @id @default(uuid(7)) @db.Uuid
   technicianId   String            @map("technician_id") @db.Uuid
-  bookingId      String            @map("booking_id") @db.Uuid
+  bookingId      String?           @map("booking_id") @db.Uuid
   paymentId      String?           @map("payment_id") @db.Uuid
   kind           LedgerEntryKind
   amount         Int

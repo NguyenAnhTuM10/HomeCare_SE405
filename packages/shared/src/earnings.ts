@@ -11,9 +11,9 @@ export type EarningStatus = 'PENDING' | 'AVAILABLE' | 'HELD';
 
 export interface EarningEntry {
   id: string;
-  bookingId: string;
+  bookingId: string | null;
   paymentId: string | null;
-  kind: 'EARNING' | 'REFUND_RECOVERY';
+  kind: 'EARNING' | 'REFUND_RECOVERY' | 'CASH_SETTLEMENT' | 'CANCELLATION_FEE' | 'PAYOUT';
   amount: number;
   status: EarningStatus;
   availableAt: string;

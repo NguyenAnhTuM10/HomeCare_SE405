@@ -22,6 +22,7 @@ import {
 } from '../../booking';
 import { toPaymentDetail } from '../mapper/payment.mapper';
 import { PaymentRepository } from '../repository/payment.repository';
+import { EarningService } from './earning.service';
 
 const CASH_AUTO_CONFIRM_HOURS = 24;
 const HOUR_MS = 3_600_000;
@@ -40,6 +41,7 @@ export class CashPaymentService {
     private readonly transitions: BookingTransitionService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly earnings: EarningService,
   ) {}
 
   async collect(bookingId: string, technicianId: string): Promise<CashPaymentResponse> {
@@ -172,18 +174,15 @@ export class CashPaymentService {
       { paymentConfirmed: true },
       tx,
     );
-    await this.recordCashEvent(
-      'payment.cash_confirmed',
-      paymentCashConfirmedSchema.parse({
-        paymentId: payment.id,
-        bookingId: payment.bookingId,
-        technicianId,
-        amount: payment.amount,
-        paidAt: paidAt.toISOString(),
-      }),
-      actor,
-      tx,
-    );
+    const payload = paymentCashConfirmedSchema.parse({
+      paymentId: payment.id,
+      bookingId: payment.bookingId,
+      technicianId,
+      amount: payment.amount,
+      paidAt: paidAt.toISOString(),
+    });
+    await this.earnings.recordCash(payload, tx);
+    await this.recordCashEvent('payment.cash_confirmed', payload, actor, tx);
     return confirmed;
   }
 
