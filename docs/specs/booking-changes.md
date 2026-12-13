@@ -16,7 +16,7 @@ Cả ba tuyến POST yêu cầu `Idempotency-Key`. Dữ liệu sai trả `VALIDA
 
 ## Luật và dữ liệu
 
-- Hủy trước ít nhất 2 giờ và trước khi KTV xuất phát miễn phí. Trong 2 giờ cuối hoặc khi KTV đã xuất phát, áp phí cấu hình `BOOKING_LATE_CANCELLATION_FEE_VND` (mặc định 30.000 đồng). Làm tròn phần 80% của KTV đến đồng gần nhất, phần còn lại thuộc sàn. Nếu chưa có KTV, phần KTV bằng 0. Hủy do không tìm được KTV hoặc KTV không còn nhận việc miễn phí và trả lượt voucher.
+- Chưa có KTV nhận việc thì khách hủy lúc nào cũng không mất phí, vì không KTV nào bị thiệt. Khi đã có KTV, hủy trước ít nhất 2 giờ và trước khi KTV xuất phát miễn phí. Trong 2 giờ cuối hoặc khi KTV đã xuất phát, áp phí cấu hình `BOOKING_LATE_CANCELLATION_FEE_VND` (mặc định 30.000 đồng). Làm tròn phần 80% của KTV đến đồng gần nhất, phần còn lại thuộc sàn. Hủy do không tìm được KTV hoặc KTV không còn nhận việc miễn phí và trả lượt voucher.
 - Đổi lịch chỉ khi còn ít nhất 2 giờ và lịch chưa xuất phát. Giờ mới dùng cửa sổ đặt lịch 2 giờ đến 30 ngày. Giữ mã, thời lượng, giá, dịch vụ, địa chỉ và lượt voucher. Nếu KTV bận, bỏ gán và chuyển về `PENDING_DISPATCH`. Offer chờ của giờ cũ hết hiệu lực khi đổi lịch hoặc hủy. Gửi lại đúng giờ hiện tại không đổi version hay offer. API nhận việc và API đổi lịch cùng khóa lịch của KTV trước khi kiểm tra trùng giờ.
 - Báo khách vắng yêu cầu lịch `ARRIVED`, đã qua ít nhất 15 phút kể từ mốc đến và có tin nhắn của KTV trong chat của chính lịch kể từ mốc đó. Mốc đến thủ công phải được admin duyệt. Máy chủ đọc bằng chứng từ support và lưu ID tin nhắn cùng mốc đến vào audit. App chỉ gửi lý do tùy chọn.
 

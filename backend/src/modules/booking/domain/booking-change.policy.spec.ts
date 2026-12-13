@@ -18,7 +18,8 @@ describe('booking change policy', () => {
     ).toEqual({ amount: 30003, technicianShare: 24002, platformShare: 6001 });
   });
 
-  it('charges a late customer cancellation without a technician share when unassigned', () => {
+  // Chưa ai nhận việc thì không KTV nào mất công, nên hủy sát giờ vẫn miễn phí.
+  it('waives the late fee when no technician is assigned', () => {
     expect(
       cancellationFee(
         'PENDING_DISPATCH',
@@ -29,7 +30,13 @@ describe('booking change policy', () => {
         30000,
         now,
       ),
-    ).toEqual({ amount: 30000, technicianShare: 0, platformShare: 30000 });
+    ).toEqual({ amount: 0, technicianShare: 0, platformShare: 0 });
+  });
+
+  it('splits the late fee 80/20 when a technician is assigned', () => {
+    expect(
+      cancellationFee('ASSIGNED', now, 'CUSTOMER', 'CUSTOMER_CHANGED_MIND', true, 30000, now),
+    ).toEqual({ amount: 30000, technicianShare: 24000, platformShare: 6000 });
   });
 
   it('charges a no-show but not a system cancellation for a missing technician', () => {

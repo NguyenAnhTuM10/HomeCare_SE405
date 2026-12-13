@@ -21,8 +21,11 @@ export function cancellationFee(
   lateFee: number,
   now: Date,
 ) {
+  // Chỉ tính phí hủy muộn khi đã có KTV nhận việc: phí là để bù KTV đã giữ lịch hoặc đang trên đường,
+  // chưa ai nhận thì không ai thiệt nên khách được hủy miễn phí.
   const isLateCustomerCancellation =
     actor === 'CUSTOMER' &&
+    hasTechnician &&
     (status === 'EN_ROUTE' || status === 'ARRIVED' || !hasTwoHoursRemaining(scheduledStart, now));
   const missingTechnician =
     reasonCode === 'NO_TECHNICIAN' || reasonCode === 'TECHNICIAN_UNAVAILABLE';
