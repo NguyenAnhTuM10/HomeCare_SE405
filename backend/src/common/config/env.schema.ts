@@ -76,6 +76,7 @@ export const envSchema = z
       .min(0)
       .max(2_147_483_647)
       .default(30_000),
+    TECHNICIAN_DEBT_LIMIT_VND: z.coerce.number().int().min(1).max(2_147_483_647).default(300_000),
 
     /** Disables rate limiting (e2e tests only). Ignored in production. */
     THROTTLE_DISABLED: bool.default(false),

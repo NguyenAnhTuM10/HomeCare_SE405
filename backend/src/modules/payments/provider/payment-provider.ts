@@ -12,6 +12,7 @@ export interface CheckoutPayment {
   createdAt: Date;
   expiresAt: Date;
   bookingCode: string;
+  orderInfo?: string;
 }
 
 export interface GatewayRefund {

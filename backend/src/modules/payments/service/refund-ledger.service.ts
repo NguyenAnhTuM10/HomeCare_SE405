@@ -6,6 +6,7 @@ import { BookingQueryService } from '../../booking';
 import { technicianRefundShare } from '../domain/refund.policy';
 import { LedgerRepository } from '../repository/ledger.repository';
 import { EarningService } from './earning.service';
+import { DispatchLimitService } from './dispatch-limit.service';
 
 @Injectable()
 export class RefundLedgerService {
@@ -14,6 +15,7 @@ export class RefundLedgerService {
     private readonly earnings: EarningService,
     private readonly bookings: BookingQueryService,
     private readonly audit: AuditService,
+    private readonly dispatchLimit: DispatchLimitService,
   ) {}
 
   async apply(
@@ -69,6 +71,7 @@ export class RefundLedgerService {
       tx,
     );
     if (!inserted) return;
+    if (!pending) await this.dispatchLimit.reconcile(earning.technicianId, tx);
     await this.audit.record(
       {
         action: 'ledger.refund_recovered',
