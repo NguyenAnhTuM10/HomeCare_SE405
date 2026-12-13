@@ -7,6 +7,7 @@ import { AppConfig } from '../../common/config/app-config';
 import { QueueModule } from '../../infra/queue';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
+import { CustomerDebtsModule } from '../customer-debts';
 import { PaymentsController } from './controller/payments.controller';
 import { CashCollectedListener } from './listener/cash-collected.listener';
 import { EarningEventsListener } from './listener/earning-events.listener';
@@ -21,6 +22,7 @@ import { MockVnpayProvider } from './provider/mock-vnpay.provider';
 import { PAYMENT_PROVIDER } from './provider/payment-provider';
 import { LedgerRepository } from './repository/ledger.repository';
 import { PaymentRepository } from './repository/payment.repository';
+import { DebtCollectionService } from './service/debt-collection.service';
 import { RefundRepository } from './repository/refund.repository';
 import { CashPaymentService } from './service/cash-payment.service';
 import { EarningService } from './service/earning.service';
@@ -35,7 +37,7 @@ import { TopUpService } from './service/top-up.service';
 import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstrap.service';
 
 @Module({
-  imports: [BookingModule, CatalogModule],
+  imports: [BookingModule, CatalogModule, CustomerDebtsModule],
   controllers: [PaymentsController],
   exports: [RefundService],
   providers: [
@@ -45,6 +47,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     TopUpService,
     EarningService,
     PaymentRepository,
+    DebtCollectionService,
     PaymentService,
     RefundService,
     RefundLedgerService,
@@ -71,6 +74,7 @@ export class PaymentsModule {}
   imports: [
     BookingModule,
     CatalogModule,
+    CustomerDebtsModule,
     QueueModule.registerQueue({ name: PAYMENT_EXPIRY.queueName }),
     QueueModule.registerQueue({ name: CASH_AUTO_CONFIRM.queueName }),
     QueueModule.registerQueue({ name: EARNING_RELEASE.queueName }),

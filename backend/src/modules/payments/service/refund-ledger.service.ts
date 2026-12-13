@@ -3,6 +3,7 @@ import { AuditService } from '../../../common/audit/audit.service';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import type { Payment, Refund } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
+import { CustomerDebtService } from '../../customer-debts';
 import { technicianRefundShare } from '../domain/refund.policy';
 import { LedgerRepository } from '../repository/ledger.repository';
 import { EarningService } from './earning.service';
@@ -12,6 +13,7 @@ import { DispatchLimitService } from './dispatch-limit.service';
 export class RefundLedgerService {
   constructor(
     private readonly ledger: LedgerRepository,
+    private readonly debts: CustomerDebtService,
     private readonly earnings: EarningService,
     private readonly bookings: BookingQueryService,
     private readonly audit: AuditService,
@@ -39,10 +41,29 @@ export class RefundLedgerService {
       paidAt: paidAt.toISOString(),
       amount: payment.amount,
     };
-    const earning =
-      payment.method === 'GATEWAY'
-        ? await this.earnings.recordPayment(completed, tx)
-        : await this.earnings.recordCash({ ...completed, technicianId: context.technicianId }, tx);
+    // HC-106: hoàn phí hủy muộn. Tiền này không phải thu nhập dịch vụ nên phần thu hồi của KTV tính trên
+    // bút toán phí hủy. Hoàn có thể tới trước khi worker ghi có: khi đó ghi bút toán gốc trước (theo
+    // sourceKey nên không trùng) rồi mới thu hồi, để sổ cái không âm vô cớ. Không chia phí thì dừng.
+    const debt = payment.debtId ? await this.debts.getById(payment.debtId, tx) : null;
+    let earning;
+    if (debt?.kind === 'LATE_CANCELLATION') {
+      if (!debt.technicianId || !debt.technicianShare) return;
+      earning = await this.earnings.recordCancellationFee(
+        {
+          ...completed,
+          technicianId: debt.technicianId,
+          technicianShare: debt.technicianShare,
+        },
+        tx,
+      );
+    } else if (payment.method === 'GATEWAY') {
+      earning = await this.earnings.recordPayment(completed, tx);
+    } else {
+      earning = await this.earnings.recordCash(
+        { ...completed, technicianId: context.technicianId },
+        tx,
+      );
+    }
     const originalAmount = earning.originalAmount ?? earning.amount;
     const amount = technicianRefundShare(
       originalAmount,

@@ -128,6 +128,7 @@ flowchart LR
   booking[booking\ngói 1]
   dispatch[dispatch\ngói 2]
   payments[payments\ngói 1]
+  debts[customer-debts\ngói 1]
   technician[technician\ngói 2]
   tracking[tracking\ngói 2]
   notifications[notifications\ngói 3]
@@ -135,7 +136,9 @@ flowchart LR
   booking -->|tính giá| catalog
   booking -->|gán KTV| dispatch
   dispatch -->|lịch, kỹ năng| technician
-  payments -. payment.succeeded .-> booking
+  payments -->|khóa lịch, hoàn tất| booking
+  booking -->|kiểm nợ, ghi phí hủy| debts
+  payments -->|thu và tất toán nợ| debts
   booking -. booking.status_changed .-> notifications
   booking -. booking.status_changed .-> tracking
   dispatch -. dispatch.offer_created .-> notifications

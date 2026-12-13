@@ -1,0 +1,32 @@
+// Module: customer-debts (gói 1). Đặc tả: docs/specs/customer-debts.md (HC-106).
+// Bảng nợ của khách tách khỏi payments để booking kiểm nợ mà không phụ thuộc ngược vào payments.
+// Quan hệ `payments` chỉ là khóa ngoại payments.debt_id; truy vấn bảng payments vẫn do module payments làm.
+
+enum CustomerDebtKind {
+  UNPAID_SERVICE
+  LATE_CANCELLATION
+}
+
+enum CustomerDebtStatus {
+  OPEN
+  PAID
+}
+
+/// One debt per booking and reason. Payments can be retried without creating another debt.
+model CustomerDebt {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  customerId      String             @map("customer_id") @db.Uuid
+  bookingId       String             @map("booking_id") @db.Uuid
+  technicianId    String?            @map("technician_id") @db.Uuid
+  kind            CustomerDebtKind
+  amount          Int
+  technicianShare Int                @default(0) @map("technician_share")
+  status          CustomerDebtStatus @default(OPEN)
+  paidAt          DateTime?          @map("paid_at") @db.Timestamptz(3)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  payments        Payment[]
+
+  @@unique([bookingId, kind])
+  @@index([customerId, status])
+  @@map("customer_debts")
+}

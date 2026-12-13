@@ -48,6 +48,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
   >();
   const [quote, setQuote] = useState<QuoteResponse>();
   const [receipt, setReceipt] = useState<BookingDetail>();
+  const [debtBlocked, setDebtBlocked] = useState(false);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState<'quote' | 'submit'>();
   const [retryBody, setRetryBody] = useState<BookingAttempt>();
@@ -129,6 +130,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
   }, [technicianQueryKey, serviceId, area, scheduledStart, domain]);
 
   function clearQuote() {
+    setDebtBlocked(false);
     setQuote(undefined);
     setError(undefined);
   }
@@ -246,6 +248,12 @@ export function useBookingFlow(initialDomain: BookingDomain) {
 
   function clearPriceAfterRejection(cause: unknown) {
     if (!(cause instanceof ApiError)) return;
+    // Máy chủ chặn đặt lịch khi còn bất kỳ khoản nợ nào: bật thẻ công nợ và bỏ lần gửi cũ, để lần đặt
+    // sau khi trả nợ dùng Idempotency-Key mới chứ không nhận lại câu từ chối cũ.
+    if (cause.code === 'CUSTOMER_DEBT_OVERDUE') {
+      setDebtBlocked(true);
+      lastAttempt.current = null;
+    }
     if (cause.code === 'BOOKING_TIME_INVALID') setNow(Date.now());
     setQuote(undefined);
     setTechnicianReload((count) => count + 1);
@@ -269,6 +277,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     technicianQueryKey,
     quote,
     receipt,
+    debtBlocked,
     error,
     pending,
     retryBody,

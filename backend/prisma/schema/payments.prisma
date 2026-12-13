@@ -13,6 +13,8 @@ enum PaymentStatus {
 model Payment {
   id             String        @id @default(uuid(7)) @db.Uuid
   bookingId      String        @map("booking_id") @db.Uuid
+  // Lượt trả nợ (HC-106) trỏ tới khoản nợ của module customer-debts; null là trả tiền lịch thường.
+  debtId         String?       @map("debt_id") @db.Uuid
   amount         Int
   currency       String        @default("VND")
   method         PaymentMethod
@@ -33,8 +35,10 @@ model Payment {
   booking Booking        @relation(fields: [bookingId], references: [id])
   events  PaymentEvent[]
   refunds Refund[]
+  debt    CustomerDebt? @relation(fields: [debtId], references: [id])
 
   @@index([bookingId])
+  @@index([debtId])
   @@index([status, expiresAt])
   @@map("payments")
 }
