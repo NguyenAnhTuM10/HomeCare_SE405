@@ -139,3 +139,28 @@ describe('api-client session policy', () => {
     );
   });
 });
+
+it('keeps the payment idempotency key when refreshing after a 401', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('customer-refresh');
+  jest.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined);
+  const fetchMock = jest
+    .fn()
+    .mockResolvedValueOnce(respond(401))
+    .mockResolvedValueOnce(respond(200, authResponse('CUSTOMER')))
+    .mockResolvedValueOnce(respond(201, { paymentId: 'created' }));
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+  await expect(
+    api('/payments', {
+      method: 'POST',
+      body: { bookingId: 'booking-id', returnTo: 'MOBILE' },
+      idempotencyKey: 'checkout-key',
+    }),
+  ).resolves.toMatchObject({ paymentId: 'created' });
+
+  for (const index of [0, 2]) {
+    const [, req] = fetchMock.mock.calls[index]!;
+    expect(req.headers['Idempotency-Key']).toBe('checkout-key');
+    expect(req.body).toBe('{"bookingId":"booking-id","returnTo":"MOBILE"}');
+  }
+});

@@ -9,10 +9,15 @@ on:
   push:
     branches: [main, dev]
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Build images and deploy the selected dev or main commit
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -125,7 +130,9 @@ jobs:
     name: Build & push Docker images
     needs: quality
     # dev -> images for staging, main -> images for production
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    if: >-
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)) &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -169,3 +176,14 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    needs: [images, mobile]
+    # The new staging flag keeps the legacy workflow on main disabled until the first release.
+    if: >-
+      (github.ref == 'refs/heads/dev' && vars.STAGING_HTTPS_DEPLOY_ENABLED == 'true') ||
+      (github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true')
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/cd.yml

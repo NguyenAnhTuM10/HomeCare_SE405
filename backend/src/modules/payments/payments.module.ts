@@ -21,21 +21,28 @@ import { MockVnpayProvider } from './provider/mock-vnpay.provider';
 import { PAYMENT_PROVIDER } from './provider/payment-provider';
 import { LedgerRepository } from './repository/ledger.repository';
 import { PaymentRepository } from './repository/payment.repository';
+import { RefundRepository } from './repository/refund.repository';
 import { CashPaymentService } from './service/cash-payment.service';
 import { EarningService } from './service/earning.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
 import { PaymentService } from './service/payment.service';
+import { RefundService } from './service/refund.service';
+import { RefundLedgerService } from './service/refund-ledger.service';
 
 @Module({
   imports: [BookingModule, CatalogModule],
   controllers: [PaymentsController],
+  exports: [RefundService],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,
     EarningService,
     PaymentRepository,
     PaymentService,
+    RefundService,
+    RefundLedgerService,
+    RefundRepository,
     PaymentIpnService,
     CashPaymentService,
     MockVnpayProvider,

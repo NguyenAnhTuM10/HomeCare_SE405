@@ -7,6 +7,7 @@ import {
   Controller,
   Get,
   Header,
+  Headers,
   HttpCode,
   HttpStatus,
   Ip,
@@ -22,10 +23,12 @@ import { CurrentUser, Roles, type AuthenticatedUser } from '../../identity';
 import { CollectCashPaymentDto, ConfirmCashPaymentDto } from '../dto/cash-payment.dto';
 import { CreatePaymentDto } from '../dto/create-payment.dto';
 import { ConfirmSatisfactionDto } from '../dto/earning.dto';
+import { CreateRefundDto } from '../dto/refund.dto';
 import { CashPaymentService } from '../service/cash-payment.service';
 import { EarningService } from '../service/earning.service';
 import { PaymentIpnService } from '../service/payment-ipn.service';
 import { PaymentService } from '../service/payment.service';
+import { RefundService } from '../service/refund.service';
 
 @ApiTags('payments')
 @Controller('payments')
@@ -35,6 +38,7 @@ export class PaymentsController {
     private readonly ipn: PaymentIpnService,
     private readonly cash: CashPaymentService,
     private readonly earnings: EarningService,
+    private readonly refunds: RefundService,
   ) {}
 
   // CLAUDE.md quy tắc 5: Idempotency-Key theo khách giúp gửi lại lệnh tạo khi mất phản hồi.
@@ -43,7 +47,19 @@ export class PaymentsController {
   @ApiBearerAuth()
   @Idempotent('payment:create')
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreatePaymentDto, @Ip() ip: string) {
-    return this.payments.create(dto.bookingId, user.id, ip);
+    return this.payments.create(dto.bookingId, user.id, ip, dto.returnTo);
+  }
+
+  @Post('refunds')
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  @Idempotent('payment:refund')
+  refund(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Headers('idempotency-key') idempotencyKey: string,
+    @Body() dto: CreateRefundDto,
+  ) {
+    return this.refunds.refund({ ...dto, actor, idempotencyKey });
   }
 
   // PAY-6: KTV chỉ báo đã thu. Service kiểm đúng phân công trước khi tạo khoản chờ xác nhận.
@@ -90,6 +106,16 @@ export class PaymentsController {
   @Header('Cache-Control', 'no-store')
   receiveIpn(@Query() query: unknown) {
     return this.ipn.handle(query);
+  }
+
+  @Get('booking/:bookingId')
+  @Roles('CUSTOMER')
+  @ApiBearerAuth()
+  getForBooking(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+  ) {
+    return this.payments.getForBooking(bookingId, user.id);
   }
 
   // ADR-0009: app đọc kết quả qua GET có kiểm chủ sở hữu khi trình duyệt quay về returnUrl.
