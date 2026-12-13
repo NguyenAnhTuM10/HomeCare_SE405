@@ -28,9 +28,13 @@ Người phụ trách review theo đường dẫn: điền GitHub username vào 
 **Thanh toán**
 
 - [x] Thanh toán: [sổ cái kỹ thuật viên và API chi trả hằng tuần](specs/payments.md#12-sổ-cái-kỹ-thuật-viên-và-chi-trả-hc-77) (HC-77).
+- [x] Thanh toán: [KTV nạp tiền trả nợ và hạn mức nhận việc](specs/technician-top-up.md) (HC-107).
+- [x] [Nợ của khách và điều kiện đặt lịch](specs/customer-debts.md) (HC-106).
+- [x] [Ứng dụng trả nợ, báo chưa thu được và nạp tiền](specs/mobile-debt.md) (HC-106, HC-107).
 
 **Frontend**
 
+- [x] App khách: [Lịch của tôi](specs/mobile-schedule.md) (HC-91): danh sách, chi tiết, hủy/đổi lịch và xác nhận hài lòng.
 - [x] App khách: [thanh toán qua cổng thử, deep link và xác nhận tiền mặt](specs/mobile-payment.md) (HC-38).
 - [x] **Giao diện 1:1 bản prototype**: 11 màn hình (đăng nhập/đăng ký/quên mật khẩu, 8 màn hình khách hàng, trang 404, kỹ thuật viên), đã so khớp HTML, màu nền và font với bản cũ chạy song song.
 - [x] Ghim đúng phiên bản thư viện của bản cũ: `tailwindcss 3.4.19`, `lucide-react 1.71.0`.

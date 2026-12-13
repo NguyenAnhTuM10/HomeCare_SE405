@@ -19,6 +19,9 @@ import { BookingQueryService, BookingTransitionService } from '../../booking';
 import { decideIpn } from '../domain/payment-ipn';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-provider';
 import { PaymentRepository } from '../repository/payment.repository';
+import { DebtCollectionService } from './debt-collection.service';
+import type { Payment } from '../../../generated/prisma/client';
+import { TopUpService } from './top-up.service';
 
 // Theo dõi lỗi và IPN lặp chỉ theo mã cố định, không đưa chữ ký hoặc mã giao dịch vào metric.
 const paymentIpnTotal = new Counter({
@@ -39,6 +42,8 @@ export class PaymentIpnService {
     private readonly transitions: BookingTransitionService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly debts: DebtCollectionService,
+    private readonly topUps: TopUpService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
 
@@ -59,6 +64,11 @@ export class PaymentIpnService {
           params && signatureValid ? await this.lockPayment(params.vnp_TxnRef, tx) : null;
         if (payment) await this.payments.linkIpn(eventId, payment.id, tx);
 
+        if (params && signatureValid && !payment) {
+          const topUp = await this.topUps.findByReference(params.vnp_TxnRef, tx);
+          if (topUp) return this.topUps.handleIpn(topUp, params, tx);
+        }
+
         const now = new Date();
         const decision = decideIpn(payment, params, signatureValid, now);
         if (!('status' in decision) || !payment || !params) return decision.code;
@@ -74,7 +84,25 @@ export class PaymentIpnService {
           tx,
         );
         if (succeeded) {
-          await this.confirmBooking(payment, now, tx);
+          // Phí hủy muộn chỉ tất toán nợ, lịch giữ CANCELLED; các khoản còn lại hoàn tất lịch.
+          if (await this.debts.completesBooking(payment, tx)) {
+            await this.confirmBooking(payment, now, tx);
+          } else {
+            await this.audit.record(
+              {
+                action: 'payment.succeeded',
+                entityType: 'payment',
+                entityId: payment.id,
+                metadata: {
+                  bookingId: payment.bookingId,
+                  debtId: payment.debtId,
+                  amount: payment.amount,
+                },
+              },
+              tx,
+            );
+          }
+          await this.debts.settlePayment(payment, now, tx);
         } else {
           // Khoản hủy/thất bại được kiểm toán riêng để khách có thể mở giao dịch mới (ADR-0009).
           await this.audit.record(
@@ -112,11 +140,7 @@ export class PaymentIpnService {
     return this.payments.lockById(payment.id, tx);
   }
 
-  private async confirmBooking(
-    payment: { id: string; bookingId: string; amount: number },
-    paidAt: Date,
-    tx: DbClient,
-  ) {
+  private async confirmBooking(payment: Payment, paidAt: Date, tx: DbClient) {
     // ADR-0009: BookingTransitionService tự đặt PAID và ghi lịch sử khi chuyển COMPLETED.
     await this.transitions.transition(
       payment.bookingId,

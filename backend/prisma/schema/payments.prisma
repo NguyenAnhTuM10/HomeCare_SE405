@@ -13,6 +13,8 @@ enum PaymentStatus {
 model Payment {
   id             String        @id @default(uuid(7)) @db.Uuid
   bookingId      String        @map("booking_id") @db.Uuid
+  // Lượt trả nợ (HC-106) trỏ tới khoản nợ của module customer-debts; null là trả tiền lịch thường.
+  debtId         String?       @map("debt_id") @db.Uuid
   amount         Int
   currency       String        @default("VND")
   method         PaymentMethod
@@ -33,8 +35,10 @@ model Payment {
   booking Booking        @relation(fields: [bookingId], references: [id])
   events  PaymentEvent[]
   refunds Refund[]
+  debt    CustomerDebt? @relation(fields: [debtId], references: [id])
 
   @@index([bookingId])
+  @@index([debtId])
   @@index([status, expiresAt])
   @@map("payments")
 }
@@ -90,6 +94,42 @@ enum LedgerEntryKind {
   CASH_SETTLEMENT
   CANCELLATION_FEE
   PAYOUT
+  TOP_UP
+}
+
+enum TopUpStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+model TechnicianTopUp {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  technicianId  String      @map("technician_id") @db.Uuid
+  amount        Int
+  provider      String
+  status        TopUpStatus @default(PENDING)
+  txnRef        String      @unique @map("txn_ref")
+  providerTxnNo String?     @unique @map("provider_txn_no")
+  paidAt        DateTime?   @map("paid_at") @db.Timestamptz(3)
+  expiresAt     DateTime    @map("expires_at") @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([technicianId, createdAt])
+  @@index([status, expiresAt])
+  @@map("technician_top_ups")
+}
+
+model TechnicianDispatchLimit {
+  technicianId String   @id @map("technician_id") @db.Uuid
+  suspended    Boolean  @default(false)
+  version      Int      @default(0)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("technician_dispatch_limits")
 }
 
 enum LedgerEntryStatus {

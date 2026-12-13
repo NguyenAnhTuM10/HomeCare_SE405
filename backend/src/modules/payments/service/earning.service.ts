@@ -32,6 +32,7 @@ import {
 } from '../domain/earning';
 import { toEarningEntry } from '../mapper/earning.mapper';
 import { LedgerRepository } from '../repository/ledger.repository';
+import { DispatchLimitService } from './dispatch-limit.service';
 
 const LEDGER_ENTITY = 'technician_ledger_entry';
 const EARNING_RELEASED = 'ledger.earning_released';
@@ -45,6 +46,7 @@ export class EarningService {
     private readonly catalog: CatalogService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly dispatchLimit: DispatchLimitService,
   ) {}
 
   async recordPayment(
@@ -117,37 +119,45 @@ export class EarningService {
     );
   }
 
-  async recordCancellationFee(event: z.output<typeof paymentCancellationFeeConfirmedSchema>) {
-    return this.prisma.$transaction(async (tx) => {
-      const { bookingId, technicianId, paymentId, amount, technicianShare, paidAt } = event;
-      await this.ledger.lockBooking(bookingId, tx);
-      const sourceKey = `payment.cancellation_fee_confirmed:${bookingId.toLowerCase()}`;
-      const existing = await this.ledger.findBySourceKey(sourceKey, tx);
-      if (existing) return existing;
-
-      const booking = await this.bookings.getWorkflowContext(bookingId, tx, { lock: false });
-      if (
-        booking.status !== 'CANCELLED' ||
-        booking.technicianId !== technicianId ||
-        technicianShare !== computeCancellationFeeShare(amount)
-      ) {
-        throw AppException.conflict(ErrorCode.CONFLICT, 'Khoản phí hủy không khớp lịch đặt');
-      }
-      return this.recordEntry(
-        {
-          technicianId,
-          bookingId,
-          paymentId,
-          kind: 'CANCELLATION_FEE',
-          amount: technicianShare,
-          status: 'AVAILABLE',
-          availableAt: new Date(paidAt),
-          releasedAt: new Date(paidAt),
-          sourceKey,
-        },
-        tx,
+  // Ghi phần phí hủy muộn của KTV. Có tx khi hoàn phí hủy (RefundLedgerService) cần ghi bút toán gốc và
+  // thu hồi trong cùng transaction; không có tx thì tự mở (đường sự kiện của worker). sourceKey theo lịch
+  // giữ cho hai đường không ghi trùng.
+  async recordCancellationFee(
+    event: z.output<typeof paymentCancellationFeeConfirmedSchema>,
+    tx?: DbClient,
+  ): Promise<TechnicianLedgerEntry> {
+    if (!tx)
+      return this.prisma.$transaction((transaction) =>
+        this.recordCancellationFee(event, transaction),
       );
-    });
+    const { bookingId, technicianId, paymentId, amount, technicianShare, paidAt } = event;
+    await this.ledger.lockBooking(bookingId, tx);
+    const sourceKey = `payment.cancellation_fee_confirmed:${bookingId.toLowerCase()}`;
+    const existing = await this.ledger.findBySourceKey(sourceKey, tx);
+    if (existing) return existing;
+
+    const booking = await this.bookings.getWorkflowContext(bookingId, tx, { lock: false });
+    if (
+      booking.status !== 'CANCELLED' ||
+      booking.technicianId !== technicianId ||
+      technicianShare !== computeCancellationFeeShare(amount)
+    ) {
+      throw AppException.conflict(ErrorCode.CONFLICT, 'Khoản phí hủy không khớp lịch đặt');
+    }
+    return this.recordEntry(
+      {
+        technicianId,
+        bookingId,
+        paymentId,
+        kind: 'CANCELLATION_FEE',
+        amount: technicianShare,
+        status: 'AVAILABLE',
+        availableAt: new Date(paidAt),
+        releasedAt: new Date(paidAt),
+        sourceKey,
+      },
+      tx,
+    );
   }
 
   private async calculateEarning(serviceAmount: number, tx: DbClient): Promise<number> {
@@ -166,6 +176,7 @@ export class EarningService {
     if (data.status === 'AVAILABLE') await this.ledger.lockTechnician(data.technicianId, tx);
     const { entry, inserted } = await this.ledger.insertEntry(data, tx);
     if (!inserted) return entry;
+    if (data.status === 'AVAILABLE') await this.dispatchLimit.reconcile(data.technicianId, tx);
 
     // CLAUDE.md quy tắc 5: audit đi cùng bản ghi; listener đặt job sau khi commit.
     await this.audit.record(
@@ -269,6 +280,10 @@ export class EarningService {
             held: totalsByStatus.HELD,
           },
           entries: entries.map(toEarningEntry),
+          dispatchSuspended:
+            (await tx.technicianDispatchLimit.findUnique({ where: { technicianId } }))?.suspended ??
+            false,
+          debtLimit: this.dispatchLimit.debtLimit,
         };
       },
       { isolationLevel: 'RepeatableRead' },
@@ -314,6 +329,7 @@ export class EarningService {
     const adjustment = paymentId
       ? await this.ledger.releasePendingRecoveries(bookingId, paymentId, releasedAt, tx)
       : 0;
+    await this.dispatchLimit.reconcile(entry.technicianId, tx);
     const payload = earningReleasedSchema.parse({
       entryId: entry.id,
       technicianId: entry.technicianId,

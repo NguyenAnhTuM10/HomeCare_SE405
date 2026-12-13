@@ -59,7 +59,7 @@ export class MockVnpayProvider implements PaymentProvider {
       vnp_Amount: String(payment.amount * VNP_AMOUNT_MULTIPLIER),
       vnp_CurrCode: 'VND',
       vnp_TxnRef: payment.txnRef,
-      vnp_OrderInfo: `Thanh toan lich ${payment.bookingCode}`,
+      vnp_OrderInfo: payment.orderInfo ?? `Thanh toan lich ${payment.bookingCode}`,
       vnp_OrderType: 'other',
       vnp_Locale: 'vn',
       vnp_IpAddr: ipAddr,

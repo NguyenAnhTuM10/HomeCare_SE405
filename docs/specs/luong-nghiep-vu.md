@@ -51,7 +51,7 @@ stateDiagram-v2
 
 | Từ                 | Đến                | Ai                          | Điều kiện                                                                             |
 | ------------------ | ------------------ | --------------------------- | ------------------------------------------------------------------------------------- |
-| —                  | `PENDING_DISPATCH` | Khách                       | Khung giờ còn năng lực phục vụ (BKG-4); khách không có khoản nợ quá hạn (PAY-3)       |
+| —                  | `PENDING_DISPATCH` | Khách                       | Khung giờ còn năng lực phục vụ (BKG-4); khách không còn khoản nợ nào chưa trả (PAY-3) |
 | `PENDING_DISPATCH` | `ASSIGNED`         | KTV, admin                  | Offer còn hạn; KTV không trùng giờ (ràng buộc DB); KTV không bị tạm ngưng nhận việc   |
 | `ASSIGNED`         | `PENDING_DISPATCH` | KTV                         | Bỏ việc có lý do; bị tính vào tỷ lệ bỏ việc; điều phối lại ưu tiên cao (BKG-8)        |
 | `ASSIGNED`         | `EN_ROUTE`         | KTV                         | Trong vòng 3 giờ trước giờ hẹn                                                        |
@@ -72,7 +72,7 @@ Mọi lần chuyển: cập nhật trạng thái + ghi lịch sử + `AuditServi
 1. Chọn dịch vụ → (vệ sinh) gói, add-on / (sửa chữa) nhóm sự cố, mức khẩn → ngày giờ → địa chỉ → (tùy chọn) thợ quen → voucher.
 2. Server trả báo giá: `G`, `F`, `D`, `T`. Với sửa chữa, `G` lúc này chỉ là **phí kiểm tra**; màn hình ghi rõ "giá cuối do thợ báo tại nhà, bạn duyệt trên app".
 3. Khách bấm **Xác nhận** → `POST /bookings` với `Idempotency-Key` → `PENDING_DISPATCH`. Voucher được giữ lượt ngay trong transaction này (BKG-2).
-4. Chặn: địa chỉ ngoài khu vực phục vụ; giờ hẹn sớm hơn 2 giờ hoặc xa hơn 30 ngày; khung giờ hết năng lực; khách đang nợ quá hạn.
+4. Chặn: địa chỉ ngoài khu vực phục vụ; giờ hẹn sớm hơn 2 giờ hoặc xa hơn 30 ngày; khung giờ hết năng lực; khách còn nợ chưa trả (tiền dịch vụ hoặc phí hủy muộn).
 
 ### 5.2 Đặt lịch qua trợ lý AI
 
@@ -118,7 +118,7 @@ Trợ lý dùng **đúng các service** của luồng 5.1 (xem mục 9). Khác b
 | Không có KTV nhận, hoặc KTV bỏ việc mà không thay được    | Miễn phí, trả lượt voucher                                 | —                        |
 | Đổi lịch khi còn ≥ 2 giờ                                  | Miễn phí; giữ nguyên booking, điều phối lại nếu KTV cũ bận | —                        |
 
-Phí hủy muộn được thu ở lần thanh toán kế tiếp (ghi thành nợ của khách) vì lúc đặt khách chưa trả gì.
+Lúc đặt khách chưa trả gì nên phí hủy muộn được ghi thành **nợ của khách** ngay khi hủy. Khách phải trả nợ này (qua cổng) trước khi đặt lịch mới (PAY-3).
 
 ### 5.8 Khiếu nại và bảo hành
 

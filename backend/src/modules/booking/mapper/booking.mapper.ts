@@ -42,11 +42,13 @@ export function toBookingListItem(
 export function toBookingDetail(
   row: BookingDetailRow,
   service: BookingDetail['service'],
+  technician: BookingDetail['technician'] = null,
 ): BookingDetail {
   const { address, ...summary } = toBookingSummary(row, service);
 
   return {
     ...summary,
+    technician,
     // Chi tiết thêm tọa độ đã lưu và phân rã giá G, F, D cùng giá add-on (luồng mục 3).
     addressSnapshot: { ...address, lat: row.lat, lng: row.lng },
     addOns: row.addOns.map(({ addOnId, price }) => ({ addOnId, price })),

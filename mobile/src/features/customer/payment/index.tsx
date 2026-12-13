@@ -2,6 +2,7 @@
 import { WalletCards } from 'lucide-react-native';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CustomerDebts } from './CustomerDebts';
 import { BookingChooser } from './BookingChooser';
 import { BookingPaymentView } from './BookingPaymentView';
 import { isBookingId } from './payment-state';
@@ -23,6 +24,7 @@ export default function PaymentScreen() {
             Thanh toán dịch vụ chăm sóc nhà
           </Text>
         </View>
+        <CustomerDebts />
         {isBookingId(bookingId) ? (
           <BookingPaymentView key={bookingId} bookingId={bookingId} onBack={clearBooking} />
         ) : (
