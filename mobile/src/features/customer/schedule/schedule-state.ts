@@ -1,0 +1,92 @@
+import {
+  type BookingDetail,
+  type BookingListResponse,
+  type BookingPayment,
+  type ListBookingsQuery,
+} from '@homecare/shared';
+
+export type ScheduleTab = ListBookingsQuery['tab'];
+
+export const scheduleTabs: { id: ScheduleTab; label: string }[] = [
+  { id: 'upcoming', label: 'Sắp tới' },
+  { id: 'active', label: 'Đang làm' },
+  { id: 'done', label: 'Đã xong' },
+  { id: 'cancelled', label: 'Đã hủy' },
+];
+
+// Chỉ đổi tab khi chọn tab KHÁC: màn hình xóa danh sách khi đổi tab và chỉ tải lại khi `tab` đổi,
+// nên bấm lại tab đang chọn sẽ để lại danh sách trống.
+export function shouldSwitchTab(current: ScheduleTab, selected: ScheduleTab) {
+  return current !== selected;
+}
+
+// Quyết định nút nào được hiện ở màn chi tiết. Đây chỉ là lọc giao diện, máy chủ vẫn kiểm lại mọi
+// điều kiện. `paymentMethod` là bắt buộc để nơi gọi không quên; chưa tải được thì truyền undefined.
+export function allowedActions(
+  booking: Pick<BookingDetail, 'status' | 'paymentStatus' | 'scheduledStart'>,
+  paymentMethod: BookingPayment['method'] | undefined,
+  now = Date.now(),
+) {
+  // Đổi lịch chỉ được khi KTV chưa xuất phát.
+  const canChange = booking.status === 'PENDING_DISPATCH' || booking.status === 'ASSIGNED';
+  return {
+    // Hủy được đến khi KTV bắt đầu làm; phí hủy (nếu có) do máy chủ tính.
+    cancel: canChange || booking.status === 'EN_ROUTE' || booking.status === 'ARRIVED',
+    // Đổi lịch phải cách giờ hẹn cũ ít nhất 2 giờ (luật hủy/đổi lịch).
+    reschedule: canChange && Date.parse(booking.scheduledStart) - now >= 2 * 60 * 60 * 1000,
+    // Chỉ theo dõi vị trí khi KTV đang trên đường.
+    tracking: booking.status === 'EN_ROUTE',
+    // Trả tiền sau khi làm xong và chưa thu.
+    payment: booking.status === 'WORK_DONE' && booking.paymentStatus === 'UNPAID',
+    // "Xác nhận hài lòng" giải ngân sớm khoản thu nhập đang giữ (EARNING). Đơn tiền mặt không có
+    // khoản này (KTV đã cầm tiền) nên máy chủ luôn trả EARNING_NOT_READY; chỉ đơn qua cổng mới hiện.
+    satisfaction:
+      booking.status === 'COMPLETED' &&
+      booking.paymentStatus === 'PAID' &&
+      paymentMethod === 'GATEWAY',
+  };
+}
+
+export function mergeBookingPage(
+  previous: BookingListResponse,
+  next: BookingListResponse,
+): BookingListResponse {
+  const seen = new Set(previous.items.map(({ id }) => id));
+  return {
+    items: [...previous.items, ...next.items.filter(({ id }) => !seen.has(id))],
+    nextCursor: next.nextCursor,
+  };
+}
+
+export interface ScheduleAttempt {
+  bookingId: string;
+  action: 'cancel' | 'reschedule' | 'satisfaction';
+  body: string;
+  key: string;
+}
+
+// Sinh/giữ Idempotency-Key cho hủy, đổi lịch và xác nhận hài lòng: gửi lại đúng yêu cầu cũ (cùng
+// lịch, cùng hành động, cùng nội dung) thì dùng lại key để máy chủ không thực hiện hai lần khi mạng
+// lỗi; đổi bất kỳ phần nào là yêu cầu mới nên cần key mới.
+export function nextScheduleAttempt(
+  prior: ScheduleAttempt | null,
+  bookingId: string,
+  action: ScheduleAttempt['action'],
+  body: string,
+  createKey: () => string,
+): ScheduleAttempt {
+  return prior?.bookingId === bookingId && prior.action === action && prior.body === body
+    ? prior
+    : { bookingId, action, body, key: createKey() };
+}
+
+export const statusLabels: Record<BookingDetail['status'], string> = {
+  PENDING_DISPATCH: 'Đang điều phối',
+  ASSIGNED: 'Đã có kỹ thuật viên',
+  EN_ROUTE: 'Kỹ thuật viên đang di chuyển',
+  ARRIVED: 'Kỹ thuật viên đã đến',
+  IN_PROGRESS: 'Đang thực hiện',
+  WORK_DONE: 'Chờ thanh toán',
+  COMPLETED: 'Hoàn tất',
+  CANCELLED: 'Đã hủy',
+};
