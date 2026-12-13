@@ -1,8 +1,8 @@
 ﻿import type { BookingDetail } from '@homecare/shared';
-import { router } from 'expo-router';
 import { CircleCheck, ReceiptText } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 import { BookingButton, BookingField, BookingNotice, BookingPanel } from './booking-controls';
+import { BookingDebtNotice } from './booking-debt-notice';
 import { formatBookingAddress, formatBookingAmount, formatBookingTime } from './booking-draft';
 import type { useBookingFlow } from './use-booking-flow';
 
@@ -85,13 +85,11 @@ export function BookingSummary({
             {!!quote.note && <Text className="text-sm leading-5 text-slate-300">{quote.note}</Text>}
           </View>
         )}
-        {error && <BookingNotice message={error} error />}
-        {flow.debtBlocked && (
-          <BookingButton
-            label="Trả nợ để đặt lịch"
-            onPress={() => router.push('/customer/payment')}
-            variant="secondary"
-          />
+        {/* Bị chặn vì nợ thì thay thông báo lỗi chung bằng thẻ có số nợ và nút trả (HC-106). */}
+        {flow.debtBlocked ? (
+          <BookingDebtNotice />
+        ) : (
+          error && <BookingNotice message={error} error />
         )}
         {canConfirm || retryBody ? (
           <>

@@ -2,7 +2,7 @@
  * Layer service HC-57: điều phối ghi, giữ và giải ngân thu nhập KTV theo ADR-0009 mục 3.
  * API và worker dùng chung Policy, Repository, audit và Transactional Outbox.
  */
-import { forwardRef, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   earningReleasedSchema,
   ErrorCode,
@@ -42,7 +42,7 @@ export class EarningService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerRepository,
-    @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
+    private readonly bookings: BookingQueryService,
     private readonly catalog: CatalogService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
@@ -119,6 +119,9 @@ export class EarningService {
     );
   }
 
+  // Ghi phần phí hủy muộn của KTV. Có tx khi hoàn phí hủy (RefundLedgerService) cần ghi bút toán gốc và
+  // thu hồi trong cùng transaction; không có tx thì tự mở (đường sự kiện của worker). sourceKey theo lịch
+  // giữ cho hai đường không ghi trùng.
   async recordCancellationFee(
     event: z.output<typeof paymentCancellationFeeConfirmedSchema>,
     tx?: DbClient,

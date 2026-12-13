@@ -1,6 +1,6 @@
 # HC-106 — Nợ của khách
 
-Khoản nợ được ghi bằng VND nguyên và chỉ được tất toán khi cổng thử gửi IPN hợp lệ. Khách có nợ `OPEN` không thể tạo lịch mới; `POST /api/v1/bookings` trả `409 CUSTOMER_DEBT_OVERDUE`.
+Khoản nợ được ghi bằng VND nguyên và chỉ được tất toán khi cổng thử gửi IPN hợp lệ. Khách có **bất kỳ** khoản nợ `OPEN` nào (tiền dịch vụ chưa thu được, phí hủy muộn hoặc khách vắng) không thể tạo lịch mới, không chờ quá hạn; `POST /api/v1/bookings` trả `409 CUSTOMER_DEBT_OVERDUE` (mã giữ nguyên tên cũ để không phá client). App hiện tổng nợ và nút **Trả ngay**.
 
 ## API
 
@@ -22,6 +22,12 @@ Body dùng schema strict. KTV khác và khách khác nhận `404 NOT_FOUND`; sai
 - IPN hợp lệ đánh dấu nợ `PAID` cùng transaction với payment. Nợ dịch vụ hoàn tất booking và phát `payment.succeeded`; phí hủy giữ booking `CANCELLED` và phát `payment.cancellation_fee_confirmed` để ghi có KTV. IPN lặp không phát lại sự kiện.
 - Khi đã báo nợ dịch vụ, KTV không thể mở thêm luồng thu tiền mặt cho lịch đó.
 - Khi tất toán, ghi `customer_debt.paid` đúng một lần trong cùng giao dịch. Nếu quản trị viên hoàn phí hủy và chọn thu hồi phần của kỹ thuật viên, tính theo tỷ lệ phí thực nhận. Khi sự kiện xác nhận phí chưa đến worker, ghi nhận phí gốc trước khi thu hồi. Không tính thu nhập dịch vụ cho lịch đã hủy.
+
+## Module và thứ tự khóa
+
+- Module `customer-debts` (gói 1) sở hữu bảng `customer_debts`: kiểm nợ, ghi nợ, đánh dấu đã trả, sự kiện `customer_debt.created` / `customer_debt.paid`. Module này không import `booking` hay `payments`.
+- `booking` gọi `customer-debts` để chặn đặt lịch và ghi phí hủy. `payments` gọi `booking` và `customer-debts` cho báo chưa thu được, checkout trả nợ và IPN.
+- Thứ tự khóa: booking → payment (hoặc khoản nợ) → khách. Khóa theo khách luôn xin sau cùng.
 
 ## Kiểm thử
 

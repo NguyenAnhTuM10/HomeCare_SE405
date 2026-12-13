@@ -33,7 +33,7 @@ import { PaymentIpnService } from '../service/payment-ipn.service';
 import { PaymentService } from '../service/payment.service';
 import { PayoutService } from '../service/payout.service';
 import { RefundService } from '../service/refund.service';
-import { CustomerDebtService } from '../service/customer-debt.service';
+import { DebtCollectionService } from '../service/debt-collection.service';
 import { TopUpService } from '../service/top-up.service';
 
 @ApiTags('payments')
@@ -46,7 +46,7 @@ export class PaymentsController {
     private readonly earnings: EarningService,
     private readonly refunds: RefundService,
     private readonly payouts: PayoutService,
-    private readonly debts: CustomerDebtService,
+    private readonly debts: DebtCollectionService,
     private readonly topUps: TopUpService,
   ) {}
 

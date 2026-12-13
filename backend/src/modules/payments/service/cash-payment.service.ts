@@ -3,7 +3,7 @@
  * PaymentsController và CashAutoConfirmProcessor gọi chung; booking giữ quyền đổi trạng thái lịch.
  */
 import { randomUUID } from 'node:crypto';
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   paymentCashCollectedSchema,
   paymentCashConfirmedSchema,
@@ -20,9 +20,9 @@ import {
   BookingTransitionService,
   type BookingCashPaymentContext,
 } from '../../booking';
+import { CustomerDebtService } from '../../customer-debts';
 import { toPaymentDetail } from '../mapper/payment.mapper';
 import { PaymentRepository } from '../repository/payment.repository';
-import { CustomerDebtRepository } from '../repository/customer-debt.repository';
 import { EarningService } from './earning.service';
 
 const CASH_AUTO_CONFIRM_HOURS = 24;
@@ -37,10 +37,9 @@ type CashAuditActor = CashConfirmationActor | { kind: 'TECHNICIAN'; id: string }
 export class CashPaymentService {
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
+    private readonly bookings: BookingQueryService,
     private readonly payments: PaymentRepository,
-    private readonly debts: CustomerDebtRepository,
-    @Inject(forwardRef(() => BookingTransitionService))
+    private readonly debts: CustomerDebtService,
     private readonly transitions: BookingTransitionService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
@@ -53,7 +52,8 @@ export class CashPaymentService {
       // [QUAN TRỌNG] PAY-6: chỉ KTV đang được gán mới có thể báo thu, kiểm ngay khi khóa booking.
       const booking = await this.bookings.getCashPaymentContext(bookingId, actor, tx);
       this.requirePayableTechnician(booking);
-      if (await this.debts.findByBookingKind(bookingId, 'UNPAID_SERVICE', tx)) {
+      // HC-106: đã báo "chưa thu được" thì khách trả qua cổng; không mở lại luồng tiền mặt cho lịch này.
+      if (await this.debts.findUnpaidService(bookingId, tx)) {
         throw AppException.conflict(
           'PAYMENT_NOT_ALLOWED',
           'Lịch đặt đã chuyển thành khoản nợ cần thanh toán qua cổng',

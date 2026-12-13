@@ -3,7 +3,7 @@
  * Điều phối CatalogService, Policy khung giờ, port địa chỉ, Repository, audit và outbox trong một giao dịch.
  */
 import { randomBytes } from 'node:crypto';
-import { forwardRef, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   bookingCreatedSchema,
   type BookingDetail,
@@ -14,7 +14,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
-import { PaymentService } from '../../payments';
+import { CustomerDebtService } from '../../customer-debts';
 import { OWNED_ADDRESS_PORT, type OwnedAddressPort } from '../client/owned-address.port';
 import { getBookingSchedule } from '../domain/booking-schedule.policy';
 import { toBookingDetail } from '../mapper/booking.mapper';
@@ -34,7 +34,7 @@ export class BookingCommandService {
     @Inject(OWNED_ADDRESS_PORT) private readonly addresses: OwnedAddressPort,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
-    @Inject(forwardRef(() => PaymentService)) private readonly payments: PaymentService,
+    private readonly customerDebts: CustomerDebtService,
   ) {}
 
   create(customerId: string, input: CreateBookingRequest): Promise<BookingDetail> {
@@ -60,9 +60,11 @@ export class BookingCommandService {
       const address = await this.addresses.getOwnedAddress(customerId, input.addressId);
       if (!address) throw AppException.notFound('Không tìm thấy địa chỉ');
 
-      // Serialize the debt check with debt creation and settlement only after the read-only
-      // quote/address checks, so concurrent bookings can reach the voucher reservation race.
-      if (await this.payments.hasOverdueDebt(customerId, tx)) {
+      // Luật chặn đặt lịch (PAY-3): còn bất kỳ khoản nợ OPEN nào, kể cả phí hủy muộn, thì từ chối.
+      // Hàm này khóa theo khách đến hết transaction để không lọt lịch mới khi nợ đang được ghi. Đặt sau
+      // các bước chỉ đọc (báo giá, địa chỉ) để hai lần đặt đồng thời vẫn tranh được lượt voucher.
+      // Lịch mới chưa có dòng booking/payment để khóa nên không phá thứ tự booking → payment → khách.
+      if (await this.customerDebts.hasOpenDebt(customerId, tx)) {
         throw AppException.conflict(
           'CUSTOMER_DEBT_OVERDUE',
           'Bạn cần thanh toán khoản nợ trước khi đặt lịch mới',

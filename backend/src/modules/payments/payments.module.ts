@@ -2,11 +2,12 @@
  * Cấu hình HC-36/HC-105/HC-57: API thanh toán và thu nhập, worker nghe sự kiện và chạy job nền.
  * AppModule và WorkerModule nạp qua index.ts để đăng ký đúng provider cho từng tiến trình.
  */
-import { forwardRef, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { AppConfig } from '../../common/config/app-config';
 import { QueueModule } from '../../infra/queue';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
+import { CustomerDebtsModule } from '../customer-debts';
 import { PaymentsController } from './controller/payments.controller';
 import { CashCollectedListener } from './listener/cash-collected.listener';
 import { EarningEventsListener } from './listener/earning-events.listener';
@@ -21,8 +22,7 @@ import { MockVnpayProvider } from './provider/mock-vnpay.provider';
 import { PAYMENT_PROVIDER } from './provider/payment-provider';
 import { LedgerRepository } from './repository/ledger.repository';
 import { PaymentRepository } from './repository/payment.repository';
-import { CustomerDebtRepository } from './repository/customer-debt.repository';
-import { CustomerDebtService } from './service/customer-debt.service';
+import { DebtCollectionService } from './service/debt-collection.service';
 import { RefundRepository } from './repository/refund.repository';
 import { CashPaymentService } from './service/cash-payment.service';
 import { EarningService } from './service/earning.service';
@@ -37,9 +37,9 @@ import { TopUpService } from './service/top-up.service';
 import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstrap.service';
 
 @Module({
-  imports: [forwardRef(() => BookingModule), CatalogModule],
+  imports: [BookingModule, CatalogModule, CustomerDebtsModule],
   controllers: [PaymentsController],
-  exports: [RefundService, PaymentService, CustomerDebtService],
+  exports: [RefundService],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,
@@ -47,8 +47,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     TopUpService,
     EarningService,
     PaymentRepository,
-    CustomerDebtRepository,
-    CustomerDebtService,
+    DebtCollectionService,
     PaymentService,
     RefundService,
     RefundLedgerService,
@@ -73,15 +72,15 @@ export class PaymentsModule {}
 // HC-105/HC-57: worker dùng service chung với API; HC-86 giao queue riêng cho mỗi processor.
 @Module({
   imports: [
-    forwardRef(() => BookingModule),
+    BookingModule,
     CatalogModule,
+    CustomerDebtsModule,
     QueueModule.registerQueue({ name: PAYMENT_EXPIRY.queueName }),
     QueueModule.registerQueue({ name: CASH_AUTO_CONFIRM.queueName }),
     QueueModule.registerQueue({ name: EARNING_RELEASE.queueName }),
   ],
   providers: [
     PaymentRepository,
-    CustomerDebtRepository,
     PaymentCreatedListener,
     PaymentExpiryService,
     PaymentExpiryProcessor,

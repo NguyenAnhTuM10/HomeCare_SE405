@@ -248,6 +248,8 @@ export function useBookingFlow(initialDomain: BookingDomain) {
 
   function clearPriceAfterRejection(cause: unknown) {
     if (!(cause instanceof ApiError)) return;
+    // Máy chủ chặn đặt lịch khi còn bất kỳ khoản nợ nào: bật thẻ công nợ và bỏ lần gửi cũ, để lần đặt
+    // sau khi trả nợ dùng Idempotency-Key mới chứ không nhận lại câu từ chối cũ.
     if (cause.code === 'CUSTOMER_DEBT_OVERDUE') {
       setDebtBlocked(true);
       lastAttempt.current = null;

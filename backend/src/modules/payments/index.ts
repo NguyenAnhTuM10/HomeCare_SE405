@@ -4,5 +4,3 @@
  */
 export { PaymentsModule, PaymentsWorkerModule } from './payments.module';
 export { RefundService, type RefundInput } from './service/refund.service';
-export { PaymentService, PaymentService as PaymentsService } from './service/payment.service';
-export { CustomerDebtService } from './service/customer-debt.service';

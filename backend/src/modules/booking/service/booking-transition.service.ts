@@ -4,7 +4,7 @@
  * rồi repository, audit, outbox. Luồng một chiều: caller -> service -> domain/repository.
  */
 import type { Booking, Prisma } from '../../../generated/prisma/client';
-import { forwardRef, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   bookingCancellationFeeAssessedSchema,
   bookingCancellationResultSchema,
@@ -21,7 +21,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
-import { CustomerDebtService } from '../../payments';
+import { CustomerDebtService } from '../../customer-debts';
 import {
   cancellationFee,
   hasTwoHoursRemaining,
@@ -49,7 +49,6 @@ export class BookingTransitionService {
     private readonly outbox: OutboxService,
     private readonly catalog: CatalogService,
     private readonly config: AppConfig,
-    @Inject(forwardRef(() => CustomerDebtService))
     private readonly customerDebts: CustomerDebtService,
   ) {}
 
@@ -364,6 +363,8 @@ export class BookingTransitionService {
           reasonCode: ctx.cancelReasonCode,
           assessedAt: now.toISOString(),
         });
+        // HC-106: phí hủy muộn thành nợ của khách ngay trong transaction hủy, gọi đồng bộ để không
+        // có khe hở đặt lịch mới. Booking đã cập nhật ở trên nên khóa khách xin sau khóa booking.
         await this.customerDebts.assessCancellationFee(payload, tx);
         await this.outbox.enqueue(tx, {
           type: 'booking.cancellation_fee_assessed',

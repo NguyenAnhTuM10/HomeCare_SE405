@@ -43,6 +43,27 @@ export class PaymentRepository {
     });
   }
 
+  // Lượt qua cổng còn hạn của một khoản nợ: khách bấm trả lại nhiều lần vẫn dùng một phiên.
+  findActiveDebtGateway(debtId: string, now: Date, tx: DbClient) {
+    return tx.payment.findFirst({
+      where: { debtId, method: 'GATEWAY', status: 'PENDING', expiresAt: { gt: now } },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // HC-106: lịch đang có khoản thu chờ xử lý (tiền mặt chờ xác nhận hoặc cổng còn hạn).
+  async findBookingIdsAwaitingPayment(bookingIds: string[], now: Date): Promise<Set<string>> {
+    const rows = await this.prisma.payment.findMany({
+      where: {
+        bookingId: { in: bookingIds },
+        status: 'PENDING',
+        OR: [{ method: 'CASH' }, { method: 'GATEWAY', expiresAt: { gt: now } }],
+      },
+      select: { bookingId: true },
+    });
+    return new Set(rows.map(({ bookingId }) => bookingId));
+  }
+
   // PAY-6: giữ cả kết quả cuối để yêu cầu lặp trả lại quyết định đã lưu dù dùng key mới.
   findLatestCash(bookingId: string, tx: DbClient) {
     return tx.payment.findFirst({

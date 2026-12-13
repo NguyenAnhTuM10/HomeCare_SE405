@@ -1,11 +1,11 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../../common/audit/audit.service';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import type { Payment, Refund } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
+import { CustomerDebtService } from '../../customer-debts';
 import { technicianRefundShare } from '../domain/refund.policy';
 import { LedgerRepository } from '../repository/ledger.repository';
-import { CustomerDebtRepository } from '../repository/customer-debt.repository';
 import { EarningService } from './earning.service';
 import { DispatchLimitService } from './dispatch-limit.service';
 
@@ -13,9 +13,9 @@ import { DispatchLimitService } from './dispatch-limit.service';
 export class RefundLedgerService {
   constructor(
     private readonly ledger: LedgerRepository,
-    private readonly debts: CustomerDebtRepository,
+    private readonly debts: CustomerDebtService,
     private readonly earnings: EarningService,
-    @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
+    private readonly bookings: BookingQueryService,
     private readonly audit: AuditService,
     private readonly dispatchLimit: DispatchLimitService,
   ) {}
@@ -41,7 +41,10 @@ export class RefundLedgerService {
       paidAt: paidAt.toISOString(),
       amount: payment.amount,
     };
-    const debt = payment.debtId ? await this.debts.findById(payment.debtId, tx) : null;
+    // HC-106: hoàn phí hủy muộn. Tiền này không phải thu nhập dịch vụ nên phần thu hồi của KTV tính trên
+    // bút toán phí hủy. Hoàn có thể tới trước khi worker ghi có: khi đó ghi bút toán gốc trước (theo
+    // sourceKey nên không trùng) rồi mới thu hồi, để sổ cái không âm vô cớ. Không chia phí thì dừng.
+    const debt = payment.debtId ? await this.debts.getById(payment.debtId, tx) : null;
     let earning;
     if (debt?.kind === 'LATE_CANCELLATION') {
       if (!debt.technicianId || !debt.technicianShare) return;

@@ -2,7 +2,7 @@
 
 ## Luồng khách hàng
 
-Khi máy chủ từ chối tạo lịch với `CUSTOMER_DEBT_OVERDUE`, giữ thông tin đã điền và dẫn đến tab Thanh toán. Không tự tạo lại đơn sau khi trả nợ. Khách kiểm tra báo giá và xác nhận lại.
+Khi máy chủ từ chối tạo lịch với `CUSTOMER_DEBT_OVERDUE`, giữ thông tin đã điền, hiện tổng nợ và nút **Trả ngay** dẫn đến tab Thanh toán. Không tự tạo lại đơn sau khi trả nợ. Khách kiểm tra báo giá và xác nhận lại.
 
 - `GET /payments/debts/me` trả các khoản đang mở của chính khách, gồm tiền dịch vụ, phí hủy muộn hoặc vắng mặt.
 - Với từng khoản, `POST /payments/debts/:id/checkout` gửi `{ returnTo: 'MOBILE' }`. Đọc lại `GET /payments/:id` trước khi mở cổng.

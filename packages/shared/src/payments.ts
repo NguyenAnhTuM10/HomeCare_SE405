@@ -48,6 +48,25 @@ export const createDebtCheckoutSchema = z
 
 export type CustomerDebtKind = 'UNPAID_SERVICE' | 'LATE_CANCELLATION';
 export type CustomerDebtStatus = 'OPEN' | 'PAID';
+// HC-106: payload sự kiện outbox của sổ nợ khách.
+export const customerDebtCreatedSchema = z
+  .object({
+    debtId: z.uuid(),
+    bookingId: z.uuid(),
+    customerId: z.uuid(),
+    kind: z.enum(['UNPAID_SERVICE', 'LATE_CANCELLATION']),
+    amount: z.number().int().positive(),
+  })
+  .strict();
+export const customerDebtPaidSchema = z
+  .object({
+    debtId: z.uuid(),
+    bookingId: z.uuid(),
+    paymentId: z.uuid(),
+    paidAt: z.iso.datetime(),
+  })
+  .strict();
+
 export interface CustomerDebtDetail {
   id: string;
   bookingId: string;

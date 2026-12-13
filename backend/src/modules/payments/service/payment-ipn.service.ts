@@ -2,7 +2,7 @@
  * Layer service HC-36: xử lý callback server-to-server từ PaymentsController.
  * Gọi Strategy xác thực, policy IPN, Repository và BookingTransitionService trong luồng ghi.
  */
-import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   paymentSucceededSchema,
   VNP_IPN_RESPONSE_CODE,
@@ -19,7 +19,7 @@ import { BookingQueryService, BookingTransitionService } from '../../booking';
 import { decideIpn } from '../domain/payment-ipn';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-provider';
 import { PaymentRepository } from '../repository/payment.repository';
-import { CustomerDebtService } from './customer-debt.service';
+import { DebtCollectionService } from './debt-collection.service';
 import type { Payment } from '../../../generated/prisma/client';
 import { TopUpService } from './top-up.service';
 
@@ -38,12 +38,11 @@ export class PaymentIpnService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly payments: PaymentRepository,
-    @Inject(forwardRef(() => BookingQueryService)) private readonly bookings: BookingQueryService,
-    @Inject(forwardRef(() => BookingTransitionService))
+    private readonly bookings: BookingQueryService,
     private readonly transitions: BookingTransitionService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
-    private readonly debts: CustomerDebtService,
+    private readonly debts: DebtCollectionService,
     private readonly topUps: TopUpService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
@@ -85,7 +84,8 @@ export class PaymentIpnService {
           tx,
         );
         if (succeeded) {
-          if (!payment.debtId || (await this.debts.isServiceDebt(payment.debtId, tx))) {
+          // Phí hủy muộn chỉ tất toán nợ, lịch giữ CANCELLED; các khoản còn lại hoàn tất lịch.
+          if (await this.debts.completesBooking(payment, tx)) {
             await this.confirmBooking(payment, now, tx);
           } else {
             await this.audit.record(
