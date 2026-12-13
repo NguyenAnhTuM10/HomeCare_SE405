@@ -53,19 +53,20 @@ sequenceDiagram
 
 ## 4. API (hợp đồng)
 
-| Method | Path                           | Vai trò                                    | Request                       | Response              | Lỗi (`code`)                                                      |
-| ------ | ------------------------------ | ------------------------------------------ | ----------------------------- | --------------------- | ----------------------------------------------------------------- |
-| POST   | /api/v1/auth/register          | public, 5 lần/phút/IP                      | `registerSchema`              | `AuthResponse` 201    | `AUTH_EMAIL_TAKEN`, `VALIDATION_FAILED`                           |
-| POST   | /api/v1/auth/login             | public, 10 lần/phút/IP                     | `loginSchema`                 | `AuthResponse`        | `AUTH_INVALID_CREDENTIALS`, `AUTH_ACCOUNT_LOCKED`, `RATE_LIMITED` |
-| POST   | /api/v1/auth/refresh           | public (cookie / body mobile), 30 lần/phút | `refreshSchema`               | `AuthResponse`        | `AUTH_REFRESH_INVALID`, `AUTH_REFRESH_REUSED`                     |
-| POST   | /api/v1/auth/logout            | mọi vai trò                                | –                             | 204                   | `UNAUTHENTICATED`                                                 |
-| POST   | /api/v1/auth/logout-all        | mọi vai trò                                | –                             | 204                   | `UNAUTHENTICATED`                                                 |
-| GET    | /api/v1/auth/me                | mọi vai trò                                | –                             | `AuthUser`            | `UNAUTHENTICATED`                                                 |
-| GET    | /api/v1/admin/users            | ADMIN                                      | `role,status,q,page,pageSize` | `Page<AdminUserView>` | `FORBIDDEN`                                                       |
-| PATCH  | /api/v1/admin/users/:id/status | ADMIN                                      | `{status, reason}`            | `AdminUserView`       | `NOT_FOUND`, `FORBIDDEN` (tự khóa mình)                           |
-| POST   | /api/v1/auth/forgot-password   | public, 5 lần/phút/IP                      | `forgotPasswordSchema`        | 202                   | chỉ `VALIDATION_FAILED` (không lộ email có tồn tại)               |
-| POST   | /api/v1/auth/reset-password    | public, 10 lần/phút/IP                     | `resetPasswordSchema`         | 204                   | `AUTH_RESET_TOKEN_INVALID`, `VALIDATION_FAILED`                   |
-| POST   | /api/v1/auth/change-password   | mọi vai trò, 10 lần/phút/IP                | `changePasswordSchema`        | 204                   | `UNAUTHENTICATED`, `AUTH_CURRENT_PASSWORD_INVALID`                |
+| Method | Path                                     | Vai trò                                    | Request                           | Response               | Lỗi (`code`)                                                      |
+| ------ | ---------------------------------------- | ------------------------------------------ | --------------------------------- | ---------------------- | ----------------------------------------------------------------- |
+| POST   | /api/v1/auth/register                    | public, 5 lần/phút/IP                      | `registerSchema`                  | `AuthResponse` 201     | `AUTH_EMAIL_TAKEN`, `VALIDATION_FAILED`                           |
+| POST   | /api/v1/auth/login                       | public, 10 lần/phút/IP                     | `loginSchema`                     | `AuthResponse`         | `AUTH_INVALID_CREDENTIALS`, `AUTH_ACCOUNT_LOCKED`, `RATE_LIMITED` |
+| POST   | /api/v1/auth/refresh                     | public (cookie / body mobile), 30 lần/phút | `refreshSchema`                   | `AuthResponse`         | `AUTH_REFRESH_INVALID`, `AUTH_REFRESH_REUSED`                     |
+| POST   | /api/v1/auth/logout                      | mọi vai trò                                | –                                 | 204                    | `UNAUTHENTICATED`                                                 |
+| POST   | /api/v1/auth/logout-all                  | mọi vai trò                                | –                                 | 204                    | `UNAUTHENTICATED`                                                 |
+| GET    | /api/v1/auth/me                          | mọi vai trò                                | –                                 | `AuthUser`             | `UNAUTHENTICATED`                                                 |
+| GET    | /api/v1/admin/users                      | ADMIN                                      | `role,status,q,page,pageSize`     | `Page<AdminUserView>`  | `FORBIDDEN`                                                       |
+| PATCH  | /api/v1/admin/users/:id/status           | ADMIN                                      | `{status, reason}`                | `AdminUserView`        | `NOT_FOUND`, `FORBIDDEN` (tự khóa mình)                           |
+| POST   | /api/v1/auth/forgot-password             | public, 5 lần/phút/IP                      | `forgotPasswordSchema`            | 202                    | chỉ `VALIDATION_FAILED` (không lộ email có tồn tại)               |
+| POST   | /api/v1/auth/reset-password              | public, 10 lần/phút/IP                     | `resetPasswordSchema`             | 204                    | `AUTH_RESET_TOKEN_INVALID`, `VALIDATION_FAILED`                   |
+| POST   | /api/v1/auth/change-password             | mọi vai trò, 10 lần/phút/IP                | `changePasswordSchema`            | 204                    | `UNAUTHENTICATED`, `AUTH_CURRENT_PASSWORD_INVALID`                |
+| POST   | /api/v1/admin/users/:id/login-lock/clear | ADMIN                                      | `clearLoginLockSchema` `{reason}` | `ClearLoginLockResult` | `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_FAILED`                     |
 
 Mọi lỗi có cùng dạng `{ code, message, requestId }`, `message` là câu tiếng Việt cho người dùng; client rẽ nhánh theo `code`. Lỗi do framework sinh ra (sai đường dẫn, JSON hỏng, sai method…) cũng trả câu tiếng Việt chung, **không lộ đường dẫn hay chi tiết nội bộ**. Xem Swagger: `http://localhost:4000/api/docs`.
 
@@ -80,7 +81,7 @@ Mọi lỗi có cùng dạng `{ code, message, requestId }`, `message` là câu 
 | `refresh_tokens`        | chỉ lưu SHA-256 của token; `used_at` đánh dấu đã xoay vòng                                                     |
 | `password_reset_tokens` | link quên mật khẩu (HC-22): chỉ lưu SHA-256, `expires_at`, `used_at` — dùng một lần                            |
 
-Redis: `auth:revoked-sid:<sid>` (session đã thu hồi, sống bằng thời hạn access token), bộ đếm đăng nhập sai theo định danh (15 phút), bộ đếm rate limit của Throttler (dùng chung giữa các replica).
+Redis: `auth:revoked-sid:<sid>` (session đã thu hồi, sống bằng thời hạn access token), bộ đếm đăng nhập sai theo **(định danh, IP)** là hash `auth:login-fail:id:<định danh>` (field = IP) và theo IP `auth:login-fail:ip:<ip>` (15 phút), bộ đếm rate limit của Throttler (dùng chung giữa các replica). Chi tiết: [identity-login-lockout.md](identity-login-lockout.md).
 
 Cấu hình: `JWT_ACCESS_TTL_SECONDS` (mặc định 900), `REFRESH_TOKEN_TTL_DAYS` (mặc định 14). Production từ chối khởi động nếu dùng secret mặc định của môi trường dev.
 
@@ -89,7 +90,7 @@ Cấu hình: `JWT_ACCESS_TTL_SECONDS` (mặc định 900), `REFRESH_TOKEN_TTL_DA
 - **Tự đăng ký luôn là `CUSTOMER`.** Schema `.strict()`: gửi thêm field lạ (ví dụ `role: "ADMIN"`) → 400.
 - **Mật khẩu:** tối thiểu 8 ký tự, có chữ cái và chữ số (bản cũ chấp nhận 6 ký tự; giao diện giữ nguyên, server báo lỗi bằng tiếng Việt).
 - **Chuẩn hóa định danh:** NFKC + bỏ khoảng trắng; có `@` thì chữ thường (email), không có thì chữ hoa (mã KTV, `tech-088` → `TECH-088`). Cùng một chuỗi đã chuẩn hóa dùng cho **cả** tìm tài khoản **và** bộ đếm khóa tạm, nên không thể né khóa bằng cách đổi hoa/thường hay dùng ký tự Unicode trông giống nhau.
-- **Khóa tạm:** sai 5 lần / 15 phút / định danh → `RATE_LIMITED` (429), từ chối kể cả khi nhập đúng mật khẩu. Thêm rate limit theo IP ở Nginx (30 request/giây) và ở từng route API (bảng mục 4).
+- **Khóa tạm:** sai 5 lần / 15 phút / **cặp (định danh, IP)** → `RATE_LIMITED` (429), từ chối kể cả khi nhập đúng mật khẩu; IP sai 20 lần / 15 phút bị khóa cả IP. Vì đếm theo cặp, kẻ tấn công ở IP khác **không** khóa được chủ tài khoản. Admin gỡ được bằng `POST /admin/users/:id/login-lock/clear` hoặc bằng "Mở khóa" (`status → ACTIVE`), có audit + outbox. Thêm rate limit theo IP ở Nginx (30 request/giây) và ở từng route API (bảng mục 4).
 - **Khóa bởi admin:** tài khoản `LOCKED` đăng nhập → `AUTH_ACCOUNT_LOCKED` (403).
 - **Không tiết lộ tài khoản có tồn tại hay không:** sai email và sai mật khẩu trả cùng một lỗi.
 - **Refresh token xoay vòng:** mỗi lần dùng cấp token mới; dùng lại token cũ = dấu hiệu bị đánh cắp → thu hồi cả session, cả hai bên phải đăng nhập lại.
@@ -104,8 +105,8 @@ Cấu hình: `JWT_ACCESS_TTL_SECONDS` (mặc định 900), `REFRESH_TOKEN_TTL_DA
 
 ## 8. Kiểm thử
 
-- **Unit (17):** `auth.service.spec.ts` (chuẩn hóa định danh, khóa tạm dùng chung một key), `password.service.spec.ts`, `token.service.spec.ts`, `roles.guard.spec.ts`, `common/config/env.schema.spec.ts`.
-- **E2E (14), `backend/test/auth.e2e-spec.ts`** trên Postgres + Redis thật:
+- **Unit:** `auth.service.spec.ts` (chuẩn hóa định danh, khóa tạm dùng chung một key), `login-throttle.service.spec.ts` (khóa theo cặp, theo IP, gỡ khóa), `password.service.spec.ts`, `token.service.spec.ts`, `roles.guard.spec.ts`, `common/config/env.schema.spec.ts`.
+- **E2E (17), `backend/test/auth.e2e-spec.ts`** trên Postgres + Redis thật (đặt `X-Forwarded-For` để đóng vai khách từ nhiều IP):
   1. Health `live` / `ready` cho load balancer.
   2. Header bảo mật, có Content-Security-Policy.
   3. Truy cập không token → 401 với dạng lỗi chung.
@@ -114,7 +115,8 @@ Cấu hình: `JWT_ACCESS_TTL_SECONDS` (mặc định 900), `REFRESH_TOKEN_TTL_DA
   6. Web chỉ nhận refresh token qua cookie httpOnly SameSite=Strict.
   7. Email trùng bị từ chối.
   8. Field lạ bị từ chối (không tự nâng lên ADMIN).
-  9. Khóa tạm sau 5 lần sai, kể cả khi nhập đúng mật khẩu.
+  9. Khóa tạm theo cặp sau 5 lần sai, kể cả khi nhập đúng mật khẩu; IP khác vẫn đăng nhập được.
+     9b. Admin gỡ khóa tạm (audit + outbox), "Mở khóa" cũng gỡ khóa tạm; khách hàng gọi route gỡ khóa → 403.
   10. Xoay vòng refresh token; dùng lại token cũ → session bị hủy.
   11. Đăng xuất thu hồi access token ngay (qua Redis, mọi replica).
   12. Khách hàng không vào được route admin.

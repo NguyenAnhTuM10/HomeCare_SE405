@@ -9,10 +9,15 @@ on:
   push:
     branches: [main, dev]
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Build images and deploy the selected dev or main commit
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -82,6 +87,11 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Start MinIO for e2e
+        run: |
+          docker compose -f infra/docker-compose.yml build minio-init
+          docker compose -f infra/docker-compose.yml up -d --no-build minio-init
+          docker compose -f infra/docker-compose.yml wait minio-init
       # Fail here with a clear message instead of letting the mail e2e time out on a dead mailbox.
       - name: Wait for Mailpit
         run: |
@@ -101,11 +111,28 @@ jobs:
       - run: pnpm test:e2e
       - run: pnpm build
 
+  mobile:
+    name: Mobile · Lint · Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @homecare/mobile lint
+      - run: pnpm --filter @homecare/mobile typecheck
+
   images:
     name: Build & push Docker images
     needs: quality
     # dev -> images for staging, main -> images for production
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    if: >-
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)) &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -149,3 +176,16 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    needs: [images, mobile]
+    # The new staging flag keeps the legacy workflow on main disabled until the first release.
+    if: >-
+      (github.ref == 'refs/heads/dev' && vars.STAGING_HTTPS_DEPLOY_ENABLED == 'true') ||
+      (github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true')
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/cd.yml
+    # Không có dòng này, cd.yml nhận chuỗi rỗng cho mọi secret, kể cả secret của environment staging.
+    secrets: inherit

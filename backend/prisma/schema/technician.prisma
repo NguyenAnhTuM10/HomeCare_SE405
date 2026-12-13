@@ -20,6 +20,9 @@ model TechnicianProfile {
   reports         JobReport[]
   dispatchHistory TechnicianDispatchHistory[]
 
+  // HC-57: chiều ngược của khóa ngoại sổ cái; giữ hồ sơ còn bút toán để đối soát.
+  ledgerEntries TechnicianLedgerEntry[]
+
   @@map("technician_profiles")
 }
 

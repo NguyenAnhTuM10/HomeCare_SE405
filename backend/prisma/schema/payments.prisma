@@ -1,4 +1,4 @@
-// Module: payments — owner TV3
+// Module payments (gói 1): giao dịch, hoàn tiền và sổ cái KTV.
 // ADR-0009 mục 2: server lấy tiền từ Booking.total. IPN hợp lệ xác nhận cổng, PAY-6 xác nhận tiền mặt.
 
 enum PaymentStatus {
@@ -13,6 +13,8 @@ enum PaymentStatus {
 model Payment {
   id             String        @id @default(uuid(7)) @db.Uuid
   bookingId      String        @map("booking_id") @db.Uuid
+  // Lượt trả nợ (HC-106) trỏ tới khoản nợ của module customer-debts; null là trả tiền lịch thường.
+  debtId         String?       @map("debt_id") @db.Uuid
   amount         Int
   currency       String        @default("VND")
   method         PaymentMethod
@@ -33,8 +35,10 @@ model Payment {
   booking Booking        @relation(fields: [bookingId], references: [id])
   events  PaymentEvent[]
   refunds Refund[]
+  debt    CustomerDebt? @relation(fields: [debtId], references: [id])
 
   @@index([bookingId])
+  @@index([debtId])
   @@index([status, expiresAt])
   @@map("payments")
 }
@@ -62,15 +66,107 @@ enum RefundStatus {
 }
 
 model Refund {
-  id        String       @id @default(uuid(7)) @db.Uuid
-  paymentId String       @map("payment_id") @db.Uuid
-  amount    Int
-  reason    String
-  status    RefundStatus @default(PENDING)
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                String       @id @default(uuid(7)) @db.Uuid
+  paymentId         String       @map("payment_id") @db.Uuid
+  amount            Int
+  reason            String
+  status            RefundStatus @default(PENDING)
+  actorId           String?      @map("actor_id") @db.Uuid
+  idempotencyKey    String?      @map("idempotency_key") @db.VarChar(128)
+  disputeId         String?      @unique @map("dispute_id") @db.Uuid
+  recoverTechnician Boolean      @default(false) @map("recover_technician")
+  providerRefundRef String?      @map("provider_refund_ref")
+  voucherCode       String?      @map("voucher_code")
+  succeededAt       DateTime?    @map("succeeded_at") @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   payment Payment @relation(fields: [paymentId], references: [id])
 
+  @@unique([paymentId, actorId, idempotencyKey])
   @@index([paymentId])
   @@map("refunds")
+}
+
+// ADR-0009 mục 3: payments sở hữu sổ cái KTV.
+enum LedgerEntryKind {
+  EARNING
+  REFUND_RECOVERY
+  CASH_SETTLEMENT
+  CANCELLATION_FEE
+  PAYOUT
+  TOP_UP
+}
+
+enum TopUpStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+model TechnicianTopUp {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  technicianId  String      @map("technician_id") @db.Uuid
+  amount        Int
+  provider      String
+  status        TopUpStatus @default(PENDING)
+  txnRef        String      @unique @map("txn_ref")
+  providerTxnNo String?     @unique @map("provider_txn_no")
+  paidAt        DateTime?   @map("paid_at") @db.Timestamptz(3)
+  expiresAt     DateTime    @map("expires_at") @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([technicianId, createdAt])
+  @@index([status, expiresAt])
+  @@map("technician_top_ups")
+}
+
+model TechnicianDispatchLimit {
+  technicianId String   @id @map("technician_id") @db.Uuid
+  suspended    Boolean  @default(false)
+  version      Int      @default(0)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("technician_dispatch_limits")
+}
+
+enum LedgerEntryStatus {
+  PENDING
+  AVAILABLE
+  HELD
+}
+
+/// Job và sự kiện chỉ đổi trạng thái và mốc giải ngân sau khi thêm bút toán.
+model TechnicianLedgerEntry {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  technicianId   String            @map("technician_id") @db.Uuid
+  bookingId      String?           @map("booking_id") @db.Uuid
+  paymentId      String?           @map("payment_id") @db.Uuid
+  kind           LedgerEntryKind
+  amount         Int
+  originalAmount Int?              @map("original_amount")
+  status         LedgerEntryStatus @default(PENDING)
+  availableAt    DateTime          @map("available_at") @db.Timestamptz(3)
+  releasedAt     DateTime?         @map("released_at") @db.Timestamptz(3)
+  sourceKey      String            @unique @map("source_key")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  technician TechnicianProfile @relation(fields: [technicianId], references: [userId], onDelete: Restrict)
+
+  @@index([technicianId, status])
+  @@index([bookingId])
+  @@map("technician_ledger_entries")
+}
+
+/// HC-57: lưu trạng thái khiếu nại từ Outbox, kể cả khi chưa có bút toán hoặc sự kiện mở đến trễ.
+model TechnicianEarningDispute {
+  disputeId  String    @id @map("dispute_id") @db.Uuid
+  bookingId  String    @map("booking_id") @db.Uuid
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
+
+  @@index([bookingId, resolvedAt])
+  @@map("technician_earning_disputes")
 }

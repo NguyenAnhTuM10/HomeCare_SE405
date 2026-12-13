@@ -3,7 +3,7 @@
  * Tách khỏi BookingTransitionService (chỉ lo đổi trạng thái) và BookingCommandService (tạo) để mỗi service một việc.
  * Ai gọi: BookingController (danh sách và chi tiết của khách, HC-33); technician/dispatch (HC-35) đọc ngữ cảnh trước khi chuyển
  * trạng thái trong CÙNG transaction; support (HC-45: chat); technician availability (HC-31) đọc lịch bận của KTV.
- * HC-36/HC-105: payments đọc tổng, chính chủ và KTV được gán qua khóa dòng booking.
+ * HC-36/HC-105: payments đọc tổng, chính chủ và KTV được gán qua khóa dòng booking; HC-57 đọc G để ghi sổ.
  * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết).
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -19,6 +19,7 @@ import {
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
+import { UserDirectoryService } from '../../identity';
 import { toBookingDetail, toBookingListItem } from '../mapper/booking.mapper';
 import {
   BookingRepository,
@@ -55,6 +56,7 @@ export class BookingQueryService {
   constructor(
     private readonly bookings: BookingRepository,
     private readonly catalog: CatalogService,
+    private readonly users: UserDirectoryService,
   ) {}
 
   // [QUAN TRỌNG] PAY-7: lấy tổng từ booking đã chốt. Với tx của lệnh tạo, khóa dòng
@@ -65,6 +67,32 @@ export class BookingQueryService {
     const booking = await this.bookings.findOwnedPaymentContext(bookingId, customerId, tx);
     if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
     return booking;
+  }
+
+  async getUncollectedContext(bookingId: string, technicianId: string, tx: DbClient) {
+    await this.bookings.lockById(bookingId, tx);
+    const booking = await this.bookings.findUncollectedById(bookingId, technicianId, tx);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch chưa thu tiền');
+    return {
+      bookingId: booking.id,
+      code: booking.code,
+      customerId: booking.customerId,
+      technicianId: booking.technicianId!,
+      total: booking.total,
+      workDoneAt: booking.statusHistory[0]?.createdAt ?? null,
+    };
+  }
+
+  async listUncollectedForTechnician(technicianId: string, cutoff: Date) {
+    const rows = await this.bookings.listUncollectedForTechnician(technicianId, cutoff);
+    return rows
+      .filter((row) => row.statusHistory[0])
+      .map((row) => ({
+        bookingId: row.id,
+        code: row.code,
+        total: row.total,
+        workDoneAt: row.statusHistory[0]!.createdAt,
+      }));
   }
 
   // [QUAN TRỌNG] CLAUDE.md quy tắc 1 và 3: API chỉ thấy lịch thuộc người gọi;
@@ -82,6 +110,13 @@ export class BookingQueryService {
   // HC-36: đọc chi tiết payment chỉ cần xác minh quyền, không cần lấy giá hoặc khóa booking.
   async isOwnedByCustomer(bookingId: string, customerId: string): Promise<boolean> {
     return (await this.bookings.findOwnedPaymentContext(bookingId, customerId)) !== null;
+  }
+
+  // HC-57: worker nhận payment.succeeded đã commit và đọc G qua cổng công khai của booking (quy tắc 1).
+  async getEarningContext(bookingId: string, tx?: DbClient) {
+    const booking = await this.bookings.findEarningContext(bookingId, tx);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return { technicianId: booking.technicianId, serviceAmount: booking.subtotal };
   }
 
   async listOwned(customerId: string, query: ListBookingsQuery): Promise<BookingListResponse> {
@@ -128,7 +163,15 @@ export class BookingQueryService {
     if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
 
     // CLAUDE.md quy tắc 1: đọc tên và nhóm dịch vụ qua catalog, kể cả khi dịch vụ đã tắt bán.
-    return toBookingDetail(row, await this.catalog.getServiceSummary(row.serviceId));
+    const [service, contact] = await Promise.all([
+      this.catalog.getServiceSummary(row.serviceId),
+      row.technicianId ? this.users.getContact(row.technicianId) : Promise.resolve(null),
+    ]);
+    return toBookingDetail(
+      row,
+      service,
+      row.technicianId && contact ? { id: row.technicianId, name: contact.fullName } : null,
+    );
   }
 
   async findTechnicianIdsWithOverlappingBookings(

@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  ApiError,
   onSessionChange,
   refreshSession,
   signIn as apiSignIn,
@@ -56,12 +55,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = useCallback(async (input: LoginInput, options?: { persist?: boolean }) => {
+    // apiSignIn rejects admin accounts before storing anything (see lib/api-client.ts).
     const next = await apiSignIn(input, options);
-    if (next.role === 'ADMIN') {
-      // Do not leave an admin session on a device: revoke it and point at the web console.
-      await apiSignOut();
-      throw new ApiError(403, 'FORBIDDEN', 'Tài khoản quản trị chỉ dùng trên trang quản trị web.');
-    }
     setUser(next);
     setStatus('authenticated');
     return next;

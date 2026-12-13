@@ -26,7 +26,7 @@ Khách tạo booking ở PENDING_DISPATCH. KTV nhận, đi, đến, làm, báo x
 | GET    | `/bookings`     | `CUSTOMER` | Query `listBookingsQuerySchema` strict gồm `tab?` mặc định `upcoming`, `limit?` số nguyên 1–50 mặc định 25, `cursor?` UUID.                                                                                                 | 200 `BookingListResponse` |
 | GET    | `/bookings/:id` | `CUSTOMER` | `id` UUID trên path.                                                                                                                                                                                                        | 200 `BookingDetail`       |
 
-`BookingDetail` gồm `id`, `code`, `status`, `paymentStatus`, `service` (`id`, `title`, `domain`), `scheduledStart`, `scheduledEnd`, `addressSnapshot`, `addOns` (`addOnId`, `price`), `serviceAmount`, `platformFee`, `discount`, `total`, `voucherCode`, `note`, `createdAt`. Thời điểm trả theo ISO UTC.
+`BookingDetail` gồm `id`, `code`, `status`, `paymentStatus`, `service` (`id`, `title`, `domain`), `technician` (`id`, `name` hoặc `null` khi chưa gán), `scheduledStart`, `scheduledEnd`, `addressSnapshot`, `addOns` (`addOnId`, `price`), `serviceAmount`, `platformFee`, `discount`, `total`, `voucherCode`, `note`, `createdAt`. Thời điểm trả theo ISO UTC. Tên KTV lấy qua API công khai của module identity sau khi xác nhận lịch thuộc khách; không trả email hoặc số điện thoại.
 
 - POST trả 400 `VALIDATION_FAILED` cho body sai hoặc có trường thừa, 400 `IDEMPOTENCY_KEY_REQUIRED` cho key thiếu/sai, 400 `BOOKING_TIME_INVALID` cho giờ ngoài cửa sổ và 400 `VOUCHER_INVALID` cho voucher không hợp lệ hoặc hết lượt. Các lỗi báo giá theo [spec HC-29](quote.md). Địa chỉ vắng mặt hoặc thuộc khách khác trả 404 `NOT_FOUND`. Adapter tạm trả 503 `DEPENDENCY_UNAVAILABLE`.
 - Các route trả 401 cho người chưa đăng nhập và 403 cho vai trò khác. GET `/bookings/:id` trả cùng 404 `NOT_FOUND` khi id không tồn tại hoặc booking thuộc khách khác để chống dò id.
@@ -124,13 +124,13 @@ booking.status_changed qua outbox: bookingId, from, to, actorId nullable, actorR
 
 - Unit: toàn bộ 8×8×4 trường hợp từ bảng kỳ vọng độc lập, biên giờ hẹn, guard thiếu, sở hữu, báo tay.
 - E2E: DB thật, history/audit/outbox, tranh chấp version, rollback caller, dữ liệu legacy migration.
-- HC-33: unit kiểm hai biên giờ và thời lượng. E2E kiểm giá từ `/quotes`, chống sửa giá, phát lại key, quyền và IDOR, giữ lượt đồng thời, rollback và adapter mặc định trả 503.
+- HC-33: unit kiểm hai biên giờ và thời lượng. E2E kiểm giá từ `/quotes`, chống sửa giá, phát lại key, quyền và IDOR, giữ lượt đồng thời, rollback và adapter địa chỉ thật (trả 404 với id không thuộc khách).
 - HC-33 vòng 3: unit kiểm một lần đọc trang và một lần tra catalog theo lô. E2E kiểm đủ trạng thái, thứ tự, cursor khi trùng giờ, quyền truy cập, IDOR và query sai.
 - Lệnh: pnpm lint, pnpm typecheck, pnpm test, pnpm test:e2e.
 
 ## 9. Câu hỏi mở
 
-- HC-21 sẽ nối `OwnedAddressPort` với `ProfileService.getOwnedAddress` qua `modules/profile/index.ts`. Endpoint tạo trả 503 đến khi có tích hợp này.
+- ~~HC-21 nối `OwnedAddressPort` với `ProfileService.getOwnedAddress`~~ — đã nối (xem [profile.md](profile.md)); `ProfileAddressAdapter` chỉ trả địa chỉ thuộc khách, id khác 404.
 - HC-31 sẽ cung cấp kiểm tra năng lực phục vụ (BKG-4). Cần tích hợp trước khi áp dụng giới hạn số booking cùng khung giờ.
 - BKG-2 còn quy tắc giới hạn voucher theo từng khách và trả lượt khi hủy. Vòng này giữ lượt theo giới hạn tổng của voucher theo phạm vi đã duyệt.
 

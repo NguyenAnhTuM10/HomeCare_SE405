@@ -14,6 +14,20 @@ export class PaymentRepository {
     return (tx ?? this.prisma).payment.findUnique({ where: { id } });
   }
 
+  findLatestByBooking(bookingId: string) {
+    return this.prisma.payment.findFirst({
+      where: { bookingId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
+  findSettledByBooking(bookingId: string, tx: DbClient) {
+    return tx.payment.findFirst({
+      where: { bookingId, status: { in: ['SUCCEEDED', 'REFUNDED'] }, paidAt: { not: null } },
+      orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
   // HC-105: đối chiếu cả phương thức và provider để IPN không khóa hoặc gắn log vào tiền mặt.
   findGatewayByReference(txnRef: string, provider: string, tx?: DbClient) {
     return (tx ?? this.prisma).payment.findUnique({
@@ -27,6 +41,27 @@ export class PaymentRepository {
       where: { bookingId, method: 'GATEWAY', status: 'PENDING', expiresAt: { gt: now } },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  // Lượt qua cổng còn hạn của một khoản nợ: khách bấm trả lại nhiều lần vẫn dùng một phiên.
+  findActiveDebtGateway(debtId: string, now: Date, tx: DbClient) {
+    return tx.payment.findFirst({
+      where: { debtId, method: 'GATEWAY', status: 'PENDING', expiresAt: { gt: now } },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // HC-106: lịch đang có khoản thu chờ xử lý (tiền mặt chờ xác nhận hoặc cổng còn hạn).
+  async findBookingIdsAwaitingPayment(bookingIds: string[], now: Date): Promise<Set<string>> {
+    const rows = await this.prisma.payment.findMany({
+      where: {
+        bookingId: { in: bookingIds },
+        status: 'PENDING',
+        OR: [{ method: 'CASH' }, { method: 'GATEWAY', expiresAt: { gt: now } }],
+      },
+      select: { bookingId: true },
+    });
+    return new Set(rows.map(({ bookingId }) => bookingId));
   }
 
   // PAY-6: giữ cả kết quả cuối để yêu cầu lặp trả lại quyết định đã lưu dù dùng key mới.

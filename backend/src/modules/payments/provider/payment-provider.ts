@@ -12,6 +12,24 @@ export interface CheckoutPayment {
   createdAt: Date;
   expiresAt: Date;
   bookingCode: string;
+  orderInfo?: string;
+}
+
+export interface GatewayRefund {
+  refundId: string;
+  txnRef: string;
+  providerTxnNo: string;
+  amount: number;
+  paidAmount: number;
+}
+
+// Cổng khẳng định KHÔNG hoàn tiền (khác với timeout/lỗi mạng là chưa rõ kết quả).
+// Chỉ lỗi này mới được phép chuyển khoản hoàn sang FAILED và giải phóng hạn mức.
+export class GatewayRefundRejectedError extends Error {
+  constructor() {
+    super('Gateway rejected the refund');
+    this.name = 'GatewayRefundRejectedError';
+  }
 }
 
 export interface VerifiedCallback {
@@ -25,4 +43,5 @@ export interface PaymentProvider {
   readonly name: string;
   createPaymentUrl(payment: CheckoutPayment, returnUrl: string, ipAddr: string): string;
   verifyCallback(query: unknown): VerifiedCallback;
+  refund(refund: GatewayRefund): Promise<string>;
 }

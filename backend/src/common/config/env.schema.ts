@@ -24,11 +24,26 @@ export const envSchema = z
           .map((o) => o.trim())
           .filter(Boolean),
       ),
-    /** Number of reverse-proxy hops to trust for X-Forwarded-For (1 behind Nginx). */
+    /**
+     * Number of reverse-proxy hops to trust for X-Forwarded-For (1 behind Nginx).
+     * Production behind Nginx MUST set 1: with 0 every request carries the proxy address, so the
+     * per-IP login lockout would hit all users at once (docs/specs/identity-login-lockout.md).
+     */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 
     DATABASE_URL: z.string().min(1),
     REDIS_URL: z.string().min(1),
+
+    S3_ENDPOINT: httpUrl.default('http://127.0.0.1:9000'),
+    S3_BUCKET: z.string().min(3).default('homecare-photos'),
+    S3_ACCESS_KEY: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
+    S3_SECRET_KEY: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
 
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
@@ -52,7 +67,16 @@ export const envSchema = z
       .refine((value) => value.trim().length > 0, 'Thiếu khóa HMAC VNPay')
       .default('dev-local-vnpay-secret'),
     VNPAY_PAYMENT_URL: httpUrl.default('http://127.0.0.1:4100/paymentv2/vpcpay.html'),
+    VNPAY_REFUND_URL: httpUrl.optional(),
     VNPAY_RETURN_URL: httpUrl.default('http://127.0.0.1:3020/'),
+
+    BOOKING_LATE_CANCELLATION_FEE_VND: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(2_147_483_647)
+      .default(30_000),
+    TECHNICIAN_DEBT_LIMIT_VND: z.coerce.number().int().min(1).max(2_147_483_647).default(300_000),
 
     /** Disables rate limiting (e2e tests only). Ignored in production. */
     THROTTLE_DISABLED: bool.default(false),
@@ -69,12 +93,38 @@ export const envSchema = z
     // HC-44: outgoing email. The defaults point at Mailpit (`pnpm infra:up`, UI http://localhost:8025)
     // so dev machines and CI start without SMTP settings; staging/production set real values.
     /** SMTP server as a URL, e.g. smtp://127.0.0.1:1025 or smtps://user:pass@smtp.example.com:465 */
+    EXPO_ACCESS_TOKEN: z.string().trim().min(1).optional(),
     SMTP_URL: z.string().min(1).default('smtp://127.0.0.1:1025'),
     /** Sender of every email, e.g. "HomeCare <no-reply@homecare.vn>" */
     MAIL_FROM: z.string().min(1).default('HomeCare <no-reply@homecare.local>'),
+
+    // HC-53: trợ lý AI (Gemini). Mặc định rỗng để CI và máy dev khởi động không cần khóa; khi rỗng chỉ riêng
+    // các route của assistant trả ASSISTANT_NOT_CONFIGURED. Khóa chỉ nằm ở biến môi trường (quy tắc 8).
+    /** Gemini API key from Google AI Studio. Empty = the assistant is switched off */
+    AI_API_KEY: z.string().trim().default(''),
+    /** Model used by the agent. Pick one your key can use (see docs/specs/assistant.md section 11) */
+    AI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
+    /** Messages one customer may send to the assistant per day (Vietnam time) */
+    ASSISTANT_MAX_MESSAGES_PER_DAY: z.coerce.number().int().positive().default(30),
+    /** Model calls per minute for the whole system (all replicas); set to the RPM limit of your key */
+    ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
+      if (!env.S3_ACCESS_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_ACCESS_KEY'],
+          message: 'Required in production',
+        });
+      }
+      if (!env.S3_SECRET_KEY || env.S3_SECRET_KEY === 'homecare-secret') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_SECRET_KEY'],
+          message: 'A non-development storage secret is required in production',
+        });
+      }
       if (env.JWT_ACCESS_SECRET.startsWith('dev-')) {
         ctx.addIssue({
           code: 'custom',
@@ -98,7 +148,12 @@ export const envSchema = z
         });
       }
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    S3_ACCESS_KEY: env.S3_ACCESS_KEY ?? 'homecare',
+    S3_SECRET_KEY: env.S3_SECRET_KEY ?? 'homecare-secret',
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 

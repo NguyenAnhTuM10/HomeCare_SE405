@@ -1,6 +1,7 @@
 import {
   UserRole,
   UserStatus,
+  clearLoginLockSchema,
   changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
@@ -40,3 +41,5 @@ export const updateUserStatusSchema = z
   })
   .strict();
 export class UpdateUserStatusDto extends createZodDto(updateUserStatusSchema) {}
+
+export class ClearLoginLockDto extends createZodDto(clearLoginLockSchema) {}

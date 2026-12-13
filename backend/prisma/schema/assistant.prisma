@@ -1,0 +1,39 @@
+// Module: assistant — owner: package 3. Spec: docs/specs/assistant.md
+// No relations to other modules' tables on purpose (user_id is a plain id), like support.
+
+enum AssistantMessageRole {
+  USER
+  ASSISTANT
+}
+
+model AssistantConversation {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Last time a message was added
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  messages AssistantMessage[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("assistant_conversations")
+}
+
+model AssistantMessage {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  conversationId String               @map("conversation_id") @db.Uuid
+  role           AssistantMessageRole
+  /// What the user typed, or the assistant's final answer
+  text           String
+  /// Cards the server built from tool results (never from the model's text)
+  cards          Json                 @default("[]")
+  /// ASSISTANT only: every model and tool step of the turn exactly as exchanged with the provider
+  /// (tool results and opaque provider data such as thought signatures), replayed on the next turns
+  steps          Json?
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt, id])
+  @@map("assistant_messages")
+}

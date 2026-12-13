@@ -16,7 +16,9 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { CatalogSettingKey, PrismaClient, ServiceDomain } from '../src/generated/prisma/client';
 
-if (process.env.NODE_ENV === 'production') {
+// NODE_ENV covers the app processes; DEPLOY_ENV covers the migrator container on a server, which
+// runs without NODE_ENV (infra/docker-compose.prod.yml).
+if (process.env.NODE_ENV === 'production' || process.env.DEPLOY_ENV === 'production') {
   throw new Error('Refusing to seed a production database');
 }
 
@@ -319,6 +321,8 @@ const catalogSettings: Record<CatalogSettingKey, number> = {
   REPAIR_DIAGNOSTIC_FEE: 45_000,
   REPAIR_WARRANTY_RATE_BP: 800,
   REPAIR_WARRANTY_DAYS: 14,
+  // HC-57: luồng nghiệp vụ mục 10 dùng mặc định c = 20% cho thu nhập KTV.
+  COMMISSION_RATE_BP: 2_000,
 };
 
 const technicians: Array<{

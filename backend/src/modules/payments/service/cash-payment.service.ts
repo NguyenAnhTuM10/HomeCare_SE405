@@ -20,8 +20,10 @@ import {
   BookingTransitionService,
   type BookingCashPaymentContext,
 } from '../../booking';
+import { CustomerDebtService } from '../../customer-debts';
 import { toPaymentDetail } from '../mapper/payment.mapper';
 import { PaymentRepository } from '../repository/payment.repository';
+import { EarningService } from './earning.service';
 
 const CASH_AUTO_CONFIRM_HOURS = 24;
 const HOUR_MS = 3_600_000;
@@ -37,9 +39,11 @@ export class CashPaymentService {
     private readonly prisma: PrismaService,
     private readonly bookings: BookingQueryService,
     private readonly payments: PaymentRepository,
+    private readonly debts: CustomerDebtService,
     private readonly transitions: BookingTransitionService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly earnings: EarningService,
   ) {}
 
   async collect(bookingId: string, technicianId: string): Promise<CashPaymentResponse> {
@@ -48,6 +52,13 @@ export class CashPaymentService {
       // [QUAN TRỌNG] PAY-6: chỉ KTV đang được gán mới có thể báo thu, kiểm ngay khi khóa booking.
       const booking = await this.bookings.getCashPaymentContext(bookingId, actor, tx);
       this.requirePayableTechnician(booking);
+      // HC-106: đã báo "chưa thu được" thì khách trả qua cổng; không mở lại luồng tiền mặt cho lịch này.
+      if (await this.debts.findUnpaidService(bookingId, tx)) {
+        throw AppException.conflict(
+          'PAYMENT_NOT_ALLOWED',
+          'Lịch đặt đã chuyển thành khoản nợ cần thanh toán qua cổng',
+        );
+      }
 
       // [QUAN TRỌNG] Hai key vẫn dùng một khoản chờ. Sau khi khách phủ nhận, chờ HC-63 xử lý
       // để KTV không thể báo thu lại rồi tự kích hoạt một hạn 24 giờ khác cho cùng lịch.
@@ -172,18 +183,15 @@ export class CashPaymentService {
       { paymentConfirmed: true },
       tx,
     );
-    await this.recordCashEvent(
-      'payment.cash_confirmed',
-      paymentCashConfirmedSchema.parse({
-        paymentId: payment.id,
-        bookingId: payment.bookingId,
-        technicianId,
-        amount: payment.amount,
-        paidAt: paidAt.toISOString(),
-      }),
-      actor,
-      tx,
-    );
+    const payload = paymentCashConfirmedSchema.parse({
+      paymentId: payment.id,
+      bookingId: payment.bookingId,
+      technicianId,
+      amount: payment.amount,
+      paidAt: paidAt.toISOString(),
+    });
+    await this.earnings.recordCash(payload, tx);
+    await this.recordCashEvent('payment.cash_confirmed', payload, actor, tx);
     return confirmed;
   }
 

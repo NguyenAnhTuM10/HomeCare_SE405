@@ -24,6 +24,9 @@ export const ErrorCode = {
   AUTH_ACCOUNT_LOCKED: 'AUTH_ACCOUNT_LOCKED',
   AUTH_REFRESH_INVALID: 'AUTH_REFRESH_INVALID',
   AUTH_REFRESH_REUSED: 'AUTH_REFRESH_REUSED',
+  // HC-21: đổi email/SĐT phải qua luồng xác minh của identity, không sửa từ màn hồ sơ.
+  PROFILE_EMAIL_IMMUTABLE: 'PROFILE_EMAIL_IMMUTABLE',
+  PROFILE_PHONE_TAKEN: 'PROFILE_PHONE_TAKEN',
   // HC-22: liên kết đặt lại đã hết hạn/đã dùng/không tồn tại, hoặc mật khẩu hiện tại sai.
   AUTH_RESET_TOKEN_INVALID: 'AUTH_RESET_TOKEN_INVALID',
   AUTH_CURRENT_PASSWORD_INVALID: 'AUTH_CURRENT_PASSWORD_INVALID',
@@ -40,8 +43,18 @@ export const ErrorCode = {
   TECHNICIAN_REPORT_ALREADY_EXISTS: 'TECHNICIAN_REPORT_ALREADY_EXISTS',
 
   CHAT_READ_ONLY: 'CHAT_READ_ONLY',
+  // HC-53: trợ lý AI chưa có khóa (503), hoặc model lỗi, quá tải, hết quota (503); app báo "trợ lý đang bận".
+  ASSISTANT_NOT_CONFIGURED: 'ASSISTANT_NOT_CONFIGURED',
+  ASSISTANT_UNAVAILABLE: 'ASSISTANT_UNAVAILABLE',
   // HC-36: booking chưa đủ điều kiện để mở giao dịch theo ADR-0009.
   PAYMENT_NOT_ALLOWED: 'PAYMENT_NOT_ALLOWED',
+  CUSTOMER_DEBT_OVERDUE: 'CUSTOMER_DEBT_OVERDUE',
+  REFUND_NOT_ALLOWED: 'REFUND_NOT_ALLOWED',
+  REFUND_AMOUNT_EXCEEDED: 'REFUND_AMOUNT_EXCEEDED',
+  TECHNICIAN_AVAILABILITY_NONE: 'TECHNICIAN_AVAILABILITY_NONE',
+  // HC-57: app xử lý riêng trường hợp chưa có thu nhập và trường hợp bị giữ vì khiếu nại.
+  EARNING_NOT_READY: 'EARNING_NOT_READY',
+  EARNING_HELD: 'EARNING_HELD',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

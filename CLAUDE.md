@@ -58,7 +58,7 @@ Reference implementation for all of the above: `backend/src/modules/identity` + 
 
 ## Team ownership
 
-Work is split by business flow (since 2026-11-28), each package owned end to end (API, DB, app/web screens, tests): 1 = booking + payments + CI/CD (catalog, booking, payments, payment-sandbox, job queue), 2 = dispatch + technician operations (dispatch, technician, tracking, photo storage), 3 = communication (realtime, notifications, support, assistant/AI), 4 = account, home and recommendations (identity, profile, devices/QR, recommendation, mobile shell). Each module has exactly one owning package. See `docs/phan-cong.md`; business rules in `docs/specs/luong-nghiep-vu.md`. Shared kernel changes need two reviewers.
+Work is split by business flow (since 2026-11-28), each package owned end to end (API, DB, app/web screens, tests): 1 = booking + payments + CI/CD (catalog, booking, payments, customer-debts, payment-sandbox, job queue), 2 = dispatch + technician operations (dispatch, technician, tracking, photo storage), 3 = communication (realtime, notifications, support, assistant/AI), 4 = account, home and recommendations (identity, profile, devices/QR, recommendation, mobile shell). Each module has exactly one owning package. See `docs/phan-cong.md`; business rules in `docs/specs/luong-nghiep-vu.md`. Shared kernel changes need two reviewers.
 
 ## How to work here (installed plugins + project skills)
 

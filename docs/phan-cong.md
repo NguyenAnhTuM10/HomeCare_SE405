@@ -15,12 +15,12 @@
 
 ## 2. Bốn gói
 
-| Gói                                    | Người             | Luồng sở hữu                                                                                                          | Module                                                            | Seminar                                                               | Điểm (đợt 1 / 2 / 3)  |
-| -------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------- |
-| **1 — Đặt lịch & Thanh toán**          | Lead              | Khách chọn dịch vụ → báo giá → đặt → trả tiền (qua app / tiền mặt) → hoàn tiền; sổ cái thu nhập thợ; CI/CD, release   | `catalog`, `booking`, `payments`, `payment-sandbox`, hàng đợi job | Mobile Payment & Fintech                                              | **75** (29 / 30 / 16) |
-| **2 — Điều phối & Vận hành thợ**       | Huỳnh Thị Anh Thư | Điều phối → thợ nhận → đi → đến → báo giá tại chỗ → làm → báo xong; đặt lại thợ quen; đo tải                          | `dispatch`, `technician`, `tracking`, lưu ảnh                     | Location-based (điều phối theo khoảng cách, GPS, geofence)            | **70** (23 / 28 / 19) |
-| **3 — Giao tiếp: Realtime, AI & CSKH** | Nguyen Thuc Bao   | Thông báo, chat khách–thợ, trợ lý AI đặt lịch, bot + chat hỗ trợ, ticket, khiếu nại; tunnel dev                       | `realtime`, `notifications`, `support`, `assistant`               | WebSocket / Realtime, Load balancer (realtime chéo máy), ChatBot / AI | **68** (23 / 27 / 18) |
-| **4 — Tài khoản, Ngôi nhà & Gợi ý**    | Nguyễn Minh Khôi  | Đăng ký, đăng nhập, vân tay → hồ sơ, địa chỉ, thiết bị, tem QR, nhắc bảo trì → gợi ý theo ngữ cảnh; màn admin quản lý | `identity`, `profile`, `recommendation`, khung app                | Authentication & Authorization, QR code, Location-based (gợi ý)       | **70** (28 / 26 / 16) |
+| Gói                                    | Người             | Luồng sở hữu                                                                                                          | Module                                                                              | Seminar                                                               | Điểm (đợt 1 / 2 / 3)  |
+| -------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------- |
+| **1 — Đặt lịch & Thanh toán**          | Lead              | Khách chọn dịch vụ → báo giá → đặt → trả tiền (qua app / tiền mặt) → hoàn tiền; sổ cái thu nhập thợ; CI/CD, release   | `catalog`, `booking`, `payments`, `customer-debts`, `payment-sandbox`, hàng đợi job | Mobile Payment & Fintech                                              | **75** (29 / 30 / 16) |
+| **2 — Điều phối & Vận hành thợ**       | Huỳnh Thị Anh Thư | Điều phối → thợ nhận → đi → đến → báo giá tại chỗ → làm → báo xong; đặt lại thợ quen; đo tải                          | `dispatch`, `technician`, `tracking`, lưu ảnh                                       | Location-based (điều phối theo khoảng cách, GPS, geofence)            | **70** (23 / 28 / 19) |
+| **3 — Giao tiếp: Realtime, AI & CSKH** | Nguyen Thuc Bao   | Thông báo, chat khách–thợ, trợ lý AI đặt lịch, bot + chat hỗ trợ, ticket, khiếu nại; tunnel dev                       | `realtime`, `notifications`, `support`, `assistant`                                 | WebSocket / Realtime, Load balancer (realtime chéo máy), ChatBot / AI | **68** (23 / 27 / 18) |
+| **4 — Tài khoản, Ngôi nhà & Gợi ý**    | Nguyễn Minh Khôi  | Đăng ký, đăng nhập, vân tay → hồ sơ, địa chỉ, thiết bị, tem QR, nhắc bảo trì → gợi ý theo ngữ cảnh; màn admin quản lý | `identity`, `profile`, `recommendation`, khung app                                  | Authentication & Authorization, QR code, Location-based (gợi ý)       | **70** (28 / 26 / 16) |
 
 Điểm không tính việc _(nếu kịp)_ và việc chung. Gói 1 nặng nhất vì kèm CI/CD và release; nếu trễ, HC-107 chuyển sang gói 4 trước.
 
@@ -101,15 +101,15 @@ Mỗi gói đồng thời là **chủ luồng** của mình:
 
 Ghi vào `packages/shared` (zod schema, tên sự kiện, chữ ký service) trước khi code phần phụ thuộc; bên chờ làm tiếp bằng stub hoặc dữ liệu seed.
 
-| Giữa  | Hợp đồng                                                                                                                                                                                                  |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 ↔ 2 | Gói 2 chuyển trạng thái qua `BookingService` (state machine của gói 1); gói 1 phát `booking.status_changed`. `WORK_DONE` (gói 2) mở bước thanh toán (gói 1)                                               |
-| 1 ↔ 2 | Báo giá tại chỗ (gói 2) tính giá qua hàm quote của `catalog` (gói 1). Sổ cái (gói 1) phát `technician.dispatch_suspended` / `_resumed` để điều phối (gói 2) lọc thợ                                       |
-| 1 ↔ 3 | Chatbot gọi `CatalogService` (tìm, báo giá) và `BookingService` (lịch trống, lịch nháp). Khiếu nại (gói 3) phát `dispute.opened` / `_resolved`; gói 1 giữ thu nhập và cung cấp `PaymentsService.refund()` |
-| 1 ↔ 4 | Booking gọi `ProfileService.getOwnedAddress(userId, addressId)`; cột `Booking.deviceId` cho tem QR. Màn đối soát (gói 4) chỉ đọc API của `payments`                                                       |
-| 2 ↔ 3 | Vị trí, offer, trạng thái job phát qua Socket.IO gateway (gói 3). Push có nút (gói 3) gọi API nhận/từ chối offer của gói 2                                                                                |
-| 2 ↔ 4 | Admin tạo tài khoản thợ (gói 4) ghi hồ sơ thợ qua `TechnicianService` (gói 2). Thợ đăng ký thiết bị (gói 4) chỉ khi có job đang `ARRIVED` / `IN_PROGRESS`                                                 |
-| 3 ↔ 4 | Push gợi ý (gói 4) gửi qua `NotificationsService.send(userId, template, data)` (gói 3); khung app (gói 4) có sẵn chỗ cho màn thông báo, chat                                                              |
+| Giữa  | Hợp đồng                                                                                                                                                                                                |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 ↔ 2 | Gói 2 chuyển trạng thái qua `BookingService` (state machine của gói 1); gói 1 phát `booking.status_changed`. `WORK_DONE` (gói 2) mở bước thanh toán (gói 1)                                             |
+| 1 ↔ 2 | Báo giá tại chỗ (gói 2) tính giá qua hàm quote của `catalog` (gói 1). Sổ cái (gói 1) phát `technician.dispatch_suspended` / `_resumed` để điều phối (gói 2) lọc thợ                                     |
+| 1 ↔ 3 | Chatbot gọi `CatalogService` (tìm, báo giá) và `BookingService` (lịch trống, lịch nháp). Khiếu nại (gói 3) phát `dispute.opened` / `_resolved`; gói 1 giữ thu nhập và cung cấp `RefundService.refund()` |
+| 1 ↔ 4 | Booking gọi `ProfileService.getOwnedAddress(userId, addressId)`; cột `Booking.deviceId` cho tem QR. Màn đối soát (gói 4) chỉ đọc API của `payments`                                                     |
+| 2 ↔ 3 | Vị trí, offer, trạng thái job phát qua Socket.IO gateway (gói 3). Push có nút (gói 3) gọi API nhận/từ chối offer của gói 2                                                                              |
+| 2 ↔ 4 | Admin tạo tài khoản thợ (gói 4) ghi hồ sơ thợ qua `TechnicianService` (gói 2). Thợ đăng ký thiết bị (gói 4) chỉ khi có job đang `ARRIVED` / `IN_PROGRESS`                                               |
+| 3 ↔ 4 | Push gợi ý (gói 4) gửi qua `NotificationsService.send(userId, template, data)` (gói 3); khung app (gói 4) có sẵn chỗ cho màn thông báo, chat                                                            |
 
 ## 7. Mốc merge
 
@@ -144,14 +144,20 @@ Ticket nào **đã có người làm dở** thì người đó làm xong và mer
 | `/technicians`, `/technician-availability`, `/technician/me`, `/technician/dashboard`, `/technician/jobs`, `/technician/location` | 2   |
 | `/profile`, `/profile-options`, `/devices`, `/reminders`, `/dashboard`                                                            | 4   |
 
-## 10. Hiện trạng ngày 05/12
+## 10. Hiện trạng ngày 08/12
 
-- Backend trên `dev`: `identity` và `realtime` (HC-24, PR #27: Socket.IO gateway + Redis adapter) là thật. Schema Prisma đã có bảng nghiệp vụ nhưng chưa có API; chưa cài BullMQ, MinIO client, SDK Claude.
-- Đang mở: PR #33 (gói 4, HC-15 khung app + HC-16 khóa tạm), PR #35 (gói 2, HC-30 API thợ, chờ HC-18).
-- Mobile trên `dev`: Expo Router + NativeWind và một màn chờ; HC-15 đang ở PR #33.
+- Backend trên `dev`, đã có API thật:
+  - Gói 1: `catalog` (HC-17, báo giá HC-29), `booking` (state machine HC-18; tạo, chi tiết, danh sách HC-33; lịch bận cho HC-31), `payments` (cổng HC-36, tiền mặt HC-105), hàng đợi job HC-86, app `payment-sandbox` (HC-19, VietQR HC-80).
+  - Gói 2: `technician` (HC-30 danh sách job, HC-35 đổi trạng thái).
+  - Gói 3: `realtime` (HC-24), `support` (chat khách–thợ HC-45), `notifications` (HC-44).
+  - Gói 4: `identity` (đăng nhập, đăng ký). Chưa có module `profile`.
+- Đang mở: PR #33 (gói 4, HC-15 khung app + HC-16; vẫn nhắm `main`, cần đổi base sang `dev` và tách PR), PR #39 (gói 2, HC-31; xung đột, cần rebase và gọi `BookingQueryService.findTechnicianIdsWithOverlappingBookings`), PR HC-57 (gói 1, thu nhập KTV).
+- `POST /bookings` trả 503 cho đến khi HC-21 (gói 4) có `ProfileService.getOwnedAddress`: booking đọc địa chỉ qua `OwnedAddressPort`, chỉ cần thay adapter.
+- Mobile trên `dev`: vẫn chỉ có khung Expo Router + một màn chờ; mọi màn app (HC-34, HC-37, HC-38, HC-87, HC-91…) chờ HC-15.
 - Web admin: chỉ màn Người dùng là thật.
-- Quá mốc merge (mục 7): HC-15, HC-18, HC-17, HC-21, HC-33, HC-86.
-- CI trên `dev` và `main` xanh; `main` chưa có tag.
+- Còn trễ mốc (mục 7): HC-15, HC-21.
+- CI trên `dev` xanh. `main` có tag `v0.3.0` (release 05/12); release đợt 2 (HC-64) sẽ là `v0.4.0`.
+- Khi bật CD: thêm secret `VNPAY_HASH_SECRET` và biến `VNPAY_TMN_CODE`, `VNPAY_PAYMENT_URL`, `VNPAY_RETURN_URL` cho môi trường staging/production.
 
 ## 11. Sau MVP (làm khi xong phạm vi trên)
 

@@ -24,20 +24,29 @@ export const loginSchema = z
   .strict();
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^(0|\+84)\d{9}$/, 'Số điện thoại không hợp lệ')
+  .transform((value) => value.replace(/^\+84/, '0'));
+
 export const registerSchema = z
   .object({
     fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
     email,
-    phone: z
-      .string()
-      .trim()
-      .regex(/^(0|\+84)\d{9}$/, 'Số điện thoại không hợp lệ')
-      .optional(),
+    phone: phoneSchema.optional(),
     password: passwordSchema,
   })
   .strict();
 export type RegisterInput = z.infer<typeof registerSchema>;
 
+/** Admin clears an account's temporary brute-force lock; the reason lands in the audit log. */
+export const clearLoginLockSchema = z
+  .object({
+    reason: z.string().trim().min(3, 'Vui lòng nhập lý do').max(300),
+  })
+  .strict();
+export type ClearLoginLockInput = z.infer<typeof clearLoginLockSchema>;
 /** HC-22: asks for a reset link. Always answered the same way, whether the email exists or not. */
 export const forgotPasswordSchema = z.object({ email }).strict();
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;

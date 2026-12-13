@@ -1,32 +1,58 @@
 /**
- * Cấu hình module HC-36/HC-105: API nhận thanh toán, worker xử lý hết hạn và tự xác nhận tiền mặt.
+ * Cấu hình HC-36/HC-105/HC-57: API thanh toán và thu nhập, worker nghe sự kiện và chạy job nền.
  * AppModule và WorkerModule nạp qua index.ts để đăng ký đúng provider cho từng tiến trình.
  */
 import { Module } from '@nestjs/common';
 import { AppConfig } from '../../common/config/app-config';
 import { QueueModule } from '../../infra/queue';
 import { BookingModule } from '../booking';
+import { CatalogModule } from '../catalog';
+import { CustomerDebtsModule } from '../customer-debts';
 import { PaymentsController } from './controller/payments.controller';
 import { CashCollectedListener } from './listener/cash-collected.listener';
+import { EarningEventsListener } from './listener/earning-events.listener';
 import { PaymentCreatedListener } from './listener/payment-created.listener';
 import { CASH_AUTO_CONFIRM } from './processor/cash-auto-confirm.job';
 import { CashAutoConfirmProcessor } from './processor/cash-auto-confirm.processor';
+import { EARNING_RELEASE } from './processor/earning-release.job';
+import { EarningReleaseProcessor } from './processor/earning-release.processor';
 import { PAYMENT_EXPIRY } from './processor/payment-expiry.job';
 import { PaymentExpiryProcessor } from './processor/payment-expiry.processor';
 import { MockVnpayProvider } from './provider/mock-vnpay.provider';
 import { PAYMENT_PROVIDER } from './provider/payment-provider';
+import { LedgerRepository } from './repository/ledger.repository';
 import { PaymentRepository } from './repository/payment.repository';
+import { DebtCollectionService } from './service/debt-collection.service';
+import { RefundRepository } from './repository/refund.repository';
 import { CashPaymentService } from './service/cash-payment.service';
+import { EarningService } from './service/earning.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
+import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
+import { RefundService } from './service/refund.service';
+import { RefundLedgerService } from './service/refund-ledger.service';
+import { DispatchLimitService } from './service/dispatch-limit.service';
+import { TopUpService } from './service/top-up.service';
+import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstrap.service';
 
 @Module({
-  imports: [BookingModule],
+  imports: [BookingModule, CatalogModule, CustomerDebtsModule],
   controllers: [PaymentsController],
+  exports: [RefundService],
   providers: [
+    // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
+    LedgerRepository,
+    DispatchLimitService,
+    TopUpService,
+    EarningService,
     PaymentRepository,
+    DebtCollectionService,
     PaymentService,
+    RefundService,
+    RefundLedgerService,
+    PayoutService,
+    RefundRepository,
     PaymentIpnService,
     CashPaymentService,
     MockVnpayProvider,
@@ -43,12 +69,15 @@ import { PaymentService } from './service/payment.service';
 })
 export class PaymentsModule {}
 
-// HC-105: worker dùng cùng service nghiệp vụ với API. HC-86 giao một queue riêng cho mỗi processor.
+// HC-105/HC-57: worker dùng service chung với API; HC-86 giao queue riêng cho mỗi processor.
 @Module({
   imports: [
     BookingModule,
+    CatalogModule,
+    CustomerDebtsModule,
     QueueModule.registerQueue({ name: PAYMENT_EXPIRY.queueName }),
     QueueModule.registerQueue({ name: CASH_AUTO_CONFIRM.queueName }),
+    QueueModule.registerQueue({ name: EARNING_RELEASE.queueName }),
   ],
   providers: [
     PaymentRepository,
@@ -58,6 +87,12 @@ export class PaymentsModule {}
     CashPaymentService,
     CashCollectedListener,
     CashAutoConfirmProcessor,
+    LedgerRepository,
+    DispatchLimitService,
+    EarningService,
+    DispatchLimitBootstrapService,
+    EarningEventsListener,
+    EarningReleaseProcessor,
   ],
 })
 export class PaymentsWorkerModule {}

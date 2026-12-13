@@ -4,23 +4,29 @@
  */
 import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog';
+import { UserDirectoryModule } from '../identity';
+import { ProfileModule } from '../profile';
+import { CustomerDebtsModule } from '../customer-debts';
 import { OWNED_ADDRESS_PORT } from './client/owned-address.port';
-import { PendingProfileAddressAdapter } from './client/pending-profile-address.adapter';
+import { ProfileAddressAdapter } from './client/profile-address.adapter';
+import { AdminManualArrivalController } from './controller/admin-manual-arrival.controller';
 import { BookingController } from './controller/booking.controller';
 import { BookingCommandService } from './service/booking-command.service';
 import { BookingQueryService } from './service/booking-query.service';
 import { BookingTransitionService } from './service/booking-transition.service';
 import { BookingRepository } from './repository/booking.repository';
 @Module({
-  imports: [CatalogModule],
-  controllers: [BookingController],
+  // HC-106: chỉ import customer-debts (kiểm nợ, ghi phí hủy). Không import payments: payments đã
+  // import booking, thêm chiều ngược sẽ thành vòng.
+  imports: [CatalogModule, ProfileModule, UserDirectoryModule, CustomerDebtsModule],
+  controllers: [BookingController, AdminManualArrivalController],
   providers: [
     BookingRepository,
     BookingTransitionService,
     BookingQueryService,
     BookingCommandService,
-    // Token giữ hợp đồng tra địa chỉ ổn định khi HC-21 thay adapter tạm bằng ProfileService.
-    { provide: OWNED_ADDRESS_PORT, useClass: PendingProfileAddressAdapter },
+    // HC-21: adapter thật gọi ProfileService.getOwnedAddress qua index của module profile.
+    { provide: OWNED_ADDRESS_PORT, useClass: ProfileAddressAdapter },
   ],
   // BookingQueryService: hàm đọc cho module khác (HC-35); BookingTransitionService: đổi trạng thái.
   exports: [BookingTransitionService, BookingQueryService],
