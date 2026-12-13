@@ -11,4 +11,11 @@ Kỹ thuật viên đăng nhập qua HC-15 và vào tab **Công việc**. Danh s
 
 Đặt `EXPO_PUBLIC_API_URL` thành URL API kết thúc bằng `/api/v1` nếu app cần truy cập máy chủ khác. Đăng nhập bằng tài khoản kỹ thuật viên có việc được gán. Kiểm tra danh sách, mở chi tiết, đổi trạng thái, quay lại để kiểm tra dữ liệu mới và đăng xuất. Mở đường dẫn chi tiết bằng phiên khách hàng và gọi API bằng kỹ thuật viên khác để kiểm tra phân quyền.
 
-Đối chiếu hai màn với mục Công việc ở `legacy/web/src` tại cùng chiều rộng điện thoại. Đối chiếu bảng màu slate/sky, icon, badge trạng thái, thẻ và nút. Chụp danh sách và chi tiết với cùng bộ dữ liệu để đính kèm PR.
+## Ảnh đối chiếu
+
+Ảnh app chụp trên Pixel 5 với Expo Go. Ảnh web lấy từ bản tham chiếu `/technician` được chuyển từ prototype ở chiều rộng tương đương. Hai bên dùng dữ liệu mẫu của prototype; ảnh chi tiết cùng mở việc `HC-2411`. App chuyển điều hướng xuống tab dưới và giới hạn thông tin cùng nút thao tác theo hợp đồng API.
+
+| Màn hình  | Prototype web                                     | App Android                                        |
+| --------- | ------------------------------------------------- | -------------------------------------------------- |
+| Danh sách | ![Danh sách web](assets/hc34/prototype-list.png)  | ![Danh sách Android](assets/hc34/native-list.png)  |
+| Chi tiết  | ![Thao tác web](assets/hc34/prototype-detail.png) | ![Thao tác Android](assets/hc34/native-detail.png) |
