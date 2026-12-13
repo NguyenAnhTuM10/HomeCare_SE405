@@ -133,3 +133,68 @@ export const bookingStatusChangedSchema = z
   })
   .strict();
 export type BookingStatusChanged = z.infer<typeof bookingStatusChangedSchema>;
+
+export const cancelBookingRequestSchema = z
+  .object({ reason: z.string().trim().min(1).max(500).optional() })
+  .strict();
+export type CancelBookingRequest = z.infer<typeof cancelBookingRequestSchema>;
+
+export const rescheduleBookingRequestSchema = z
+  .object({ scheduledStart: z.iso.datetime({ offset: true }) })
+  .strict();
+export type RescheduleBookingRequest = z.infer<typeof rescheduleBookingRequestSchema>;
+
+const cancellationFeeSchema = z
+  .object({
+    amount: z.number().int().nonnegative(),
+    technicianShare: z.number().int().nonnegative(),
+    platformShare: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export const bookingCancellationResultSchema = z
+  .object({
+    bookingId: z.uuid(),
+    status: z.literal('CANCELLED'),
+    version: z.number().int().positive(),
+    cancellationFee: cancellationFeeSchema,
+  })
+  .strict();
+export type BookingCancellationResult = z.infer<typeof bookingCancellationResultSchema>;
+
+export const bookingRescheduleResultSchema = z
+  .object({
+    bookingId: z.uuid(),
+    status: z.enum(['ASSIGNED', 'PENDING_DISPATCH']),
+    version: z.number().int().nonnegative(),
+    scheduledStart: z.iso.datetime(),
+    scheduledEnd: z.iso.datetime(),
+  })
+  .strict();
+export type BookingRescheduleResult = z.infer<typeof bookingRescheduleResultSchema>;
+
+export const bookingCancellationFeeAssessedSchema = cancellationFeeSchema
+  .extend({
+    amount: z.number().int().positive(),
+    bookingId: z.uuid(),
+    customerId: z.uuid(),
+    technicianId: z.uuid().nullable(),
+    reasonCode: z.enum(CancelReasonCode),
+    assessedAt: z.iso.datetime(),
+  })
+  .strict();
+export type BookingCancellationFeeAssessed = z.infer<typeof bookingCancellationFeeAssessedSchema>;
+
+export const bookingRescheduledSchema = bookingRescheduleResultSchema
+  .extend({
+    customerId: z.uuid(),
+    serviceId: z.uuid(),
+    previousTechnicianId: z.uuid().nullable(),
+    technicianId: z.uuid().nullable(),
+    preferredTechnicianId: z.uuid().nullable(),
+    previousScheduledStart: z.iso.datetime(),
+    previousScheduledEnd: z.iso.datetime(),
+    redispatchRequired: z.boolean(),
+  })
+  .strict();
+export type BookingRescheduled = z.infer<typeof bookingRescheduledSchema>;
