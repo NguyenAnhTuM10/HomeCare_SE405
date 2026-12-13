@@ -1,3 +1,4 @@
+import type { TrackingService } from '../tracking';
 import { Prisma } from '../../generated/prisma/client';
 import sharp from 'sharp';
 import { technicianJobReportRequestSchema, technicianJobTransitionSchema } from '@homecare/shared';
@@ -82,6 +83,7 @@ describe('TechnicianWorkflowService', () => {
       transitions as unknown as BookingTransitionService,
       storage as unknown as StorageService,
       { latestTechnicianContact: jest.fn() } as unknown as ChatContactService,
+      { latest: tx.locationPing.findFirst } as unknown as TrackingService,
     );
   });
 

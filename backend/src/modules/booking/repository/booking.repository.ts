@@ -270,6 +270,8 @@ export class BookingRepository {
       where: { id },
       select: {
         id: true,
+        lat: true,
+        lng: true,
         status: true,
         technicianId: true,
         customerId: true,

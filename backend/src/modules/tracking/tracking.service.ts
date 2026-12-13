@@ -1,0 +1,171 @@
+﻿import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import {
+  ServerEvent,
+  technicianJobActionResponseSchema,
+  type TechnicianJobLocation,
+  type TechnicianLocationEvent,
+} from '@homecare/shared';
+import Redis from 'ioredis';
+import { AppException } from '../../common/http/app.exception';
+import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
+import { REDIS } from '../../infra/redis/redis.module';
+import { BookingQueryService } from '../booking';
+import { RealtimeService } from '../realtime';
+
+const FRESH_MS = 120_000;
+const SAMPLE_MS = 30_000;
+const INTERVAL_MS = 5000;
+const MAX_MPS = 50;
+const ETA_MPS = 25 / 3.6;
+type Point = { lat: number; lng: number };
+type Fix = Point & {
+  accuracy: number | null;
+  recordedAt: number;
+  receivedAt: number;
+  flagged: boolean;
+};
+type State = { last: Fix; trusted: Fix | null; sampledAt: number };
+
+function distance(a: Point, b: Point) {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((a.lat - b.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((a.lng - b.lng) * rad) / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
+function key(bookingId: string, technicianId: string) {
+  return `tracking:${bookingId.toLowerCase()}:${technicianId}`;
+}
+
+@Injectable()
+export class TrackingService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly bookings: BookingQueryService,
+    @Inject(REDIS) private readonly redis: Redis,
+    private readonly realtime: RealtimeService,
+  ) {}
+
+  private async load(
+    tx: DbClient,
+    bookingId: string,
+    technicianId: string,
+    now: number,
+  ): Promise<State | null> {
+    const raw = await this.redis.get(key(bookingId, technicianId));
+    if (raw) return JSON.parse(raw) as State;
+    const readSample = (trustedOnly: boolean) =>
+      tx.locationPing.findFirst({
+        where: {
+          bookingId,
+          technicianId,
+          ...(trustedOnly ? { flagged: false } : {}),
+          receivedAt: { gte: new Date(now - FRESH_MS) },
+        },
+        orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
+        select: {
+          lat: true,
+          lng: true,
+          accuracy: true,
+          recordedAt: true,
+          receivedAt: true,
+          flagged: true,
+        },
+      });
+    const row = await readSample(false);
+    if (!row) return null;
+    const toFix = (sample: typeof row): Fix => ({
+      ...sample,
+      recordedAt: sample.recordedAt.getTime(),
+      receivedAt: sample.receivedAt.getTime(),
+    });
+    const last = toFix(row);
+    const reference = last.flagged ? await readSample(true) : row;
+    return { last, trusted: reference ? toFix(reference) : null, sampledAt: last.receivedAt };
+  }
+
+  async latest(tx: DbClient, bookingId: string, technicianId: string, now: Date) {
+    const fix = (await this.load(tx, bookingId, technicianId, now.getTime()))?.last;
+    if (!fix || fix.recordedAt < now.getTime() - FRESH_MS) return null;
+    return { ...fix, recordedAt: new Date(fix.recordedAt), receivedAt: new Date(fix.receivedAt) };
+  }
+
+  async record(technicianId: string, id: string, location: TechnicianJobLocation) {
+    // Bound replays and denied requests before they can acquire database locks.
+    const attempts = await this.redis.eval(
+      "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('PEXPIRE',KEYS[1],ARGV[1]) end; return n",
+      1,
+      'tracking:attempts:' + technicianId,
+      INTERVAL_MS,
+    );
+    if (Number(attempts) > 10)
+      throw new AppException('RATE_LIMITED', 'Gửi vị trí quá nhanh', HttpStatus.TOO_MANY_REQUESTS);
+    const { response, event, customerId } = await this.prisma.$transaction(async (tx) => {
+      // Booking row lock serializes HTTP and socket writers across replicas and reassignment.
+      const booking = await this.bookings.getWorkflowContext(id, tx);
+      if (booking.technicianId !== technicianId)
+        throw AppException.notFound('Không tìm thấy công việc');
+      if (booking.status !== 'EN_ROUTE')
+        throw AppException.conflict(
+          'BOOKING_INVALID_TRANSITION',
+          'Chỉ có thể gửi vị trí khi đang trên đường',
+        );
+      const { bookingId, customerId, status, version } = booking;
+      const response = technicianJobActionResponseSchema.parse({ bookingId, status, version });
+      const now = Date.now();
+      const recordedAt = Date.parse(location.recordedAt);
+      if (!Number.isFinite(recordedAt) || recordedAt > now || recordedAt < now - FRESH_MS)
+        throw new AppException(
+          'VALIDATION_FAILED',
+          'Thời điểm GPS không hợp lệ',
+          HttpStatus.BAD_REQUEST,
+        );
+      const prev = await this.load(tx, bookingId, technicianId, now);
+      if (prev && recordedAt <= prev.last.recordedAt) return { response, customerId, event: null };
+      if (prev && now - prev.last.receivedAt < INTERVAL_MS)
+        throw new AppException(
+          'RATE_LIMITED',
+          'Gửi vị trí quá nhanh',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      const { lat, lng, accuracy } = location;
+      const base = prev?.trusted;
+      const flagged =
+        location.mocked === true ||
+        (!!base &&
+          distance(base, location) >
+            (MAX_MPS * Math.min(recordedAt - base.recordedAt, now - base.receivedAt)) / 1000);
+      const last = { lat, lng, accuracy, recordedAt, receivedAt: now, flagged };
+      const sample = !prev || now - prev.sampledAt >= SAMPLE_MS;
+      if (sample)
+        await tx.locationPing.create({
+          data: {
+            bookingId,
+            technicianId,
+            ...last,
+            recordedAt: new Date(recordedAt),
+            receivedAt: new Date(now),
+          },
+        });
+      const state: State = {
+        last,
+        trusted: flagged ? (base ?? null) : last,
+        sampledAt: sample ? now : prev.sampledAt,
+      };
+      await this.redis.set(key(bookingId, technicianId), JSON.stringify(state), 'PX', FRESH_MS);
+      const event: TechnicianLocationEvent | null = flagged
+        ? null
+        : {
+            bookingId,
+            lat,
+            lng,
+            etaSeconds: Math.ceil(distance(location, booking) / ETA_MPS),
+            at: new Date(recordedAt).toISOString(),
+          };
+      return { response, event, customerId };
+    });
+    if (event) this.realtime.emitToUser(customerId, ServerEvent.TECHNICIAN_LOCATION, event);
+    return response;
+  }
+}
