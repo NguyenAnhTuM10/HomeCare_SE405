@@ -49,6 +49,7 @@ import {
   mergeBookingPage,
   nextScheduleAttempt,
   scheduleTabs,
+  shouldSwitchTab,
   statusLabels,
   type ScheduleAttempt,
   type ScheduleTab,
@@ -161,7 +162,10 @@ export default function ScheduleScreen() {
   const [rescheduling, setRescheduling] = useState(false);
   const [day, setDay] = useState<string | null>(null);
   const [scheduledStart, setScheduledStart] = useState<string | null>(null);
+  // Số thứ tự yêu cầu tải: mỗi lần tải mới (hoặc rời màn hình) tăng số này, phản hồi mang số cũ bị
+  // bỏ qua để kết quả đến muộn (tab/lịch trước) không ghi đè dữ liệu đang xem.
   const requestVersion = useRef(0);
+  // Giữ lần thử hành động gần nhất (kèm Idempotency-Key) để bấm lại sau lỗi vẫn gửi cùng key.
   const attempt = useRef<ScheduleAttempt | null>(null);
 
   const reload = useCallback(async () => {
@@ -227,13 +231,15 @@ export default function ScheduleScreen() {
 
   async function perform(action: 'cancel' | 'reschedule' | 'satisfaction') {
     if (!detail || busy) return;
-    const actions = allowedActions(detail);
+    // Kiểm lại điều kiện nút ngay lúc gửi vì thời gian hoặc trạng thái có thể đã đổi từ lúc vẽ.
+    const actions = allowedActions(detail, payment?.method);
     if (
       (action === 'cancel' && !actions.cancel) ||
       (action === 'reschedule' && (!actions.reschedule || !scheduledStart)) ||
       (action === 'satisfaction' && !actions.satisfaction)
     )
       return;
+    // `body` là phần nội dung phân biệt yêu cầu: lý do hủy, giờ mới, hoặc mã lịch khi xác nhận.
     const body =
       action === 'cancel' ? reason.trim() : action === 'reschedule' ? scheduledStart! : detail.id;
     const currentAttempt = nextScheduleAttempt(
@@ -262,6 +268,7 @@ export default function ScheduleScreen() {
         await confirmBookingSatisfaction(detail.id, key);
         setNotice('Đã ghi nhận xác nhận hài lòng của bạn.');
       }
+      // Thành công thì bỏ key: lần bấm sau là một yêu cầu mới.
       attempt.current = null;
       setRescheduling(false);
       await reload();
@@ -294,7 +301,8 @@ export default function ScheduleScreen() {
     );
   }
 
-  const actions = detail ? allowedActions(detail) : null;
+  // Phương thức thanh toán lấy từ API payments, cần cho điều kiện nút "Xác nhận hài lòng".
+  const actions = detail ? allowedActions(detail, payment?.method) : null;
   const days = rescheduling ? getBookingDays(Date.now()) : [];
   const slots = day ? getBookingSlots(day, Date.now()) : [];
   const address = detail
@@ -342,6 +350,8 @@ export default function ScheduleScreen() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: tab === item.id }}
                 onPress={() => {
+                  // Bấm lại tab đang chọn: không xóa danh sách vì sẽ không có lần tải lại.
+                  if (!shouldSwitchTab(tab, item.id)) return;
                   setTab(item.id);
                   setPage(emptyPage);
                   setNotice(null);
@@ -571,6 +581,9 @@ export default function ScheduleScreen() {
                   setNotice(null);
                   setReason('');
                   setRescheduling(false);
+                  // Xóa ngày/giờ đã chọn để không mang giờ mới của lịch trước sang lịch này.
+                  setDay(null);
+                  setScheduledStart(null);
                   router.setParams({ bookingId: booking.id });
                 }}
               />

@@ -1,9 +1,10 @@
-import type { BookingDetail } from '@homecare/shared';
+import { TAB_STATUSES, type BookingDetail } from '@homecare/shared';
 import {
   allowedActions,
   mergeBookingPage,
   nextScheduleAttempt,
-  tabForStatus,
+  scheduleTabs,
+  shouldSwitchTab,
 } from './schedule-state';
 
 const booking = {
@@ -11,6 +12,23 @@ const booking = {
   paymentStatus: 'UNPAID',
   scheduledStart: '2026-12-12T09:00:00.000Z',
 } as BookingDetail;
+
+const tabForStatus = (status: BookingDetail['status']) =>
+  scheduleTabs.find(({ id }) => (TAB_STATUSES[id] as readonly string[]).includes(status))?.id;
+
+it('ignores a press on the tab that is already selected', () => {
+  // Bấm lại tab đang chọn không được xóa danh sách vì sẽ không có lần tải lại nào.
+  expect(shouldSwitchTab('upcoming', 'upcoming')).toBe(false);
+  expect(shouldSwitchTab('upcoming', 'done')).toBe(true);
+});
+
+it('offers satisfaction only for bookings paid through the gateway', () => {
+  const paid = { ...booking, status: 'COMPLETED', paymentStatus: 'PAID' } as const;
+  expect(allowedActions(paid, 'GATEWAY').satisfaction).toBe(true);
+  expect(allowedActions(paid, 'CASH').satisfaction).toBe(false);
+  // Chưa tải được phương thức thì ẩn nút, không đoán.
+  expect(allowedActions(paid, undefined).satisfaction).toBe(false);
+});
 
 it('maps every server booking status to one tab', () => {
   expect(tabForStatus('PENDING_DISPATCH')).toBe('upcoming');
@@ -25,31 +43,33 @@ it('maps every server booking status to one tab', () => {
 
 it('offers only transitions allowed for the current status and time', () => {
   const now = Date.parse('2026-12-12T06:00:00.000Z');
-  expect(allowedActions(booking, now)).toEqual({
+  expect(allowedActions(booking, undefined, now)).toEqual({
     cancel: true,
     reschedule: true,
     tracking: false,
     payment: false,
     satisfaction: false,
   });
-  expect(allowedActions(booking, Date.parse('2026-12-12T08:00:00.000Z')).reschedule).toBe(false);
-  expect(allowedActions({ ...booking, status: 'EN_ROUTE' }, now)).toMatchObject({
+  expect(
+    allowedActions(booking, undefined, Date.parse('2026-12-12T08:00:00.000Z')).reschedule,
+  ).toBe(false);
+  expect(allowedActions({ ...booking, status: 'EN_ROUTE' }, undefined, now)).toMatchObject({
     cancel: true,
     reschedule: false,
     tracking: true,
   });
-  expect(allowedActions({ ...booking, status: 'WORK_DONE' }, now)).toMatchObject({
+  expect(allowedActions({ ...booking, status: 'WORK_DONE' }, undefined, now)).toMatchObject({
     cancel: false,
     payment: true,
     satisfaction: false,
   });
   expect(
-    allowedActions({ ...booking, status: 'COMPLETED', paymentStatus: 'PAID' }, now),
+    allowedActions({ ...booking, status: 'COMPLETED', paymentStatus: 'PAID' }, 'GATEWAY', now),
   ).toMatchObject({
     satisfaction: true,
     payment: false,
   });
-  expect(allowedActions({ ...booking, status: 'CANCELLED' }, now)).toEqual({
+  expect(allowedActions({ ...booking, status: 'CANCELLED' }, undefined, now)).toEqual({
     cancel: false,
     reschedule: false,
     tracking: false,
