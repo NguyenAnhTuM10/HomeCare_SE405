@@ -9,6 +9,8 @@ import { configureApp } from '../src/bootstrap';
 import { AppConfig } from '../src/common/config/app-config';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { TokenService } from '../src/modules/identity';
+import { LedgerRepository } from '../src/modules/payments/repository/ledger.repository';
+import { DispatchLimitBootstrapService } from '../src/modules/payments/service/dispatch-limit-bootstrap.service';
 import { DispatchLimitService } from '../src/modules/payments/service/dispatch-limit.service';
 import { TechnicianDispatchEventsHandler } from '../src/modules/technician/technician-dispatch-events.handler';
 
@@ -203,6 +205,40 @@ describe('Technician debt top-up (e2e)', () => {
       dispatchSuspended: false,
       debtLimit: 300_000,
     });
+  });
+
+  // HC-107: worker khởi động đối soát sổ âm có từ trước; khởi động lại không được phát sự kiện lặp.
+  it('suspends an old debtor once when the worker bootstraps, even after a restart', async () => {
+    const debtor = await actor('TECHNICIAN');
+    await prisma.technicianProfile.create({
+      data: { userId: debtor.id, skills: ['CLEANING'], serviceAreas: [] },
+    });
+    const now = new Date();
+    await prisma.technicianLedgerEntry.create({
+      data: {
+        technicianId: debtor.id,
+        kind: 'CASH_SETTLEMENT',
+        amount: -400_000,
+        status: 'AVAILABLE',
+        availableAt: now,
+        releasedAt: now,
+        sourceKey: `hc107:${randomUUID()}`,
+      },
+    });
+    const bootstrap = new DispatchLimitBootstrapService(
+      prisma,
+      app.get(LedgerRepository),
+      app.get(DispatchLimitService),
+    );
+    const events = () =>
+      prisma.outboxEvent.count({
+        where: { type: 'technician.dispatch_suspended', aggregateId: debtor.id },
+      });
+    expect(await events()).toBe(0);
+    await bootstrap.onModuleInit();
+    expect(await events()).toBe(1);
+    await bootstrap.onModuleInit();
+    expect(await events()).toBe(1);
   });
 
   it('refuses to reuse a checkout for a changed debt and replaces it after expiry', async () => {
