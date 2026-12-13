@@ -1,0 +1,61 @@
+import type { DbClient } from '../../../common/prisma/prisma.service';
+import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES } from '../domain/booking.state';
+
+export async function lockDispatchBooking(tx: DbClient, id: string, version: number) {
+  await tx.$queryRaw`SELECT id FROM bookings WHERE id=${id}::uuid FOR UPDATE`;
+  return tx.booking.findFirst({
+    where: { id, version, status: 'PENDING_DISPATCH', technicianId: null },
+    select: {
+      customerId: true,
+      serviceId: true,
+      preferredTechnicianId: true,
+      statusHistory: {
+        where: {
+          from: null,
+          to: 'PENDING_DISPATCH',
+          metadata: { path: ['emergency'], equals: true },
+        },
+        select: { id: true },
+        take: 1,
+      },
+      lat: true,
+      lng: true,
+      addressSnapshot: true,
+      scheduledStart: true,
+      scheduledEnd: true,
+    },
+  });
+}
+
+export async function dispatchHistory(
+  tx: DbClient,
+  ids: string[],
+  customerId: string,
+  preferred: string | null,
+) {
+  const familiar =
+    preferred &&
+    ids.includes(preferred) &&
+    (await tx.booking.findFirst({
+      where: { customerId, technicianId: preferred, status: 'COMPLETED' },
+      select: { id: true },
+    }));
+  const jobs = await tx.booking.findMany({
+    where: {
+      technicianId: { in: ids },
+      status: { in: [...TECHNICIAN_OCCUPYING_BOOKING_STATUSES] },
+    },
+    select: { technicianId: true, scheduledStart: true, scheduledEnd: true },
+  });
+  const drops = await tx.bookingStatusHistory.groupBy({
+    by: ['actorId'],
+    where: {
+      actorRole: 'TECHNICIAN',
+      actorId: { in: ids },
+      from: 'ASSIGNED',
+      to: 'PENDING_DISPATCH',
+    },
+    _count: true,
+  });
+  return { preferred: familiar ? preferred : null, jobs, drops };
+}
