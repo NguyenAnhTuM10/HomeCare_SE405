@@ -23,6 +23,15 @@ export interface GatewayRefund {
   paidAmount: number;
 }
 
+// Cổng khẳng định KHÔNG hoàn tiền (khác với timeout/lỗi mạng là chưa rõ kết quả).
+// Chỉ lỗi này mới được phép chuyển khoản hoàn sang FAILED và giải phóng hạn mức.
+export class GatewayRefundRejectedError extends Error {
+  constructor() {
+    super('Gateway rejected the refund');
+    this.name = 'GatewayRefundRejectedError';
+  }
+}
+
 export interface VerifiedCallback {
   params: IpnParams | null;
   signatureValid: boolean;

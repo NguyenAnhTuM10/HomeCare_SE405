@@ -31,7 +31,7 @@ import { PrismaService } from '../src/common/prisma/prisma.service';
 import type { OutboxEvent } from '../src/generated/prisma/client';
 import { getQueueToken, jobIdOf, WorkerHost } from '../src/infra/queue';
 import { TokenService } from '../src/modules/identity';
-import { PaymentsWorkerModule } from '../src/modules/payments';
+import { PaymentsWorkerModule, RefundService } from '../src/modules/payments';
 import { CASH_AUTO_CONFIRM } from '../src/modules/payments/processor/cash-auto-confirm.job';
 import { CashAutoConfirmProcessor } from '../src/modules/payments/processor/cash-auto-confirm.processor';
 import { EARNING_RELEASE } from '../src/modules/payments/processor/earning-release.job';
@@ -39,6 +39,7 @@ import { EarningReleaseProcessor } from '../src/modules/payments/processor/earni
 import { PAYMENT_EXPIRY } from '../src/modules/payments/processor/payment-expiry.job';
 import { MockVnpayProvider } from '../src/modules/payments/provider/mock-vnpay.provider';
 import { PaymentExpiryProcessor } from '../src/modules/payments/processor/payment-expiry.processor';
+import { GatewayRefundRejectedError } from '../src/modules/payments/provider/payment-provider';
 
 const PAYMENTS_PATH = '/api/v1/payments';
 const TOTAL = 215_000;
@@ -346,6 +347,62 @@ describe('Payments API (e2e)', () => {
       .expect(409);
     expect(response.body.code).toBe('REFUND_AMOUNT_EXCEEDED');
     expect(await prisma.refund.count({ where: { paymentId: payment.paymentId } })).toBe(1);
+  });
+
+  // HC-62: cổng từ chối thì khoản hoàn đóng ở FAILED và trả lại hạn mức cho quyết định sau.
+  it('closes a rejected gateway refund and frees its amount', async () => {
+    const admin = await seedActor('ADMIN');
+    const booking = await seedBooking();
+    const payment = await create(booking.id);
+    expect((await ipn(callbackFor(payment.paymentUrl))).body.RspCode).toBe('00');
+    const disputeId = randomUUID();
+    const refundService = app.get(RefundService);
+    const decide = (idempotencyKey: string) =>
+      refundService.refund({
+        bookingId: booking.id,
+        amount: TOTAL,
+        reason: 'Dispute decision',
+        disputeId,
+        actor: { id: admin.id, role: 'ADMIN' },
+        idempotencyKey,
+      });
+    const gateway = jest
+      .spyOn(app.get(MockVnpayProvider), 'refund')
+      .mockRejectedValue(new GatewayRefundRejectedError());
+    try {
+      const key = randomUUID();
+      await expect(decide(key)).rejects.toMatchObject({ code: 'REFUND_NOT_ALLOWED' });
+      const failed = await prisma.refund.findFirstOrThrow({
+        where: { paymentId: payment.paymentId },
+      });
+      expect(failed).toMatchObject({ status: 'FAILED', disputeId: null, succeededAt: null });
+      expect(
+        await prisma.auditLog.findMany({ where: { entityId: failed.id, action: 'refund.failed' } }),
+      ).toMatchObject([{ actorId: admin.id, metadata: { disputeId } }]);
+      expect(
+        await prisma.outboxEvent.findMany({
+          where: { aggregateId: failed.id, type: 'refund.failed' },
+        }),
+      ).toMatchObject([{ payload: { refundId: failed.id, amount: TOTAL, disputeId } }]);
+      expect(
+        await prisma.payment.findUniqueOrThrow({ where: { id: payment.paymentId } }),
+      ).toMatchObject({ status: 'SUCCEEDED' });
+      expect(
+        await prisma.technicianLedgerEntry.count({
+          where: { paymentId: payment.paymentId, kind: 'REFUND_RECOVERY' },
+        }),
+      ).toBe(0);
+
+      // Cùng khóa: trả lại kết quả cũ, không gọi cổng lần nữa.
+      await expect(decide(key)).rejects.toMatchObject({ code: 'REFUND_NOT_ALLOWED' });
+      expect(gateway).toHaveBeenCalledTimes(1);
+
+      // Khóa mới, cùng khiếu nại: hoàn đủ số tiền vì khoản FAILED không còn chiếm hạn mức.
+      gateway.mockResolvedValue('accepted');
+      await expect(decide(randomUUID())).resolves.toMatchObject({ amount: TOTAL });
+    } finally {
+      gateway.mockRestore();
+    }
   });
 
   it('returns the owner’s payment and hides it from another customer', async () => {

@@ -35,6 +35,14 @@ export class RefundRepository {
     return _sum.amount ?? 0;
   }
 
+  // Gỡ disputeId (cột unique) để khiếu nại đó còn được hoàn lại; giá trị cũ nằm trong audit log.
+  fail(id: string, tx: DbClient) {
+    return tx.refund.update({
+      where: { id, status: 'PENDING' },
+      data: { status: 'FAILED', disputeId: null },
+    });
+  }
+
   succeed(
     id: string,
     data: { succeededAt: Date; providerRefundRef: string | null; voucherCode: string | null },

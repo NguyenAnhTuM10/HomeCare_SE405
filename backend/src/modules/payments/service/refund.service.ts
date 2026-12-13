@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   refundDecisionSchema,
+  refundFailedSchema,
   refundSucceededSchema,
   type RefundResult,
   type UserRole,
@@ -15,7 +16,11 @@ import type { Payment, Refund } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
 import { CatalogService } from '../../catalog';
 import { fitsRefundLimit } from '../domain/refund.policy';
-import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-provider';
+import {
+  GatewayRefundRejectedError,
+  PAYMENT_PROVIDER,
+  type PaymentProvider,
+} from '../provider/payment-provider';
 import { PaymentRepository } from '../repository/payment.repository';
 import { RefundRepository } from '../repository/refund.repository';
 import { RefundLedgerService } from './refund-ledger.service';
@@ -26,6 +31,10 @@ export type RefundInput = z.input<typeof refundDecisionSchema> & {
 };
 
 const REFUND_SUCCEEDED = 'refund.succeeded';
+const REFUND_FAILED = 'refund.failed';
+
+const rejectedByGateway = () =>
+  AppException.conflict('REFUND_NOT_ALLOWED', 'Cổng thanh toán từ chối khoản hoàn này');
 
 @Injectable()
 export class RefundService {
@@ -84,13 +93,21 @@ export class RefundService {
 
     if (refund.succeededAt) return this.result(payment, refund, refund.succeededAt);
     // Giải phóng transaction trước khi gọi cổng. Mã hoàn đã commit cho phép thử lại sau timeout hoặc rollback.
-    const providerRefundRef = await this.provider.refund({
-      refundId: refund.id,
-      txnRef: payment.txnRef,
-      providerTxnNo: payment.providerTxnNo!,
-      amount: refund.amount,
-      paidAmount: payment.amount,
-    });
+    let providerRefundRef: string;
+    try {
+      providerRefundRef = await this.provider.refund({
+        refundId: refund.id,
+        txnRef: payment.txnRef,
+        providerTxnNo: payment.providerTxnNo!,
+        amount: refund.amount,
+        paidAmount: payment.amount,
+      });
+    } catch (error) {
+      // Lỗi khác (timeout, mất mạng) chưa biết cổng đã hoàn hay chưa: ném tiếp, khoản giữ PENDING.
+      if (!(error instanceof GatewayRefundRejectedError)) throw error;
+      await this.fail(payment, refund.id);
+      throw rejectedByGateway();
+    }
     return this.prisma.$transaction(async (tx) => {
       const booking = await this.bookings.getWorkflowContext(payment.bookingId, tx);
       const locked = await this.payments.lockById(payment.id, tx);
@@ -100,6 +117,43 @@ export class RefundService {
         ? current
         : await this.complete(locked, current, booking.customerId, providerRefundRef, tx);
       return this.result(locked, result, result.succeededAt!);
+    });
+  }
+
+  // Đóng khoản hoàn bị cổng từ chối. Trạng thái, audit và outbox cùng transaction; khóa booking
+  // rồi payment theo đúng thứ tự của luồng thành công để hai replica không deadlock.
+  private fail(payment: Payment, refundId: string): Promise<void> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.bookings.getWorkflowContext(payment.bookingId, tx);
+      await this.payments.lockById(payment.id, tx);
+      const current = await this.refunds.findById(refundId, tx);
+      // Một request song song đã đóng khoản này thì không ghi audit/sự kiện lần hai.
+      if (current.status !== 'PENDING') return;
+      await this.refunds.fail(current.id, tx);
+      const payload = refundFailedSchema.parse({
+        refundId: current.id,
+        paymentId: payment.id,
+        bookingId: payment.bookingId,
+        amount: current.amount,
+        disputeId: current.disputeId,
+      });
+      await this.audit.record(
+        {
+          action: REFUND_FAILED,
+          entityType: 'refund',
+          entityId: current.id,
+          actorId: current.actorId,
+          actorRole: 'ADMIN',
+          metadata: { ...payload, reason: current.reason },
+        },
+        tx,
+      );
+      await this.outbox.enqueue(tx, {
+        type: REFUND_FAILED,
+        aggregateType: 'refund',
+        aggregateId: current.id,
+        payload,
+      });
     });
   }
 
@@ -113,6 +167,9 @@ export class RefundService {
     const findDecision = () =>
       this.refunds.findDecision(payment.id, actorId, idempotencyKey, decision.disputeId, tx);
     let refund = await findDecision();
+    // Gửi lại đúng khóa của khoản đã bị cổng từ chối: trả lại kết quả cũ, không gọi cổng nữa.
+    // Muốn thử lại thì admin tạo quyết định mới với Idempotency-Key mới.
+    if (refund?.paymentId === payment.id && refund.status === 'FAILED') throw rejectedByGateway();
     if (!refund) {
       const reserved = await this.refunds.sum(
         payment.id,
