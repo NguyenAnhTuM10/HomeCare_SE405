@@ -128,12 +128,14 @@ export class BookingRepository {
     scheduledStart: Date,
     scheduledEnd: Date,
     tx?: DbClient,
+    excludingBookingId?: string,
   ): Promise<string[]> {
     // [QUAN TRỌNG] BKG-4: lọc lịch giữ chỗ theo khoảng nửa mở [bắt đầu, kết thúc).
     // Hai bất đẳng thức nghiêm ngặt cho phép đặt hai lịch nối tiếp tại cùng một mốc giờ.
     // Repository chỉ lấy ID phân biệt để bên gọi đếm mỗi KTV bận một lần.
     const rows = await (tx ?? this.prisma).booking.findMany({
       where: {
+        ...(excludingBookingId ? { id: { not: excludingBookingId } } : {}),
         technicianId: { in: technicianIds },
         status: { in: [...TECHNICIAN_OCCUPYING_BOOKING_STATUSES] },
         scheduledStart: { lt: scheduledEnd },
@@ -161,6 +163,29 @@ export class BookingRepository {
       SELECT 1 FROM "bookings"
       WHERE "id" = ${id}::uuid AND "customer_id" = ${customerId}::uuid
       FOR UPDATE`;
+  }
+
+  async lockAssignedById(id: string, technicianId: string, tx: DbClient): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "bookings"
+      WHERE "id" = ${id}::uuid AND "technician_id" = ${technicianId}::uuid
+      FOR UPDATE
+    `;
+    return rows.length === 1;
+  }
+
+  async lockTechnicianSchedule(technicianId: string, tx: DbClient): Promise<void> {
+    // Mọi lần gán hoặc dời lịch của cùng KTV kiểm tra trùng giờ sau khi lấy khóa này.
+    await tx.$queryRaw`
+      SELECT pg_advisory_xact_lock(hashtextextended('technician-schedule:' || ${technicianId}::text, 0))::text
+    `;
+  }
+
+  async expirePendingOffers(bookingId: string, now: Date, tx: DbClient): Promise<void> {
+    await tx.dispatchOffer.updateMany({
+      where: { bookingId, status: 'PENDING' },
+      data: { status: 'EXPIRED', respondedAt: now },
+    });
   }
 
   // PAY-7: chỉ chọn dữ liệu dùng để mở checkout; cùng bộ lọc dùng cho kiểm tra chủ giao dịch.
@@ -268,7 +293,7 @@ export class BookingRepository {
     return tx.bookingStatusHistory.findFirst({
       where: { bookingId, to: 'ARRIVED' },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      select: { actorRole: true, manualArrivalApprovedAt: true },
+      select: { actorRole: true, manualArrivalApprovedAt: true, createdAt: true, id: true },
     });
   }
 

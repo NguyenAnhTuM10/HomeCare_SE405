@@ -13,6 +13,7 @@ import { AllExceptionsFilter } from './common/http/all-exceptions.filter';
 import { IdempotencyInterceptor } from './common/http/idempotency';
 import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
+import { AssistantModule } from './modules/assistant';
 import { CatalogModule } from './modules/catalog';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { NotificationsModule } from './modules/notifications';
@@ -55,6 +56,7 @@ import { SupportModule } from './modules/support';
     // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
     ProfileModule,
     NotificationsModule,
+    AssistantModule,
   ],
   controllers: [HealthController, MetricsController],
   providers: [

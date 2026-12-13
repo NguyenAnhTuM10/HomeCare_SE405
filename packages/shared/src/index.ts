@@ -9,6 +9,7 @@ export * from './technician';
 export * from './notifications';
 // HC-21: hồ sơ, địa chỉ có toạ độ và phương thức thanh toán của chính người dùng.
 export * from './profile';
+export * from './assistant';
 // HC-36: app và worker đọc cùng hợp đồng thanh toán của API.
 export * from './payments';
 export * from './refunds';

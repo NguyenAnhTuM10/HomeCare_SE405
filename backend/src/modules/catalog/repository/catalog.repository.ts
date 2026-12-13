@@ -25,6 +25,13 @@ const serviceSummarySelect = { id: true, title: true, domain: true } as const;
 export class CatalogRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async releaseVoucher(code: string, tx: DbClient): Promise<void> {
+    await tx.voucher.updateMany({
+      where: { code, usedCount: { gt: 0 } },
+      data: { usedCount: { decrement: 1 } },
+    });
+  }
+
   // `isActive: true`: dịch vụ ngừng bán không bao giờ ra app. Sắp xếp theo sortOrder rồi tên để thứ tự ổn định.
   findActiveServices(domain?: ServiceDomain): Promise<Service[]> {
     return this.prisma.service.findMany({

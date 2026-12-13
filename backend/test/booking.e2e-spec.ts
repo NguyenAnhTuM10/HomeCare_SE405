@@ -528,17 +528,59 @@ describe('Booking API (e2e)', () => {
     });
   });
 
-  // HC-21: port địa chỉ đã nối ProfileService; id không thuộc khách trả 404 như mọi IDOR.
-  it('enforces address ownership through the real profile adapter', async () => {
+  it('books a quoted repair at a newly saved address and enforces ownership and role', async () => {
     const defaultApp = await startApp();
     try {
-      const res = await postBooking(
-        { ...bookingInput(), addressId: randomUUID() },
-        randomUUID(),
-        ownerToken,
-        defaultApp.getHttpServer() as Server,
-      ).expect(404);
-      expect(res.body.code).toBe('NOT_FOUND');
+      const server = defaultApp.getHttpServer() as Server;
+      const repair = await prisma.service.create({
+        data: {
+          code: `hc37-${randomUUID()}`,
+          domain: 'REPAIR',
+          title: 'Sửa chữa kiểm thử booking',
+          description: 'Mô tả',
+          durationMin: 60,
+          basePrice: 990_000,
+        },
+      });
+      const urgency = await prisma.repairUrgency.create({
+        data: {
+          code: `hc37-${randomUUID()}`,
+          label: 'Khẩn cấp',
+          etaLabel: '60 phút',
+          fee: 40_000,
+        },
+      });
+      const { label, line1, ward, district, city, lat, lng } = address;
+      const saved = await request(server)
+        .post(`${API}/addresses`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ label, line1, ward, district, city, lat, lng })
+        .expect(201);
+      const quoteInput = { serviceId: repair.id, urgencyId: urgency.id };
+      const { body: quote } = await request(server)
+        .post(`${API}/quotes`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send(quoteInput)
+        .expect(200);
+      expect(quote).toMatchObject({ domain: 'REPAIR', note: expect.any(String) });
+      const input = { ...bookingInput(), ...quoteInput, addressId: saved.body.id };
+
+      const wrongOwner = await postBooking(input, randomUUID(), otherToken, server).expect(404);
+      expect(wrongOwner.body.code).toBe('NOT_FOUND');
+      const wrongRole = await postBooking(input, randomUUID(), technicianToken, server).expect(403);
+      expect(wrongRole.body.code).toBe('FORBIDDEN');
+
+      const key = randomUUID();
+      const result = await postBooking(input, key, ownerToken, server).expect(201);
+      expect(result.body).toMatchObject({
+        status: 'PENDING_DISPATCH',
+        service: { id: repair.id, domain: 'REPAIR' },
+        addressSnapshot: { id: input.addressId, line1, lat, lng },
+        total: quote.total,
+      });
+      const replay = await postBooking(input, key, ownerToken, server).expect(201);
+      expect(replay.headers['idempotent-replayed']).toBe('true');
+      expect(replay.body).toEqual(result.body);
     } finally {
       await defaultApp.close();
     }
