@@ -111,8 +111,9 @@ Trợ lý dùng **đúng các service** của luồng 5.1 (xem mục 9). Khác b
 
 | Tình huống                                                | Phí                                                        | Tiền phí đi đâu          |
 | --------------------------------------------------------- | ---------------------------------------------------------- | ------------------------ |
+| Khách hủy khi chưa có KTV nhận việc                       | Miễn phí                                                   | —                        |
 | Khách hủy khi còn ≥ 2 giờ và KTV chưa xuất phát           | Miễn phí                                                   | —                        |
-| Khách hủy khi < 2 giờ hoặc KTV đã `EN_ROUTE`              | Phí hủy muộn (cấu hình)                                    | 80% cho KTV, 20% cho sàn |
+| Khách hủy khi < 2 giờ hoặc KTV đã `EN_ROUTE`, đã có KTV   | Phí hủy muộn (cấu hình)                                    | 80% cho KTV, 20% cho sàn |
 | Khách vắng: đã `ARRIVED`, chờ 15 phút, đã liên hệ qua app | Phí hủy muộn                                               | Như trên                 |
 | Không có KTV nhận, hoặc KTV bỏ việc mà không thay được    | Miễn phí, trả lượt voucher                                 | —                        |
 | Đổi lịch khi còn ≥ 2 giờ                                  | Miễn phí; giữ nguyên booking, điều phối lại nếu KTV cũ bận | —                        |
