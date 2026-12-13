@@ -193,6 +193,11 @@ Tổng số dư khả dụng là tổng các dòng `AVAILABLE`. Thu nhập `PEND
 - Tạm dừng ghi thanh toán từ phiên bản cũ trong khi backfill và thay phiên bản API/worker. Migration tách các khoản hoàn cũ đã trừ trực tiếp vào thu nhập gốc dựa trên audit HC-62, giữ nguyên số dư theo từng trạng thái và dừng nếu tổng không đối soát được. Tiền mặt lịch sử dùng `E` đã lưu trong bút toán thu hồi nếu có, hoặc tỷ lệ hoa hồng hiện hành khi chạy migration nếu chưa có snapshot.
 - HC-107 phụ trách nạp tiền để trả nợ và hạn mức nhận việc. Giao diện vận hành chi trả thuộc HC-61.
 
+### Hoàn tiền bị cổng từ chối (HC-62)
+
+- Cổng trả HTTP 409 kèm `vnp_ResponseCode = 04`: khoản hoàn chuyển `PENDING → FAILED`, ghi audit và Outbox `refund.failed` cùng transaction, API trả `409 REFUND_NOT_ALLOWED`. Khoản `FAILED` không chiếm hạn mức và được gỡ `disputeId` (lưu trong audit) để khiếu nại đó hoàn lại được bằng `Idempotency-Key` mới.
+- Timeout, mất mạng hoặc phản hồi khác (kể cả `97`, `99`): chưa rõ kết quả, giữ `PENDING` để thử lại cùng mã.
+
 ### Kiểm thử
 
 Unit kiểm công thức từng khoản, làm tròn, chia từng phần hoàn và mốc đầu tuần. E2E kiểm giao dịch có voucher, xác nhận hoặc tự xác nhận tiền mặt, phí hủy đã thu, thu hồi trước và sau giải ngân, số dư tổng hợp sau chi trả và sau khoản hoàn. E2E kiểm phân quyền, body strict, số dư đã thay đổi, cùng tuần gửi đồng thời và rollback khi Outbox lỗi.

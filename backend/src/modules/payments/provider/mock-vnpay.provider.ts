@@ -7,6 +7,7 @@ import {
   buildVnpQuery,
   signVnpParams,
   SANDBOX_REFUND_PATH,
+  sandboxRefundRejectionSchema,
   sandboxRefundSuccessSchema,
   verifyVnpSignature,
   VNP_AMOUNT_MULTIPLIER,
@@ -15,11 +16,12 @@ import { z } from 'zod';
 import { AppConfig } from '../../../common/config/app-config';
 import { AppException } from '../../../common/http/app.exception';
 import { ipnParamsSchema } from '../domain/payment-ipn';
-import type {
-  CheckoutPayment,
-  GatewayRefund,
-  PaymentProvider,
-  VerifiedCallback,
+import {
+  GatewayRefundRejectedError,
+  type CheckoutPayment,
+  type GatewayRefund,
+  type PaymentProvider,
+  type VerifiedCallback,
 } from './payment-provider';
 
 const vnpDate = new Intl.DateTimeFormat('sv-SE', {
@@ -91,6 +93,7 @@ export class MockVnpayProvider implements PaymentProvider {
     const url =
       this.config.get('VNPAY_REFUND_URL') ??
       new URL(SANDBOX_REFUND_PATH, this.config.get('VNPAY_PAYMENT_URL')).href;
+    let rejected = false;
     try {
       const response = await fetch(url, {
         method: 'POST',
@@ -98,7 +101,11 @@ export class MockVnpayProvider implements PaymentProvider {
         redirect: 'error',
         signal: AbortSignal.timeout(5_000),
       });
-      const result = sandboxRefundSuccessSchema.safeParse(await response.json());
+      const body: unknown = await response.json();
+      // Chỉ 409 kèm mã 04 là từ chối dứt khoát. Mã 97/99 là lỗi cấu hình: sửa xong vẫn thử lại được,
+      // nên để khoản hoàn ở PENDING.
+      rejected = response.status === 409 && sandboxRefundRejectionSchema.safeParse(body).success;
+      const result = sandboxRefundSuccessSchema.safeParse(body);
       if (
         response.ok &&
         result.success &&
@@ -111,6 +118,10 @@ export class MockVnpayProvider implements PaymentProvider {
       }
     } catch {
       // Giữ PENDING để thử lại cùng mã ngay cả khi cổng đã thực hiện nhưng phản hồi thất lạc.
+    }
+    if (rejected) {
+      this.logger.warn({ refundId: refund.refundId }, 'Cổng từ chối hoàn tiền');
+      throw new GatewayRefundRejectedError();
     }
     this.logger.warn({ refundId: refund.refundId }, 'Không xác nhận được phản hồi hoàn tiền');
     throw new AppException(

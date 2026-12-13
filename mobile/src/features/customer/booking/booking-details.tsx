@@ -39,6 +39,7 @@ export function BookingSchedule({
   onAddingAddress: (adding: boolean) => void;
 }) {
   const days = getBookingDays(flow.now);
+  // Tính lại theo flow.now để khung giờ tự khóa khi thời gian trôi.
   const slots = flow.day ? getBookingSlots(flow.day, flow.now) : [];
 
   return (

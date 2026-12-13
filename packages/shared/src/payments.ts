@@ -139,6 +139,25 @@ export interface BookingPaymentResponse {
   payment: BookingPayment | null;
 }
 
+// HC-107: payload outbox của ba sự kiện nạp tiền. Parse trước khi ghi để lỗi dữ liệu lộ ra ngay
+// trong transaction, thay vì nằm trong hàng đợi rồi làm consumer sau này thất bại.
+const topUpEventFields = { topUpId: z.uuid(), technicianId: z.uuid() };
+const topUpEventAmount = z.number().int().positive();
+export const technicianTopUpCreatedEventSchema = z
+  .object({ ...topUpEventFields, amount: topUpEventAmount, expiresAt: z.iso.datetime() })
+  .strict();
+export const technicianTopUpFailedEventSchema = z
+  .object({ ...topUpEventFields, status: z.enum(['FAILED', 'CANCELLED']) })
+  .strict();
+export const technicianTopUpSucceededEventSchema = z
+  .object({
+    ...topUpEventFields,
+    entryId: z.uuid(),
+    amount: topUpEventAmount,
+    paidAt: z.iso.datetime(),
+  })
+  .strict();
+
 const paymentEventIds = {
   paymentId: z.uuid(),
   bookingId: z.uuid(),

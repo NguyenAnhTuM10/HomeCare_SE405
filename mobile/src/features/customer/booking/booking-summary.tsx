@@ -16,6 +16,7 @@ export function BookingSummary({
   addingAddress: boolean;
 }) {
   const { quote, error, pending, retryBody } = flow;
+  // Nút "Xác nhận" chỉ hiện khi đã có báo giá còn đúng với lựa chọn; chưa có thì là nút "Xem báo giá".
   const canConfirm = !!quote && flow.canQuote;
 
   return (
@@ -134,6 +135,7 @@ export function BookingReceipt({
   receipt: BookingDetail;
   onReset: () => void;
 }) {
+  // Biên nhận đọc địa chỉ đã chụp trong lịch, không đọc sổ địa chỉ vì khách có thể sửa sau đó.
   const { addressSnapshot } = receipt;
   const address = [
     addressSnapshot.line1,

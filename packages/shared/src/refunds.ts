@@ -42,6 +42,17 @@ export const refundSucceededSchema = refundResultSchema.extend({
 
 export type RefundResult = z.output<typeof refundResultSchema>;
 
+// HC-62: cổng từ chối dứt khoát thì khoản hoàn đóng ở FAILED, không còn chiếm hạn mức.
+export const refundFailedSchema = z
+  .object({
+    refundId: z.uuid(),
+    paymentId: z.uuid(),
+    bookingId: z.uuid(),
+    amount,
+    disputeId: z.uuid().nullable(),
+  })
+  .strict();
+
 // Hợp đồng riêng của cổng thử, dùng VND × 100 theo quy ước VNPay.
 const sandboxAmount = z
   .string()
@@ -60,6 +71,10 @@ export const sandboxRefundRequestSchema = z
     vnp_PaidAmount: sandboxAmount,
     vnp_SecureHash: z.string().regex(/^[a-f0-9]{128}$/i),
   })
+  .strict();
+// Phản hồi từ chối của cổng thử khi khoản hoàn vượt phần còn lại (không có chữ ký, không ghi nhận gì).
+export const sandboxRefundRejectionSchema = z
+  .object({ vnp_ResponseCode: z.literal('04') })
   .strict();
 export const sandboxRefundSuccessSchema = z
   .object({

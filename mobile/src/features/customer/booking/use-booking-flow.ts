@@ -27,6 +27,9 @@ export function bookingError(error: unknown) {
   return error instanceof ApiError ? error.message : 'Có lỗi xảy ra. Vui lòng thử lại.';
 }
 
+// HC-37: giữ toàn bộ trạng thái của màn đặt lịch. Luồng: chọn dịch vụ -> giờ -> địa chỉ -> KTV ->
+// xem báo giá -> xác nhận. Đổi một lựa chọn phía trước thì bỏ kết quả phía sau đã tính từ lựa chọn cũ,
+// để khách không xác nhận theo giá hay KTV không còn đúng.
 export function useBookingFlow(initialDomain: BookingDomain) {
   const [catalog, setCatalog] = useState<LoadState<Catalog>>({});
   const [addressList, setAddressList] = useState<LoadState<AddressView[]>>({});
@@ -53,6 +56,8 @@ export function useBookingFlow(initialDomain: BookingDomain) {
   const [pending, setPending] = useState<'quote' | 'submit'>();
   const [retryBody, setRetryBody] = useState<BookingAttempt>();
   const [now, setNow] = useState(Date.now);
+  // Dùng ref vì hai lần chạm liền nhau xảy ra trước khi state kịp render lại để khóa nút.
+  // lastAttempt nhớ body và Idempotency-Key của lần gửi gần nhất để gửi lại không tạo lịch thứ hai.
   const requestInFlight = useRef(false);
   const lastAttempt = useRef<BookingAttempt | null>(null);
 
@@ -62,6 +67,8 @@ export function useBookingFlow(initialDomain: BookingDomain) {
   const area = address ? bookingArea(address) : undefined;
   const canCheckSlot = !!scheduledStart && isBookableTime(scheduledStart, now);
   const hasServiceOptions = !!service && (domain !== 'REPAIR' || !!urgencyId);
+  // Khóa mô tả đúng bộ (dịch vụ, khu vực, giờ) đang chọn. Kết quả tải về mang theo khóa của nó,
+  // nên phản hồi cũ đến muộn không bị hiểu là kết quả của lựa chọn mới.
   const technicianQueryKey =
     serviceId && area && scheduledStart && canCheckSlot
       ? JSON.stringify([serviceId, area, scheduledStart, technicianReload])
@@ -73,6 +80,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
   );
 
   useEffect(() => {
+    // Cập nhật "bây giờ" mỗi 30 giây để khung giờ quá gần tự bị khóa khi khách để màn hình lâu.
     const interval = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(interval);
   }, []);
@@ -94,6 +102,8 @@ export function useBookingFlow(initialDomain: BookingDomain) {
 
   useEffect(() => {
     let active = true;
+    // Sau khi tải lại, giữ địa chỉ khách đang chọn nếu vẫn còn; nếu không thì lấy địa chỉ mặc định.
+    // Cờ active (cả ba effect) chặn việc cập nhật state sau khi màn đã đóng hoặc lựa chọn đã đổi.
     void listBookingAddresses().then(
       (data) => {
         if (!active) return;
@@ -140,6 +150,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     clearQuote();
   }
 
+  // Phụ phí và mức khẩn cấp thuộc riêng từng dịch vụ nên đổi dịch vụ phải xóa hết.
   function selectService(next: string | undefined) {
     setServiceId(next);
     setAddOnIds([]);
@@ -176,6 +187,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     selectAddress(saved.id);
   }
 
+  // Chỉ cho xem báo giá khi server xác nhận còn KTV trống; KTV ưu tiên (nếu chọn) phải còn trong danh sách.
   const canQuote =
     hasServiceOptions &&
     !!address &&
@@ -215,6 +227,8 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     }
   }
 
+  // Xác nhận đặt lịch. Nếu lần trước chưa rõ kết quả (retryBody) thì gửi lại đúng body và khóa cũ,
+  // bỏ qua các kiểm tra phía app vì server có thể đã tạo lịch rồi.
   async function submitBooking() {
     const body = retryBody?.body ?? bookingInput;
     if (requestInFlight.current || !body || (!retryBody && (!quote || !canQuote))) return;
@@ -233,6 +247,8 @@ export function useBookingFlow(initialDomain: BookingDomain) {
       setRetryBody(undefined);
     } catch (cause) {
       setError(bookingError(cause));
+      // Mất mạng, lỗi 5xx hoặc request trước còn đang chạy: không biết lịch đã tạo hay chưa nên giữ lại
+      // để thử lại cùng khóa. Lỗi 4xx khác là bị từ chối hẳn, khách sửa lựa chọn rồi đặt lại.
       const outcomeUncertain =
         !(cause instanceof ApiError) ||
         cause.status === 0 ||
@@ -259,6 +275,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     setTechnicianReload((count) => count + 1);
   }
 
+  // Bắt đầu lịch mới: xóa lựa chọn của lịch vừa đặt, giữ lĩnh vực và địa chỉ vì khách hay dùng lại.
   function reset() {
     selectService(undefined);
     setDay(undefined);

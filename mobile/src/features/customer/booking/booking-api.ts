@@ -32,6 +32,8 @@ export function saveBookingAddress(body: AddressInput) {
   return api<AddressView>('/addresses', { method: 'POST', body });
 }
 
+// Hỏi song song: khung giờ còn người rảnh không, và danh sách KTV đúng kỹ năng trong khu vực
+// để khách chọn người ưu tiên. Danh sách này không bảo đảm người đó rảnh; điều phối mới quyết định.
 export async function loadTechnicianOptions(query: TechnicianAvailabilityQuery, skill: string) {
   const { area, serviceId, scheduledStart } = query;
   const availabilityQuery = new URLSearchParams({ area, serviceId, scheduledStart });
@@ -48,6 +50,7 @@ export function getBookingQuote(body: QuoteRequest) {
   return api<QuoteResponse>('/quotes', { method: 'POST', body });
 }
 
+// Tạo lịch là thao tác phát sinh tiền nên bắt buộc có Idempotency-Key.
 export function confirmBooking(body: CreateBookingRequest, idempotencyKey: string) {
   return api<BookingDetail>('/bookings', { method: 'POST', body, idempotencyKey });
 }

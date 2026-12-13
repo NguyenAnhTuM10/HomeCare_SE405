@@ -2,6 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   MOBILE_TOP_UP_RETURN_URL,
+  technicianTopUpCreatedEventSchema,
+  technicianTopUpFailedEventSchema,
+  technicianTopUpSucceededEventSchema,
   VNP_IPN_RESPONSE_CODE,
   type CreateTopUpResponse,
   type TopUpDetail,
@@ -68,12 +71,13 @@ export class TopUpService {
           createdAt: now,
         },
       });
-      const payload = {
+      // Parse theo hợp đồng shared: payload sai làm rollback cả giao dịch nạp.
+      const payload = technicianTopUpCreatedEventSchema.parse({
         topUpId: created.id,
         technicianId,
         amount: created.amount,
         expiresAt: created.expiresAt.toISOString(),
-      };
+      });
       await this.audit.record(
         {
           action: 'technician.top_up_created',
@@ -148,11 +152,11 @@ export class TopUpService {
         type: 'technician.top_up_failed',
         aggregateType: 'technician_top_up',
         aggregateId: current.id,
-        payload: {
+        payload: technicianTopUpFailedEventSchema.parse({
           topUpId: current.id,
           technicianId: current.technicianId,
           status: decision.status,
-        },
+        }),
       });
       return decision.code;
     }
@@ -170,13 +174,13 @@ export class TopUpService {
       tx,
     );
     if (inserted) await this.dispatchLimit.reconcile(current.technicianId, tx);
-    const payload = {
+    const payload = technicianTopUpSucceededEventSchema.parse({
       topUpId: current.id,
       technicianId: current.technicianId,
       entryId: entry.id,
       amount: current.amount,
       paidAt: now.toISOString(),
-    };
+    });
     await this.audit.record(
       {
         action: 'technician.top_up_succeeded',

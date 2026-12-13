@@ -35,6 +35,7 @@ export function BookingAddressForm({
   const [showCoordinates, setShowCoordinates] = useState(false);
   const [pending, setPending] = useState<'location' | 'save'>();
   const [error, setError] = useState<string>();
+  // Chặn bấm hai lần khi đang lấy vị trí hoặc đang lưu (state cập nhật chậm hơn lần chạm thứ hai).
   const active = useRef(false);
   const locked = disabled || !!pending;
 
@@ -44,6 +45,8 @@ export function BookingAddressForm({
     setPending('location');
     setError(undefined);
     try {
+      // Địa chỉ cần tọa độ để điều phối. Không được cấp quyền hoặc lỗi GPS thì mở ô nhập tay,
+      // khách vẫn đặt được lịch.
       const permission = await requestForegroundPermissionsAsync();
       if (!permission.granted) {
         setShowCoordinates(true);
@@ -69,6 +72,7 @@ export function BookingAddressForm({
       setError('Dùng vị trí hiện tại hoặc nhập đủ vĩ độ và kinh độ.');
       return;
     }
+    // Kiểm bằng đúng schema của server; đổi dấu phẩy thập phân (bàn phím tiếng Việt) thành dấu chấm.
     const result = addressInputSchema.safeParse({
       ...address,
       ward: address.ward.trim() || undefined,
