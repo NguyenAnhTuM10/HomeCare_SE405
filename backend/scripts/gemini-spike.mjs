@@ -44,9 +44,6 @@ async function api(path, { method = 'POST', body } = {}) {
 const errorText = ({ status, json }) =>
   `HTTP ${status}: ${json?.error?.message ?? 'không có nội dung lỗi'}`;
 
-// ---------------------------------------------------------------------------------------------------------------------
-// 1. Model có trong danh sách của khóa này không
-// ---------------------------------------------------------------------------------------------------------------------
 async function checkModels() {
   const names = [];
   let pageToken = '';
@@ -78,9 +75,6 @@ async function checkModels() {
   );
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// 2. Embedding (cho HC-95)
-// ---------------------------------------------------------------------------------------------------------------------
 async function checkEmbedding() {
   await sleep(PAUSE_MS);
   const res = await api(`models/${EMBEDDING_MODEL}:embedContent`, {

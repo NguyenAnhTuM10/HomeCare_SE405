@@ -149,7 +149,12 @@ describe('create_booking_draft', () => {
   it('builds a draft card holding the exact body of POST /bookings, and books nothing', async () => {
     const output = await tool.execute({ userId: 'u1' }, args);
 
-    expect(catalog.quote).toHaveBeenCalledWith(args, new Date('2026-12-12T01:00:00.000Z'));
+    expect(catalog.quote).toHaveBeenCalledWith(
+      args,
+      new Date('2026-12-12T01:00:00.000Z'),
+      undefined,
+      'u1',
+    );
     expect(availability.assertCapacity).toHaveBeenCalledWith(
       {
         serviceId: SERVICE_ID,

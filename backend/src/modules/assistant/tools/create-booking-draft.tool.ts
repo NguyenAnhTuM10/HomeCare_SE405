@@ -65,7 +65,7 @@ export class CreateBookingDraftTool implements AssistantTool<z.infer<typeof args
 
   async execute(context: ToolContext, args: z.infer<typeof argsSchema>): Promise<ToolOutput> {
     const now = new Date();
-    const { booking, ...quote } = await this.catalog.quote(args, now);
+    const { booking, ...quote } = await this.catalog.quote(args, now, undefined, context.userId);
 
     const address = await this.profile.getOwnedAddress(context.userId, args.addressId);
     if (!address) throw AppException.notFound('Không tìm thấy địa chỉ');

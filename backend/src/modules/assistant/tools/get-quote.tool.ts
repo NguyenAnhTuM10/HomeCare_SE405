@@ -3,7 +3,7 @@ import { quoteRequestSchema } from '@homecare/shared';
 import type { z } from 'zod';
 import { CatalogService } from '../../catalog';
 import type { AiSchema } from '../client/ai-provider.port';
-import type { AssistantTool, ToolOutput } from './assistant-tool';
+import type { AssistantTool, ToolContext, ToolOutput } from './assistant-tool';
 
 /** The very schema of `POST /quotes`, so the model can ask for nothing the quote screen could not */
 const argsSchema = quoteRequestSchema;
@@ -35,9 +35,14 @@ export class GetQuoteTool implements AssistantTool<z.infer<typeof argsSchema>> {
 
   constructor(private readonly catalog: CatalogService) {}
 
-  async execute(_context: unknown, args: z.infer<typeof argsSchema>): Promise<ToolOutput> {
+  async execute(context: ToolContext, args: z.infer<typeof argsSchema>): Promise<ToolOutput> {
     // `booking` is the part of the result that booking needs to store a snapshot; the quote itself is the rest
-    const { booking, ...quote } = await this.catalog.quote(args);
+    const { booking, ...quote } = await this.catalog.quote(
+      args,
+      undefined,
+      undefined,
+      context.userId,
+    );
     const serviceTitle = booking.service.title;
     return {
       result: { serviceTitle, ...quote },

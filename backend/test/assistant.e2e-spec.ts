@@ -351,6 +351,48 @@ describe('AI assistant (e2e)', () => {
       ]);
     });
 
+    it("quotes with the customer's own voucher like POST /quotes, and never with another customer's", async () => {
+      const [who, other] = await Promise.all([customer(), customer()]);
+      const voucherOf = (ownerId: string) =>
+        prisma.voucher.create({
+          data: {
+            code: `AST${unique()
+              .replace(/[^0-9a-z]/gi, '')
+              .toUpperCase()}`,
+            discountType: 'FIXED',
+            value: 20_000,
+            startsAt: new Date(Date.now() - HOUR_MS),
+            endsAt: new Date(Date.now() + 24 * HOUR_MS),
+            ownerId,
+          },
+        });
+      const [mine, theirs] = await Promise.all([voucherOf(who.id), voucherOf(other.id)]);
+      const conversation = await startConversation(who);
+      const expected = (
+        await http()
+          .post(`${API}/quotes`)
+          .set('Authorization', `Bearer ${who.token}`)
+          .send({ serviceId, voucherCode: mine.code })
+          .expect(200)
+      ).body as QuoteResponse;
+      provider.enqueue(
+        [
+          ...scriptedCall('get_quote', { serviceId, voucherCode: mine.code }, 'a'),
+          ...scriptedCall('get_quote', { serviceId, voucherCode: theirs.code }, 'b'),
+        ],
+        scriptedText('Mã của bạn đã được áp dụng.'),
+      );
+
+      const { reply } = await sayOk(who, conversation.id, 'báo giá với mã giảm giá của tôi');
+
+      expect(expected.discount).toBeGreaterThan(0);
+      expect(reply.cards).toEqual([
+        { type: 'QUOTE', serviceTitle: 'Dọn nhà trợ lý', quote: expected },
+      ]);
+      const [, refused] = provider.requests[1].contents.at(-1)?.parts ?? [];
+      expect(refused).toMatchObject({ kind: 'tool_result', result: { error: expect.any(String) } });
+    });
+
     it('tells the model about a quote it cannot give instead of failing the message', async () => {
       const who = await customer();
       const conversation = await startConversation(who);

@@ -81,7 +81,7 @@ sequenceDiagram
 
 - Công cụ `create_booking_draft` chỉ dựng thẻ `BOOKING_DRAFT`; không ghi gì vào booking.
 - Khách bấm "Xác nhận" trên thẻ: app gửi `draft.request` tới `POST /bookings` với header `Idempotency-Key: <draft.id>`, đúng đường bấm tay ([luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2).
-- `POST /bookings` kiểm lại như khi khách tự đặt: tính lại giá, khung giờ (2 giờ đến 30 ngày), địa chỉ thuộc chính khách.
+- `POST /bookings` kiểm lại như khi khách tự đặt: tính lại giá, khung giờ (2 giờ đến 30 ngày), địa chỉ thuộc chính khách, và từ chối `CUSTOMER_DEBT_OVERDUE` (409) khi khách còn nợ (HC-106). Trợ lý không kiểm nợ: thẻ vẫn hiện, app báo lỗi của `POST /bookings` khi khách bấm Xác nhận.
 - Bấm hai lần (hoặc app gửi lại) vẫn ra một lịch: idempotency `booking:create`, key giữ 24 giờ.
 
 ## 4. API (hợp đồng)
@@ -153,6 +153,7 @@ Mọi công cụ là lớp mỏng gọi service đã export. **Người dùng lu
 | `get_my_bookings`      | `tab?` (`upcoming`, `active`, `done`, `cancelled`), `limit?` (≤ 10)                                                                                     | `BookingQueryService.listOwned`                                                                                                        | `BOOKINGS`      |
 
 - `get_service_options` là công cụ thêm so với [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 9: báo giá sửa chữa bắt buộc có `urgencyId`, và add-on cũng cần id, nên model phải có công cụ lấy các id này. `get_my_addresses` cũng là công cụ thêm: model cần `addressId` ("ở nhà" là địa chỉ có nhãn "Nhà").
+- `get_service_options`, `get_quote` và `create_booking_draft` gọi catalog kèm `userId` của khách như `GET /booking-options` và `POST /quotes`, nên voucher riêng của khách (voucher hoàn phí, HC-106) dùng được và voucher riêng của người khác bị từ chối.
 - `get_service_options` và `get_my_addresses` không có tham số. `GeminiClient` bỏ hẳn `parameters` khi khai báo các công cụ này, vì Gemini từ chối kiểu `OBJECT` có `properties` rỗng.
 - Model chỉ nhận dữ liệu tối thiểu, không bao giờ có số nhà, tên đường: `get_my_addresses` không trả đường, phường hay tọa độ; `get_my_bookings` không trả địa chỉ; `get_availability` trả giờ theo giờ Việt Nam, có trống không và số KTV trống. `create_booking_draft` trả cho model `draftId`, trạng thái "Chưa đặt: chờ khách bấm Xác nhận trên thẻ", tên dịch vụ, giờ bắt đầu và kết thúc (giờ Việt Nam), nhãn địa chỉ, tổng tiền và hạn xác nhận; địa chỉ đầy đủ chỉ nằm trên thẻ của chính khách.
 - `userId` luôn lấy từ token, tham số `.strict()` nên model thêm `userId` lạ thì bị từ chối. `create_booking_draft` cũng từ chối `preferredTechnicianId` và mọi trường tiền.
