@@ -23,6 +23,9 @@ const serviceSummarySelect = { id: true, title: true, domain: true } as const;
 /** The only place in the catalog module that talks to Prisma. Returns raw rows, never DTOs. */
 @Injectable()
 export class CatalogRepository {
+  listRepairItems(tx?: DbClient) {
+    return (tx ?? this.prisma).repairItem.findMany({ orderBy: { code: 'asc' } });
+  }
   constructor(private readonly prisma: PrismaService) {}
 
   async releaseVoucher(code: string, tx: DbClient): Promise<void> {

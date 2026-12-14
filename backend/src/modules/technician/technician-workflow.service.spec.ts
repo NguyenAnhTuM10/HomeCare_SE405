@@ -221,7 +221,7 @@ describe('TechnicianWorkflowService', () => {
     );
   });
 
-  it('fails closed for repair work until HC-102 provides a quote decision', async () => {
+  it('leaves repair approval verification to the booking transition service', async () => {
     bookingQuery.getWorkflowContext.mockResolvedValue({
       bookingId,
       technicianId,
@@ -233,7 +233,7 @@ describe('TechnicianWorkflowService', () => {
       bookingId,
       'IN_PROGRESS',
       { kind: 'TECHNICIAN', id: technicianId },
-      { serviceDomain: 'REPAIR', quoteDecided: false },
+      { serviceDomain: 'REPAIR' },
       tx,
     );
   });

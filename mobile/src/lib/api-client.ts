@@ -34,6 +34,19 @@ export class ApiError extends Error {
 const REFRESH_TOKEN_KEY = 'homecare.refresh_token';
 
 let accessToken: string | null = null;
+export function quotePhotoSource(bookingId: string, quoteId: string, photoId: string) {
+  return {
+    uri:
+      API_BASE_URL +
+      '/bookings/' +
+      encodeURIComponent(bookingId) +
+      '/quotes/' +
+      encodeURIComponent(quoteId) +
+      '/photos/' +
+      encodeURIComponent(photoId),
+    headers: { Authorization: 'Bearer ' + accessToken },
+  };
+}
 let memoryRefreshToken: string | null = null;
 let persistRefreshToken = true;
 let refreshInFlight: Promise<AuthUser | null> | null = null;

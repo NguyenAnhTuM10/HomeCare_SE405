@@ -52,6 +52,13 @@ type BookingPageCriteria = {
 
 @Injectable()
 export class BookingRepository {
+  latestQuote(bookingId: string, tx: DbClient) {
+    return tx.repairQuote.findFirst({
+      where: { bookingId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
   constructor(private readonly prisma: PrismaService) {}
 
   // Lưu giá add-on ngay khi đặt (mục 3, 5.1) để chi tiết vẫn đúng khi catalog đổi giá.
@@ -334,7 +341,7 @@ export class BookingRepository {
 
   findLatestArrival(bookingId: string, tx: DbClient) {
     return tx.bookingStatusHistory.findFirst({
-      where: { bookingId, to: 'ARRIVED' },
+      where: { bookingId, from: 'EN_ROUTE', to: 'ARRIVED' },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { actorRole: true, manualArrivalApprovedAt: true, createdAt: true, id: true },
     });

@@ -30,6 +30,9 @@ const DEFAULT_COMMISSION_RATE_BP = 2_000;
  */
 @Injectable()
 export class CatalogService {
+  listRepairItems(tx?: DbClient) {
+    return this.repo.listRepairItems(tx);
+  }
   constructor(private readonly repo: CatalogRepository) {}
 
   async releaseVoucher(code: string, tx: DbClient): Promise<void> {
@@ -93,8 +96,8 @@ export class CatalogService {
   }
 
   // Chi tiết booking dùng thông tin catalog ngay cả khi dịch vụ không còn nhận đặt (HC-33).
-  getServiceSummary(id: string) {
-    return this.repo.getServiceSummary(id);
+  getServiceSummary(id: string, tx?: DbClient) {
+    return this.repo.getServiceSummary(id, tx);
   }
 
   // Danh sách booking đọc theo lô qua CatalogService để catalog giữ quyền truy vấn bảng dịch vụ.

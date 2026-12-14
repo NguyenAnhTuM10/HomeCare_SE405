@@ -192,8 +192,6 @@ export class TechnicianWorkflowService {
         ...(request.to === 'IN_PROGRESS'
           ? {
               serviceDomain: booking.serviceDomain,
-              // Until HC-102 exposes a persisted quote decision, non-cleaning work fails closed.
-              quoteDecided: booking.serviceDomain === 'CLEANING',
             }
           : {}),
         ...('reason' in request && request.reason ? { reason: request.reason } : {}),

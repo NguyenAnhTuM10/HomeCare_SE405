@@ -20,6 +20,8 @@ import {
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
+import sharp from 'sharp';
+import { StorageService } from '../src/infra/storage';
 import { AppConfig } from '../src/common/config/app-config';
 import { OutboxService } from '../src/common/outbox/outbox.service';
 import { PrismaService } from '../src/common/prisma/prisma.service';
@@ -691,61 +693,165 @@ describe('Booking API (e2e)', () => {
     });
   });
 
-  it('books a quoted repair at a newly saved address and enforces ownership and role', async () => {
-    const defaultApp = await startApp();
-    try {
-      const server = defaultApp.getHttpServer() as Server;
-      const repair = await prisma.service.create({
-        data: {
-          code: `hc37-${randomUUID()}`,
-          domain: 'REPAIR',
-          title: 'Sửa chữa kiểm thử booking',
-          description: 'Mô tả',
-          durationMin: 60,
-          basePrice: 990_000,
-        },
-      });
-      const urgency = await prisma.repairUrgency.create({
-        data: {
-          code: `hc37-${randomUUID()}`,
-          label: 'Khẩn cấp',
-          etaLabel: '60 phút',
-          fee: 40_000,
-        },
-      });
-      const { label, line1, ward, district, city, lat, lng } = address;
-      const saved = await request(server)
-        .post(`${API}/addresses`)
-        .set('Authorization', `Bearer ${ownerToken}`)
-        .send({ label, line1, ward, district, city, lat, lng })
-        .expect(201);
-      const quoteInput = { serviceId: repair.id, urgencyId: urgency.id };
-      const { body: quote } = await request(server)
-        .post(`${API}/quotes`)
-        .set('Authorization', `Bearer ${ownerToken}`)
-        .send(quoteInput)
-        .expect(200);
-      expect(quote).toMatchObject({ domain: 'REPAIR', note: expect.any(String) });
-      const input = { ...bookingInput(), ...quoteInput, addressId: saved.body.id };
+  it.each([true, false])(
+    'books repair and enforces quote ownership (approval %s)',
+    async (approve) => {
+      const defaultApp = await startApp();
+      try {
+        const server = defaultApp.getHttpServer() as Server;
+        const repair = await prisma.service.create({
+          data: {
+            code: `hc37-${randomUUID()}`,
+            domain: 'REPAIR',
+            title: 'Sửa chữa kiểm thử booking',
+            description: 'Mô tả',
+            durationMin: 60,
+            basePrice: 990_000,
+          },
+        });
+        const urgency = await prisma.repairUrgency.create({
+          data: {
+            code: `hc37-${randomUUID()}`,
+            label: 'Khẩn cấp',
+            etaLabel: '60 phút',
+            fee: 40_000,
+          },
+        });
+        const { label, line1, ward, district, city, lat, lng } = address;
+        const saved = await request(server)
+          .post(`${API}/addresses`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({ label, line1, ward, district, city, lat, lng })
+          .expect(201);
+        const quoteInput = { serviceId: repair.id, urgencyId: urgency.id };
+        const { body: quote } = await request(server)
+          .post(`${API}/quotes`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send(quoteInput)
+          .expect(200);
+        expect(quote).toMatchObject({ domain: 'REPAIR', note: expect.any(String) });
+        const input = { ...bookingInput(), ...quoteInput, addressId: saved.body.id };
 
-      const wrongOwner = await postBooking(input, randomUUID(), otherToken, server).expect(404);
-      expect(wrongOwner.body.code).toBe('NOT_FOUND');
-      const wrongRole = await postBooking(input, randomUUID(), technicianToken, server).expect(403);
-      expect(wrongRole.body.code).toBe('FORBIDDEN');
+        const wrongOwner = await postBooking(input, randomUUID(), otherToken, server).expect(404);
+        expect(wrongOwner.body.code).toBe('NOT_FOUND');
+        const wrongRole = await postBooking(input, randomUUID(), technicianToken, server).expect(
+          403,
+        );
+        expect(wrongRole.body.code).toBe('FORBIDDEN');
 
-      const key = randomUUID();
-      const result = await postBooking(input, key, ownerToken, server).expect(201);
-      expect(result.body).toMatchObject({
-        status: 'PENDING_DISPATCH',
-        service: { id: repair.id, domain: 'REPAIR' },
-        addressSnapshot: { id: input.addressId, line1, lat, lng },
-        total: quote.total,
-      });
-      const replay = await postBooking(input, key, ownerToken, server).expect(201);
-      expect(replay.headers['idempotent-replayed']).toBe('true');
-      expect(replay.body).toEqual(result.body);
-    } finally {
-      await defaultApp.close();
-    }
-  });
+        const key = randomUUID();
+        const result = await postBooking(input, key, ownerToken, server).expect(201);
+        expect(result.body).toMatchObject({
+          status: 'PENDING_DISPATCH',
+          service: { id: repair.id, domain: 'REPAIR' },
+          addressSnapshot: { id: input.addressId, line1, lat, lng },
+          total: quote.total,
+        });
+        const replay = await postBooking(input, key, ownerToken, server).expect(201);
+        expect(replay.headers['idempotent-replayed']).toBe('true');
+        expect(replay.body).toEqual(result.body);
+        const id = result.body.id;
+        await prisma.booking.update({
+          where: { id },
+          data: {
+            status: 'ARRIVED',
+            technicianId,
+            scheduledStart: new Date(Date.now() + (approve ? 80 : 81) * DAY_MS),
+            scheduledEnd: new Date(Date.now() + (approve ? 80 : 81) * DAY_MS + HOUR_MS),
+          },
+        });
+        const code = randomUUID();
+        await prisma.repairItem.create({
+          data: { code, title: 'Ổ cắm', minimum: 10000, maximum: 50000 },
+        });
+        const url = API + '/bookings/' + id + '/quotes';
+        const post = (path: string, token: string, body: object) =>
+          request(server)
+            .post(path)
+            .set('Authorization', 'Bearer ' + token)
+            .set('Idempotency-Key', randomUUID())
+            .send(body);
+        const start = () =>
+          request(server)
+            .put(API + '/technician/jobs/' + id + '/status')
+            .set('Authorization', 'Bearer ' + technicianToken)
+            .send({ to: 'IN_PROGRESS' });
+        jest
+          .spyOn(defaultApp.get(StorageService), 'head')
+          .mockResolvedValue({ size: 100, contentType: 'image/jpeg' });
+        const storage = defaultApp.get(StorageService);
+        const put = jest.spyOn(storage, 'putOnce').mockResolvedValue();
+        const bytes = await sharp({
+          create: { width: 4, height: 4, channels: 3, background: 'orange' },
+        })
+          .png()
+          .toBuffer();
+        const upload = await request(server)
+          .post(API + '/bookings/' + id + '/quote-photos')
+          .set('Authorization', 'Bearer ' + technicianToken)
+          .attach('photo', bytes, 'test.png')
+          .expect(201);
+        const { photoId } = upload.body;
+        jest.spyOn(storage, 'read').mockResolvedValue(put.mock.calls[0]![2]);
+        const propose = (price: number) =>
+          post(url, technicianToken, {
+            lines: [{ code, price }],
+            note: 'Hỏng',
+            photos: [photoId],
+          });
+        await propose(50001).expect(409);
+        const pending = await propose(50000).expect(201);
+        const photoUrl = url + '/' + pending.body.id + '/photos/' + photoId;
+        await request(server)
+          .get(photoUrl)
+          .set('Authorization', 'Bearer ' + otherToken)
+          .expect(404);
+        await request(server)
+          .get(photoUrl)
+          .set('Authorization', 'Bearer ' + ownerToken)
+          .expect('Content-Type', /jpeg/)
+          .expect(200);
+        const decide = (qid: string, token: string, approved: boolean) =>
+          post(url + '/' + qid + '/decision', token, { approved });
+        await decide(pending.body.id, otherToken, true).expect(404);
+        await decide(pending.body.id, technicianToken, true).expect(403);
+        await start().expect(409);
+        await request(server)
+          .get(url)
+          .set('Authorization', 'Bearer ' + otherToken)
+          .expect(404);
+        const list = await request(server)
+          .get(url)
+          .set('Authorization', 'Bearer ' + ownerToken)
+          .expect(200);
+        expect(list.body[0]).toMatchObject({
+          id: pending.body.id,
+          approved: null,
+          total: quote.total + 50000,
+        });
+        if (!approve) {
+          await decide(pending.body.id, ownerToken, false).expect(200);
+          await start().expect(400);
+          await post(API + '/bookings/' + id + '/finish-inspection', technicianToken, {}).expect(
+            201,
+          );
+          expect(await prisma.booking.findUniqueOrThrow({ where: { id } })).toMatchObject({
+            total: quote.total,
+            status: 'WORK_DONE',
+          });
+          return;
+        }
+        await decide(pending.body.id, ownerToken, true).expect(200);
+        await decide(pending.body.id, ownerToken, true).expect(409);
+        await start().expect(200);
+        const extra = await propose(10000).expect(201);
+        await decide(extra.body.id, ownerToken, false).expect(200);
+        expect((await prisma.booking.findUniqueOrThrow({ where: { id } })).total).toBe(
+          quote.total + 50000,
+        );
+      } finally {
+        await defaultApp.close();
+      }
+    },
+  );
 });
