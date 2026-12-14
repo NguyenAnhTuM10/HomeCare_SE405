@@ -1,13 +1,61 @@
-import { ScreenPlaceholder } from '@/components/ScreenPlaceholder';
+﻿import { ClipboardList } from 'lucide-react-native';
+import { useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { BookingSchedule, BookingTechnicians } from './booking-details';
+import type { BookingDomain } from './booking-draft';
+import { BookingReceipt, BookingSummary } from './booking-summary';
+import { BookingServices } from './booking-services';
+import { useBookingFlow } from './use-booking-flow';
 
-/** HC-37 · Luồng đặt lịch (gộp Vệ sinh, Sửa chữa, Đặt lịch). */
-export default function BookingScreen() {
+export default function BookingScreen({
+  initialDomain = 'CLEANING',
+}: {
+  initialDomain?: BookingDomain;
+}) {
+  const flow = useBookingFlow(initialDomain);
+  const [addingAddress, setAddingAddress] = useState(false);
+  const locked = !!flow.pending || !!flow.retryBody;
+
   return (
-    <ScreenPlaceholder
-      eyebrow="Booking domain"
-      title="Đặt dịch vụ"
-      description="Tạo booking, chọn kỹ thuật viên, add-on và chuẩn bị chuyển sang thanh toán."
-      ticket="HC-37"
-    />
+    <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-50">
+      <View className="flex-row items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
+        <View className="h-11 w-11 items-center justify-center rounded-2xl bg-indigo-100">
+          <ClipboardList size={22} color="#4338ca" />
+        </View>
+        <Text accessibilityRole="header" className="text-xl font-bold text-slate-950">
+          Đặt lịch dịch vụ
+        </Text>
+      </View>
+      <ScrollView
+        key={flow.receipt ? 'receipt' : 'form'}
+        className="flex-1"
+        keyboardShouldPersistTaps="handled"
+      >
+        <View className="gap-4 px-4 py-4">
+          {flow.receipt ? (
+            <BookingReceipt receipt={flow.receipt} onReset={flow.actions.reset} />
+          ) : (
+            <>
+              <BookingServices flow={flow} locked={locked || addingAddress} />
+              {flow.hasServiceOptions && (
+                <>
+                  <BookingSchedule
+                    flow={flow}
+                    locked={locked}
+                    addingAddress={addingAddress}
+                    onAddingAddress={setAddingAddress}
+                  />
+                  {!!flow.address && !!flow.scheduledStart && !addingAddress && (
+                    <BookingTechnicians flow={flow} locked={locked} />
+                  )}
+                  <BookingSummary flow={flow} locked={locked} addingAddress={addingAddress} />
+                </>
+              )}
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

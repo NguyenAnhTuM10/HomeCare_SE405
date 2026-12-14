@@ -5,6 +5,7 @@
  */
 import type { BookingStatus, CancelReasonCode, ServiceDomain } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
+import { hasTwoHoursRemaining } from './booking-change.policy';
 
 // Theo docs/specs/luong-nghiep-vu.md mục 4 và 5.3 (BKG-4), lịch đã gán chiếm khung giờ của KTV.
 // WORK_DONE vẫn giữ khung giờ đã đặt vì booking còn chờ xác nhận thanh toán để hoàn tất.
@@ -35,6 +36,7 @@ export interface BookingSnapshot {
 // expectedVersion: nếu có, dùng cho khóa lạc quan (so với booking.version).
 export interface TransitionContext {
   technicianId?: string;
+  rescheduling?: boolean;
   dispatchSuspended?: boolean;
   reason?: string;
   cancelReasonCode?: CancelReasonCode;
@@ -118,6 +120,10 @@ export function requireReason({ ctx }: TransitionGuardInput): void {
   if (!ctx.reason?.trim()) reasonRequired();
 }
 
+export function requireRescheduleWindow({ booking, ctx, now }: TransitionGuardInput): void {
+  if (!ctx.rescheduling || !hasTwoHoursRemaining(booking.scheduledStart, now)) guardFailed();
+}
+
 // Mục 4 dòng * -> CANCELLED: "lưu mã lý do" (CancelReasonCode) để tính phí hủy ở mục 5.7.
 export function requireCancelReason({ ctx }: TransitionGuardInput): void {
   if (!ctx.cancelReasonCode) reasonRequired();
@@ -168,8 +174,9 @@ export const transitionRules: readonly TransitionRule[] = [
   {
     from: 'ASSIGNED',
     to: 'PENDING_DISPATCH',
-    actors: ['TECHNICIAN'],
-    guards: [requireOwnership, requireReason],
+    actors: ['TECHNICIAN', 'CUSTOMER'],
+    guards: [requireOwnership],
+    actorGuards: { TECHNICIAN: [requireReason], CUSTOMER: [requireRescheduleWindow] },
   },
 
   // KTV xuất phát: chỉ trong 3 giờ trước giờ hẹn.
@@ -213,7 +220,7 @@ export const transitionRules: readonly TransitionRule[] = [
     guards: [requireOwnership, requirePaymentConfirmed],
   },
 
-  // Hủy khi chưa có KTV (khách/admin/hệ thống khi không ai nhận): miễn phí, bắt buộc mã lý do.
+  // Hủy khi chưa có KTV: vẫn bắt buộc mã lý do để phân biệt khách hủy và điều phối thất bại.
   {
     from: 'PENDING_DISPATCH',
     to: 'CANCELLED',

@@ -3,14 +3,91 @@
  * Khai báo DTO và payload Outbox với số tiền nguyên VND theo PAY-7.
  */
 import { z } from 'zod';
-import type { PaymentStatus } from './enums';
+import type { PaymentMethod, PaymentStatus } from './enums';
+
+const bookingIdSchema = z.object({ bookingId: z.uuid() }).strict();
 
 // PAY-7: khách chỉ chọn lịch đặt. Schema strict chặn số tiền và trạng thái do client gửi.
-export const createPaymentSchema = z.object({ bookingId: z.uuid() }).strict();
+export const createPaymentSchema = bookingIdSchema.extend({
+  returnTo: z.literal('MOBILE').optional(),
+});
+
+export const MOBILE_PAYMENT_RETURN_URL = 'homecare://customer/payment';
+export const MOBILE_TOP_UP_RETURN_URL = 'homecare://technician/earnings';
+
+export function mobilePaymentReturnUrl(bookingId: string): string {
+  return `${MOBILE_PAYMENT_RETURN_URL}?bookingId=${bookingId}`;
+}
+
+export function mobileDebtPaymentReturnUrl(debtId: string): string {
+  return `${MOBILE_PAYMENT_RETURN_URL}?debtId=${debtId}`;
+}
+
+export function isMobilePaymentReturnUrl(url: URL): boolean {
+  if (url.href === MOBILE_TOP_UP_RETURN_URL) return true;
+  const bookingId = url.searchParams.get('bookingId');
+  const debtId = url.searchParams.get('debtId');
+  return (
+    (bookingId !== null &&
+      bookingIdSchema.safeParse({ bookingId }).success &&
+      url.href === mobilePaymentReturnUrl(bookingId)) ||
+    (debtId !== null &&
+      bookingIdSchema.safeParse({ bookingId: debtId }).success &&
+      url.href === mobileDebtPaymentReturnUrl(debtId))
+  );
+}
 
 // PAY-6: KTV và khách chỉ gửi mã lịch, khách gửi thêm câu trả lời. Server lấy tổng tiền đã chốt.
-export const collectCashPaymentSchema = createPaymentSchema;
+export const collectCashPaymentSchema = bookingIdSchema;
 export const confirmCashPaymentSchema = collectCashPaymentSchema.extend({ paid: z.boolean() });
+
+export const reportUncollectedSchema = bookingIdSchema;
+export const createDebtCheckoutSchema = z
+  .object({ returnTo: z.literal('MOBILE').optional() })
+  .strict();
+
+export type CustomerDebtKind = 'UNPAID_SERVICE' | 'LATE_CANCELLATION';
+export type CustomerDebtStatus = 'OPEN' | 'PAID';
+// HC-106: payload sự kiện outbox của sổ nợ khách.
+export const customerDebtCreatedSchema = z
+  .object({
+    debtId: z.uuid(),
+    bookingId: z.uuid(),
+    customerId: z.uuid(),
+    kind: z.enum(['UNPAID_SERVICE', 'LATE_CANCELLATION']),
+    amount: z.number().int().positive(),
+  })
+  .strict();
+export const customerDebtPaidSchema = z
+  .object({
+    debtId: z.uuid(),
+    bookingId: z.uuid(),
+    paymentId: z.uuid(),
+    paidAt: z.iso.datetime(),
+  })
+  .strict();
+
+export interface CustomerDebtDetail {
+  id: string;
+  bookingId: string;
+  kind: CustomerDebtKind;
+  amount: number;
+  status: CustomerDebtStatus;
+  createdAt: string;
+  paidAt: string | null;
+}
+export interface CustomerDebtListResponse {
+  debts: CustomerDebtDetail[];
+}
+export interface ReportableUncollectedBooking {
+  bookingId: string;
+  code: string;
+  total: number;
+  workDoneAt: string;
+}
+export interface ReportableUncollectedResponse {
+  bookings: ReportableUncollectedBooking[];
+}
 
 export interface CreatePaymentResponse {
   paymentId: string;
@@ -18,6 +95,27 @@ export interface CreatePaymentResponse {
   amount: number;
   expiresAt: string;
   paymentUrl: string;
+}
+
+// HC-107: số nạp do server tính từ nợ khả dụng, client không được gửi amount.
+export const createTopUpSchema = z.object({ returnTo: z.literal('MOBILE').optional() }).strict();
+
+export type TopUpStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'EXPIRED';
+
+export interface CreateTopUpResponse {
+  topUpId: string;
+  status: TopUpStatus;
+  amount: number;
+  expiresAt: string;
+  paymentUrl: string;
+}
+
+export interface TopUpDetail {
+  topUpId: string;
+  status: TopUpStatus;
+  amount: number;
+  paidAt: string | null;
+  expiresAt: string;
 }
 
 export interface PaymentDetail {
@@ -32,6 +130,33 @@ export interface PaymentDetail {
 export interface CashPaymentResponse extends PaymentDetail {
   paymentId: string;
 }
+
+export interface BookingPayment extends CashPaymentResponse {
+  method: PaymentMethod;
+}
+
+export interface BookingPaymentResponse {
+  payment: BookingPayment | null;
+}
+
+// HC-107: payload outbox của ba sự kiện nạp tiền. Parse trước khi ghi để lỗi dữ liệu lộ ra ngay
+// trong transaction, thay vì nằm trong hàng đợi rồi làm consumer sau này thất bại.
+const topUpEventFields = { topUpId: z.uuid(), technicianId: z.uuid() };
+const topUpEventAmount = z.number().int().positive();
+export const technicianTopUpCreatedEventSchema = z
+  .object({ ...topUpEventFields, amount: topUpEventAmount, expiresAt: z.iso.datetime() })
+  .strict();
+export const technicianTopUpFailedEventSchema = z
+  .object({ ...topUpEventFields, status: z.enum(['FAILED', 'CANCELLED']) })
+  .strict();
+export const technicianTopUpSucceededEventSchema = z
+  .object({
+    ...topUpEventFields,
+    entryId: z.uuid(),
+    amount: topUpEventAmount,
+    paidAt: z.iso.datetime(),
+  })
+  .strict();
 
 const paymentEventIds = {
   paymentId: z.uuid(),
@@ -71,6 +196,16 @@ export const paymentCashConfirmedSchema = z
     ...paymentEventIds,
     technicianId: z.uuid(),
     amount: cashPaymentAmount,
+    paidAt: z.iso.datetime(),
+  })
+  .strict();
+
+// HC-106 phát sau khi thu phí hủy. amount là phí đã thu, technicianShare là phần đã chốt từ HC-71.
+export const paymentCancellationFeeConfirmedSchema = z
+  .object({
+    ...paymentEventFields,
+    technicianId: z.uuid(),
+    technicianShare: z.number().int().positive().max(2_147_483_647),
     paidAt: z.iso.datetime(),
   })
   .strict();

@@ -1,7 +1,15 @@
 /** Kiểm thử HTTP của HC-19 và HC-80 qua một merchant giả chạy trên loopback.
  * Gửi request HTTP thật để kiểm cả chữ ký, thứ tự IPN/302 và tình huống gửi lại. */
-import { signVnpParams, verifyVnpSignature } from '@homecare/shared';
-import { randomBytes } from 'node:crypto';
+import {
+  mobilePaymentReturnUrl,
+  sandboxRefundSuccessSchema,
+  signVnpParams,
+  verifyVnpSignature,
+} from '@homecare/shared';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -21,6 +29,7 @@ const cardFields = {
   issueDate: TEST_CARD.issueDate,
 };
 
+let refundDirectory: string;
 let sandbox: Server;
 let merchant: Server;
 let sandboxOrigin: string;
@@ -40,6 +49,7 @@ async function listen(server: Server): Promise<string> {
 }
 
 beforeEach(async () => {
+  refundDirectory = mkdtempSync(join(tmpdir(), 'hc-refund-test-'));
   ipns = [];
   logs = [];
   merchantFailures = 0;
@@ -63,6 +73,7 @@ beforeEach(async () => {
   merchantOrigin = await listen(merchant);
   sandbox = createSandboxServer(
     loadConfig({
+      SANDBOX_REFUND_DIRECTORY: refundDirectory,
       SANDBOX_HASH_SECRET: secret,
       SANDBOX_TMN_CODE: 'HCDEMO01',
       SANDBOX_IPN_URL: `${merchantOrigin}/ipn?merchant=homecare`,
@@ -83,6 +94,8 @@ afterEach(async () => {
     ),
   );
 });
+
+afterEach(() => rmSync(refundDirectory, { recursive: true, force: true }));
 
 function paymentUrl(overrides: Record<string, string> = {}): URL {
   const url = new URL('/paymentv2/vpcpay.html', sandboxOrigin);
@@ -143,6 +156,28 @@ function returnParams(response: Response): Record<string, string> {
   expect(url.hash).toBe('#receipt');
   return Object.fromEntries(url.searchParams);
 }
+
+it('shows the app link after sending IPN and keeps signed VNPay fields out of the link', async () => {
+  const bookingId = '019a6123-4567-7abc-8def-0123456789ab';
+  const callback = mobilePaymentReturnUrl(bookingId);
+  const path = await openCheckout({ vnp_ReturnUrl: callback });
+  const result = await post(path, 'qr-paid');
+  expect(result.status).toBe(200);
+  const page = await result.text();
+  expect(page).toContain(`href="${callback}"`);
+  expect(page).not.toContain('vnp_SecureHash');
+  expect(onlyIpn().get('vnp_ResponseCode')).toBe('00');
+  const reopened = await fetch(paymentUrl({ vnp_ReturnUrl: callback }));
+  expect(reopened.status).toBe(200);
+  expect(await reopened.text()).toContain(`href="${callback}"`);
+  expect(ipns).toHaveLength(1);
+});
+
+it('rejects a signed custom scheme with a destination outside the app payment route', async () => {
+  const result = await fetch(paymentUrl({ vnp_ReturnUrl: 'homecare://technician/dashboard' }));
+  expect(result.status).toBe(400);
+  expect(ipns).toEqual([]);
+});
 
 // Chữ ký, khóa trùng và merchant sai bị chặn trước khi sandbox tạo phiên hay gửi IPN.
 it('chỉ mở checkout khi đường dẫn VNPay hợp lệ', async () => {
@@ -317,4 +352,30 @@ it('thử gửi lại khi merchant lỗi và tiếp tục phục vụ nếu mấ
   expect(secondCallback.vnp_TransactionNo).not.toBe(firstCallback.vnp_TransactionNo);
   expect(logs).toContain('Gửi IPN thất bại hoặc phản hồi không đọc được');
   expect((await fetch(sandboxOrigin)).status).toBe(200);
+});
+
+it('replays signed gateway refunds and enforces the cumulative limit', async () => {
+  const sendRefund = (refundId: string, amount: string) => {
+    const params = {
+      vnp_Command: 'refund',
+      vnp_TmnCode: 'HCDEMO01',
+      vnp_TransactionNo: '1234',
+      vnp_TxnRef: 'TESTREFUND',
+      vnp_RequestId: refundId,
+      vnp_PaidAmount: '50000',
+      vnp_Amount: amount,
+    };
+    return fetch(new URL('/api/refunds', sandboxOrigin), {
+      method: 'POST',
+      body: new URLSearchParams({ ...params, vnp_SecureHash: signVnpParams(params, secret) }),
+    });
+  };
+  const id = randomUUID();
+  const first = await sendRefund(id, '30000');
+  expect(first.status).toBe(200);
+  const receipt = sandboxRefundSuccessSchema.parse(await first.json());
+  expect(verifyVnpSignature(receipt, secret)).toBe(true);
+  expect(await (await sendRefund(id, '30000')).json()).toEqual(receipt);
+  expect((await sendRefund(randomUUID(), '20100')).status).toBe(409);
+  expect((await sendRefund(randomUUID(), '20000')).status).toBe(200);
 });

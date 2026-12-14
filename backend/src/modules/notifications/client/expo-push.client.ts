@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
+import { AppConfig } from '../../../common/config/app-config';
+
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const TIMEOUT_MS = 10_000;
 
@@ -21,11 +23,18 @@ export type PushTicket =
  */
 @Injectable()
 export class ExpoPushClient {
+  constructor(private readonly config: AppConfig) {}
+
   /** One ticket per message, in order. Rejects when Expo did not take the request at all. */
   async send(messages: PushMessage[]): Promise<PushTicket[]> {
+    const token = this.config.get('EXPO_ACCESS_TOKEN');
     const response = await fetch(EXPO_PUSH_URL, {
       method: 'POST',
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
       body: JSON.stringify(
         messages.map((message) => ({ ...message, sound: 'default', priority: 'high' })),
       ),

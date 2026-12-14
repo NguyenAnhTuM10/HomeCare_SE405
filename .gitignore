@@ -30,3 +30,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Durable receipts for the local mock gateway
+.sandbox-refunds/

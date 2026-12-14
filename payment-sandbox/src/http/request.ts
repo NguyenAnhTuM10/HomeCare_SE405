@@ -1,6 +1,6 @@
 /** Lớp HTTP của HC-19 kiểm tra dữ liệu VNPay và biểu mẫu trình duyệt.
  * Router chỉ đưa dữ liệu đã xác thực vào phiên thanh toán và domain. */
-import { verifyVnpSignature } from '@homecare/shared';
+import { isMobilePaymentReturnUrl, verifyVnpSignature } from '@homecare/shared';
 import type { IncomingMessage } from 'node:http';
 import { readHttpUrl, type SandboxConfig } from '../config';
 import type { PaymentRequest } from '../domain/checkout';
@@ -53,7 +53,9 @@ export function readPaymentRequest(
 
   // VNPay truyền VND ×100. Domain và tag 54 VietQR chỉ dùng số nguyên VND theo PAY-7.
   const amountVnd = Number(vnpAmount) / VNP_AMOUNT_MULTIPLIER;
-  const returnUrl = readHttpUrl(returnTarget);
+  const candidate = URL.parse(returnTarget);
+  const returnUrl =
+    candidate && isMobilePaymentReturnUrl(candidate) ? candidate : readHttpUrl(returnTarget);
   if (!returnUrl || !Number.isInteger(amountVnd) || amountVnd <= 0 || amountVnd > MAX_AMOUNT_VND) {
     return undefined;
   }

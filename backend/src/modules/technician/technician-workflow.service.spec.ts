@@ -4,6 +4,7 @@ import { technicianJobReportRequestSchema, technicianJobTransitionSchema } from 
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { BookingQueryService, BookingTransitionService } from '../booking';
 import type { StorageService } from '../../infra/storage';
+import type { ChatContactService } from '../support';
 import { TechnicianWorkflowService } from './technician-workflow.service';
 
 const technicianId = '01936b2f-0000-7000-8000-000000000001';
@@ -80,6 +81,7 @@ describe('TechnicianWorkflowService', () => {
       bookingQuery as unknown as BookingQueryService,
       transitions as unknown as BookingTransitionService,
       storage as unknown as StorageService,
+      { latestTechnicianContact: jest.fn() } as unknown as ChatContactService,
     );
   });
 

@@ -14,6 +14,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
+import { CustomerDebtService } from '../../customer-debts';
 import { OWNED_ADDRESS_PORT, type OwnedAddressPort } from '../client/owned-address.port';
 import { getBookingSchedule } from '../domain/booking-schedule.policy';
 import { toBookingDetail } from '../mapper/booking.mapper';
@@ -33,6 +34,7 @@ export class BookingCommandService {
     @Inject(OWNED_ADDRESS_PORT) private readonly addresses: OwnedAddressPort,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly customerDebts: CustomerDebtService,
   ) {}
 
   create(customerId: string, input: CreateBookingRequest): Promise<BookingDetail> {
@@ -41,7 +43,7 @@ export class BookingCommandService {
     return this.prisma.$transaction(async (tx) => {
       const now = new Date();
       // Mục 3: dùng đúng báo giá HC-29, phía server quyết định mọi số tiền.
-      const quote = await this.catalog.quote(input, now, tx);
+      const quote = await this.catalog.quote(input, now, tx, customerId);
       const { service, durationMin, addOns } = quote.booking;
 
       // Mục 5.1: xác nhận giờ bắt đầu và suy ra giờ kết thúc từ thời lượng dịch vụ đã đọc trong báo giá.
@@ -58,8 +60,21 @@ export class BookingCommandService {
       const address = await this.addresses.getOwnedAddress(customerId, input.addressId);
       if (!address) throw AppException.notFound('Không tìm thấy địa chỉ');
 
+      // Luật chặn đặt lịch (PAY-3): còn bất kỳ khoản nợ OPEN nào, kể cả phí hủy muộn, thì từ chối.
+      // Hàm này khóa theo khách đến hết transaction để không lọt lịch mới khi nợ đang được ghi. Đặt sau
+      // các bước chỉ đọc (báo giá, địa chỉ) để hai lần đặt đồng thời vẫn tranh được lượt voucher.
+      // Lịch mới chưa có dòng booking/payment để khóa nên không phá thứ tự booking → payment → khách.
+      if (await this.customerDebts.hasOpenDebt(customerId, tx)) {
+        throw AppException.conflict(
+          'CUSTOMER_DEBT_OVERDUE',
+          'Bạn cần thanh toán khoản nợ trước khi đặt lịch mới',
+        );
+      }
+
       // BKG-2: chốt lượt sau khi kiểm giờ và địa chỉ, trước khi ghi booking. Báo giá chỉ kiểm điều kiện đọc.
-      if (quote.voucherCode !== null) await this.catalog.reserveVoucher(quote.voucherCode, now, tx);
+      if (quote.voucherCode !== null) {
+        await this.catalog.reserveVoucher(quote.voucherCode, now, tx, customerId);
+      }
 
       // Mục 4 và ADR-0009: tạo lịch chờ điều phối, chưa thanh toán. Chốt snapshot để sửa hồ sơ hoặc giá
       // catalog về sau không thay đổi địa chỉ và số tiền của lần đặt này.

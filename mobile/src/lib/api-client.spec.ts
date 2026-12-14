@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 import type { AuthResponse, AuthUser } from '@homecare/shared';
 import * as SecureStore from 'expo-secure-store';
-import { restoreSession, signIn } from './api-client';
+import { api, restoreSession, signIn } from './api-client';
 
 jest.mock('expo-constants', () => ({
   __esModule: true,
@@ -107,4 +107,60 @@ describe('api-client session policy', () => {
     // The session survives so the user can simply try again later.
     expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
   });
+
+  it('keeps the booking body and idempotency key when retrying after a token refresh', async () => {
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('customer-refresh');
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(respond(401))
+      .mockResolvedValueOnce(respond(200, authResponse('CUSTOMER')))
+      .mockResolvedValueOnce(respond(201, { code: 'HC-123' }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const body = { serviceId: 'service-id', addressId: 'address-id' };
+    const idempotencyKey = 'booking-request-1';
+
+    await expect(api('/bookings', { method: 'POST', body, idempotencyKey })).resolves.toEqual({
+      code: 'HC-123',
+    });
+    const requestInit = {
+      method: 'POST',
+      headers: expect.objectContaining({ 'Idempotency-Key': idempotencyKey }),
+      body: JSON.stringify(body),
+    };
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringMatching(/\/bookings$/),
+      expect.objectContaining(requestInit),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      expect.stringMatching(/\/bookings$/),
+      expect.objectContaining(requestInit),
+    );
+  });
+});
+
+it('keeps the payment idempotency key when refreshing after a 401', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('customer-refresh');
+  jest.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined);
+  const fetchMock = jest
+    .fn()
+    .mockResolvedValueOnce(respond(401))
+    .mockResolvedValueOnce(respond(200, authResponse('CUSTOMER')))
+    .mockResolvedValueOnce(respond(201, { paymentId: 'created' }));
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+  await expect(
+    api('/payments', {
+      method: 'POST',
+      body: { bookingId: 'booking-id', returnTo: 'MOBILE' },
+      idempotencyKey: 'checkout-key',
+    }),
+  ).resolves.toMatchObject({ paymentId: 'created' });
+
+  for (const index of [0, 2]) {
+    const [, req] = fetchMock.mock.calls[index]!;
+    expect(req.headers['Idempotency-Key']).toBe('checkout-key');
+    expect(req.body).toBe('{"bookingId":"booking-id","returnTo":"MOBILE"}');
+  }
 });

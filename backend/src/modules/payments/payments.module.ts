@@ -7,6 +7,7 @@ import { AppConfig } from '../../common/config/app-config';
 import { QueueModule } from '../../infra/queue';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
+import { CustomerDebtsModule } from '../customer-debts';
 import { PaymentsController } from './controller/payments.controller';
 import { CashCollectedListener } from './listener/cash-collected.listener';
 import { EarningEventsListener } from './listener/earning-events.listener';
@@ -21,21 +22,37 @@ import { MockVnpayProvider } from './provider/mock-vnpay.provider';
 import { PAYMENT_PROVIDER } from './provider/payment-provider';
 import { LedgerRepository } from './repository/ledger.repository';
 import { PaymentRepository } from './repository/payment.repository';
+import { DebtCollectionService } from './service/debt-collection.service';
+import { RefundRepository } from './repository/refund.repository';
 import { CashPaymentService } from './service/cash-payment.service';
 import { EarningService } from './service/earning.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
+import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
+import { RefundService } from './service/refund.service';
+import { RefundLedgerService } from './service/refund-ledger.service';
+import { DispatchLimitService } from './service/dispatch-limit.service';
+import { TopUpService } from './service/top-up.service';
+import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstrap.service';
 
 @Module({
-  imports: [BookingModule, CatalogModule],
+  imports: [BookingModule, CatalogModule, CustomerDebtsModule],
   controllers: [PaymentsController],
+  exports: [RefundService],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,
+    DispatchLimitService,
+    TopUpService,
     EarningService,
     PaymentRepository,
+    DebtCollectionService,
     PaymentService,
+    RefundService,
+    RefundLedgerService,
+    PayoutService,
+    RefundRepository,
     PaymentIpnService,
     CashPaymentService,
     MockVnpayProvider,
@@ -57,6 +74,7 @@ export class PaymentsModule {}
   imports: [
     BookingModule,
     CatalogModule,
+    CustomerDebtsModule,
     QueueModule.registerQueue({ name: PAYMENT_EXPIRY.queueName }),
     QueueModule.registerQueue({ name: CASH_AUTO_CONFIRM.queueName }),
     QueueModule.registerQueue({ name: EARNING_RELEASE.queueName }),
@@ -70,7 +88,9 @@ export class PaymentsModule {}
     CashCollectedListener,
     CashAutoConfirmProcessor,
     LedgerRepository,
+    DispatchLimitService,
     EarningService,
+    DispatchLimitBootstrapService,
     EarningEventsListener,
     EarningReleaseProcessor,
   ],
