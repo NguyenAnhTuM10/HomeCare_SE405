@@ -1,3 +1,4 @@
+import { HotlineCard } from '@/components/HotlineCard';
 import { ScreenPlaceholder } from '@/components/ScreenPlaceholder';
 import { SignOutCard } from '@/components/SignOutCard';
 
@@ -10,6 +11,7 @@ export default function TechnicianProfileScreen() {
       description="Mã kỹ thuật viên, khu vực, kinh nghiệm và đánh giá của khách hàng."
       ticket="HC-90"
     >
+      <HotlineCard />
       <SignOutCard />
     </ScreenPlaceholder>
   );
