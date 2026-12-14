@@ -1,17 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { z } from 'zod';
+import { quoteRequestSchema } from '@homecare/shared';
+import type { z } from 'zod';
 import { CatalogService } from '../../catalog';
 import type { AiSchema } from '../client/ai-provider.port';
 import type { AssistantTool, ToolOutput } from './assistant-tool';
 
-const argsSchema = z
-  .object({
-    serviceId: z.uuid(),
-    addOnIds: z.array(z.uuid()).default([]),
-    urgencyId: z.uuid().optional(),
-    voucherCode: z.string().trim().min(1).max(50).optional(),
-  })
-  .strict();
+/** The very schema of `POST /quotes`, so the model can ask for nothing the quote screen could not */
+const argsSchema = quoteRequestSchema;
 
 /** The same quote as `POST /quotes` (one formula for every channel); the app shows it as a QUOTE card */
 @Injectable()
