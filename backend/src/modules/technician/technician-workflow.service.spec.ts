@@ -40,7 +40,9 @@ describe('TechnicianWorkflowService', () => {
   beforeEach(() => {
     tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ user_id: technicianId }]),
-      technicianProfile: { findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false }) },
+      technicianProfile: {
+        findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false, isOnline: true }),
+      },
       locationPing: { findFirst: jest.fn().mockResolvedValue(null) },
       dispatchOffer: {
         findFirst: jest.fn().mockResolvedValue({ id: 'offer-id' }),
@@ -196,6 +198,14 @@ describe('TechnicianWorkflowService', () => {
       { manualArrival: true },
       tx,
     );
+  });
+
+  it('rejects offline acceptance before reading the booking', async () => {
+    tx.technicianProfile.findUnique.mockResolvedValue({ isOnline: false });
+    await expect(
+      service.transition(technicianId, bookingId, { to: 'ASSIGNED' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(bookingQuery.getWorkflowContext).not.toHaveBeenCalled();
   });
 
   it('locks the technician profile before accepting an offer to serialize against suspension events', async () => {

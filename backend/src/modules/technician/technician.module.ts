@@ -1,3 +1,4 @@
+import { UserDirectoryModule } from '../identity';
 import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
@@ -15,7 +16,7 @@ import { TechnicianWorkflowService } from './technician-workflow.service';
 import { StorageModule } from '../../infra/storage';
 
 @Module({
-  imports: [BookingModule, CatalogModule, ChatContactModule, StorageModule],
+  imports: [BookingModule, CatalogModule, ChatContactModule, StorageModule, UserDirectoryModule],
   controllers: [TechnicianController, TechniciansController, TechnicianAvailabilityController],
   providers: [
     TechnicianService,

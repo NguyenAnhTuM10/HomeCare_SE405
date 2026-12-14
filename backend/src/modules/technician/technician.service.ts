@@ -1,8 +1,11 @@
+import { BookingQueryService } from '../booking';
+import { UserDirectoryService } from '../identity';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import type { TechnicianBookingStatus, TechnicianJob, TechnicianJobsQuery } from '@homecare/shared';
 import type { BookingStatus } from '../../generated/prisma/enums';
 import { AppException } from '../../common/http/app.exception';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import type { TechnicianOverview } from '@homecare/shared';
 
 const activeStatuses = ['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'WORK_DONE'] as const;
 
@@ -10,7 +13,11 @@ const activeStatuses = ['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'WORK_
 export class TechnicianService implements OnModuleInit {
   private readonly availableBookingStatuses = new Set<TechnicianBookingStatus>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly bookings: BookingQueryService,
+    private readonly users: UserDirectoryService,
+  ) {}
 
   async onModuleInit(): Promise<void> {
     // HC-18 expands the PG enum. Cache its labels once during startup while this PR can deploy
@@ -37,10 +44,72 @@ export class TechnicianService implements OnModuleInit {
     }
   }
 
+  async overview(technicianId: string): Promise<TechnicianOverview> {
+    const profile = await this.prisma.technicianProfile.findUnique({
+      where: { userId: technicianId },
+      select: {
+        isOnline: true,
+        dispatchSuspended: true,
+        serviceAreas: true,
+        experienceYears: true,
+        rating: true,
+      },
+    });
+    if (!profile)
+      throw AppException.notFound(
+        'Không tìm thấy hồ sơ kỹ thuật viên',
+        'TECHNICIAN_PROFILE_MISSING',
+      );
+    const [user, stats] = await Promise.all([
+      this.users.technicianContact(technicianId),
+      this.bookings.technicianOverview(technicianId),
+    ]);
+    if (!user) throw AppException.notFound();
+    return { ...user, ...profile, ...stats };
+  }
+
+  setOnline(technicianId: string, isOnline: boolean) {
+    return this.prisma.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<
+        { is_online: boolean }[]
+      >`SELECT is_online FROM technician_profiles WHERE user_id = ${technicianId}::uuid FOR NO KEY UPDATE`;
+      if (!current)
+        throw AppException.notFound(
+          'Không tìm thấy hồ sơ kỹ thuật viên',
+          'TECHNICIAN_PROFILE_MISSING',
+        );
+      if (current.is_online === isOnline) return { isOnline };
+      await tx.technicianProfile.update({
+        where: { userId: technicianId },
+        data: { isOnline, onlineHistory: { create: { isOnline } } },
+      });
+      const type = 'technician.online.changed';
+      await tx.auditLog.create({
+        data: {
+          actorId: technicianId,
+          actorRole: 'TECHNICIAN',
+          action: type,
+          entityType: 'TechnicianProfile',
+          entityId: technicianId,
+          metadata: { isOnline },
+        },
+      });
+      await tx.outboxEvent.create({
+        data: {
+          aggregateType: 'TechnicianProfile',
+          aggregateId: technicianId,
+          type,
+          payload: { technicianId, isOnline },
+        },
+      });
+      return { isOnline };
+    });
+  }
+
   async jobs(technicianId: string, query: TechnicianJobsQuery): Promise<TechnicianJob[]> {
     const profile = await this.prisma.technicianProfile.findUnique({
       where: { userId: technicianId },
-      select: { dispatchSuspended: true },
+      select: { dispatchSuspended: true, isOnline: true },
     });
     if (!profile) {
       throw AppException.notFound(
@@ -73,7 +142,7 @@ export class TechnicianService implements OnModuleInit {
     const now = new Date();
 
     const [offers, bookings] = await Promise.all([
-      includeOffers && !profile.dispatchSuspended
+      includeOffers && profile.isOnline && !profile.dispatchSuspended
         ? this.prisma.dispatchOffer.findMany({
             where: {
               technicianId,

@@ -44,7 +44,7 @@ describe('Technician jobs (e2e)', () => {
         fullName: 'Kỹ thuật viên kiểm thử',
         role,
         passwordHash: await app.get(PasswordService).hash(PASSWORD),
-        ...(withProfile ? { technicianProfile: { create: {} } } : {}),
+        ...(withProfile ? { technicianProfile: { create: { isOnline: true } } } : {}),
       },
     });
     const auth = await request(http)
@@ -173,6 +173,78 @@ describe('Technician jobs (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it('only shows the signed-in technician’s active schedule for the Vietnam day', async () => {
+    const tech = await createTechnician();
+    const other = await createTechnician();
+    const scheduledStart = new Date();
+    const mine = await createBooking({ technicianId: tech.id, scheduledStart });
+    await createBooking({ technicianId: other.id, scheduledStart });
+    await createBooking({ technicianId: tech.id, scheduledStart: new Date(Date.now() + 86400000) });
+    await createBooking({ technicianId: tech.id, status: 'COMPLETED' });
+    const res = await request(http)
+      .get(`${API}/technician/me`)
+      .set('Authorization', `Bearer ${tech.token}`)
+      .expect(200);
+    expect(res.body).toMatchObject({
+      assigned: 2,
+      completedJobs: 1,
+      today: [{ code: mine.code, scheduledStart: scheduledStart.toISOString() }],
+    });
+  });
+
+  it('restricts online changes to self and blocks dispatch while offline', async () => {
+    const tech = await createTechnician();
+    const customer = await registerCustomer();
+    const toggle = (token: string, body: object) =>
+      request(http)
+        .patch(`${API}/technician/me/online`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+    await request(http)
+      .get(`${API}/technician/me`)
+      .set('Authorization', `Bearer ${customer.accessToken}`)
+      .expect(403);
+    await toggle(customer.accessToken, { isOnline: false }).expect(403);
+    await toggle(tech.token, { isOnline: false, userId: customerId }).expect(400);
+    const booking = await createBooking({ status: 'PENDING_DISPATCH' });
+    const offer = () =>
+      prisma.dispatchOffer.create({
+        data: {
+          bookingId: booking.id,
+          technicianId: tech.id,
+          expiresAt: new Date(Date.now() + 60000),
+        },
+      });
+    await toggle(tech.token, { isOnline: false }).expect(200);
+    await toggle(tech.token, { isOnline: false }).expect(200);
+    await request(http)
+      .get(`${API}/technician/me`)
+      .set('Authorization', `Bearer ${tech.token}`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({ isOnline: false, assigned: 0, today: [] });
+      });
+    expect(await prisma.technicianOnlineHistory.count({ where: { technicianId: tech.id } })).toBe(
+      1,
+    );
+    expect(
+      await prisma.auditLog.count({
+        where: { entityId: tech.id, action: 'technician.online.changed' },
+      }),
+    ).toBe(1);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { aggregateId: tech.id, type: 'technician.online.changed' },
+      }),
+    ).toBe(1);
+    await expect(offer()).rejects.toThrow('Technician unavailable');
+    await toggle(tech.token, { isOnline: true }).expect(200);
+    await offer();
+    await toggle(tech.token, { isOnline: false }).expect(200);
+    await jobs(tech.token, '?status=OFFERED').expect(200, []);
+    await transition(tech.token, booking.id, { to: 'ASSIGNED' }).expect(403);
   });
 
   it('rejects anonymous and non-technician requests', async () => {
