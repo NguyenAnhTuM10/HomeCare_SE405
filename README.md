@@ -158,6 +158,8 @@ pnpm dev
 
 Đã clone repo từ trước khi đổi tên thư mục (`apps/api`, `apps/web`)? Chuyển file `apps/api/.env` sang `backend/.env` rồi chạy lại `pnpm install`.
 
+Trợ lý AI cần `AI_API_KEY` trong `backend/.env` (khóa Gemini, tạo ở <https://aistudio.google.com/apikey>); để trống thì trợ lý tắt, phần còn lại vẫn chạy. Với khóa miễn phí, Google có thể dùng nội dung chat để cải thiện sản phẩm, nên chỉ nhập dữ liệu thử nghiệm.
+
 Giao diện giống y hệt bản prototype. Đăng nhập dùng API thật; các màn hình nghiệp vụ tạm dùng **dữ liệu giả** chép từ backend cũ, tải lại trang là dữ liệu về như ban đầu. Tắt mock: chạy với `VITE_USE_MOCKS=false`. Xem [docs/frontend-migration.md](docs/frontend-migration.md).
 
 ### Tài khoản mẫu
