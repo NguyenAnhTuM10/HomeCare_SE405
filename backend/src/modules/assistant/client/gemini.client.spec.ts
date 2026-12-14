@@ -50,6 +50,7 @@ describe('GeminiClient', () => {
   beforeEach(() => {
     fetchMock = jest.spyOn(globalThis, 'fetch');
     jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    jest.spyOn(Logger.prototype, 'error').mockImplementation();
   });
   afterEach(() => jest.restoreAllMocks());
 
@@ -222,19 +223,53 @@ describe('GeminiClient', () => {
     });
   });
 
-  it('answers ASSISTANT_UNAVAILABLE when Gemini returns no content', async () => {
+  it('returns no parts for an answer without content and logs why, so the agent decides what it means', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn');
     answer({ candidates: [{ finishReason: 'SAFETY' }] });
     await expect(
       new GeminiClient(configWith('k')).generate(request([userText('hi')])),
-    ).rejects.toMatchObject({
-      code: 'ASSISTANT_UNAVAILABLE',
-    });
+    ).resolves.toEqual([]);
+    expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('SAFETY'));
 
     answer({ promptFeedback: { blockReason: 'OTHER' } });
     await expect(
       new GeminiClient(configWith('k')).generate(request([userText('hi')])),
-    ).rejects.toMatchObject({
-      code: 'ASSISTANT_UNAVAILABLE',
+    ).resolves.toEqual([]);
+    expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('blockReason=OTHER'));
+  });
+
+  it('declares a tool with no arguments without `parameters`, which Gemini refuses when empty', async () => {
+    answer({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] });
+    await new GeminiClient(configWith('k')).generate({
+      ...request([userText('hi')]),
+      tools: [
+        {
+          name: 'get_my_addresses',
+          description: 'địa chỉ',
+          parameters: { type: 'object', properties: {} },
+        },
+      ],
     });
+    expect(sentBody().tools?.[0].functionDeclarations[0]).toEqual({
+      name: 'get_my_addresses',
+      description: 'địa chỉ',
+    });
+  });
+
+  it('logs a 4xx other than 429 as an error: it will not pass by retrying', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn');
+    const error = jest.spyOn(Logger.prototype, 'error');
+
+    answer({ error: { status: 'INVALID_ARGUMENT' } }, 400);
+    await expect(
+      new GeminiClient(configWith('k')).generate(request([userText('hi')])),
+    ).rejects.toMatchObject({ code: 'ASSISTANT_UNAVAILABLE' });
+    expect(error).toHaveBeenLastCalledWith('Gemini answered HTTP 400 INVALID_ARGUMENT');
+
+    answer({ error: { status: 'RESOURCE_EXHAUSTED' } }, 429);
+    await expect(
+      new GeminiClient(configWith('k')).generate(request([userText('hi')])),
+    ).rejects.toMatchObject({ code: 'ASSISTANT_UNAVAILABLE' });
+    expect(warn).toHaveBeenLastCalledWith('Gemini answered HTTP 429 RESOURCE_EXHAUSTED');
   });
 });
