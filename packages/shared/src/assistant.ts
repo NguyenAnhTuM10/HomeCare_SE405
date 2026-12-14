@@ -1,14 +1,17 @@
 import { z } from 'zod';
-import type { BookingListItem } from './booking';
+import type { BookingListItem, CreateBookingRequest } from './booking';
 import type { QuoteResponse } from './catalog';
 import type { ServiceDomain } from './enums';
 
 /**
  * Trợ lý AI đặt lịch bằng chat (owner: gói 3). Server: backend/src/modules/assistant. Spec: docs/specs/assistant.md.
  * Khách gửi tin qua REST và nhận câu trả lời trong cùng response. `cards` do server dựng từ kết quả công cụ
- * (dịch vụ, báo giá, đơn), nên app hiển thị số tiền và trạng thái từ thẻ chứ không từ chữ của model.
+ * (dịch vụ, báo giá, đơn, lịch nháp), nên app hiển thị số tiền và trạng thái từ thẻ chứ không từ chữ của model.
  */
 export const ASSISTANT_MESSAGE_MAX_LENGTH = 1000;
+
+/** Số phút khách còn bấm Xác nhận được trên thẻ lịch nháp (ADR-0010) */
+export const ASSISTANT_DRAFT_TTL_MINUTES = 15;
 
 export const sendAssistantMessageSchema = z
   .object({ text: z.string().trim().min(1).max(ASSISTANT_MESSAGE_MAX_LENGTH) })
@@ -42,10 +45,37 @@ export interface AssistantServiceItem {
   responseLabel: string | null;
 }
 
+/**
+ * Lịch nháp trợ lý chuẩn bị. Chưa có lịch nào được đặt: app hiện thẻ, và chỉ khi khách bấm "Xác nhận" trước
+ * `expiresAt` mới gửi `request` tới `POST /bookings` với header `Idempotency-Key: <id>`. Bấm hai lần vẫn ra một lịch,
+ * và server kiểm lại giá, giờ, địa chỉ như khi khách tự đặt.
+ */
+export interface AssistantBookingDraft {
+  id: string;
+  serviceTitle: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  /** Địa chỉ đã lưu của chính khách, chỉ để hiển thị trên thẻ */
+  address: {
+    id: string;
+    label: string;
+    line1: string;
+    ward: string | null;
+    district: string;
+    city: string;
+  };
+  /** Báo giá lúc tạo nháp; `POST /bookings` tính lại và trả số chốt */
+  quote: QuoteResponse;
+  expiresAt: string;
+  /** Body của `POST /bookings` khi khách bấm Xác nhận */
+  request: CreateBookingRequest;
+}
+
 export type AssistantCard =
   | { type: 'SERVICES'; items: AssistantServiceItem[] }
   | { type: 'QUOTE'; serviceTitle: string; quote: QuoteResponse }
-  | { type: 'BOOKINGS'; items: BookingListItem[] };
+  | { type: 'BOOKINGS'; items: BookingListItem[] }
+  | { type: 'BOOKING_DRAFT'; draft: AssistantBookingDraft };
 
 export interface AssistantConversation {
   id: string;
