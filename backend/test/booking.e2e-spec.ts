@@ -353,6 +353,36 @@ describe('Booking API (e2e)', () => {
     expect(otherAddress.body.message).toBe(missingAddress.body.message);
   });
 
+  it('HC-49 restricts tracking and real history to the booking customer', async () => {
+    const { body } = await postBooking(bookingInput()).expect(201);
+    const read = () => request(http).get(API + '/bookings/' + body.id + '/tracking');
+    expect((await read().expect(401)).body.code).toBe('UNAUTHENTICATED');
+    expect(
+      (
+        await read()
+          .set('Authorization', 'Bearer ' + technicianToken)
+          .expect(403)
+      ).body.code,
+    ).toBe('FORBIDDEN');
+    expect(
+      (
+        await read()
+          .set('Authorization', 'Bearer ' + otherToken)
+          .expect(404)
+      ).body.code,
+    ).toBe('NOT_FOUND');
+    await request(http)
+      .get(API + '/bookings/bad-id/tracking')
+      .set('Authorization', 'Bearer ' + ownerToken)
+      .expect(400);
+    const result = await read()
+      .set('Authorization', 'Bearer ' + ownerToken)
+      .expect(200);
+    expect(result.body).toMatchObject({
+      location: null,
+      history: [{ status: 'PENDING_DISPATCH', at: expect.any(String) }],
+    });
+  });
   // Giá giống POST /quotes, thời lượng từ catalog. BKG-2: mọi snapshot và lượt voucher cùng commit.
   it('persists quoted prices, initial history, audit, outbox and voucher use in a successful create', async () => {
     const voucher = await createVoucher();

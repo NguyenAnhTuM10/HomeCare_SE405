@@ -83,6 +83,11 @@ export class BookingQueryService {
     private readonly users: UserDirectoryService,
   ) {}
 
+  async getCustomerTracking(id: string, customerId: string) {
+    const row = await this.bookings.findTracking(id, customerId);
+    if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return row;
+  }
   // [QUAN TRỌNG] PAY-7: lấy tổng từ booking đã chốt. Với tx của lệnh tạo, khóa dòng
   // thuộc khách đến khi commit để hai request cùng booking không cùng mở giao dịch.
   async getPaymentContext(bookingId: string, customerId: string, tx?: DbClient) {

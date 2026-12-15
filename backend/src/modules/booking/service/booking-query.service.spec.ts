@@ -17,6 +17,19 @@ import { BookingQueryService } from './booking-query.service';
 const catalog = {} as CatalogService;
 const users = {} as UserDirectoryService;
 
+it('HC-49 hides bookings outside the customer scope', async () => {
+  const findTracking = jest.fn().mockResolvedValue(null);
+  const service = new BookingQueryService(
+    { findTracking } as unknown as BookingRepository,
+    catalog,
+    users,
+  );
+  await expect(service.getCustomerTracking('booking', 'other')).rejects.toBeInstanceOf(
+    AppException,
+  );
+  expect(findTracking).toHaveBeenCalledWith('booking', 'other');
+});
+
 describe('BookingQueryService.listOwned', () => {
   const start = new Date('2026-12-06T08:00:00Z');
   const cleaning = { id: 's1', title: 'Vệ sinh', domain: 'CLEANING' as const };
