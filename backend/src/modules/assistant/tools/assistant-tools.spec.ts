@@ -76,7 +76,11 @@ describe('get_service_options', () => {
       }),
     };
 
-    const output = await new GetServiceOptionsTool(catalog as unknown as CatalogService).execute();
+    const output = await new GetServiceOptionsTool(catalog as unknown as CatalogService).execute({
+      userId: 'u1',
+    });
+
+    expect(catalog.getBookingOptions).toHaveBeenCalledWith(undefined, 'u1');
 
     expect(output.card).toBeUndefined();
     expect(output.result).toEqual({
@@ -119,7 +123,12 @@ describe('get_quote', () => {
   it('quotes with the catalog formula and leaves the booking snapshot out of both the result and the card', async () => {
     const output = await tool.execute({ userId: 'u1' }, { serviceId: UUID, addOnIds: [] });
 
-    expect(catalog.quote).toHaveBeenCalledWith({ serviceId: UUID, addOnIds: [] });
+    expect(catalog.quote).toHaveBeenCalledWith(
+      { serviceId: UUID, addOnIds: [] },
+      undefined,
+      undefined,
+      'u1',
+    );
     expect(output.result).toEqual({ serviceTitle: 'Dọn nhà', ...quote });
     expect(output.card).toEqual({ type: 'QUOTE', serviceTitle: 'Dọn nhà', quote });
   });

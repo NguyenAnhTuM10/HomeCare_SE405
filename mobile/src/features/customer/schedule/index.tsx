@@ -1,3 +1,4 @@
+import { RepairQuotes } from './repair-quotes';
 import type {
   BookingDetail,
   BookingListItem,
@@ -438,6 +439,15 @@ export default function ScheduleScreen() {
                 {!!detail.note && <Text className="text-slate-600">Ghi chú: {detail.note}</Text>}
               </View>
             )}
+            {detail?.service.domain === 'REPAIR' &&
+              ['ARRIVED', 'IN_PROGRESS', 'WORK_DONE', 'COMPLETED'].includes(detail.status) && (
+                <RepairQuotes
+                  key={detail.id}
+                  id={detail.id}
+                  active={['ARRIVED', 'IN_PROGRESS'].includes(detail.status)}
+                  reload={reload}
+                />
+              )}
             {detail && actions && (
               <View className="gap-3">
                 {actions.tracking && (

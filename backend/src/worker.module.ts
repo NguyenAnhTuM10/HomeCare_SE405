@@ -5,6 +5,7 @@ import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
 import { QueueDemoModule } from './modules/queue-demo';
 import { TechnicianModule } from './modules/technician';
+import { DispatchHandler } from './modules/dispatch';
 
 /**
  * Root module for the `worker` role: no HTTP traffic, not behind the load balancer.
@@ -22,6 +23,6 @@ import { TechnicianModule } from './modules/technician';
     NotificationsWorkerModule,
     PaymentsWorkerModule,
   ],
-  providers: [OutboxRelay],
+  providers: [OutboxRelay, DispatchHandler],
 })
 export class WorkerModule {}

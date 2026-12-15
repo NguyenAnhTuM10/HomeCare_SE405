@@ -106,7 +106,17 @@ export class TechnicianService implements OnModuleInit {
     });
   }
 
-  async jobs(technicianId: string, query: TechnicianJobsQuery): Promise<TechnicianJob[]> {
+  async job(technicianId: string, bookingId: string): Promise<TechnicianJob> {
+    const [job] = await this.jobs(technicianId, { limit: 1 }, bookingId);
+    if (!job) throw AppException.notFound('Không tìm thấy công việc');
+    return job;
+  }
+
+  async jobs(
+    technicianId: string,
+    query: TechnicianJobsQuery,
+    bookingId?: string,
+  ): Promise<TechnicianJob[]> {
     const profile = await this.prisma.technicianProfile.findUnique({
       where: { userId: technicianId },
       select: { dispatchSuspended: true, isOnline: true },
@@ -146,6 +156,7 @@ export class TechnicianService implements OnModuleInit {
         ? this.prisma.dispatchOffer.findMany({
             where: {
               technicianId,
+              bookingId,
               status: 'PENDING',
               expiresAt: { gt: now },
               booking: {
@@ -162,7 +173,7 @@ export class TechnicianService implements OnModuleInit {
         : Promise.resolve([]),
       bookingStatuses.length
         ? this.prisma.booking.findMany({
-            where: { technicianId, status: { in: bookingStatuses }, ...afterCursor },
+            where: { id: bookingId, technicianId, status: { in: bookingStatuses }, ...afterCursor },
             include: {
               service: { select: { title: true } },
               customer: { select: { fullName: true } },

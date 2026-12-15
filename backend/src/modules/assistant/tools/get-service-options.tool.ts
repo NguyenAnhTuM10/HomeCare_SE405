@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { CatalogService } from '../../catalog';
 import type { AiSchema } from '../client/ai-provider.port';
-import type { AssistantTool, ToolOutput } from './assistant-tool';
+import type { AssistantTool, ToolContext, ToolOutput } from './assistant-tool';
 
 const argsSchema = z.object({}).strict();
 
@@ -17,9 +17,10 @@ export class GetServiceOptionsTool implements AssistantTool<z.infer<typeof argsS
 
   constructor(private readonly catalog: CatalogService) {}
 
-  async execute(): Promise<ToolOutput> {
+  async execute(context: ToolContext): Promise<ToolOutput> {
     const [booking, repair] = await Promise.all([
-      this.catalog.getBookingOptions(),
+      // With the customer, so their own vouchers (refund vouchers, HC-106) are listed like on the booking screen
+      this.catalog.getBookingOptions(undefined, context.userId),
       this.catalog.getRepairOptions(),
     ]);
     return {

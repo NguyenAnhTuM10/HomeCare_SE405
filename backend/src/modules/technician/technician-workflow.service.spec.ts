@@ -1,3 +1,4 @@
+import type { TrackingService } from '../tracking';
 import { Prisma } from '../../generated/prisma/client';
 import sharp from 'sharp';
 import { technicianJobReportRequestSchema, technicianJobTransitionSchema } from '@homecare/shared';
@@ -84,6 +85,7 @@ describe('TechnicianWorkflowService', () => {
       transitions as unknown as BookingTransitionService,
       storage as unknown as StorageService,
       { latestTechnicianContact: jest.fn() } as unknown as ChatContactService,
+      { latest: tx.locationPing.findFirst } as unknown as TrackingService,
     );
   });
 
@@ -231,7 +233,7 @@ describe('TechnicianWorkflowService', () => {
     );
   });
 
-  it('fails closed for repair work until HC-102 provides a quote decision', async () => {
+  it('leaves repair approval verification to the booking transition service', async () => {
     bookingQuery.getWorkflowContext.mockResolvedValue({
       bookingId,
       technicianId,
@@ -243,7 +245,7 @@ describe('TechnicianWorkflowService', () => {
       bookingId,
       'IN_PROGRESS',
       { kind: 'TECHNICIAN', id: technicianId },
-      { serviceDomain: 'REPAIR', quoteDecided: false },
+      { serviceDomain: 'REPAIR' },
       tx,
     );
   });

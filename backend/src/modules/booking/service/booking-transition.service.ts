@@ -240,7 +240,13 @@ export class BookingTransitionService {
   ) {
     const isManualArrival = to === 'ARRIVED' && actor.kind === 'TECHNICIAN';
     // Keep the lock order consistent with the technician workflow.
-    if (isManualArrival || to === 'CANCELLED' || to === 'ASSIGNED') {
+    if (
+      to === 'IN_PROGRESS' ||
+      to === 'WORK_DONE' ||
+      isManualArrival ||
+      to === 'CANCELLED' ||
+      to === 'ASSIGNED'
+    ) {
       await this.bookings.lockById(bookingId, tx);
     }
     // Bước 1: đọc booking hiện tại trong transaction (không tìm thấy -> 404).
@@ -261,6 +267,21 @@ export class BookingTransitionService {
         'Chỉ được báo khách vắng sau khi đã đến',
         HttpStatus.BAD_REQUEST,
       );
+    }
+    if (to === 'IN_PROGRESS' || to === 'WORK_DONE') {
+      if (actor.kind === 'TECHNICIAN' && actor.id !== booking.technicianId)
+        throw AppException.forbidden();
+      const service = await this.catalog.getServiceSummary(booking.serviceId, tx);
+      const repair = service?.domain === 'REPAIR';
+      const latest = repair ? await this.bookings.latestQuote(bookingId, tx) : null;
+      if (latest?.approved === null)
+        throw AppException.conflict('BOOKING_GUARD_FAILED', 'Báo giá đang chờ khách duyệt');
+      ctx = {
+        ...ctx,
+        serviceDomain: service?.domain,
+        quoteDecided: repair && latest?.approved === true,
+        inspectionOnly: repair && latest?.approved === false,
+      };
     }
     assertTransition(booking, to, actor, ctx, now);
 

@@ -82,6 +82,14 @@ export class TechnicianController {
     return this.technicians.jobs(user.id, query as TechnicianJobsQuery);
   }
 
+  @Get('jobs/:bookingId')
+  job(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+  ): Promise<TechnicianJob> {
+    return this.technicians.job(user.id, bookingId);
+  }
+
   @Put('jobs/:bookingId/status')
   transition(
     @CurrentUser() user: AuthenticatedUser,

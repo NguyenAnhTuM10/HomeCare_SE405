@@ -43,6 +43,7 @@ export interface TransitionContext {
   manualArrival?: boolean;
   serviceDomain?: ServiceDomain;
   quoteDecided?: boolean;
+  inspectionOnly?: boolean;
   photosComplete?: boolean;
   paymentConfirmed?: boolean;
   expectedVersion?: number;
@@ -130,7 +131,7 @@ export function requireCancelReason({ ctx }: TransitionGuardInput): void {
 }
 
 // Mục 4 dòng ARRIVED -> IN_PROGRESS (BKG-1): vệ sinh được làm ngay; sửa chữa/thiết bị phải có báo giá đã duyệt
-// hoặc đã bị từ chối. Thiếu serviceDomain thì từ chối (fail-closed).
+// Thiếu serviceDomain thì từ chối (fail-closed).
 export function requireQuoteDecision({ ctx }: TransitionGuardInput): void {
   if (!ctx.serviceDomain || (ctx.serviceDomain !== 'CLEANING' && ctx.quoteDecided !== true))
     guardFailed();
@@ -204,6 +205,17 @@ export const transitionRules: readonly TransitionRule[] = [
     guards: [requireOwnership, requireQuoteDecision],
   },
 
+  {
+    from: 'ARRIVED',
+    to: 'WORK_DONE',
+    actors: ['TECHNICIAN'],
+    guards: [
+      requireOwnership,
+      ({ ctx }) => {
+        if (!ctx.inspectionOnly) guardFailed();
+      },
+    ],
+  },
   // KTV báo xong: bắt buộc đủ ảnh trước/sau (TEC-1).
   {
     from: 'IN_PROGRESS',

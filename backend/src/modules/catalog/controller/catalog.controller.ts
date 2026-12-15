@@ -48,6 +48,11 @@ export class CatalogController {
   }
 
   // Dữ liệu màn sửa chữa: phí kiểm tra, tỷ lệ/ngày bảo hành, mức khẩn cấp, danh sách phòng.
+  @Get('repair-items')
+  listRepairItems() {
+    return this.catalog.listRepairItems();
+  }
+
   @Get('repair-options')
   getRepairOptions(): Promise<RepairOptionsResponse> {
     return this.catalog.getRepairOptions();

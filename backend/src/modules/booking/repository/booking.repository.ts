@@ -52,6 +52,13 @@ type BookingPageCriteria = {
 
 @Injectable()
 export class BookingRepository {
+  latestQuote(bookingId: string, tx: DbClient) {
+    return tx.repairQuote.findFirst({
+      where: { bookingId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
   constructor(private readonly prisma: PrismaService) {}
 
   technicianOverview(technicianId: string, gte: Date, lt: Date) {
@@ -286,6 +293,8 @@ export class BookingRepository {
       where: { id },
       select: {
         id: true,
+        lat: true,
+        lng: true,
         status: true,
         technicianId: true,
         customerId: true,
@@ -350,7 +359,7 @@ export class BookingRepository {
 
   findLatestArrival(bookingId: string, tx: DbClient) {
     return tx.bookingStatusHistory.findFirst({
-      where: { bookingId, to: 'ARRIVED' },
+      where: { bookingId, from: 'EN_ROUTE', to: 'ARRIVED' },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { actorRole: true, manualArrivalApprovedAt: true, createdAt: true, id: true },
     });
