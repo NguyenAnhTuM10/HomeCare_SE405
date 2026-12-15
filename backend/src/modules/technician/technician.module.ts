@@ -26,6 +26,7 @@ import { StorageModule } from '../../infra/storage';
     TechnicianWorkflowService,
     TechnicianDispatchEventsHandler,
   ],
-  exports: [TechnicianService, TechnicianDirectoryService],
+  // HC-53: trợ lý AI xem lịch trống qua index.ts như mọi module khác
+  exports: [TechnicianService, TechnicianDirectoryService, TechnicianAvailabilityService],
 })
 export class TechnicianModule {}

@@ -59,20 +59,22 @@ export class GeminiClient implements AiProvider {
 
     const body = (await response.json().catch(() => ({}))) as GeminiResponse;
     if (!response.ok) {
-      // Only the status is logged: an error body may echo parts of the prompt
-      this.logger.warn(
-        `Gemini answered HTTP ${response.status} ${body.error?.status ?? ''}`.trim(),
-      );
+      // Only the status is logged: an error body may echo parts of the prompt. 429 and 5xx pass with time; any other
+      // 4xx is a wrong key, model name or request shape and keeps failing until someone fixes it
+      const message = `Gemini answered HTTP ${response.status} ${body.error?.status ?? ''}`.trim();
+      if (response.status === 429 || response.status >= 500) this.logger.warn(message);
+      else this.logger.error(message);
       throw assistantUnavailable();
     }
 
+    // An answer with no parts (blocked prompt, empty reply) is still an answer: the agent decides what it means
     const candidate = body.candidates?.[0];
     const parts = candidate?.content?.parts ?? [];
-    if (parts.length === 0) {
+    const finishReason = candidate?.finishReason;
+    if (parts.length === 0 || (finishReason && finishReason !== 'STOP')) {
       this.logger.warn(
-        `Gemini returned no content (finishReason=${candidate?.finishReason ?? 'none'}, blockReason=${body.promptFeedback?.blockReason ?? 'none'})`,
+        `Gemini finished with ${finishReason ?? 'none'} and ${parts.length} parts (blockReason=${body.promptFeedback?.blockReason ?? 'none'})`,
       );
-      throw assistantUnavailable();
     }
     return parts.map(fromGeminiPart);
   }
@@ -88,11 +90,13 @@ function toBody(request: AiRequest): Record<string, unknown> {
   };
 }
 
+/** A tool with no arguments is declared without `parameters`: Gemini refuses an OBJECT with no properties */
 function toDeclaration(tool: AiToolDeclaration): Record<string, unknown> {
+  const hasArguments = Object.keys(tool.parameters.properties ?? {}).length > 0;
   return {
     name: tool.name,
     description: tool.description,
-    parameters: toGeminiSchema(tool.parameters),
+    ...(hasArguments && { parameters: toGeminiSchema(tool.parameters) }),
   };
 }
 

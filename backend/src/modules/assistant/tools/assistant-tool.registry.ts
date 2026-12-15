@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { AiToolDeclaration } from '../client/ai-provider.port';
 import type { AssistantTool } from './assistant-tool';
+import { CreateBookingDraftTool } from './create-booking-draft.tool';
+import { GetAvailabilityTool } from './get-availability.tool';
+import { GetMyAddressesTool } from './get-my-addresses.tool';
 import { GetMyBookingsTool } from './get-my-bookings.tool';
 import { GetQuoteTool } from './get-quote.tool';
 import { GetServiceOptionsTool } from './get-service-options.tool';
@@ -15,12 +18,21 @@ export class AssistantToolRegistry {
     searchServices: SearchServicesTool,
     getServiceOptions: GetServiceOptionsTool,
     getQuote: GetQuoteTool,
+    getMyAddresses: GetMyAddressesTool,
+    getAvailability: GetAvailabilityTool,
+    createBookingDraft: CreateBookingDraftTool,
     getMyBookings: GetMyBookingsTool,
   ) {
     this.tools = new Map(
-      [searchServices, getServiceOptions, getQuote, getMyBookings].map(
-        (tool) => [tool.name, tool as AssistantTool] as const,
-      ),
+      [
+        searchServices,
+        getServiceOptions,
+        getQuote,
+        getMyAddresses,
+        getAvailability,
+        createBookingDraft,
+        getMyBookings,
+      ].map((tool) => [tool.name, tool as AssistantTool] as const),
     );
   }
 
