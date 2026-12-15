@@ -40,9 +40,21 @@ function setup() {
       mocked,
       recordedAt: new Date().toISOString(),
     });
-  return { send, locationPing, emitToUser, redis };
+  return { booking, send, locationPing, emitToUser, redis };
 }
 describe('tracking', () => {
+  it.each(['ARRIVED', 'WORK_DONE', 'CANCELLED'])('rejects GPS during %s', async (status) => {
+    const { booking, send, redis } = setup();
+    booking.status = status;
+    await expect(send(0)).rejects.toMatchObject({ code: 'BOOKING_INVALID_TRANSITION' });
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+  it('publishes an in-progress fix to the booking customer', async () => {
+    const { booking, send, emitToUser } = setup();
+    booking.status = 'IN_PROGRESS';
+    await send(0);
+    expect(emitToUser.mock.calls[0][0]).toBe(booking.customerId);
+  });
   beforeEach(() => {
     jest.useFakeTimers();
   });

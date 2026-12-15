@@ -20,6 +20,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, api } from '@/lib/api-client';
 import { JobSummary } from './job-summary';
+import { syncTracking } from '@/lib/location';
 
 const nextSteps = {
   OFFERED: { to: 'ASSIGNED', label: 'Nhận công việc' },
@@ -115,6 +116,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
       const response = technicianJobActionResponseSchema.parse(
         await api<unknown>(`${path}/status`, { method: 'PUT', body: parsed.data }),
       );
+      void syncTracking(response);
       setReturning(false);
       setReason('');
       if (response.status === 'PENDING_DISPATCH' || response.status === 'CANCELLED') {
