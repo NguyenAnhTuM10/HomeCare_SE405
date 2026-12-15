@@ -1,5 +1,31 @@
 import { z } from 'zod';
 
+export const technicianOnlineSchema = z.object({ isOnline: z.boolean() }).strict();
+export const technicianOverviewSchema = technicianOnlineSchema
+  .extend({
+    fullName: z.string(),
+    technicianCode: z.string().nullable(),
+    phone: z.string().nullable(),
+    email: z.string().nullable(),
+    serviceAreas: z.array(z.string()),
+    experienceYears: z.number().int(),
+    rating: z.number(),
+    completedJobs: z.number().int(),
+    dispatchSuspended: z.boolean(),
+    assigned: z.number().int(),
+    today: z.array(
+      z
+        .object({
+          code: z.string(),
+          serviceName: z.string(),
+          scheduledStart: z.string().datetime(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type TechnicianOverview = z.infer<typeof technicianOverviewSchema>;
+
 export const technicianBookingStatusSchema = z.enum([
   'ASSIGNED',
   'EN_ROUTE',

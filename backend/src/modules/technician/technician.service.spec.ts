@@ -79,12 +79,20 @@ describe('technician job detail', () => {
   it('scopes booking and offer queries to the caller and refuses invisible jobs', async () => {
     const prisma = {
       $queryRaw: jest.fn().mockResolvedValue([{ status: 'ASSIGNED' }]),
-      technicianProfile: { findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false }) },
+      technicianProfile: {
+        findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false, isOnline: true }),
+      },
       dispatchOffer: { findMany: jest.fn().mockResolvedValue([]) },
       booking: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = new TechnicianService(
       prisma as unknown as ConstructorParameters<typeof TechnicianService>[0],
+      { technicianOverview: jest.fn() } as unknown as ConstructorParameters<
+        typeof TechnicianService
+      >[1],
+      { technicianContact: jest.fn() } as unknown as ConstructorParameters<
+        typeof TechnicianService
+      >[2],
     );
     await service.onModuleInit();
 

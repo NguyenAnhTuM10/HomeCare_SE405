@@ -1,3 +1,4 @@
+import { UserDirectoryModule } from '../identity';
 import { RealtimeModule } from '../realtime';
 import { TrackingService, LocationGateway } from '../tracking';
 import { Module } from '@nestjs/common';
@@ -17,7 +18,14 @@ import { TechnicianWorkflowService } from './technician-workflow.service';
 import { StorageModule } from '../../infra/storage';
 
 @Module({
-  imports: [RealtimeModule, BookingModule, CatalogModule, ChatContactModule, StorageModule],
+  imports: [
+    RealtimeModule,
+    BookingModule,
+    CatalogModule,
+    ChatContactModule,
+    StorageModule,
+    UserDirectoryModule,
+  ],
   controllers: [TechnicianController, TechniciansController, TechnicianAvailabilityController],
   providers: [
     TrackingService,

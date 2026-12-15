@@ -61,6 +61,22 @@ export class BookingRepository {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  technicianOverview(technicianId: string, gte: Date, lt: Date) {
+    const active = { technicianId, status: { in: [...TECHNICIAN_OCCUPYING_BOOKING_STATUSES] } };
+    return this.prisma.$transaction(
+      [
+        this.prisma.booking.count({ where: active }),
+        this.prisma.booking.count({ where: { technicianId, status: 'COMPLETED' } }),
+        this.prisma.booking.findMany({
+          where: { ...active, scheduledStart: { gte, lt } },
+          select: { code: true, scheduledStart: true, serviceId: true },
+          orderBy: [{ scheduledStart: 'asc' }, { id: 'asc' }],
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
   // Lưu giá add-on ngay khi đặt (mục 3, 5.1) để chi tiết vẫn đúng khi catalog đổi giá.
   create(data: Prisma.BookingUncheckedCreateInput, tx?: DbClient): Promise<BookingDetailRow> {
     return (tx ?? this.prisma).booking.create({ data, include: detailRelations });

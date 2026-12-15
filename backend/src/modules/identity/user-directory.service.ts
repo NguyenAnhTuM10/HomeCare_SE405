@@ -15,6 +15,13 @@ export interface UserContact {
 export class UserDirectoryService {
   constructor(private readonly prisma: PrismaService) {}
 
+  technicianContact(id: string) {
+    return this.prisma.user.findUnique({
+      where: { id, role: 'TECHNICIAN' },
+      select: { fullName: true, technicianCode: true, email: true, phone: true },
+    });
+  }
+
   /** null when there is no such user. */
   getContact(userId: string): Promise<UserContact | null> {
     return this.prisma.user.findUnique({

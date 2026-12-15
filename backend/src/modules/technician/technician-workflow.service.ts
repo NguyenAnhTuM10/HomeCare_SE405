@@ -130,7 +130,7 @@ export class TechnicianWorkflowService {
       }
       const profile = await tx.technicianProfile.findUnique({
         where: { userId: technicianId },
-        select: { dispatchSuspended: true },
+        select: { dispatchSuspended: true, isOnline: true },
       });
       if (!profile) {
         throw AppException.notFound(
@@ -139,6 +139,8 @@ export class TechnicianWorkflowService {
         );
       }
 
+      if (request.to === 'ASSIGNED' && !profile.isOnline)
+        throw AppException.forbidden('Hãy bật nhận việc trước khi nhận đề nghị.');
       const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx);
 
       if (request.to === 'ASSIGNED') {
