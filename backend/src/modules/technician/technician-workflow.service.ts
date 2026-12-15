@@ -85,6 +85,27 @@ export class TechnicianWorkflowService {
     private readonly tracking: TrackingService,
   ) {}
 
+  async onsite(technicianId: string, id: string, waiting?: string) {
+    const read = () =>
+      this.prisma.$transaction(async (tx) => {
+        const job = await this.bookingQuery.getWorkflowContext(id, tx, { lock: false });
+        if (job.technicianId !== technicianId)
+          throw AppException.notFound('Không tìm thấy công việc');
+        if (job.status !== 'ARRIVED' && job.status !== 'IN_PROGRESS')
+          throw AppException.conflict('BOOKING_GUARD_FAILED', 'Trạng thái công việc đã thay đổi');
+        const contact =
+          job.status === 'ARRIVED'
+            ? await this.contacts.latestTechnicianContact(id, technicianId, tx)
+            : null;
+        return this.bookingQuery.onsite(id, job.serviceDomain === 'REPAIR', contact?.createdAt, tx);
+      });
+    const state = await read();
+    if (waiting && state.quote?.id === waiting && state.quote.approved === null) {
+      await this.bookingQuery.waitForDecision(waiting);
+      return read();
+    }
+    return state;
+  }
   async recordLocation(
     technicianId: string,
     bookingId: string,

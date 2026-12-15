@@ -1,4 +1,6 @@
-﻿import {
+import { OnsitePanel } from './onsite-panel';
+import type { Onsite } from '@homecare/shared';
+import {
   technicianJobActionResponseSchema,
   technicianJobSchema,
   technicianJobTransitionSchema,
@@ -44,6 +46,7 @@ export default function TechnicianJobDetail() {
 function JobDetail({ bookingId }: { bookingId: string }) {
   const path = `/technician/jobs/${encodeURIComponent(bookingId)}`;
   const [job, setJob] = useState<TechnicianJob | null>(null);
+  const [onsite, setOnsite] = useState<Onsite | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [returning, setReturning] = useState(false);
@@ -57,6 +60,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
   const load = useCallback(async () => {
     if (!focused.current) return;
     const version = ++readVersion.current;
+    setOnsite(null);
     setLoading(true);
     setJob(null);
     setError('');
@@ -197,7 +201,20 @@ function JobDetail({ bookingId }: { bookingId: string }) {
           ) : null}
           {expired ? <Text className="text-sm text-amber-700">Đã hết hạn nhận việc.</Text> : null}
 
-          {next && !expired && !returning ? (
+          {job && (job.status === 'ARRIVED' || job.status === 'IN_PROGRESS') && (
+            <OnsitePanel
+              bookingId={bookingId}
+              arrived={job.status === 'ARRIVED'}
+              state={onsite}
+              update={setOnsite}
+              disabled={saving}
+            />
+          )}
+          {next &&
+          (job.status !== 'ARRIVED' ||
+            (onsite && (!onsite.repair || onsite.quote?.approved === true))) &&
+          !expired &&
+          !returning ? (
             <Pressable
               accessibilityRole="button"
               disabled={saving}
@@ -250,12 +267,12 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               </Pressable>
             ))}
 
-          {job?.status === 'ARRIVED' && (
+          {job?.status === 'ARRIVED' && onsite?.canReportNoShow && (
             <Pressable
               accessibilityRole="button"
               disabled={saving}
               onPress={() =>
-                Alert.alert('Báo khách vắng mặt', 'Xác nhận khách vắng mặt tại địa chỉ dịch vụ?', [
+                Alert.alert('Báo khách vắng mặt', 'Hủy công việc và tính phí hủy muộn cho khách?', [
                   { text: 'Quay lại', style: 'cancel' },
                   {
                     text: 'Xác nhận',
@@ -267,7 +284,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               }
               className="min-h-11 items-center justify-center rounded-xl border border-rose-200"
             >
-              <Text className="font-bold text-rose-700">Báo khách vắng mặt</Text>
+              <Text className="font-bold text-rose-700">Khách vắng nhà</Text>
             </Pressable>
           )}
         </View>
