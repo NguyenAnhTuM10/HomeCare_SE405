@@ -29,6 +29,8 @@ import {
 
 /** What another module needs to prepare a booking transition — nothing more (no address, no prices). */
 export interface BookingWorkflowContext {
+  lat: number;
+  lng: number;
   bookingId: string;
   status: BookingStatus;
   technicianId: string | null;
@@ -224,6 +226,8 @@ export class BookingQueryService {
     // Trả object phẳng thay vì row Prisma: caller không phụ thuộc vào cấu trúc bảng của module booking.
     return {
       bookingId: row.id,
+      lat: row.lat,
+      lng: row.lng,
       status: row.status,
       technicianId: row.technicianId,
       customerId: row.customerId,
