@@ -1,3 +1,6 @@
+import { io } from 'socket.io-client';
+import type { AddressInfo } from 'node:net';
+import { ClientEvent, ServerEvent, RealtimeNamespace } from '@homecare/shared';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { technicianReportPhotoMaxBytes, type AuthResponse } from '@homecare/shared';
@@ -18,6 +21,7 @@ describe('Technician jobs (e2e)', () => {
   let app: NestExpressApplication;
   let http: Server;
   let prisma: PrismaService;
+  let customerToken: string;
   let customerId: string;
   let serviceId: string;
 
@@ -152,11 +156,12 @@ describe('Technician jobs (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
     configureApp(app);
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     http = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
 
     const customer = await registerCustomer();
+    customerToken = customer.accessToken;
     customerId = customer.user.id;
     const service = await prisma.service.create({
       data: {
@@ -197,6 +202,33 @@ describe('Technician jobs (e2e)', () => {
     expect(response.body).toHaveLength(1);
     expect(JSON.stringify(response.body)).not.toContain('0900000000');
     expect(JSON.stringify(response.body)).not.toContain('customer@example.com');
+  });
+
+  it('returns job detail only to the technician who can see the job', async () => {
+    const owner = await createTechnician();
+    const other = await createTechnician();
+    const customer = await registerCustomer();
+    const booking = await createBooking({ technicianId: owner.id });
+    const path = `${API}/technician/jobs/${booking.id}`;
+    const detail = (token: string) =>
+      request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`);
+
+    await request(app.getHttpServer()).get(path).expect(401);
+    await detail(customer.accessToken)
+      .expect(403)
+      .expect(({ body }) => {
+        expect(body.code).toBe('FORBIDDEN');
+      });
+    await detail(other.token)
+      .expect(404)
+      .expect(({ body }) => {
+        expect(body.code).toBe('NOT_FOUND');
+      });
+    await detail(owner.token)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({ id: booking.id, status: 'ASSIGNED' });
+      });
   });
 
   it('returns only pending, unexpired offers with offer-level customer details', async () => {
@@ -342,6 +374,65 @@ describe('Technician jobs (e2e)', () => {
     ).toBe(3);
   });
 
+  it('shares GPS limits and authorization across socket and HTTP', async () => {
+    const tech = await createTechnician();
+    const other = await createTechnician();
+    const booking = await createBooking({ technicianId: tech.id, status: 'EN_ROUTE' });
+    const connect = (token: string) =>
+      io('http://127.0.0.1:' + (http.address() as AddressInfo).port + RealtimeNamespace, {
+        auth: { token },
+        transports: ['websocket'],
+        reconnection: false,
+      });
+    const customer = connect(customerToken),
+      sender = connect(tech.token),
+      stranger = connect(other.token);
+    try {
+      await Promise.all(
+        [customer, sender, stranger].map(
+          (socket) =>
+            new Promise<void>((resolve, reject) => {
+              socket.once(ServerEvent.READY, () => resolve());
+              socket.once('connect_error', reject);
+            }),
+        ),
+      );
+      const payload = {
+        bookingId: booking.id,
+        lat: 10.77,
+        lng: 106.7,
+        recordedAt: Date.now() - 1000,
+      };
+      const send = (socket: typeof sender, data: object = payload) =>
+        socket.timeout(3000).emitWithAck(ClientEvent.LOCATION_UPDATE, data);
+      await expect(send(customer)).resolves.toMatchObject({ ok: false, code: 'FORBIDDEN' });
+      await expect(send(stranger)).resolves.toMatchObject({ ok: false, code: 'NOT_FOUND' });
+      await expect(send(sender, { ...payload, technicianId: other.id })).resolves.toMatchObject({
+        ok: false,
+        code: 'VALIDATION_FAILED',
+      });
+      const received = new Promise((resolve) =>
+        customer.once(ServerEvent.TECHNICIAN_LOCATION, resolve),
+      );
+      await expect(send(sender)).resolves.toEqual({ ok: true });
+      await expect(received).resolves.toMatchObject({ bookingId: booking.id, etaSeconds: 0 });
+      await sendLocation(tech.token, booking.id).expect(429);
+    } finally {
+      customer.close();
+      sender.close();
+      stranger.close();
+    }
+  });
+  it('flags mocked GPS and denies manual arrival', async () => {
+    const tech = await createTechnician();
+    const booking = await createBooking({ technicianId: tech.id, status: 'EN_ROUTE' });
+    await sendLocation(customerToken, booking.id).expect(403);
+    await sendLocation(tech.token, booking.id, { mocked: true }).expect(201);
+    expect(await prisma.locationPing.findFirst({ where: { bookingId: booking.id } })).toMatchObject(
+      { flagged: true },
+    );
+    await transition(tech.token, booking.id, { to: 'ARRIVED' }).expect(403);
+  });
   it('records a GPS fix at the booking coordinates without changing the booking status', async () => {
     const technician = await createTechnician();
     const otherTechnician = await createTechnician();

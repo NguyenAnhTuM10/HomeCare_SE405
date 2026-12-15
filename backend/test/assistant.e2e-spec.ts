@@ -3,10 +3,13 @@ import type { Server } from 'node:http';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type {
+  AddressView,
+  AssistantBookingDraft,
   AssistantConversation,
   AssistantConversationList,
   AssistantMessagePage,
   AuthResponse,
+  BookingDetail,
   QuoteResponse,
   SendAssistantMessageResponse,
   UserRole,
@@ -145,6 +148,45 @@ describe('AI assistant (e2e)', () => {
       },
     });
   };
+
+  /** A saved address of the customer, through the real profile API (HC-21) */
+  const addAddress = async (who: Customer, district: string, label = 'Nhà') =>
+    (
+      await http()
+        .post(`${API}/addresses`)
+        .set('Authorization', `Bearer ${who.token}`)
+        .send({
+          label,
+          line1: '12 Nguyễn Văn Linh',
+          ward: 'Tân Phong',
+          district,
+          city: 'TP HCM',
+          lat: 10.73,
+          lng: 106.72,
+        })
+        .expect(201)
+    ).body as AddressView;
+
+  /** An active cleaning technician who serves only this area, so availability is decided by this test alone */
+  const technicianIn = (area: string) =>
+    prisma.user.create({
+      data: {
+        email: `assistant-tech-${unique()}@homecare.test`,
+        fullName: 'Kỹ thuật viên trợ lý',
+        role: 'TECHNICIAN',
+        status: 'ACTIVE',
+        passwordHash: 'not-used',
+        technicianProfile: { create: { skills: ['CLEANING'], serviceAreas: [area] } },
+      },
+    });
+
+  /** 09:00 in Vietnam `days` days from now, always inside the 2 hours to 30 days booking window */
+  const vietnamMorning = (days: number) => {
+    const day = new Date(Date.now() + 7 * HOUR_MS + days * 24 * HOUR_MS).toISOString().slice(0, 10);
+    return `${day}T09:00:00+07:00`;
+  };
+
+  const bookingsOf = (customerId: string) => prisma.booking.count({ where: { customerId } });
 
   describe('access', () => {
     it('rejects an anonymous request with 401 and a technician with 403', async () => {
@@ -309,6 +351,48 @@ describe('AI assistant (e2e)', () => {
       ]);
     });
 
+    it("quotes with the customer's own voucher like POST /quotes, and never with another customer's", async () => {
+      const [who, other] = await Promise.all([customer(), customer()]);
+      const voucherOf = (ownerId: string) =>
+        prisma.voucher.create({
+          data: {
+            code: `AST${unique()
+              .replace(/[^0-9a-z]/gi, '')
+              .toUpperCase()}`,
+            discountType: 'FIXED',
+            value: 20_000,
+            startsAt: new Date(Date.now() - HOUR_MS),
+            endsAt: new Date(Date.now() + 24 * HOUR_MS),
+            ownerId,
+          },
+        });
+      const [mine, theirs] = await Promise.all([voucherOf(who.id), voucherOf(other.id)]);
+      const conversation = await startConversation(who);
+      const expected = (
+        await http()
+          .post(`${API}/quotes`)
+          .set('Authorization', `Bearer ${who.token}`)
+          .send({ serviceId, voucherCode: mine.code })
+          .expect(200)
+      ).body as QuoteResponse;
+      provider.enqueue(
+        [
+          ...scriptedCall('get_quote', { serviceId, voucherCode: mine.code }, 'a'),
+          ...scriptedCall('get_quote', { serviceId, voucherCode: theirs.code }, 'b'),
+        ],
+        scriptedText('Mã của bạn đã được áp dụng.'),
+      );
+
+      const { reply } = await sayOk(who, conversation.id, 'báo giá với mã giảm giá của tôi');
+
+      expect(expected.discount).toBeGreaterThan(0);
+      expect(reply.cards).toEqual([
+        { type: 'QUOTE', serviceTitle: 'Dọn nhà trợ lý', quote: expected },
+      ]);
+      const [, refused] = provider.requests[1].contents.at(-1)?.parts ?? [];
+      expect(refused).toMatchObject({ kind: 'tool_result', result: { error: expect.any(String) } });
+    });
+
     it('tells the model about a quote it cannot give instead of failing the message', async () => {
       const who = await customer();
       const conversation = await startConversation(who);
@@ -380,6 +464,124 @@ describe('AI assistant (e2e)', () => {
     });
   });
 
+  describe('booking draft', () => {
+    it('prepares a draft for "đặt sáng thứ 7 ở nhà" without booking, and the card books once through POST /bookings', async () => {
+      const who = await customer();
+      const area = `AST-${unique()}`;
+      await technicianIn(area);
+      const home = await addAddress(who, area);
+      const conversation = await startConversation(who);
+      const scheduledStart = vietnamMorning(3);
+      const expected = (
+        await http()
+          .post(`${API}/quotes`)
+          .set('Authorization', `Bearer ${who.token}`)
+          .send({ serviceId })
+          .expect(200)
+      ).body as QuoteResponse;
+      provider.enqueue(
+        [
+          ...scriptedCall('get_my_addresses', {}, 'a'),
+          ...scriptedCall('search_services', { domain: 'CLEANING' }, 'b'),
+        ],
+        scriptedCall('create_booking_draft', { serviceId, addressId: home.id, scheduledStart }),
+        scriptedText('Mình đã chuẩn bị lịch nháp, bạn bấm Xác nhận trên thẻ để đặt nhé.'),
+      );
+
+      const { reply } = await sayOk(who, conversation.id, 'Đặt dọn nhà sáng thứ 7 ở nhà');
+
+      const card = reply.cards.find((item) => item.type === 'BOOKING_DRAFT');
+      expect(card).toMatchObject({
+        draft: {
+          serviceTitle: 'Dọn nhà trợ lý',
+          address: { id: home.id, label: 'Nhà', line1: '12 Nguyễn Văn Linh' },
+          quote: expected,
+          request: { serviceId, addressId: home.id, scheduledStart, addOnIds: [] },
+        },
+      });
+      const draft = (card as { draft: AssistantBookingDraft }).draft;
+      expect(new Date(draft.scheduledStart).getTime()).toBe(new Date(scheduledStart).getTime());
+      expect(new Date(draft.expiresAt).getTime() - Date.now()).toBeGreaterThan(14 * 60_000);
+      // The model saw the label of the address, never the street
+      expect(JSON.stringify(provider.requests[1].contents.at(-1))).toContain('"label":"Nhà"');
+      expect(JSON.stringify(provider.requests.map((sent) => sent.contents))).not.toContain(
+        'Nguyễn Văn Linh',
+      );
+      // Talking to the assistant never books
+      expect(await bookingsOf(who.id)).toBe(0);
+
+      // The customer presses "Xác nhận" (twice): the app sends the card's request with the draft id as key
+      const confirm = () =>
+        http()
+          .post(`${API}/bookings`)
+          .set('Authorization', `Bearer ${who.token}`)
+          .set('Idempotency-Key', draft.id)
+          .send(draft.request)
+          .expect(201);
+      const booked = (await confirm()).body as BookingDetail;
+      const again = (await confirm()).body as BookingDetail;
+
+      expect(again.id).toBe(booked.id);
+      expect(booked).toMatchObject({ status: 'PENDING_DISPATCH', total: expected.total });
+      expect(await bookingsOf(who.id)).toBe(1);
+    });
+
+    it("refuses a draft at another customer's address, too soon or with no technician free, and books nothing", async () => {
+      const [who, other] = await Promise.all([customer(), customer()]);
+      const area = `AST-${unique()}`;
+      await technicianIn(area);
+      const mine = await addAddress(who, area);
+      const theirs = await addAddress(other, area);
+      const unserved = await addAddress(who, `AST-${unique()}`, 'Công ty');
+      const conversation = await startConversation(who);
+      const inThreeDays = vietnamMorning(3);
+      provider.enqueue(
+        [
+          ...scriptedCall(
+            'create_booking_draft',
+            { serviceId, addressId: theirs.id, scheduledStart: inThreeDays },
+            'a',
+          ),
+          ...scriptedCall(
+            'create_booking_draft',
+            {
+              serviceId,
+              addressId: mine.id,
+              scheduledStart: new Date(Date.now() + HOUR_MS).toISOString(),
+            },
+            'b',
+          ),
+          ...scriptedCall(
+            'create_booking_draft',
+            { serviceId, addressId: unserved.id, scheduledStart: inThreeDays },
+            'c',
+          ),
+          ...scriptedCall(
+            'get_availability',
+            { serviceId, addressId: mine.id, scheduledStart: inThreeDays },
+            'd',
+          ),
+        ],
+        scriptedText('Chưa chuẩn bị được lịch nháp.'),
+      );
+
+      const { reply } = await sayOk(who, conversation.id, 'đặt dọn nhà');
+
+      expect(reply.cards).toEqual([]);
+      const results = provider.requests[1].contents
+        .at(-1)
+        ?.parts.map((part) => (part.kind === 'tool_result' ? part.result : null));
+      expect(results).toEqual([
+        { error: 'Không tìm thấy địa chỉ' },
+        { error: expect.stringContaining('ít nhất 2 giờ') },
+        { error: 'Không còn kỹ thuật viên phù hợp trong khung giờ này' },
+        expect.objectContaining({ available: true, freeTechnicians: 1 }),
+      ]);
+      expect(await bookingsOf(who.id)).toBe(0);
+      expect(await bookingsOf(other.id)).toBe(0);
+    });
+  });
+
   describe('pagination', () => {
     it('pages the messages newest first and answers 404 for a cursor that is not in the conversation', async () => {
       const who = await customer();
@@ -425,7 +627,7 @@ describe('AI assistant (e2e)', () => {
       expect(provider.requests).toHaveLength(calls);
     });
 
-    it('stores nothing and does not charge the allowance when the model fails', async () => {
+    it('stores nothing and does not charge the allowance when the provider fails before answering', async () => {
       const who = await customer();
       const conversation = await startConversation(who);
 
@@ -441,6 +643,22 @@ describe('AI assistant (e2e)', () => {
       ).toEqual([]);
       provider.enqueue(scriptedText('chào bạn'));
       await sayOk(who, conversation.id, 'xin chào');
+    });
+
+    it('charges the allowance once the model has answered, even when the turn fails (a blocked prompt)', async () => {
+      const who = await customer();
+      const conversation = await startConversation(who);
+      for (let i = 0; i < DAILY_LIMIT; i++) {
+        provider.enqueue([]);
+        await say(who, conversation.id, 'tin bị chặn').expect(503);
+      }
+
+      const refused = await say(who, conversation.id, 'thêm một tin').expect(429);
+
+      expect(refused.body).toMatchObject({ code: 'RATE_LIMITED' });
+      expect(
+        ((await messages(who, conversation.id).expect(200)).body as AssistantMessagePage).items,
+      ).toEqual([]);
     });
   });
 

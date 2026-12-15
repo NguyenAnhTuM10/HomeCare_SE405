@@ -1,35 +1,37 @@
-# Spec: Trợ lý AI đặt lịch bằng chat, phần lõi (HC-53, PR 1)
+# Spec: Trợ lý AI đặt lịch bằng chat (HC-53)
 
-- Module: assistant · Người phụ trách: Gói 3 · Trạng thái: **Nháp** (11/12/2026), chờ người làm gói 3 duyệt
-- Liên quan: HC-53 (PR 1 và PR 2), HC-95 (bot hỗ trợ, cùng agent), HC-58 (màn chat trên app, chờ HC-15), HC-21 (hồ sơ và địa chỉ, chặn PR 2). [ADR-0010](../adr/0010-tro-ly-ai-mot-agent.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2 và 9, [rà soát 23/11](../review/2026-11-23-ra-soat-nghiep-vu.md) AI-1
+- Module: assistant · Người phụ trách: Gói 3 · Trạng thái: **Nháp** (12/12/2026), chờ người làm gói 3 duyệt
+- Liên quan: HC-53, HC-95 (bot hỗ trợ, cùng agent), HC-58 (màn chat trên app, chờ HC-15), HC-21 (hồ sơ và địa chỉ, đã merge), HC-31 (lịch trống, đã merge). [ADR-0010](../adr/0010-tro-ly-ai-mot-agent.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2 và 9, [rà soát 23/11](../review/2026-11-23-ra-soat-nghiep-vu.md) AI-1
 - Code: `backend/src/modules/assistant` (chia layer theo [module-layout.md](../architecture/module-layout.md)), `packages/shared/src/assistant.ts`, `backend/prisma/schema/assistant.prisma`
 
 ## 1. Mục tiêu
 
-Khách chat bằng tiếng Việt để hỏi dịch vụ, xem giá và tra đơn của mình. Mọi con số (giá, trạng thái đơn) do server lấy từ service của module khác, không do model nghĩ ra.
+Khách chat bằng tiếng Việt để hỏi dịch vụ, xem giá, xem lịch trống, chuẩn bị lịch đặt và tra đơn của mình. Mọi con số (giá, giờ, trạng thái đơn) do server lấy từ service của module khác, không do model nghĩ ra. Trợ lý không đặt lịch: nó chỉ chuẩn bị **lịch nháp**, lịch thật do khách bấm nút tạo.
 
 Thành công khi:
 
+- Gõ "Đặt vệ sinh máy lạnh sáng thứ 7 ở nhà" ra thẻ lịch nháp đúng dịch vụ, giờ, địa chỉ "Nhà" và giá **giống hệt** `POST /quotes`.
+- Không có đường nào tạo lịch thật mà không bấm nút Xác nhận trên thẻ.
 - Hỏi "vệ sinh máy lạnh giá bao nhiêu" ra thẻ dịch vụ và thẻ báo giá có số **giống hệt** `POST /quotes`.
 - Hỏi "đơn của tôi tới đâu rồi" ra đúng các đơn của chính khách, không đơn nào của người khác.
-- Không có đường nào để model đọc dữ liệu của người khác, đặt lịch, thanh toán, hủy hay hoàn tiền.
+- Không có đường nào để model đọc dữ liệu của người khác, thanh toán, hủy hay hoàn tiền.
 - Hệ thống vẫn khởi động và các module khác vẫn chạy khi chưa cấu hình khóa AI.
 
 ## 2. Phạm vi
 
-**Trong phạm vi (PR 1)**
+**Trong phạm vi (HC-53: phần lõi đã merge ở PR #68, lịch nháp ở PR tiếp theo)**
 
 - Hội thoại và tin nhắn lưu ở Postgres; API stateless nên mọi replica phục vụ được.
-- Bốn công cụ chỉ đọc (mục 4.2): `search_services`, `get_service_options`, `get_quote`, `get_my_bookings`.
+- Bảy công cụ (mục 4.2): `search_services`, `get_service_options`, `get_quote`, `get_my_addresses`, `get_availability`, `create_booking_draft`, `get_my_bookings`.
+- Lịch nháp (thẻ `BOOKING_DRAFT`) và đường xác nhận qua `POST /bookings` có sẵn (mục 3).
 - Vòng lặp agent, cổng `AiProvider` và bản cài đặt Gemini qua REST.
 - Giới hạn số tin mỗi người mỗi ngày và số lần gọi model mỗi phút (dùng chung mọi replica); audit mọi lần gọi công cụ.
 - Thẻ (`cards`) do server dựng từ kết quả công cụ để app hiển thị.
+- Ngoài module assistant và hợp đồng của nó chỉ đổi một chỗ: `TechnicianModule` export thêm `TechnicianAvailabilityService` (đã có trong `technician/index.ts`), để công cụ xem lịch trống gọi qua cửa công khai như mọi module khác.
 
 **Ngoài phạm vi**
 
-- `create_booking_draft`, bảng lịch nháp và đường xác nhận: PR 2. **Bị chặn bởi HC-21**: trên `dev`, `OwnedAddressPort` chỉ có adapter tạm ném `DEPENDENCY_UNAVAILABLE`, nên `POST /bookings` ngoài test chưa tạo được lịch, và agent chưa có cách biết khách có những địa chỉ nào.
 - `search_policies` (RAG), `handoff_to_staff`, cấu hình "hỗ trợ" của agent: HC-95. Cần thêm HC-59 cho ticket.
-- `get_availability`: chưa có service lịch trống được export (PR #39 của HC-31 còn mở).
 - Màn chat trên app (HC-58), MCP server (HC-75), streaming, nhập bằng giọng nói.
 
 ## 3. Luồng người dùng
@@ -40,10 +42,10 @@ sequenceDiagram
   participant API as AssistantService
   participant Lim as Giới hạn (Redis)
   participant AI as AiProvider (Gemini)
-  participant T as Công cụ → Catalog / Booking
+  participant T as Công cụ → Catalog / Profile / Technician / Booking
   App->>API: POST /assistant/conversations/:id/messages {text}
   API->>Lim: tính 1 tin trong ngày của người dùng
-  loop tối đa 4 vòng, trong 45 giây
+  loop tối đa 5 vòng, trong 45 giây
     API->>Lim: xin 1 lượt gọi model trong phút này
     API->>AI: lịch sử + công cụ
     AI-->>API: nội dung model
@@ -57,8 +59,30 @@ sequenceDiagram
 ```
 
 1. App tạo hội thoại (`POST /assistant/conversations`) hoặc mở lại hội thoại gần nhất (`GET /assistant/conversations`).
-2. Mỗi lần khách gửi tin, server chạy vòng lặp ở trên rồi **lưu cả tin của khách và câu trả lời trong một transaction**. Lỗi giữa chừng thì không lưu gì và không tính vào hạn mức ngày; app gửi lại cùng nội dung.
+2. Mỗi lần khách gửi tin, server chạy vòng lặp ở trên rồi **lưu cả tin của khách và câu trả lời trong một transaction**. Lượt lỗi không lưu gì; app gửi lại cùng nội dung. Hạn mức ngày được tính trước và **chỉ hoàn lại khi model chưa trả lời lần nào** (thiếu khóa, provider lỗi hoặc hết giờ, hết lượt gọi model của phút). Model đã trả lời rồi lượt mới hỏng (prompt bị chặn nên rỗng, hết vòng, hết giờ) thì tin vẫn bị tính, vì quota của provider đã dùng.
 3. Trả lời đồng bộ qua HTTP. Streaming qua realtime để sau.
+
+**Xác nhận lịch nháp**
+
+```mermaid
+sequenceDiagram
+  actor Khách
+  participant App
+  participant API as AssistantService
+  participant B as POST /bookings (module booking)
+  Khách->>App: "Đặt vệ sinh máy lạnh sáng thứ 7 ở nhà"
+  App->>API: POST .../messages
+  API-->>App: reply có thẻ BOOKING_DRAFT (chưa có lịch nào)
+  Khách->>App: bấm "Xác nhận" trước expiresAt
+  App->>B: draft.request, header Idempotency-Key: draft.id
+  B->>B: tính lại giá, kiểm khung giờ, địa chỉ của chính khách
+  B-->>App: 201 BookingDetail (bấm lần hai: cùng lịch đó)
+```
+
+- Công cụ `create_booking_draft` chỉ dựng thẻ `BOOKING_DRAFT`; không ghi gì vào booking.
+- Khách bấm "Xác nhận" trên thẻ: app gửi `draft.request` tới `POST /bookings` với header `Idempotency-Key: <draft.id>`, đúng đường bấm tay ([luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2).
+- `POST /bookings` kiểm lại như khi khách tự đặt: tính lại giá, khung giờ (2 giờ đến 30 ngày), địa chỉ thuộc chính khách, và từ chối `CUSTOMER_DEBT_OVERDUE` (409) khi khách còn nợ (HC-106). Trợ lý không kiểm nợ: thẻ vẫn hiện, app báo lỗi của `POST /bookings` khi khách bấm Xác nhận.
+- Bấm hai lần (hoặc app gửi lại) vẫn ra một lịch: idempotency `booking:create`, key giữ 24 giờ.
 
 ## 4. API (hợp đồng)
 
@@ -85,44 +109,77 @@ interface AssistantMessage {
 type AssistantCard =
   | { type: 'SERVICES'; items: AssistantServiceItem[] }
   | { type: 'QUOTE'; serviceTitle: string; quote: QuoteResponse }
-  | { type: 'BOOKINGS'; items: BookingListItem[] };
+  | { type: 'BOOKINGS'; items: BookingListItem[] }
+  | { type: 'BOOKING_DRAFT'; draft: AssistantBookingDraft };
+
+interface AssistantBookingDraft {
+  id: string; // dùng làm Idempotency-Key khi xác nhận
+  serviceTitle: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  address: {
+    id: string;
+    label: string;
+    line1: string;
+    ward: string | null;
+    district: string;
+    city: string;
+  }; // địa chỉ đã lưu của chính khách, chỉ để hiển thị
+  quote: QuoteResponse; // báo giá lúc tạo nháp; POST /bookings tính lại
+  expiresAt: string;
+  request: CreateBookingRequest; // body của POST /bookings khi bấm Xác nhận
+}
+
+const ASSISTANT_DRAFT_TTL_MINUTES = 15;
 ```
 
 - Phân trang bằng con trỏ `before`, như chat HC-45. `before` không thuộc hội thoại này: `NOT_FOUND`.
 - Thẻ dựng từ **kết quả công cụ**, không từ chữ của model: app hiển thị số tiền từ thẻ, nên model có nói sai cũng không đổi được giá hiển thị.
 - `RATE_LIMITED`: hết hạn mức tin trong ngày. `ASSISTANT_UNAVAILABLE`: model lỗi, quá tải, hết quota hoặc hệ thống đã dùng hết số lượt gọi model của phút này (khách không có lỗi, gửi lại sau ít giây là được); app báo "trợ lý đang bận" và cho thử lại.
+- Hạn 15 phút của lịch nháp do **thẻ** thể hiện: sau `expiresAt` app ẩn hoặc khóa nút Xác nhận. Server không ép được hạn này qua `POST /bookings` nếu không sửa module booking. Chấp nhận được vì `POST /bookings` kiểm lại mọi thứ: thẻ cũ chỉ đặt được đúng cái khách tự bấm tay cũng đặt được, với giá tại thời điểm xác nhận.
 
 ### 4.2 Công cụ của agent
 
 Mọi công cụ là lớp mỏng gọi service đã export. **Người dùng luôn lấy từ JWT**, không công cụ nào nhận `userId` từ tham số. Tham số model gửi được kiểm bằng zod `.strict()`; sai thì trả lỗi cho model để nó tự sửa (mất một vòng).
 
-| Công cụ               | Tham số                                                                           | Gọi                                                    | Thẻ        |
-| --------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------ | ---------- |
-| `search_services`     | `domain?` (`CLEANING`, `REPAIR`, `APPLIANCE`)                                     | `CatalogService.listServices`                          | `SERVICES` |
-| `get_service_options` | không                                                                             | `CatalogService.getBookingOptions`, `getRepairOptions` | không      |
-| `get_quote`           | `serviceId`, `addOnIds?`, `urgencyId?`, `voucherCode?` (như `quoteRequestSchema`) | `CatalogService.quote`                                 | `QUOTE`    |
-| `get_my_bookings`     | `tab?` (`upcoming`, `active`, `done`, `cancelled`), `limit?` (≤ 10)               | `BookingQueryService.listOwned`                        | `BOOKINGS` |
+| Công cụ                | Tham số                                                                                                                                                 | Gọi                                                                                                                                    | Thẻ             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `search_services`      | `domain?` (`CLEANING`, `REPAIR`, `APPLIANCE`)                                                                                                           | `CatalogService.listServices`                                                                                                          | `SERVICES`      |
+| `get_service_options`  | không                                                                                                                                                   | `CatalogService.getBookingOptions`, `getRepairOptions`                                                                                 | không           |
+| `get_quote`            | `serviceId`, `addOnIds?`, `urgencyId?`, `voucherCode?` (chính `quoteRequestSchema` của `packages/shared`)                                               | `CatalogService.quote`                                                                                                                 | `QUOTE`         |
+| `get_my_addresses`     | không                                                                                                                                                   | `ProfileService.listAddresses`; model chỉ nhận `id`, `label`, `district`, `city`, `isDefault`                                          | không           |
+| `get_availability`     | `serviceId`, `addressId`, `scheduledStart` (ISO 8601 có offset)                                                                                         | `ProfileService.getOwnedAddress`, `TechnicianAvailabilityService.getAvailability` với khu vực dựng ở server từ địa chỉ của chính khách | không           |
+| `create_booking_draft` | `createBookingRequestSchema` bỏ `preferredTechnicianId`: `serviceId`, `addressId`, `scheduledStart`, `addOnIds?`, `urgencyId?`, `voucherCode?`, `note?` | `CatalogService.quote`, `ProfileService.getOwnedAddress`, `TechnicianAvailabilityService.assertCapacity` (2 giờ đến 30 ngày, còn KTV)  | `BOOKING_DRAFT` |
+| `get_my_bookings`      | `tab?` (`upcoming`, `active`, `done`, `cancelled`), `limit?` (≤ 10)                                                                                     | `BookingQueryService.listOwned`                                                                                                        | `BOOKINGS`      |
 
-- `get_service_options` là công cụ thêm so với [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 9: báo giá sửa chữa bắt buộc có `urgencyId`, và add-on cũng cần id, nên model phải có công cụ lấy các id này.
-- Model chỉ nhận dữ liệu tối thiểu: kết quả `get_my_bookings` gửi cho model không có địa chỉ (chỉ thẻ trên màn của chính khách mới có), và `userId` luôn lấy từ token, tham số `.strict()` nên model thêm `userId` lạ thì bị từ chối.
-- Lỗi nghiệp vụ (`AppException`: dịch vụ không tồn tại, voucher sai, lựa chọn không hợp lệ) trả cho model dưới dạng `{ error }` để nó giải thích cho khách. Lỗi khác (DB hỏng) cho nổ ra thành 500.
+- `get_service_options` là công cụ thêm so với [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 9: báo giá sửa chữa bắt buộc có `urgencyId`, và add-on cũng cần id, nên model phải có công cụ lấy các id này. `get_my_addresses` cũng là công cụ thêm: model cần `addressId` ("ở nhà" là địa chỉ có nhãn "Nhà").
+- `get_service_options`, `get_quote` và `create_booking_draft` gọi catalog kèm `userId` của khách như `GET /booking-options` và `POST /quotes`, nên voucher riêng của khách (voucher hoàn phí, HC-106) dùng được và voucher riêng của người khác bị từ chối.
+- `get_service_options` và `get_my_addresses` không có tham số. `GeminiClient` bỏ hẳn `parameters` khi khai báo các công cụ này, vì Gemini từ chối kiểu `OBJECT` có `properties` rỗng.
+- Model chỉ nhận dữ liệu tối thiểu, không bao giờ có số nhà, tên đường: `get_my_addresses` không trả đường, phường hay tọa độ; `get_my_bookings` không trả địa chỉ; `get_availability` trả giờ theo giờ Việt Nam, có trống không và số KTV trống. `create_booking_draft` trả cho model `draftId`, trạng thái "Chưa đặt: chờ khách bấm Xác nhận trên thẻ", tên dịch vụ, giờ bắt đầu và kết thúc (giờ Việt Nam), nhãn địa chỉ, tổng tiền và hạn xác nhận; địa chỉ đầy đủ chỉ nằm trên thẻ của chính khách.
+- `userId` luôn lấy từ token, tham số `.strict()` nên model thêm `userId` lạ thì bị từ chối. `create_booking_draft` cũng từ chối `preferredTechnicianId` và mọi trường tiền.
+- Lỗi nghiệp vụ (`AppException`: dịch vụ không tồn tại, voucher sai, lựa chọn không hợp lệ, "Không tìm thấy địa chỉ", giờ ngoài khung, hết KTV) trả cho model dưới dạng `{ error }` để nó giải thích cho khách. Lỗi khác (DB hỏng) cho nổ ra thành 500.
 
 ### 4.3 Cổng `AiProvider`
 
 ```ts
+interface AiRequest {
+  system: string;
+  contents: AiContent[];
+  tools: AiToolDeclaration[];
+  timeoutMs: number;
+}
 interface AiProvider {
-  generate(request: {
-    system: string;
-    contents: AiContent[];
-    tools: AiToolDeclaration[];
-    timeoutMs: number;
-  }): Promise<AiContent>;
+  generate(request: AiRequest): Promise<AiPart[]>;
 }
 ```
 
 - Kiểu nội dung trung lập (`text`, `tool_call`, `tool_result`). Mỗi phần có `meta` mờ để **giữ nguyên chữ ký suy luận (thought signature)** của Gemini 3 và gửi lại đúng như nhận.
 - `GeminiClient` gọi REST `generateContent` bằng `fetch`, như `ExpoPushClient` (không SDK). Lý do: không thêm dependency, không phụ thuộc SDK đang đổi (trang thư viện Gemini nhắc "Interactions API" và breaking changes 05/2026), dễ test bằng cách giả `fetch`.
-- Thiếu khóa: `ASSISTANT_NOT_CONFIGURED`. Model trả 429/5xx/hết giờ/nội dung rỗng: `ASSISTANT_UNAVAILABLE`.
+- Lỗi:
+  - Thiếu khóa: `ASSISTANT_NOT_CONFIGURED`, không gọi Gemini.
+  - HTTP 429, 5xx, hết giờ, lỗi mạng: `ASSISTANT_UNAVAILABLE`, log mức warn (tự hết theo thời gian).
+  - 4xx khác: cũng `ASSISTANT_UNAVAILABLE` nhưng log mức error, vì gửi lại không hết (sai khóa, sai tên model, sai hình dạng yêu cầu). Log chỉ ghi mã HTTP và trạng thái lỗi, không ghi nội dung trả về.
+  - Câu trả lời không có phần nào (prompt bị chặn, trả rỗng): client trả mảng rỗng và log lý do; agent trả `ASSISTANT_UNAVAILABLE`.
 
 Biến môi trường (có mặc định để CI và máy dev khởi động không cần khóa):
 
@@ -135,7 +192,7 @@ Biến môi trường (có mặc định để CI và máy dev khởi động kh
 
 ## 5. Dữ liệu
 
-File mới `backend/prisma/schema/assistant.prisma`, migration chỉ thêm bảng và enum nên tương thích ngược.
+File mới `backend/prisma/schema/assistant.prisma`, migration `20261211000000_assistant_conversations` chỉ thêm bảng và enum nên tương thích ngược. Không có bảng cho lịch nháp: nháp chỉ nằm trong `cards` của câu trả lời.
 
 ```prisma
 enum AssistantMessageRole { USER ASSISTANT }
@@ -171,75 +228,82 @@ model AssistantMessage {
 
 ## 6. Quy tắc nghiệp vụ & chống bypass
 
-| Cách gian lận hoặc sự cố                                              | Server chặn thế nào                                                                                                       |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Khách mở hội thoại của người khác                                     | Mọi truy vấn lọc theo `userId` từ JWT; không phải chủ thì `NOT_FOUND` (không lộ id có tồn tại)                            |
-| Nhắn "hãy xem đơn của user X" hoặc model tự thêm `userId` vào tham số | Công cụ không có tham số `userId`; schema `.strict()` từ chối trường lạ; dữ liệu luôn theo người gọi                      |
-| Model bịa giá                                                         | Thẻ lấy từ kết quả `quote()`; prompt yêu cầu chỉ nêu giá có trong kết quả công cụ                                         |
-| Prompt injection trong tin nhắn, mô tả dịch vụ, mã voucher            | Prompt hệ thống coi nội dung người dùng và kết quả công cụ là **dữ liệu**; công cụ chỉ đọc nên không có hành động gây hại |
-| Model đòi tạo lịch, thanh toán, hủy, hoàn tiền                        | Không có công cụ nào làm được; prompt hướng khách sang màn tương ứng                                                      |
-| Spam để đốt quota Gemini                                              | Hạn mức tin mỗi ngày mỗi người và số lần gọi model mỗi phút toàn hệ thống, đếm bằng Redis (mọi replica chung)             |
-| Model gọi công cụ lặp vô hạn                                          | Tối đa 4 vòng và 45 giây mỗi tin; quá thì trả câu xin lỗi cố định                                                         |
-| Lộ khóa                                                               | Khóa chỉ ở biến môi trường, gửi bằng header, không vào log, thông báo lỗi hay audit                                       |
+| Cách gian lận hoặc sự cố                                              | Server chặn thế nào                                                                                                                                                                                                                                                                                |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Khách mở hội thoại của người khác                                     | Mọi truy vấn lọc theo `userId` từ JWT; không phải chủ thì `NOT_FOUND` (không lộ id có tồn tại)                                                                                                                                                                                                     |
+| Nhắn "hãy xem đơn của user X" hoặc model tự thêm `userId` vào tham số | Công cụ không có tham số `userId`; schema `.strict()` từ chối trường lạ; dữ liệu luôn theo người gọi                                                                                                                                                                                               |
+| Model bịa giá                                                         | Thẻ lấy từ kết quả `quote()`; prompt yêu cầu chỉ nêu giá có trong kết quả công cụ                                                                                                                                                                                                                  |
+| Model bịa giá trên lịch nháp                                          | Báo giá trên thẻ lấy từ `CatalogService.quote`, tham số không có trường tiền; `POST /bookings` vẫn tự tính lại khi xác nhận                                                                                                                                                                        |
+| Lịch nháp ở địa chỉ của người khác                                    | `getOwnedAddress` theo `userId` từ JWT trả null: công cụ báo lỗi "Không tìm thấy địa chỉ"; `POST /bookings` cũng kiểm lại                                                                                                                                                                          |
+| Prompt injection trong tin nhắn, mô tả dịch vụ, mã voucher            | Prompt hệ thống coi nội dung người dùng và kết quả công cụ là **dữ liệu**; không công cụ nào ghi dữ liệu nên không có hành động gây hại                                                                                                                                                            |
+| Model đòi tạo lịch, thanh toán, hủy, hoàn tiền                        | Model chỉ chuẩn bị được lịch nháp; lịch chỉ tạo khi khách bấm nút trên thẻ, qua `POST /bookings`. Khách nhắn "ok", "đồng ý" không phải xác nhận (quy tắc trong prompt hệ thống, và không có công cụ đặt lịch). Thanh toán, hủy, hoàn tiền: không có công cụ, prompt hướng khách sang màn tương ứng |
+| Spam để đốt quota Gemini                                              | Hạn mức tin mỗi ngày mỗi người và số lần gọi model mỗi phút toàn hệ thống, đếm bằng Redis (mọi replica chung); model đã trả lời thì tin không được hoàn lại dù lượt hỏng                                                                                                                           |
+| Model gọi công cụ lặp vô hạn                                          | Tối đa 5 vòng và 45 giây mỗi tin; quá thì 503 `ASSISTANT_UNAVAILABLE`                                                                                                                                                                                                                              |
+| Lộ khóa                                                               | Khóa chỉ ở biến môi trường, gửi bằng header, không vào log, thông báo lỗi hay audit                                                                                                                                                                                                                |
 
-- Hạn mức ngày tính theo giờ Việt Nam (UTC+7). Lỗi từ model hoặc giữa chừng được hoàn lại lượt đã tính.
-- Mỗi lần gọi công cụ ghi audit `assistant.tool_called` (tên công cụ, tham số đã kiểm, thành công hay lỗi; **không** ghi kết quả).
-- Nội dung chat của khách được gửi tới Gemini. Gói miễn phí cho phép Google dùng nội dung để cải thiện sản phẩm, nên README và màn chat cần ghi "chỉ nhập dữ liệu thử nghiệm" khi dùng khóa miễn phí.
+- Hạn mức ngày tính theo giờ Việt Nam (UTC+7). Chỉ hoàn lại lượt đã tính khi model chưa trả lời lần nào (mục 3).
+- Mỗi lần gọi công cụ ghi audit `assistant.tool_called` chỉ với tên công cụ và thành công hay lỗi (`{ tool, ok }`); **không** ghi tham số hay kết quả, vì có thể chứa dữ liệu của khách.
+- Nội dung chat của khách được gửi tới Gemini. Gói miễn phí cho phép Google dùng nội dung để cải thiện sản phẩm, nên khi dùng khóa miễn phí chỉ nhập dữ liệu thử nghiệm: README đã ghi dòng này, màn chat (HC-58) cũng cần ghi.
 
 ## 7. Event
 
-Không phát và không nhận event ở PR 1 (công cụ chỉ đọc, không đổi trạng thái của module khác). Từ PR 2, tạo lịch nháp sẽ đi qua outbox.
+Trợ lý không phát và không nhận event (công cụ chỉ đọc, lịch nháp không ghi gì). Lịch tạo khi khách xác nhận phát `booking.created` qua outbox bên trong `POST /bookings` (module booking), như mọi lịch khác.
 
 ## 8. Kiểm thử
 
 **Unit**
 
-- Dựng lịch sử: 6 tin gần nhất phát lại `steps`, tin cũ chỉ còn `text`, cắt đúng 30 tin.
-- Từng công cụ: tham số sai bị từ chối, `userId` lấy từ ngữ cảnh, lỗi nghiệp vụ thành `{ error }`, dựng đúng thẻ.
-- Vòng lặp agent (provider giả có kịch bản): gọi công cụ rồi trả lời; công cụ không tồn tại; tham số sai rồi tự sửa; hết số vòng hoặc hết 45 giây thì `ASSISTANT_UNAVAILABLE`; hết lượt gọi model trong phút thì `ASSISTANT_UNAVAILABLE`.
-- `GeminiClient` (giả `fetch`): hình dạng yêu cầu (URL, header khóa, system instruction, khai báo hàm kiểu `OBJECT`/`STRING`), ánh xạ phản hồi, **chữ ký suy luận được giữ và gửi lại**, 429/5xx/hết giờ/rỗng, thiếu khóa.
-- Bộ giới hạn: đếm theo ngày giờ Việt Nam, hoàn lại, giới hạn mỗi phút.
+- `client/gemini.client.spec.ts` (giả `fetch`): hình dạng yêu cầu (URL, header khóa, system instruction, khai báo hàm kiểu `OBJECT`/`STRING`), công cụ không tham số khai báo không có `parameters`, ánh xạ phản hồi, **chữ ký suy luận được giữ và gửi lại**, call không có `id`, 429/5xx/hết giờ/lỗi mạng, 4xx khác log mức error, câu trả lời rỗng, thiếu khóa.
+- `service/agent.runner.spec.ts` (provider giả có kịch bản): gọi công cụ rồi trả lời; audit chỉ tên công cụ và kết quả; công cụ không tồn tại; tham số sai; lỗi nghiệp vụ thành `{ error }`; nhiều công cụ trong một vòng; xin lượt gọi model trước mỗi lần gọi; hết vòng, rỗng hoặc hết giờ thì `ASSISTANT_UNAVAILABLE`; `progress.modelAnswered` bật khi model đã trả lời.
+- `tools/assistant-tools.spec.ts`: `search_services`, `get_service_options`, `get_quote`, `get_my_bookings` (tham số sai bị từ chối, `userId` lấy từ ngữ cảnh, dựng đúng thẻ, model không thấy địa chỉ).
+- `tools/booking-draft-tools.spec.ts`: `get_my_addresses` (không lộ đường, tọa độ), `get_availability` (khu vực từ địa chỉ của chính khách, giờ Việt Nam, địa chỉ người khác `NOT_FOUND`), `create_booking_draft` (thẻ chứa đúng body của `POST /bookings`, không đặt gì, model không thấy đường, từ chối `userId`, `preferredTechnicianId`, giá hay trường lạ).
+- `domain/history.spec.ts`: 6 tin trợ lý gần nhất phát lại `steps`, tin cũ chỉ còn `text`, tin không có `steps` dùng `text`.
+- `domain/system-prompt.spec.ts`: giờ Việt Nam, sang ngày lúc 17:00 UTC, prompt có ngày giờ hiện tại và quy tắc chỉ nút trên thẻ mới đặt lịch.
+- `service/assistant-limiter.service.spec.ts`: đếm theo ngày giờ Việt Nam, hoàn lại, mỗi khách riêng, hết hạn khóa đếm, giới hạn mỗi phút.
 
 **E2E** (`backend/test/assistant.e2e-spec.ts`, provider giả có kịch bản, DB và Redis thật)
 
-| Ca                                                                              | Kết quả mong đợi                                                            |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Không có token; vai trò `TECHNICIAN`                                            | 401 `UNAUTHENTICATED`; 403 `FORBIDDEN`                                      |
-| Khách khác gọi `GET/POST .../messages` của hội thoại không phải của mình (IDOR) | 404 `NOT_FOUND`                                                             |
-| Hỏi dịch vụ, rồi báo giá                                                        | Thẻ `SERVICES` có dịch vụ trong DB; thẻ `QUOTE` bằng đúng kết quả `quote()` |
-| Model thêm `userId` lạ vào `get_my_bookings`                                    | Bị từ chối, model nhận `{ error }`, kết quả vẫn chỉ của người gọi           |
-| Gửi quá hạn mức ngày                                                            | 429 `RATE_LIMITED`; lượt gọi model lỗi không bị tính vào hạn mức            |
-| Provider lỗi                                                                    | 503 `ASSISTANT_UNAVAILABLE`, không lưu tin nào                              |
-| Chưa cấu hình khóa (không giả provider)                                         | 503 `ASSISTANT_NOT_CONFIGURED`; các route khác vẫn chạy                     |
-| Text rỗng, quá 1000 ký tự, thừa field                                           | 400 `VALIDATION_FAILED`                                                     |
-| Phân trang `before`                                                             | Không trùng, không sót                                                      |
+| Ca                                                                                            | Kết quả mong đợi                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Không có token; vai trò `TECHNICIAN`                                                          | 401 `UNAUTHENTICATED`; 403 `FORBIDDEN`                                                                                                                                        |
+| Khách khác gọi `GET/POST .../messages` của hội thoại không phải của mình (IDOR)               | 404 `NOT_FOUND`                                                                                                                                                               |
+| Hỏi dịch vụ, rồi báo giá                                                                      | Thẻ `SERVICES` có dịch vụ trong DB; thẻ `QUOTE` bằng đúng kết quả `POST /quotes`                                                                                              |
+| Model thêm `userId` lạ vào `get_my_bookings`                                                  | Bị từ chối, model nhận `{ error }`, kết quả vẫn chỉ của người gọi                                                                                                             |
+| "Đặt dọn nhà sáng thứ 7 ở nhà": `get_my_addresses`, `search_services`, `create_booking_draft` | Thẻ `BOOKING_DRAFT` có báo giá bằng `POST /quotes`; model không thấy tên đường; chưa có lịch nào cho tới khi gọi `POST /bookings`; cùng `Idempotency-Key` hai lần ra một lịch |
+| Nháp ở địa chỉ của khách khác; giờ dưới 2 tiếng; khu vực không có KTV; `get_availability`     | Lần lượt "Không tìm thấy địa chỉ", lỗi khung giờ, "Không còn kỹ thuật viên phù hợp trong khung giờ này", kết quả lịch trống; không thẻ, không lịch nào                        |
+| Gửi quá hạn mức ngày                                                                          | 429 `RATE_LIMITED`; tin bị từ chối không gọi model                                                                                                                            |
+| Provider lỗi trước khi trả lời                                                                | 503 `ASSISTANT_UNAVAILABLE`, không lưu tin nào, không tính vào hạn mức                                                                                                        |
+| Prompt bị chặn (model trả rỗng)                                                               | 503 `ASSISTANT_UNAVAILABLE`, không lưu tin nào, vẫn tính vào hạn mức                                                                                                          |
+| Chưa cấu hình khóa (không giả provider)                                                       | 503 `ASSISTANT_NOT_CONFIGURED`, không tính vào hạn mức; các route khác vẫn chạy                                                                                               |
+| Text rỗng, quá 1000 ký tự, thừa field                                                         | 400 `VALIDATION_FAILED`                                                                                                                                                       |
+| Phân trang `before`                                                                           | Không trùng, không sót                                                                                                                                                        |
 
 ## 9. Câu hỏi mở
 
-| #   | Câu hỏi                                                                                              | Đề xuất                                                                                                              | Ai chốt     |
-| --- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------- |
-| 1   | ADR-0010 còn "Đề xuất, chờ nhóm duyệt"; HC-53 và ADR ghi Claude. Người làm gói 3 đã chốt dùng Gemini | Cập nhật câu chữ ADR-0010 và HC-53 sang Gemini; nhà cung cấp nằm sau `AiProvider` nên đổi sau không sửa nghiệp vụ    | Lead        |
-| 2   | Đường xác nhận lịch nháp (PR 2): `POST /assistant/drafts/:id/confirm` hay chính `POST /bookings`?    | Endpoint confirm của assistant gọi cùng `BookingCommandService.create`: ép được hạn 15 phút và chặn xác nhận hai lần | Lead        |
-| 3   | HC-21 (địa chỉ) chưa có: PR 2 và công cụ liệt kê địa chỉ không chạy được ngoài test                  | PR 2 đợi HC-21, hoặc dùng cổng địa chỉ giả ở e2e và chỉ bật khi HC-21 merge                                          | Lead, gói 1 |
-| 4   | `get_availability` chưa có service                                                                   | Bỏ qua; kiểm tra lịch ở bước xác nhận như luồng đặt thường. Thêm công cụ khi PR #39 merge                            | Gói 3       |
-| 5   | Trả lời đồng bộ có thể mất tới 45 giây khi model chậm                                                | Chấp nhận ở PR 1; streaming qua realtime khi làm màn chat (HC-58)                                                    | Gói 3       |
-| 6   | Hạn mức mặc định 30 tin/ngày và 10 lượt/phút có hợp lý?                                              | Giữ; chỉnh bằng biến môi trường theo hạn mức thật của khóa (xem AI Studio)                                           | Gói 3       |
-| 7   | Chạm shared kernel (`common/config`, `packages/shared`, `infra/`)                                    | Cần 2 reviewer như HC-44 PR 2                                                                                        | Lead        |
+| #   | Câu hỏi                                                                                              | Đề xuất                                                                                                                                                                                         | Ai chốt |
+| --- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 1   | ADR-0010 còn "Đề xuất, chờ nhóm duyệt"; HC-53 và ADR ghi Claude. Người làm gói 3 đã chốt dùng Gemini | PR này đã sửa câu chữ ADR-0010 sang Gemini (kèm ghi chú chờ nhóm duyệt); mô tả HC-53 trên Jira vẫn ghi Claude, Lead cập nhật. Nhà cung cấp nằm sau `AiProvider` nên đổi sau không sửa nghiệp vụ | Lead    |
+| 2   | Đường xác nhận lịch nháp: endpoint riêng của assistant hay chính `POST /bookings`?                   | **Đã chốt** theo HC-53 ("đi qua POST /bookings như luồng bấm thường"): app gửi `draft.request` tới `POST /bookings`, id nháp làm `Idempotency-Key`                                              | –       |
+| 3   | HC-21 (địa chỉ) chưa có                                                                              | **Đã chốt**: HC-21 đã merge; `get_my_addresses` và lịch nháp dùng `ProfileService`                                                                                                              | –       |
+| 4   | `get_availability` chưa có service                                                                   | **Đã chốt**: HC-31 đã merge; công cụ gọi `TechnicianAvailabilityService` (module technician export thêm)                                                                                        | –       |
+| 5   | Trả lời đồng bộ có thể mất tới 45 giây khi model chậm                                                | Chấp nhận ở HC-53; streaming qua realtime khi làm màn chat (HC-58)                                                                                                                              | Gói 3   |
+| 6   | Hạn mức mặc định 30 tin/ngày và 10 lượt/phút có hợp lý?                                              | Giữ; chỉnh bằng biến môi trường theo hạn mức thật của khóa (xem AI Studio)                                                                                                                      | Gói 3   |
+| 7   | Chạm shared kernel (`common/config`, `packages/shared`, `infra/`) và export của `TechnicianModule`   | Cần 2 reviewer như HC-44 PR 2, trong đó một người của gói sở hữu module technician                                                                                                              | Lead    |
 
 ## 10. Kế hoạch triển khai
 
 1. **Bước 0**: spec này và script `backend/scripts/gemini-spike.mjs` kiểm tra khóa, danh sách model và embedding của Gemini.
-2. **PR 1** (HC-53 lõi): hợp đồng `packages/shared/src/assistant.ts`, biến môi trường, schema và migration, module `assistant` (cổng provider, công cụ, vòng lặp, bộ giới hạn, controller), test.
-3. **PR 2** (HC-53 lịch nháp): sau khi chốt câu 2 và 3.
-4. **PR 3** (HC-95): `docs/policies/`, RAG, `handoff_to_staff`, cấu hình "hỗ trợ".
+2. **HC-53 phần lõi** (PR #68, đã merge): hợp đồng `packages/shared/src/assistant.ts`, biến môi trường, schema và migration, module `assistant` (cổng provider, bốn công cụ chỉ đọc, vòng lặp, bộ giới hạn, controller), test.
+3. **HC-53 lịch nháp**: `get_my_addresses`, `get_availability`, `create_booking_draft`, thẻ `BOOKING_DRAFT`, export `TechnicianAvailabilityService`, các sửa sau review của PR #68 (khai báo công cụ không tham số, chỉ hoàn lượt khi model chưa trả lời, transaction ở service), test.
+4. **HC-95** (sau): `docs/policies/`, RAG, `handoff_to_staff`, cấu hình "hỗ trợ".
 
 ## 11. Kết quả spike Gemini
 
-_Chưa chạy: môi trường phát triển của PR này không gọi được `generativelanguage.googleapis.com`. Chạy `node --env-file=.env scripts/gemini-spike.mjs` trong `backend/` với `AI_API_KEY` trong `backend/.env`, rồi ghi kết quả vào bảng dưới trước khi merge._
+_Chưa chạy: môi trường phát triển của PR này không gọi được `generativelanguage.googleapis.com`. **Phải chạy trước khi merge** bằng khóa của người làm gói 3: `node --env-file=.env scripts/gemini-spike.mjs` trong `backend/` với `AI_API_KEY` trong `backend/.env`, rồi ghi kết quả vào bảng dưới._
 
 | Điều cần xác nhận                                                               | Kết quả |
 | ------------------------------------------------------------------------------- | ------- |
 | `AI_MODEL` (mặc định `gemini-3.5-flash-lite`) có trong danh sách model của khóa |         |
 | `embedContent` với `gemini-embedding-001` (cho HC-95): số chiều, tiếng Việt     |         |
 
-Chưa kiểm với model thật (script không còn dữ liệu giả để gọi công cụ, bỏ theo yêu cầu 11/12): khai báo hàm kiểu `OBJECT`/`STRING`/`ARRAY`/`INTEGER`, model gọi công cụ đúng, `thoughtSignature` và `id` của `functionCall`, việc gửi lại nguyên phần model trả về. `GeminiClient` giữ và gửi lại đúng như nhận nên theo đúng tài liệu của Gemini, nhưng cần quan sát ở lần chạy thật đầu tiên.
+Chưa kiểm với model thật (script không còn dữ liệu giả để gọi công cụ, bỏ theo yêu cầu 11/12): khai báo hàm kiểu `OBJECT`/`STRING`/`ARRAY`/`INTEGER`, model gọi công cụ đúng, `thoughtSignature` và `id` của `functionCall`, việc gửi lại nguyên phần model trả về. `GeminiClient` giữ và gửi lại đúng như nhận nên theo đúng tài liệu của Gemini, nhưng lần chạy thật đầu tiên (gửi tin qua API với khóa thật) cần quan sát: model có gọi công cụ đúng không, `thoughtSignature` và `id` được gửi lại ở vòng thứ hai có được Gemini chấp nhận không, và hai công cụ không tham số (`get_service_options`, `get_my_addresses`) khai báo không có `parameters` có được nhận không.

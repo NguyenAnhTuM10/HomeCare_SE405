@@ -168,6 +168,7 @@ export class CatalogService {
       return {
         ...response,
         booking: {
+          emergency: urgency?.code === 'emergency',
           service: { id: service.id, title: service.title, domain: service.domain },
           durationMin: service.durationMin,
           addOns: addOns.map(({ id, price }) => ({ addOnId: id, price })),

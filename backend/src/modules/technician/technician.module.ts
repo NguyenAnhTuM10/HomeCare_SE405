@@ -1,3 +1,5 @@
+import { RealtimeModule } from '../realtime';
+import { TrackingService, LocationGateway } from '../tracking';
 import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
@@ -15,9 +17,11 @@ import { TechnicianWorkflowService } from './technician-workflow.service';
 import { StorageModule } from '../../infra/storage';
 
 @Module({
-  imports: [BookingModule, CatalogModule, ChatContactModule, StorageModule],
+  imports: [RealtimeModule, BookingModule, CatalogModule, ChatContactModule, StorageModule],
   controllers: [TechnicianController, TechniciansController, TechnicianAvailabilityController],
   providers: [
+    TrackingService,
+    LocationGateway,
     TechnicianService,
     TechnicianRepository,
     BookingQueryClient,
@@ -26,6 +30,7 @@ import { StorageModule } from '../../infra/storage';
     TechnicianWorkflowService,
     TechnicianDispatchEventsHandler,
   ],
-  exports: [TechnicianService, TechnicianDirectoryService],
+  // HC-53: trợ lý AI xem lịch trống qua index.ts như mọi module khác
+  exports: [TechnicianService, TechnicianDirectoryService, TechnicianAvailabilityService],
 })
 export class TechnicianModule {}

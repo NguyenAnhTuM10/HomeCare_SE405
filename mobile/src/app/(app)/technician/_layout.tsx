@@ -9,7 +9,7 @@ import {
 } from 'lucide-react-native';
 
 /** First tab the technician sees. */
-export const unstable_settings = { anchor: 'dashboard' };
+export const unstable_settings = { anchor: 'jobs' };
 
 /** Prototype technician navigation (sidebar) becomes the phone's bottom tab bar. */
 export default function TechnicianLayout() {

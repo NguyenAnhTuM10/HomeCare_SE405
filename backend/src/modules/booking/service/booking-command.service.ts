@@ -119,7 +119,7 @@ export class BookingCommandService {
           to: INITIAL_STATUS,
           actorId: customerId,
           actorRole: 'CUSTOMER',
-          metadata: payload,
+          metadata: quote.booking.emergency ? { ...payload, emergency: true } : payload,
         },
         tx,
       );

@@ -19,6 +19,8 @@ import {
 } from '@homecare/shared';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { DispatchHandler } from '../src/modules/dispatch';
+import { AuditService } from '../src/common/audit/audit.service';
 import { configureApp } from '../src/bootstrap';
 import sharp from 'sharp';
 import { StorageService } from '../src/infra/storage';
@@ -854,4 +856,110 @@ describe('Booking API (e2e)', () => {
       }
     },
   );
+
+  it('HC-51 rejects the wrong role and dispatches unpaid bookings only once per version', async () => {
+    await postBooking(bookingInput(), randomUUID(), technicianToken).expect(403);
+    const actor = await createActor('TECHNICIAN');
+    const area = 'HC51-' + randomUUID();
+    await prisma.technicianProfile.create({
+      data: { userId: actor.id, isOnline: true, skills: ['CLEANING'], serviceAreas: [area] },
+    });
+    const { id: technicianId } = await createActor('TECHNICIAN');
+    await prisma.technicianProfile.create({
+      data: {
+        userId: technicianId,
+        skills: ['CLEANING'],
+        isOnline: true,
+        serviceAreas: [area],
+        rating: 2,
+      },
+    });
+    await prisma.locationPing.create({
+      data: {
+        technicianId,
+        lat: address.lat,
+        lng: address.lng,
+        flagged: true,
+        recordedAt: new Date(),
+      },
+    });
+    const handler = new DispatchHandler(prisma, app.get(AuditService), app.get(OutboxService));
+    const result = await postBooking({
+      ...bookingInput(),
+      preferredTechnicianId: technicianId,
+    }).expect(201);
+    const bookingId = (result.body as BookingDetail).id;
+    await prisma.booking.update({
+      where: { id: bookingId },
+      data: { addressSnapshot: { ...address, ward: null, district: area, city: area } },
+    });
+    const { payload } = await prisma.outboxEvent.findFirstOrThrow({
+      where: { aggregateId: bookingId, type: 'booking.created' },
+    });
+    const event = bookingCreatedSchema.parse(payload);
+    await expect(handler.created({ ...event, technicianId })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+    await Promise.all([handler.created(event), handler.created(event)]);
+    const offers = await prisma.dispatchOffer.findMany({ where: { bookingId } });
+    expect(offers).toMatchObject([{ technicianId: actor.id, status: 'PENDING' }]);
+    await prisma.dispatchOffer.updateMany({ where: { bookingId }, data: { status: 'DECLINED' } });
+    await handler.created(event);
+    expect(await prisma.dispatchOffer.count({ where: { bookingId } })).toBe(1);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { aggregateId: bookingId, type: 'dispatch.offer_created' },
+      }),
+    ).toBe(1);
+    await prisma.technicianDispatchLimit.create({
+      data: { technicianId: actor.id, suspended: true, version: 1 },
+    });
+    await prisma.technicianProfile.update({
+      where: { userId: technicianId },
+      data: { isOnline: false },
+    });
+    await prisma.booking.update({ where: { id: bookingId }, data: { version: 1 } });
+    const rescheduled = {
+      ...event,
+      previousScheduledStart: event.scheduledStart,
+      previousScheduledEnd: event.scheduledEnd,
+      version: 1,
+      status: 'PENDING_DISPATCH',
+      redispatchRequired: true,
+      previousTechnicianId: null,
+      technicianId: null,
+    };
+    await handler.rescheduled(rescheduled);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { aggregateId: bookingId, type: 'dispatch.manual_required' },
+      }),
+    ).toBe(1);
+    const original = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
+    await prisma.booking.create({
+      data: {
+        ...original,
+        id: randomUUID(),
+        code: randomUUID(),
+        status: 'COMPLETED',
+        technicianId,
+        addressSnapshot: {},
+      },
+    });
+    await prisma.technicianProfile.update({
+      where: { userId: technicianId },
+      data: { isOnline: true },
+    });
+    await prisma.technicianDispatchLimit.update({
+      where: { technicianId: actor.id },
+      data: { suspended: false, version: 2 },
+    });
+    await prisma.booking.update({ where: { id: bookingId }, data: { version: 2 } });
+    await handler.rescheduled(rescheduled);
+    expect(await prisma.dispatchOffer.count({ where: { bookingId } })).toBe(1);
+    await handler.rescheduled({ ...rescheduled, version: 2 });
+    expect(
+      await prisma.dispatchOffer.findFirst({ where: { bookingId, status: 'PENDING' } }),
+    ).toMatchObject({ technicianId });
+  });
 });

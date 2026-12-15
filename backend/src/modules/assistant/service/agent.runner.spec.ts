@@ -188,9 +188,28 @@ describe('AgentRunner', () => {
     expect(provider.requests).toHaveLength(MAX_ROUNDS);
   });
 
-  it('answers ASSISTANT_UNAVAILABLE when the model returns no text', async () => {
+  it('answers ASSISTANT_UNAVAILABLE when the model returns no text or no parts at all (blocked prompt)', async () => {
     provider.enqueue(scriptedText('   '));
     await expect(runner.run(input)).rejects.toMatchObject({ code: 'ASSISTANT_UNAVAILABLE' });
+
+    provider.enqueue([]);
+    await expect(runner.run(input)).rejects.toMatchObject({ code: 'ASSISTANT_UNAVAILABLE' });
+  });
+
+  it('marks the turn as answered once the model replied, so the service knows the quota was used', async () => {
+    const failedCall = { modelAnswered: false };
+    provider.enqueue(new AppException('ASSISTANT_UNAVAILABLE', 'bận', 503));
+    await expect(runner.run(input, failedCall)).rejects.toMatchObject({
+      code: 'ASSISTANT_UNAVAILABLE',
+    });
+    expect(failedCall.modelAnswered).toBe(false);
+
+    const blocked = { modelAnswered: false };
+    provider.enqueue([]);
+    await expect(runner.run(input, blocked)).rejects.toMatchObject({
+      code: 'ASSISTANT_UNAVAILABLE',
+    });
+    expect(blocked.modelAnswered).toBe(true);
   });
 
   it('limits each call to the time left in the turn, and stops when none is left', async () => {
