@@ -37,6 +37,7 @@ let accessToken: string | null = null;
 let memoryRefreshToken: string | null = null;
 let persistRefreshToken = true;
 let refreshInFlight: Promise<AuthUser | null> | null = null;
+let signingOut = false;
 
 type SessionListener = (user: AuthUser | null) => void;
 const sessionListeners = new Set<SessionListener>();
@@ -52,7 +53,7 @@ function emitSession(user: AuthUser | null): void {
 }
 
 interface SendOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   idempotencyKey?: string;
 }
@@ -144,12 +145,15 @@ export async function signIn(
 }
 
 export async function signOut(): Promise<void> {
+  signingOut = true;
   try {
+    await refreshInFlight?.catch(() => null);
     if (accessToken) await send('/auth/logout', { method: 'POST' }, accessToken);
   } catch {
     // Best effort: the local session is dropped either way and the access token dies in 15 minutes.
   }
   await clearSession();
+  signingOut = false;
   emitSession(null);
 }
 
@@ -158,6 +162,7 @@ export async function signOut(): Promise<void> {
  * would replay the same rotated token and the server would treat it as theft (ADR-0004).
  */
 export function refreshSession(): Promise<AuthUser | null> {
+  if (signingOut) return Promise.resolve(null);
   refreshInFlight ??= doRefresh().finally(() => {
     refreshInFlight = null;
   });

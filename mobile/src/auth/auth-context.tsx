@@ -27,8 +27,8 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 /** The app is for customers and technicians; admins use the web operations console. */
-export function homeRouteFor(role: UserRole): '/customer/home' | '/technician/dashboard' {
-  return role === 'TECHNICIAN' ? '/technician/dashboard' : '/customer/home';
+export function homeRouteFor(role: UserRole): '/customer/home' | '/technician/jobs' {
+  return role === 'TECHNICIAN' ? '/technician/jobs' : '/customer/home';
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
