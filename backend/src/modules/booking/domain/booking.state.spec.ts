@@ -19,6 +19,7 @@ const allowed: Record<string, ActorKind[]> = {
   'ASSIGNED:PENDING_DISPATCH': ['TECHNICIAN', 'CUSTOMER'],
   'ASSIGNED:EN_ROUTE': ['TECHNICIAN'],
   'EN_ROUTE:ARRIVED': ['TECHNICIAN', 'SYSTEM'],
+  'ARRIVED:WORK_DONE': ['TECHNICIAN'],
   'ARRIVED:IN_PROGRESS': ['TECHNICIAN'],
   'IN_PROGRESS:WORK_DONE': ['TECHNICIAN'],
   'WORK_DONE:COMPLETED': ['SYSTEM'],
@@ -43,6 +44,7 @@ const context: TransitionContext = {
   manualArrival: true,
   serviceDomain: 'REPAIR',
   quoteDecided: true,
+  inspectionOnly: true,
   photosComplete: true,
   paymentConfirmed: true,
 };
