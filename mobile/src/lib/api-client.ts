@@ -239,3 +239,8 @@ export async function api<T>(
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
+
+/** Current access token, sent in the realtime handshake (lib/realtime). Null when signed out. */
+export function getAccessToken(): string | null {
+  return accessToken;
+}
