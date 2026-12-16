@@ -3,6 +3,7 @@ export {
   useRealtime,
   useRealtimeConnection,
   useRealtimeReconnect,
+  useRealtimeServedBy,
   useWatch,
 } from './hooks';
 export type { RealtimeClient } from './realtime-client';

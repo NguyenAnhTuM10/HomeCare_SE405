@@ -1,5 +1,5 @@
 import type { RoomKind, ServerEvent } from '@homecare/shared';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { createRealtimeClient } from './realtime-client';
 
@@ -45,4 +45,14 @@ export function useRealtimeReconnect(listener: () => void): void {
     listenerRef.current = listener;
   });
   useEffect(() => realtime.onReconnect(() => listenerRef.current()), []);
+}
+
+/** Replica holding the socket (`realtime.ready.servedBy`), null while disconnected. For dev builds. */
+export function useRealtimeServedBy(): string | null {
+  const [servedBy, setServedBy] = useState(realtime.servedBy);
+  useEffect(() => {
+    setServedBy(realtime.servedBy());
+    return realtime.onServedByChange(setServedBy);
+  }, []);
+  return servedBy;
 }

@@ -35,6 +35,7 @@ import {
   getBookingDays,
   getBookingSlots,
 } from '@/features/customer/booking/booking-draft';
+import { ChatButton } from '@/features/chat/chat-button';
 import { ApiError } from '@/lib/api-client';
 import { isBookingId } from '@/features/customer/payment/payment-state';
 import {
@@ -450,6 +451,7 @@ export default function ScheduleScreen() {
               )}
             {detail && actions && (
               <View className="gap-3">
+                <ChatButton key={`${detail.id}:${detail.status}`} bookingId={detail.id} />
                 {actions.tracking && (
                   <ActionButton
                     label="Theo dõi kỹ thuật viên"
