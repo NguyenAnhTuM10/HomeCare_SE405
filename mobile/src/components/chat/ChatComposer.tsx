@@ -19,6 +19,7 @@ export function ChatComposer({
   sending,
   tone,
   placeholder = 'Nhập tin nhắn',
+  maxLength = CHAT_MESSAGE_MAX_LENGTH,
 }: {
   value: string;
   onChangeText: (text: string) => void;
@@ -26,6 +27,8 @@ export function ChatComposer({
   sending: boolean;
   tone: ChatTone;
   placeholder?: string;
+  /** Mặc định giới hạn của chat khách–thợ; màn trợ lý truyền giới hạn của trợ lý. */
+  maxLength?: number;
 }) {
   const disabled = sending || !value.trim();
   return (
@@ -34,7 +37,7 @@ export function ChatComposer({
         accessibilityLabel="Nội dung tin nhắn"
         value={value}
         onChangeText={onChangeText}
-        maxLength={CHAT_MESSAGE_MAX_LENGTH}
+        maxLength={maxLength}
         multiline
         placeholder={placeholder}
         placeholderTextColor="#64748b"
