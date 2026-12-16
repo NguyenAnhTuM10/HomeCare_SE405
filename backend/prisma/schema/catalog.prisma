@@ -114,3 +114,11 @@ model CatalogSetting {
 
   @@map("catalog_settings")
 }
+
+model RepairItem {
+ code String @id
+ title String
+ minimum Int
+ maximum Int
+ @@map("repair_items")
+}

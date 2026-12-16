@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   ParseUUIDPipe,
   Post,
   Put,
@@ -26,6 +27,7 @@ import {
   technicianReportPhotoUploadQuerySchema,
 } from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
+import { technicianOnlineSchema } from '@homecare/shared';
 import { Idempotent } from '../../common/http/idempotency';
 import { CurrentUser, Roles } from '../identity';
 import type { AuthenticatedUser } from '../identity';
@@ -44,6 +46,7 @@ import type {
 } from '@homecare/shared';
 
 class TechnicianJobsQueryDto extends createZodDto(technicianJobsQuerySchema) {}
+class OnlineDto extends createZodDto(technicianOnlineSchema) {}
 class TechnicianJobTransitionDto extends createZodDto(technicianJobTransitionSchema) {}
 class ReportNoShowDto extends createZodDto(cancelBookingRequestSchema) {}
 class TechnicianJobReportDto extends createZodDto(technicianJobReportRequestSchema) {}
@@ -61,12 +64,30 @@ export class TechnicianController {
     private readonly workflow: TechnicianWorkflowService,
   ) {}
 
+  @Get('me')
+  overview(@CurrentUser() user: AuthenticatedUser) {
+    return this.technicians.overview(user.id);
+  }
+
+  @Patch('me/online')
+  online(@CurrentUser() user: AuthenticatedUser, @Body() body: OnlineDto) {
+    return this.technicians.setOnline(user.id, body.isOnline);
+  }
+
   @Get('jobs')
   jobs(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: TechnicianJobsQueryDto,
   ): Promise<TechnicianJob[]> {
     return this.technicians.jobs(user.id, query as TechnicianJobsQuery);
+  }
+
+  @Get('jobs/:bookingId')
+  job(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+  ): Promise<TechnicianJob> {
+    return this.technicians.job(user.id, bookingId);
   }
 
   @Put('jobs/:bookingId/status')

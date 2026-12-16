@@ -92,15 +92,17 @@ export interface RealtimePongEvent {
   servedBy: string;
 }
 
-export interface LocationUpdatePayload {
-  bookingId: string;
-  lat: number;
-  lng: number;
-  /** metres */
-  accuracy?: number;
-  /** epoch ms on the device */
-  recordedAt: number;
-}
+export const locationUpdateSchema = z
+  .object({
+    bookingId: z.uuid().toLowerCase(),
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+    accuracy: z.number().positive().nullable().optional(),
+    mocked: z.boolean().optional(),
+    recordedAt: z.number().int().nonnegative().max(8640000000000000),
+  })
+  .strict();
+export type LocationUpdatePayload = z.infer<typeof locationUpdateSchema>;
 
 export interface TechnicianLocationEvent {
   bookingId: string;

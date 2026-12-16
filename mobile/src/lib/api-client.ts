@@ -34,9 +34,23 @@ export class ApiError extends Error {
 const REFRESH_TOKEN_KEY = 'homecare.refresh_token';
 
 let accessToken: string | null = null;
+export function quotePhotoSource(bookingId: string, quoteId: string, photoId: string) {
+  return {
+    uri:
+      API_BASE_URL +
+      '/bookings/' +
+      encodeURIComponent(bookingId) +
+      '/quotes/' +
+      encodeURIComponent(quoteId) +
+      '/photos/' +
+      encodeURIComponent(photoId),
+    headers: { Authorization: 'Bearer ' + accessToken },
+  };
+}
 let memoryRefreshToken: string | null = null;
 let persistRefreshToken = true;
 let refreshInFlight: Promise<AuthUser | null> | null = null;
+let signingOut = false;
 
 type SessionListener = (user: AuthUser | null) => void;
 const sessionListeners = new Set<SessionListener>();
@@ -52,7 +66,7 @@ function emitSession(user: AuthUser | null): void {
 }
 
 interface SendOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   idempotencyKey?: string;
 }
@@ -67,13 +81,15 @@ async function send(
       method,
       headers: {
         Accept: 'application/json',
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined && !(body instanceof FormData)
+          ? { 'Content-Type': 'application/json' }
+          : {}),
         // ADR-0004: mobile clients get the refresh token in the body (web uses a cookie).
         'x-client-type': 'mobile',
         ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'INTERNAL', 'Không thể kết nối máy chủ. Kiểm tra mạng và thử lại.');
@@ -144,12 +160,15 @@ export async function signIn(
 }
 
 export async function signOut(): Promise<void> {
+  signingOut = true;
   try {
+    await refreshInFlight?.catch(() => null);
     if (accessToken) await send('/auth/logout', { method: 'POST' }, accessToken);
   } catch {
     // Best effort: the local session is dropped either way and the access token dies in 15 minutes.
   }
   await clearSession();
+  signingOut = false;
   emitSession(null);
 }
 
@@ -158,6 +177,7 @@ export async function signOut(): Promise<void> {
  * would replay the same rotated token and the server would treat it as theft (ADR-0004).
  */
 export function refreshSession(): Promise<AuthUser | null> {
+  if (signingOut) return Promise.resolve(null);
   refreshInFlight ??= doRefresh().finally(() => {
     refreshInFlight = null;
   });

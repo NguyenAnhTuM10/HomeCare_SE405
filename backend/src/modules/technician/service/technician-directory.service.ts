@@ -34,10 +34,11 @@ function normalizeArea(value: string): string {
     .trim();
 }
 
-function matchesArea(address: string, serviceAreas: string[]): boolean {
+export function matchesArea(address: string, serviceAreas: string[]): boolean {
   const normalizedAddress = normalizeArea(address);
   return serviceAreas.some((serviceArea) => {
     const normalizedArea = normalizeArea(serviceArea);
+    if (!normalizedArea) return false;
     return (
       normalizedAddress === normalizedArea ||
       normalizedAddress.startsWith(`${normalizedArea} `) ||

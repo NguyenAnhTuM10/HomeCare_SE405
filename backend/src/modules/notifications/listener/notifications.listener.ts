@@ -18,6 +18,18 @@ interface UserRegisteredPayload {
 export class NotificationsListener {
   constructor(private readonly notifications: NotificationsService) {}
 
+  @OnEvent('booking.quote_proposed', { suppressErrors: false })
+  async onQuoteProposed(
+    { customerId, bookingId }: { customerId: string; bookingId: string },
+    { eventId }: OutboxDeliveryMeta,
+  ) {
+    await this.notifications.send(
+      customerId,
+      'booking.quote_proposed',
+      { bookingId },
+      { dedupeKey: eventId + ':' + customerId },
+    );
+  }
   @OnEvent('identity.user_registered', { suppressErrors: false })
   async onUserRegistered(
     { userId, fullName }: UserRegisteredPayload,
