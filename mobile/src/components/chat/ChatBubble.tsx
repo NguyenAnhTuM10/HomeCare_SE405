@@ -39,16 +39,20 @@ function sentAt(iso: string): string {
 
 /**
  * Bong bóng chat dùng chung (HC-94; màn chat với trợ lý HC-58 dùng lại). Tin của mình bên phải,
- * kèm "Đã gửi" / "Đã xem". Nội dung là văn bản thuần: không tự nhận link, không markdown.
+ * kèm "Đã gửi" / "Đã xem" khi `receipt` bật (chat với trợ lý không có trạng thái đã xem). Nội dung là
+ * văn bản thuần: không tự nhận link, không markdown.
  */
 export function ChatBubble({
   message,
   mine,
   tone,
+  receipt = true,
 }: {
-  message: Pick<ChatMessage, 'body' | 'createdAt' | 'readAt' | 'masked'>;
+  message: Pick<ChatMessage, 'body' | 'createdAt'> &
+    Partial<Pick<ChatMessage, 'readAt' | 'masked'>>;
   mine: boolean;
   tone: ChatTone;
+  receipt?: boolean;
 }) {
   const colors = toneClasses[tone];
   return (
@@ -61,7 +65,7 @@ export function ChatBubble({
         </Text>
         <Text className={`mt-1 text-right text-xs ${mine ? colors.meta : 'text-slate-500'}`}>
           {sentAt(message.createdAt)}
-          {mine ? ` · ${message.readAt ? 'Đã xem' : 'Đã gửi'}` : ''}
+          {mine && receipt ? ` · ${message.readAt ? 'Đã xem' : 'Đã gửi'}` : ''}
         </Text>
       </View>
       {mine && message.masked ? (

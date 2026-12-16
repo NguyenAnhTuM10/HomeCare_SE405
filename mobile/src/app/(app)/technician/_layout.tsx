@@ -70,10 +70,17 @@ export default function TechnicianLayout() {
           title: 'Thu nhập',
         }}
       />
-      {/* HC-94: chat của một booking, mở từ màn chi tiết; toàn màn hình, không có thanh tab. */}
+      {/*
+        HC-94: chat của một booking, mở từ màn chi tiết; toàn màn hình, không có thanh tab. Không dùng
+        `href: null`: từ expo-router 58 tab có `href: null` là tab ẩn, mở tới là bị chuyển về tab đầu.
+      */}
       <Tabs.Screen
         name="chat/[bookingId]"
-        options={{ href: null, tabBarStyle: { display: 'none' } }}
+        options={{
+          tabBarItemStyle: { display: 'none' },
+          tabBarButton: () => null,
+          tabBarStyle: { display: 'none' },
+        }}
       />
     </Tabs>
   );
