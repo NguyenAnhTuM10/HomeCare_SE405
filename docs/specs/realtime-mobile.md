@@ -29,6 +29,7 @@ useRealtimeReconnect(() => void reload()); // tải lại qua REST: sự kiện 
 - `useRealtimeConnection(signedIn)` gắn một lần ở `RootNavigator` (`app/_layout.tsx`); màn hình không cần gọi.
 - Tên sự kiện lấy từ `ServerEvent` trong `packages/shared`. Kiểu payload do màn khai báo ở handler.
 - `realtime` (đối tượng dùng chung) có `on`, `watch`, `onReconnect` cho code ngoài React.
+- `useRealtimeServedBy()` (thêm ở HC-94) trả tên replica đang giữ socket, lấy từ `realtime.ready.servedBy`; `null` khi chưa nối hoặc đã ngắt. Chỉ dùng để hiện trong bản dev khi kiểm tra chạy chéo replica.
 
 ## 4. Hành vi
 

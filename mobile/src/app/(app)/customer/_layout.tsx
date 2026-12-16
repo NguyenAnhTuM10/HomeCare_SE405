@@ -61,6 +61,11 @@ export default function CustomerLayout() {
       <Tabs.Screen name="repair" options={{ href: null }} />
       <Tabs.Screen name="devices" options={{ href: null }} />
       <Tabs.Screen name="tracking" options={{ tabBarButton: () => null }} />
+      {/* HC-94: chat của một booking, mở từ màn chi tiết; toàn màn hình, không có thanh tab. */}
+      <Tabs.Screen
+        name="chat/[bookingId]"
+        options={{ href: null, tabBarStyle: { display: 'none' } }}
+      />
     </Tabs>
   );
 }

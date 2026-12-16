@@ -18,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ChatButton } from '@/features/chat/chat-button';
 import { ApiError, api } from '@/lib/api-client';
 import { JobSummary } from './job-summary';
 
@@ -174,6 +175,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               <JobSummary job={job} detail />
             </View>
           )}
+          {job ? <ChatButton key={job.status} bookingId={bookingId} /> : null}
           {notice ? (
             <Text accessibilityLiveRegion="polite" className="text-sm text-emerald-700">
               {notice}

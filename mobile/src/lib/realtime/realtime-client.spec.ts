@@ -257,6 +257,28 @@ describe('realtime client', () => {
     warn.mockRestore();
   });
 
+  it('tracks the replica holding the socket from realtime.ready until disconnected', () => {
+    const client = createRealtimeClient();
+    const changes = jest.fn();
+    client.onServedByChange(changes);
+    client.start();
+    socket.accept();
+    expect(client.servedBy()).toBeNull();
+
+    socket.fire('realtime.ready', { servedBy: 'api-1' });
+    expect(client.servedBy()).toBe('api-1');
+
+    socket.drop();
+    expect(client.servedBy()).toBeNull();
+
+    socket.accept();
+    socket.fire('realtime.ready', { servedBy: 'api-2' });
+    client.stop();
+
+    expect(client.servedBy()).toBeNull();
+    expect(changes.mock.calls).toEqual([['api-1'], [null], ['api-2'], [null]]);
+  });
+
   it('delivers server events until unsubscribed', () => {
     const client = createRealtimeClient();
     const handler = jest.fn();
