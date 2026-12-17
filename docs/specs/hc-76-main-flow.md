@@ -15,18 +15,18 @@ phải authorize/capture ở cổng thanh toán. Khách trả sau khi công vi�
 
 ## 2. Luồng được kiểm
 
-| Bước | Việc | Kiểm chứng trong test |
-| ---- | ---- | --------------------- |
-| 1 | Khách đặt lịch (`POST /bookings`, có `Idempotency-Key`) | 201, `PENDING_DISPATCH`, `UNPAID`, tổng `T = G + F` |
-| 2 | Worker phát `booking.created` → `DispatchHandler` | Có `dispatch_offers` `PENDING` đúng KTV (online, đúng kỹ năng/khu vực), chưa hết hạn |
-| 3 | KTV nhận offer → `ASSIGNED`, rồi `EN_ROUTE` | 200 đúng trạng thái, offer `ACCEPTED` |
-| 4 | KTV gửi GPS (`POST /technician/jobs/:id/location`) | 201, `location_pings` lưu đúng toạ độ/accuracy; khách xem chi tiết thấy KTV + `EN_ROUTE` |
-| 5 | `ARRIVED` (báo đến thủ công vì GPS yếu), `IN_PROGRESS`, gửi ảnh trước/sau, báo cáo | `WORK_DONE`, có `job_reports`, history `ARRIVED` có `manualArrival: true` |
-| 6 | Khách thanh toán qua cổng giả lập (`POST /payments` + IPN hợp lệ) | Payment `SUCCEEDED`, booking `COMPLETED` + `PAID` |
-| 7 | Worker xử lý `payment.succeeded` | Sổ KTV có bút toán `EARNING` `PENDING` (đang giữ), `availableAt` ≈ +24 giờ |
-| 8 | Khách xác nhận hài lòng (`POST /payments/earnings/confirm-satisfaction`) | Bút toán `AVAILABLE`, có `releasedAt`, audit + outbox `ledger.earning_released` |
-| 9 | KTV đọc sổ (`GET /payments/earnings/me`) | `totals.available` gồm khoản vừa giải ngân |
-| 10 | Timeline cuối | History đúng thứ tự `PENDING_DISPATCH → ASSIGNED → EN_ROUTE → ARRIVED → IN_PROGRESS → WORK_DONE → COMPLETED`; booking `COMPLETED/PAID`, đúng KTV |
+| Bước | Việc                                                                               | Kiểm chứng trong test                                                                                                                            |
+| ---- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | Khách đặt lịch (`POST /bookings`, có `Idempotency-Key`)                            | 201, `PENDING_DISPATCH`, `UNPAID`, tổng `T = G + F`                                                                                              |
+| 2    | Worker phát `booking.created` → `DispatchHandler`                                  | Có `dispatch_offers` `PENDING` đúng KTV (online, đúng kỹ năng/khu vực), chưa hết hạn                                                             |
+| 3    | KTV nhận offer → `ASSIGNED`, rồi `EN_ROUTE`                                        | 200 đúng trạng thái, offer `ACCEPTED`                                                                                                            |
+| 4    | KTV gửi GPS (`POST /technician/jobs/:id/location`)                                 | 201, `location_pings` lưu đúng toạ độ/accuracy; khách xem chi tiết thấy KTV + `EN_ROUTE`                                                         |
+| 5    | `ARRIVED` (báo đến thủ công vì GPS yếu), `IN_PROGRESS`, gửi ảnh trước/sau, báo cáo | `WORK_DONE`, có `job_reports`, history `ARRIVED` có `manualArrival: true`                                                                        |
+| 6    | Khách thanh toán qua cổng giả lập (`POST /payments` + IPN hợp lệ)                  | Payment `SUCCEEDED`, booking `COMPLETED` + `PAID`                                                                                                |
+| 7    | Worker xử lý `payment.succeeded`                                                   | Sổ KTV có bút toán `EARNING` `PENDING` (đang giữ), `availableAt` ≈ +24 giờ                                                                       |
+| 8    | Khách xác nhận hài lòng (`POST /payments/earnings/confirm-satisfaction`)           | Bút toán `AVAILABLE`, có `releasedAt`, audit + outbox `ledger.earning_released`                                                                  |
+| 9    | KTV đọc sổ (`GET /payments/earnings/me`)                                           | `totals.available` gồm khoản vừa giải ngân                                                                                                       |
+| 10   | Timeline cuối                                                                      | History đúng thứ tự `PENDING_DISPATCH → ASSIGNED → EN_ROUTE → ARRIVED → IN_PROGRESS → WORK_DONE → COMPLETED`; booking `COMPLETED/PAID`, đúng KTV |
 
 Ca phụ kiểm IDOR/vai trò: khách khác xác nhận hài lòng lịch người khác → 404; khách gọi `/payments/earnings/me` → 403.
 

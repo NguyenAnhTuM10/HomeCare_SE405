@@ -77,9 +77,7 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
         ...extra,
       },
     });
-    const token = await app
-      .get(TokenService)
-      .signAccessToken({ id, role }, randomUUID());
+    const token = await app.get(TokenService).signAccessToken({ id, role }, randomUUID());
     return { id, email, token };
   };
 
@@ -222,9 +220,9 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
       .send({ to: 'ASSIGNED' })
       .expect(200);
     expect((accept.body as TechnicianJobActionResponse).status).toBe('ASSIGNED');
-    expect(
-      await prisma.dispatchOffer.findUniqueOrThrow({ where: { id: offer.id } }),
-    ).toMatchObject({ status: 'ACCEPTED' });
+    expect(await prisma.dispatchOffer.findUniqueOrThrow({ where: { id: offer.id } })).toMatchObject(
+      { status: 'ACCEPTED' },
+    );
 
     await request(http)
       .put(`${API}/technician/jobs/${booking.id}/status`)
@@ -404,7 +402,9 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
       technicianId: technician.id,
     });
     expect(
-      await prisma.jobReport.count({ where: { bookingId: booking.id, technicianId: technician.id } }),
+      await prisma.jobReport.count({
+        where: { bookingId: booking.id, technicianId: technician.id },
+      }),
     ).toBe(1);
   });
 
@@ -421,9 +421,6 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
       .expect(404);
     expect(rejected.body.code).toBe('NOT_FOUND');
 
-    await request(http)
-      .get(`${API}/payments/earnings/me`)
-      .set(auth(customer.token))
-      .expect(403);
+    await request(http).get(`${API}/payments/earnings/me`).set(auth(customer.token)).expect(403);
   });
 });
