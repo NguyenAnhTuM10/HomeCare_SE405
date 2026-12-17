@@ -2,6 +2,7 @@ import { forwardRef, Module } from '@nestjs/common';
 import { BookingModule } from '../booking';
 import { IdentityModule } from '../identity';
 import { CustomerProfileController } from './controller/customer-profile.controller';
+import { DeviceAccessController } from './controller/device-access.controller';
 import { DeviceController } from './controller/device.controller';
 import { ProfileController } from './controller/profile.controller';
 import { ReminderController } from './controller/reminder.controller';
@@ -16,7 +17,13 @@ import { ProfileService } from './service/profile.service';
   // HC-23: xác minh bookingId thuộc khách khi đặt lịch từ nhắc việc. Booking cũng import profile
   // (port địa chỉ), nên hai module dùng forwardRef để Nest phá vòng lặp.
   imports: [IdentityModule, forwardRef(() => BookingModule)],
-  controllers: [ProfileController, CustomerProfileController, DeviceController, ReminderController],
+  controllers: [
+    ProfileController,
+    CustomerProfileController,
+    DeviceController,
+    DeviceAccessController,
+    ReminderController,
+  ],
   providers: [ProfileRepository, ProfileService],
   exports: [ProfileService],
 })
