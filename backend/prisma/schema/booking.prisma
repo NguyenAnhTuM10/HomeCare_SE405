@@ -98,6 +98,8 @@ model Booking {
   @@index([customerId, createdAt(sort: Desc)])
   @@index([technicianId, scheduledStart])
   @@index([status])
+  /// HC-43: gom nhu cầu đã hoàn tất theo ô lưới quanh khách (status + thời gian + toạ độ).
+  @@index([status, scheduledStart, lat, lng], map: "bookings_area_demand_idx")
   @@map("bookings")
 }
 

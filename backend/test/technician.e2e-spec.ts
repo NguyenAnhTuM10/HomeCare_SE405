@@ -25,6 +25,61 @@ describe('Technician jobs (e2e)', () => {
   let customerId: string;
   let serviceId: string;
 
+  it('restricts onsite state to the assigned technician', async () => {
+    const tech = await createTechnician(),
+      other = await createTechnician();
+    const job = await createBooking({ technicianId: tech.id, status: 'ARRIVED' });
+    const url = API + '/technician/jobs/' + job.id + '/onsite';
+    await request(http)
+      .get(url)
+      .set('Authorization', 'Bearer ' + customerToken)
+      .expect(403);
+    await request(http)
+      .get(url)
+      .set('Authorization', 'Bearer ' + other.token)
+      .expect(404);
+    await request(http)
+      .get(url)
+      .set('Authorization', 'Bearer ' + tech.token)
+      .expect(200)
+      .expect(({ body }) => expect(body.canReportNoShow).toBe(false));
+  });
+  it('requires both post-arrival contact and fifteen minutes', async () => {
+    const tech = await createTechnician();
+    const job = await createBooking({ technicianId: tech.id, status: 'ARRIVED' });
+    const auth = 'Bearer ' + tech.token;
+    const check = async (expected: boolean) => {
+      const response = await request(http)
+        .get(API + '/technician/jobs/' + job.id + '/onsite')
+        .set('Authorization', auth)
+        .expect(200);
+      expect(response.body.canReportNoShow).toBe(expected);
+    };
+    const arrival = await prisma.bookingStatusHistory.create({
+      data: {
+        bookingId: job.id,
+        from: 'EN_ROUTE',
+        to: 'ARRIVED',
+        createdAt: new Date(Date.now() - 900000),
+      },
+    });
+    await check(false);
+    await prisma.bookingStatusHistory.update({
+      where: { id: arrival.id },
+      data: { createdAt: new Date(Date.now() - 840000) },
+    });
+    await request(http)
+      .post(API + '/chats/' + job.id + '/messages')
+      .set('Authorization', auth)
+      .send({ body: 'Tôi đã đến' })
+      .expect(201);
+    await check(false);
+    await prisma.bookingStatusHistory.update({
+      where: { id: arrival.id },
+      data: { createdAt: new Date(Date.now() - 900000) },
+    });
+    await check(true);
+  });
   const registerCustomer = async () => {
     const response = await request(http)
       .post(`${API}/auth/register`)

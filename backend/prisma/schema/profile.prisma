@@ -30,23 +30,62 @@ model Address {
   @@map("addresses")
 }
 
-model Device {
-  id            String    @id @default(uuid(7)) @db.Uuid
-  userId        String    @map("user_id") @db.Uuid
-  name          String
-  type          String
-  brand         String?
-  room          String?
-  healthScore   Int       @default(100) @map("health_score")
-  warrantyUntil DateTime? @map("warranty_until") @db.Date
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+/// Bảng tra chu kỳ bảo trì theo loại thiết bị (ACC-5). Sức khỏe thiết bị do server tính từ
+/// `lastServicedAt` và `cycleDays`; khách không nhập điểm. `serviceCode` trỏ tới catalog (không FK
+/// vì catalog thuộc module khác) để gợi ý (HC-43) biết nên đề xuất dịch vụ nào.
+model DeviceType {
+  type        String        @id
+  domain      ServiceDomain
+  cycleDays   Int           @map("cycle_days")
+  serviceCode String?       @map("service_code")
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  reminders MaintenanceReminder[]
+  @@map("device_types")
+}
+
+model Device {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  name           String
+  type           String
+  brand          String?
+  room           String?
+  /// Giá trị hiển thị được tính lại ở server mỗi lần đọc/ghi; không nhận từ client.
+  healthScore    Int       @default(100) @map("health_score")
+  /// Mốc bảo trì gần nhất (do lịch sử bảo trì cập nhật), dùng để tính sức khỏe.
+  lastServicedAt DateTime? @map("last_serviced_at") @db.Timestamptz(3)
+  warrantyUntil  DateTime? @map("warranty_until") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reminders   MaintenanceReminder[]
+  maintenance DeviceMaintenance[]
 
   @@index([userId])
   @@map("devices")
+}
+
+/// Lịch sử bảo trì append-only của thiết bị. Ghi khi nhắc việc được đánh dấu hoàn tất
+/// (và là nguồn cho `Device.lastServicedAt`).
+model DeviceMaintenance {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  deviceId    String   @map("device_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  performedAt DateTime @map("performed_at") @db.Timestamptz(3)
+  /// Dịch vụ đã thực hiện (id của catalog, không FK sang module khác).
+  serviceId   String?  @map("service_id") @db.Uuid
+  bookingId   String?  @map("booking_id") @db.Uuid
+  reminderId  String?  @map("reminder_id") @db.Uuid
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, performedAt(sort: Desc)])
+  @@index([userId, performedAt])
+  @@map("device_maintenances")
 }
 
 enum ReminderStatus {
@@ -56,21 +95,44 @@ enum ReminderStatus {
 }
 
 model MaintenanceReminder {
-  id        String         @id @default(uuid(7)) @db.Uuid
-  userId    String         @map("user_id") @db.Uuid
-  deviceId  String?        @map("device_id") @db.Uuid
-  title     String
-  domain    ServiceDomain
-  dueDate   DateTime       @map("due_date") @db.Date
-  status    ReminderStatus @default(PENDING)
-  bookingId String?        @map("booking_id") @db.Uuid
-  note      String?
-  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id          String         @id @default(uuid(7)) @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  deviceId    String?        @map("device_id") @db.Uuid
+  title       String
+  /// Nhãn hiển thị của mock ("Bảo trì", "Vệ sinh định kỳ", "Kiểm tra kỹ thuật").
+  type        String         @default("Bảo trì")
+  domain      ServiceDomain
+  dueDate     DateTime       @map("due_date") @db.Date
+  status      ReminderStatus @default(PENDING)
+  bookingId   String?        @map("booking_id") @db.Uuid
+  /// Chỉ đặt khi chuyển sang DONE; dùng để không bao giờ hiện "quá hạn" cho nhắc đã xong.
+  completedAt DateTime?      @map("completed_at") @db.Timestamptz(3)
+  note        String?
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device  Device?           @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  history ReminderHistory[]
 
   @@index([userId, status, dueDate])
   @@map("maintenance_reminders")
+}
+
+/// Lịch sử đổi trạng thái nhắc việc, append-only và cùng transaction với lần đổi trạng thái.
+model ReminderHistory {
+  id         String          @id @default(uuid(7)) @db.Uuid
+  reminderId String          @map("reminder_id") @db.Uuid
+  userId     String          @map("user_id") @db.Uuid
+  from       ReminderStatus?
+  to         ReminderStatus
+  bookingId  String?         @map("booking_id") @db.Uuid
+  note       String?
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  reminder MaintenanceReminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([reminderId, createdAt])
+  @@map("reminder_history")
 }

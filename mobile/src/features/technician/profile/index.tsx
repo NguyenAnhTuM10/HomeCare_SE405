@@ -1,12 +1,21 @@
 import { Text, View } from 'react-native';
 import { Star, UserRound } from 'lucide-react-native';
 import { Overview } from '../overview';
+import { HotlineCard } from '@/components/HotlineCard';
 import { SignOutCard } from '@/components/SignOutCard';
 
 /** HC-90 · Hồ sơ kỹ thuật viên. */
 export default function TechnicianProfileScreen() {
   return (
-    <Overview title="Hồ sơ kỹ thuật viên" footer={<SignOutCard />}>
+    <Overview
+      title="Hồ sơ kỹ thuật viên"
+      footer={
+        <>
+          <HotlineCard />
+          <SignOutCard />
+        </>
+      }
+    >
       {(p) => (
         <>
           <View className="gap-4 rounded-3xl border border-slate-200 bg-white p-5">

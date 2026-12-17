@@ -14,4 +14,11 @@ Chỉ xét tài khoản TECHNICIAN hoạt động, đang nhận việc, không b
 
 ## Ghi nhận
 
-Một transaction ghi offer PENDING, audit và outbox `dispatch.offer_created`. Hạn 90 giây cho sửa chữa có mã emergency được lưu ở mốc tạo lịch, 10 phút cho lịch khác và dữ liệu cũ. Không có ứng viên thì ghi audit và `dispatch.manual_required`. Booking vẫn chờ điều phối nên không thêm chuyển trạng thái giả. HC-56 xử lý hết hạn và lượt tiếp theo. Không thêm API hay màn hình.
+Một transaction ghi offer PENDING, audit và outbox `dispatch.offer_created`. Hạn 90 giây cho sửa chữa có mã emergency được lưu ở mốc tạo lịch, 10 phút cho lịch khác và dữ liệu cũ. Không có ứng viên thì ghi audit và `dispatch.manual_required`. Booking vẫn chờ điều phối nên không thêm chuyển trạng thái giả.
+
+## HC-56 · Vòng đời offer
+
+- KTV nhận bằng PUT `/technician/jobs/:bookingId/status` với ASSIGNED. PUT `/technician/jobs/:bookingId/decline` nhận đúng `{ offerExpiresAt }` của lời mời đang hiển thị. Thành công trả 204, sai vai trò 403, sai chủ hoặc lời mời cũ 409.
+- Khóa booking trước khi xử lý. Từ chối và hết hạn ghi offer, audit, outbox rồi xếp hạng lại trong cùng transaction. Bỏ qua người đã từ chối/hết hạn trong phiên bản này và người từng trả việc này. Không đổi trạng thái booking khi chỉ đổi offer.
+- Worker nghe outbox, dùng BullMQ HC-86 với ID theo offer hoặc booking/version. Trả việc ASSIGNED → PENDING_DISPATCH có lý do, được tính vào lịch sử bỏ việc và kích hoạt điều phối ưu tiên 1.
+- Hết ứng viên phát dispatch.manual_required cho HC-60. Hạn nhận tối đa 10 phút (khẩn 90 giây), không vượt quá giờ hẹn trừ một giờ. Tại mốc này, nếu vẫn chờ và đúng phiên bản, SYSTEM hủy NO_TECHNICIAN qua BookingTransitionService, miễn phí, hoàn lượt voucher, báo khách qua booking.status_changed. Job cũ không được thay đổi lịch mới.

@@ -7,6 +7,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { SplashScreen } from '@/components/SplashScreen';
+import { useRealtimeConnection } from '@/lib/realtime';
 
 export default function RootLayout() {
   return (
@@ -23,6 +24,7 @@ export default function RootLayout() {
  */
 function RootNavigator() {
   const { status, user } = useAuth();
+  useRealtimeConnection(status === 'authenticated');
   useEffect(() => {
     if (status === 'loading') return;
     void setTrackingSession(user?.role === 'TECHNICIAN');

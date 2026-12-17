@@ -1,7 +1,7 @@
 # Spec: Trợ lý AI đặt lịch bằng chat (HC-53)
 
 - Module: assistant · Người phụ trách: Gói 3 · Trạng thái: **Nháp** (12/12/2026), chờ người làm gói 3 duyệt
-- Liên quan: HC-53, HC-95 (bot hỗ trợ, cùng agent), HC-58 (màn chat trên app, chờ HC-15), HC-21 (hồ sơ và địa chỉ, đã merge), HC-31 (lịch trống, đã merge). [ADR-0010](../adr/0010-tro-ly-ai-mot-agent.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2 và 9, [rà soát 23/11](../review/2026-11-23-ra-soat-nghiep-vu.md) AI-1
+- Liên quan: HC-53, HC-95 (bot hỗ trợ, cùng agent), HC-58 (màn chat trên app: [mobile-assistant-chat.md](mobile-assistant-chat.md)), HC-21 (hồ sơ và địa chỉ, đã merge), HC-31 (lịch trống, đã merge). [ADR-0010](../adr/0010-tro-ly-ai-mot-agent.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2 và 9, [rà soát 23/11](../review/2026-11-23-ra-soat-nghiep-vu.md) AI-1
 - Code: `backend/src/modules/assistant` (chia layer theo [module-layout.md](../architecture/module-layout.md)), `packages/shared/src/assistant.ts`, `backend/prisma/schema/assistant.prisma`
 
 ## 1. Mục tiêu
@@ -32,7 +32,7 @@ Thành công khi:
 **Ngoài phạm vi**
 
 - `search_policies` (RAG), `handoff_to_staff`, cấu hình "hỗ trợ" của agent: HC-95. Cần thêm HC-59 cho ticket.
-- Màn chat trên app (HC-58), MCP server (HC-75), streaming, nhập bằng giọng nói.
+- Màn chat trên app (HC-58, [mobile-assistant-chat.md](mobile-assistant-chat.md)), MCP server (HC-75), streaming, nhập bằng giọng nói.
 
 ## 3. Luồng người dùng
 
@@ -243,7 +243,7 @@ model AssistantMessage {
 
 - Hạn mức ngày tính theo giờ Việt Nam (UTC+7). Chỉ hoàn lại lượt đã tính khi model chưa trả lời lần nào (mục 3).
 - Mỗi lần gọi công cụ ghi audit `assistant.tool_called` chỉ với tên công cụ và thành công hay lỗi (`{ tool, ok }`); **không** ghi tham số hay kết quả, vì có thể chứa dữ liệu của khách.
-- Nội dung chat của khách được gửi tới Gemini. Gói miễn phí cho phép Google dùng nội dung để cải thiện sản phẩm, nên khi dùng khóa miễn phí chỉ nhập dữ liệu thử nghiệm: README đã ghi dòng này, màn chat (HC-58) cũng cần ghi.
+- Nội dung chat của khách được gửi tới Gemini. Gói miễn phí cho phép Google dùng nội dung để cải thiện sản phẩm, nên khi dùng khóa miễn phí chỉ nhập dữ liệu thử nghiệm: README đã ghi dòng này, màn chat trên app (HC-58) cũng ghi ngay dưới tiêu đề.
 
 ## 7. Event
 
@@ -286,7 +286,7 @@ Trợ lý không phát và không nhận event (công cụ chỉ đọc, lịch 
 | 2   | Đường xác nhận lịch nháp: endpoint riêng của assistant hay chính `POST /bookings`?                   | **Đã chốt** theo HC-53 ("đi qua POST /bookings như luồng bấm thường"): app gửi `draft.request` tới `POST /bookings`, id nháp làm `Idempotency-Key`                                              | –       |
 | 3   | HC-21 (địa chỉ) chưa có                                                                              | **Đã chốt**: HC-21 đã merge; `get_my_addresses` và lịch nháp dùng `ProfileService`                                                                                                              | –       |
 | 4   | `get_availability` chưa có service                                                                   | **Đã chốt**: HC-31 đã merge; công cụ gọi `TechnicianAvailabilityService` (module technician export thêm)                                                                                        | –       |
-| 5   | Trả lời đồng bộ có thể mất tới 45 giây khi model chậm                                                | Chấp nhận ở HC-53; streaming qua realtime khi làm màn chat (HC-58)                                                                                                                              | Gói 3   |
+| 5   | Trả lời đồng bộ có thể mất tới 45 giây khi model chậm                                                | Chấp nhận ở HC-53. HC-58 giữ REST đồng bộ, hiện bong bóng chờ và "Trợ lý đang trả lời…"; streaming để sau                                                                                       | Gói 3   |
 | 6   | Hạn mức mặc định 30 tin/ngày và 10 lượt/phút có hợp lý?                                              | Giữ; chỉnh bằng biến môi trường theo hạn mức thật của khóa (xem AI Studio)                                                                                                                      | Gói 3   |
 | 7   | Chạm shared kernel (`common/config`, `packages/shared`, `infra/`) và export của `TechnicianModule`   | Cần 2 reviewer như HC-44 PR 2, trong đó một người của gói sở hữu module technician                                                                                                              | Lead    |
 

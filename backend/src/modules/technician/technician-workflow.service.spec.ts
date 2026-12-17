@@ -89,6 +89,9 @@ describe('TechnicianWorkflowService', () => {
     );
   });
 
+  it('hides onsite evidence from another technician', async () => {
+    await expect(service.onsite('other', bookingId)).rejects.toMatchObject({ status: 404 });
+  });
   it('refuses to issue a photo URL when the technician does not own the booking', async () => {
     await expect(
       service.issueReportPhoto('other', bookingId, { phase: 'before' }),

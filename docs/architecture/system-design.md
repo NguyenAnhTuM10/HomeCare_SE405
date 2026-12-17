@@ -124,6 +124,7 @@ Tách worker giúp request của người dùng không bị chậm bởi job n�
 flowchart LR
   identity[identity\ngói 4]
   profile[profile\ngói 4]
+  recommendation[recommendation\ngói 4]
   catalog[catalog\ngói 1]
   booking[booking\ngói 1]
   dispatch[dispatch\ngói 2]
@@ -133,6 +134,10 @@ flowchart LR
   tracking[tracking\ngói 2]
   notifications[notifications\ngói 3]
 
+  recommendation -->|thiết bị, nhắc| profile
+  recommendation -->|lịch sử, nhu cầu khu vực| booking
+  recommendation -->|dịch vụ| catalog
+  recommendation -->|thợ gần| technician
   booking -->|tính giá| catalog
   booking -->|gán KTV| dispatch
   dispatch -->|lịch, kỹ năng| technician
