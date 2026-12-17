@@ -50,6 +50,11 @@ model Device {
   type           String
   brand          String?
   room           String?
+  /// HC-50: model/serial in trên tem QR (tuỳ chọn).
+  model          String?
+  serial         String?
+  /// HC-50: token ngẫu nhiên in trên tem QR, không dùng id thiết bị.
+  qrToken        String    @unique @default(dbgenerated("replace(gen_random_uuid()::text, '-', '')")) @map("qr_token")
   /// Giá trị hiển thị được tính lại ở server mỗi lần đọc/ghi; không nhận từ client.
   healthScore    Int       @default(100) @map("health_score")
   /// Mốc bảo trì gần nhất (do lịch sử bảo trì cập nhật), dùng để tính sức khỏe.
@@ -61,6 +66,7 @@ model Device {
   user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   reminders   MaintenanceReminder[]
   maintenance DeviceMaintenance[]
+  bookings    Booking[]
 
   @@index([userId])
   @@map("devices")

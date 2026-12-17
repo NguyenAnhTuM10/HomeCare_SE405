@@ -56,6 +56,7 @@ export function toBookingDetail(
     platformFee: row.platformFee,
     discount: row.discount,
     voucherCode: row.voucherCode,
+    deviceId: row.deviceId,
     note: row.note,
   };
 }

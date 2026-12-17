@@ -288,6 +288,32 @@ export class BookingRepository {
   // Đọc gọn các field module khác cần để chuẩn bị chuyển trạng thái (HC-35), không trả cả dòng booking
   // (địa chỉ, giá… không phải việc của họ). `service.domain` đọc qua quan hệ Prisma tới bảng services của
   // catalog: cả booking và catalog đều thuộc gói 1. TODO: đổi sang CatalogService khi #37 đã merge.
+  // HC-50: KTV chỉ được xem thiết bị của khách khi đang có job với khách đó.
+  async hasActiveJobWithCustomer(technicianId: string, customerId: string): Promise<boolean> {
+    const count = await this.prisma.booking.count({
+      where: {
+        technicianId,
+        customerId,
+        status: { in: ['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'WORK_DONE'] },
+      },
+    });
+    return count > 0;
+  }
+
+  // HC-50: gắn thiết bị vào lịch đang làm của đúng KTV được gán.
+  async linkDeviceForTechnician(
+    bookingId: string,
+    technicianId: string,
+    deviceId: string,
+    tx: DbClient,
+  ): Promise<boolean> {
+    const result = await tx.booking.updateMany({
+      where: { id: bookingId, technicianId },
+      data: { deviceId },
+    });
+    return result.count === 1;
+  }
+
   findWorkflowContext(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).booking.findUnique({
       where: { id },

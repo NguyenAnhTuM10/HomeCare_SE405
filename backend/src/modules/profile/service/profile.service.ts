@@ -3,6 +3,8 @@ import type {
   AddressInput,
   AddressView,
   DeviceInput,
+  DeviceMaintenanceView,
+  DeviceQrLookupView,
   DeviceUpdateInput,
   DeviceView,
   PaymentMethodView,
@@ -13,24 +15,32 @@ import type {
   ReminderUpdateInput,
   ReminderView,
   ServiceDomain,
+  TechnicianDeviceCreateInput,
+  TechnicianDeviceUpdateInput,
 } from '@homecare/shared';
 import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Address, Device } from '../../../generated/prisma/client';
-import { BookingQueryService } from '../../booking';
+import { BookingQueryService, BookingTransitionService } from '../../booking';
 import { IdentityAccountService, type AuthenticatedUser } from '../../identity';
 import { buildPaymentMethods } from '../domain/payment-method.catalog';
 import { NOTIFICATION_OPTIONS } from '../domain/profile-options';
 import { computeDeviceHealth } from '../domain/device-health';
+import { generateQrToken } from '../domain/device-qr';
 import { resolveDeviceType } from '../domain/device-type';
 import {
   assertReminderTransition,
   daysUntilDue,
   isReminderOverdue,
 } from '../domain/reminder.policy';
-import { toDateOnly, toDeviceView, toReminderView } from '../mapper/device.mapper';
+import {
+  toDateOnly,
+  toDeviceMaintenanceView,
+  toDeviceView,
+  toReminderView,
+} from '../mapper/device.mapper';
 import { normalizeAddressInput, toAddressView, toProfileView } from '../mapper/profile.mapper';
 import { ProfileRepository, type ReminderRow } from '../repository/profile.repository';
 
@@ -60,6 +70,8 @@ export class ProfileService {
     private readonly outbox: OutboxService,
     @Inject(forwardRef(() => BookingQueryService))
     private readonly bookings: BookingQueryService,
+    @Inject(forwardRef(() => BookingTransitionService))
+    private readonly bookingTransitions: BookingTransitionService,
   ) {}
 
   async getProfile(userId: string): Promise<ProfileView> {
@@ -251,6 +263,219 @@ export class ProfileService {
     );
   }
 
+  /** HC-50: booking chỉ cần biết thiết bị có thuộc khách hay không. */
+  async isOwnedDevice(userId: string, deviceId: string): Promise<boolean> {
+    return (await this.repository.findOwnedDevice(userId, deviceId)) !== null;
+  }
+
+  /**
+   * HC-50: đổi token tem QR ra thiết bị kèm lịch sử chăm sóc theo thiết bị.
+   * Chủ máy xem được; thợ chỉ xem khi đang có job với khách đó; người khác nhận 404 (IDOR).
+   */
+  async lookupDeviceByQr(actor: AuthenticatedUser, qrToken: string): Promise<DeviceQrLookupView> {
+    const device = await this.repository.findDeviceByQrToken(qrToken);
+    if (!device) throw AppException.notFound('Không tìm thấy thiết bị');
+    await this.assertDeviceAccess(actor, device);
+    return this.buildQrLookupView(device);
+  }
+
+  /** HC-50: lịch sử chăm sóc lấy theo đúng thiết bị. */
+  async getDeviceMaintenance(
+    actor: AuthenticatedUser,
+    deviceId: string,
+  ): Promise<DeviceMaintenanceView[]> {
+    const device = await this.repository.findDeviceById(deviceId);
+    if (!device) throw AppException.notFound('Không tìm thấy thiết bị');
+    await this.assertDeviceAccess(actor, device);
+    const rows = await this.repository.findDeviceMaintenances(device.id);
+    return rows.map(toDeviceMaintenanceView);
+  }
+
+  /** HC-50 (ACC-4): KTV đăng ký thiết bị lần đầu khi lịch với khách đang ARRIVED/IN_PROGRESS. */
+  async registerDeviceForTechnician(
+    user: AuthenticatedUser,
+    input: TechnicianDeviceCreateInput,
+  ): Promise<DeviceView> {
+    const types = await this.repository.findDeviceTypes();
+    const resolved = resolveDeviceType(types, input.type);
+    const now = new Date();
+    const health = computeDeviceHealth({
+      lastServicedAt: null,
+      createdAt: now,
+      cycleDays: resolved.cycleDays,
+      now,
+    });
+
+    return this.prisma.$transaction(async (tx) => {
+      const booking = await this.bookings.getWorkflowContext(input.bookingId, tx);
+      if (booking.technicianId !== user.id) {
+        throw AppException.notFound('Không tìm thấy lịch đặt');
+      }
+      this.assertTechnicianCanEditDevice(booking.status);
+
+      const device = await this.repository.createDevice(
+        booking.customerId,
+        {
+          name: input.name,
+          type: resolved.type,
+          brand: input.brand,
+          room: input.room,
+          model: input.model ?? null,
+          serial: input.serial ?? null,
+          qrToken: generateQrToken(),
+          healthScore: health.score,
+          warrantyUntil: input.warrantyUntil ? parseDateOnly(input.warrantyUntil) : null,
+        },
+        tx,
+      );
+      await this.bookingTransitions.linkDeviceForTechnician(
+        booking.bookingId,
+        user.id,
+        device.id,
+        tx,
+      );
+      await this.audit.record(
+        {
+          action: 'profile.device_created',
+          entityType: 'device',
+          entityId: device.id,
+          actorId: user.id,
+          actorRole: user.role,
+          metadata: {
+            name: device.name,
+            type: device.type,
+            bookingId: booking.bookingId,
+            createdForCustomerId: booking.customerId,
+          },
+        },
+        tx,
+      );
+      await this.outbox.enqueue(tx, {
+        type: 'profile.device_created',
+        aggregateType: 'device',
+        aggregateId: device.id,
+        payload: {
+          userId: booking.customerId,
+          deviceId: device.id,
+          type: device.type,
+          actorId: user.id,
+          bookingId: booking.bookingId,
+        },
+      });
+      return toDeviceView(device, resolved.cycleDays, now);
+    });
+  }
+
+  /** HC-50 (ACC-4): KTV sửa thiết bị của khách khi lịch đang ARRIVED/IN_PROGRESS. */
+  async updateDeviceForTechnician(
+    user: AuthenticatedUser,
+    deviceId: string,
+    input: TechnicianDeviceUpdateInput,
+  ): Promise<DeviceView> {
+    const types = await this.repository.findDeviceTypes();
+    return this.prisma.$transaction(async (tx) => {
+      const booking = await this.bookings.getWorkflowContext(input.bookingId, tx);
+      if (booking.technicianId !== user.id) {
+        throw AppException.notFound('Không tìm thấy lịch đặt');
+      }
+      this.assertTechnicianCanEditDevice(booking.status);
+
+      const existing = await this.repository.findDeviceById(deviceId, tx);
+      // IDOR: thiết bị của khách khác không được sửa, trả 404 như không tồn tại.
+      if (!existing || existing.userId !== booking.customerId) {
+        throw AppException.notFound('Không tìm thấy thiết bị');
+      }
+      const resolved = resolveDeviceType(types, input.type ?? existing.type);
+      const now = new Date();
+      const health = computeDeviceHealth({
+        lastServicedAt: existing.lastServicedAt,
+        createdAt: existing.createdAt,
+        cycleDays: resolved.cycleDays,
+        now,
+      });
+      const device = await this.repository.updateDevice(
+        existing.userId,
+        deviceId,
+        {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.type !== undefined ? { type: resolved.type } : {}),
+          ...(input.brand !== undefined ? { brand: input.brand } : {}),
+          ...(input.room !== undefined ? { room: input.room } : {}),
+          ...(input.model !== undefined ? { model: input.model } : {}),
+          ...(input.serial !== undefined ? { serial: input.serial } : {}),
+          ...(input.warrantyUntil !== undefined
+            ? { warrantyUntil: parseDateOnly(input.warrantyUntil) }
+            : {}),
+          healthScore: health.score,
+        },
+        tx,
+      );
+      await this.audit.record(
+        {
+          action: 'profile.device_updated',
+          entityType: 'device',
+          entityId: device.id,
+          actorId: user.id,
+          actorRole: user.role,
+          metadata: {
+            name: device.name,
+            type: device.type,
+            bookingId: booking.bookingId,
+            customerId: existing.userId,
+          },
+        },
+        tx,
+      );
+      await this.outbox.enqueue(tx, {
+        type: 'profile.device_updated',
+        aggregateType: 'device',
+        aggregateId: device.id,
+        payload: {
+          userId: existing.userId,
+          deviceId: device.id,
+          actorId: user.id,
+          bookingId: booking.bookingId,
+        },
+      });
+      return toDeviceView(device, resolved.cycleDays, now);
+    });
+  }
+
+  private assertTechnicianCanEditDevice(status: string): void {
+    if (status !== 'ARRIVED' && status !== 'IN_PROGRESS') {
+      throw AppException.conflict(
+        'DEVICE_BOOKING_STATE_INVALID',
+        'Chỉ đăng ký hoặc sửa thiết bị khi lịch đang ở trạng thái đã đến hoặc đang thực hiện',
+      );
+    }
+  }
+
+  private async assertDeviceAccess(actor: AuthenticatedUser, device: Device): Promise<void> {
+    if (actor.role === 'CUSTOMER') {
+      if (device.userId !== actor.id) throw AppException.notFound('Không tìm thấy thiết bị');
+      return;
+    }
+    if (actor.role === 'TECHNICIAN') {
+      if (!(await this.bookings.hasActiveJobWithCustomer(actor.id, device.userId))) {
+        throw AppException.notFound('Không tìm thấy thiết bị');
+      }
+      return;
+    }
+    throw AppException.forbidden();
+  }
+
+  private async buildQrLookupView(device: Device): Promise<DeviceQrLookupView> {
+    const [types, maintenance] = await Promise.all([
+      this.repository.findDeviceTypes(),
+      this.repository.findDeviceMaintenances(device.id),
+    ]);
+    const now = new Date();
+    return {
+      device: toDeviceView(device, resolveDeviceType(types, device.type).cycleDays, now),
+      maintenance: maintenance.map(toDeviceMaintenanceView),
+    };
+  }
+
   async createDevice(user: AuthenticatedUser, input: DeviceInput): Promise<DeviceView> {
     const types = await this.repository.findDeviceTypes();
     const resolved = resolveDeviceType(types, input.type);
@@ -270,6 +495,9 @@ export class ProfileService {
           type: resolved.type,
           brand: input.brand,
           room: input.room,
+          model: input.model ?? null,
+          serial: input.serial ?? null,
+          qrToken: generateQrToken(),
           healthScore: health.score,
           warrantyUntil: input.warrantyUntil ? parseDateOnly(input.warrantyUntil) : null,
         },
@@ -321,6 +549,8 @@ export class ProfileService {
           ...(input.type !== undefined ? { type: resolved.type } : {}),
           ...(input.brand !== undefined ? { brand: input.brand } : {}),
           ...(input.room !== undefined ? { room: input.room } : {}),
+          ...(input.model !== undefined ? { model: input.model } : {}),
+          ...(input.serial !== undefined ? { serial: input.serial } : {}),
           ...(input.warrantyUntil !== undefined
             ? { warrantyUntil: parseDateOnly(input.warrantyUntil) }
             : {}),

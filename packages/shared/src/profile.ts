@@ -90,6 +90,9 @@ export const deviceInputSchema = z
     type: z.string().trim().min(1, 'Vui lòng chọn loại thiết bị').max(50),
     brand: z.string().trim().min(1, 'Vui lòng nhập thương hiệu').max(50),
     room: z.string().trim().min(1, 'Vui lòng chọn phòng').max(50),
+    // HC-50: model/serial tuỳ chọn để in tem QR; client không gửi được qrToken.
+    model: z.string().trim().min(1).max(100).optional(),
+    serial: z.string().trim().min(1).max(100).optional(),
     // Ngày bảo hành dạng YYYY-MM-DD; không bắt buộc vì mock hiển thị "Chưa cập nhật".
     warrantyUntil: z.iso.date().optional(),
   })
@@ -99,6 +102,18 @@ export type DeviceInput = z.infer<typeof deviceInputSchema>;
 /** `PUT /devices/:id` body: sửa được thông tin nhận diện, không sửa được điểm sức khỏe. */
 export const deviceUpdateSchema = deviceInputSchema.partial().strict();
 export type DeviceUpdateInput = z.infer<typeof deviceUpdateSchema>;
+
+/** HC-50: KTV đăng ký thiết bị cho khách trong lúc lịch đang ARRIVED/IN_PROGRESS. */
+export const technicianDeviceCreateSchema = deviceInputSchema
+  .extend({ bookingId: z.uuid() })
+  .strict();
+export type TechnicianDeviceCreateInput = z.infer<typeof technicianDeviceCreateSchema>;
+
+/** HC-50: KTV sửa thiết bị của khách khi lịch đang ARRIVED/IN_PROGRESS. */
+export const technicianDeviceUpdateSchema = deviceUpdateSchema
+  .extend({ bookingId: z.uuid() })
+  .strict();
+export type TechnicianDeviceUpdateInput = z.infer<typeof technicianDeviceUpdateSchema>;
 
 export const DeviceTone = {
   emerald: 'emerald',
@@ -115,6 +130,10 @@ export interface DeviceView {
   type: string;
   brand: string;
   room: string;
+  model: string | null;
+  serial: string | null;
+  /** Token ngẫu nhiên in trên tem QR; không phải id thiết bị. */
+  qrToken: string;
   status: string;
   health: number;
   energy: string;
@@ -184,4 +203,22 @@ export interface ReminderView {
   isOverdue: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/** HC-50: một lần bảo trì của thiết bị, dùng cho lịch sử chăm sóc theo thiết bị. */
+export interface DeviceMaintenanceView {
+  id: string;
+  deviceId: string;
+  performedAt: string;
+  serviceId: string | null;
+  bookingId: string | null;
+  reminderId: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+/** Kết quả quét tem QR: thiết bị + lịch sử chăm sóc của chính thiết bị đó. */
+export interface DeviceQrLookupView {
+  device: DeviceView;
+  maintenance: DeviceMaintenanceView[];
 }
