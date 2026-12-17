@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, ApiError } from '@/lib/api-client';
 import { Capture } from './capture';
 import { submitReport, type Phase, type Photos } from './report';
+import { syncTracking } from '@/lib/location';
 
 const labels = { before: 'Trước khi làm', after: 'Sau khi làm' };
 const tasks = ['Đã thực hiện đủ hạng mục', 'Đã kiểm tra kết quả', 'Đã dọn sạch khu vực làm việc'];
@@ -90,6 +91,7 @@ function ReportForm({ job, back }: { job: TechnicianJob; back: () => void }) {
     fail('');
     try {
       await submitReport(job.id, photos, note);
+      void syncTracking({ bookingId: job.id, status: 'WORK_DONE' });
       finish(true);
     } catch (e) {
       fail(message(e));

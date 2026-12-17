@@ -1,4 +1,7 @@
 import '../../global.css';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
+import { setTrackingSession, syncTracking } from '@/lib/location';
 
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -20,8 +23,17 @@ export default function RootLayout() {
  * When the session changes the group is added/removed and Expo Router moves to its first screen.
  */
 function RootNavigator() {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   useRealtimeConnection(status === 'authenticated');
+  useEffect(() => {
+    if (status === 'loading') return;
+    void setTrackingSession(user?.role === 'TECHNICIAN');
+    if (user?.role !== 'TECHNICIAN') return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncTracking();
+    });
+    return () => subscription.remove();
+  }, [status, user?.role, user?.id]);
 
   if (status === 'loading') return <SplashScreen />;
 

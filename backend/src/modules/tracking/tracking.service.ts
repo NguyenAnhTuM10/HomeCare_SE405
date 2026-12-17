@@ -131,10 +131,10 @@ export class TrackingService {
       const booking = await this.bookings.getWorkflowContext(id, tx);
       if (booking.technicianId !== technicianId)
         throw AppException.notFound('Không tìm thấy công việc');
-      if (booking.status !== 'EN_ROUTE')
+      if (booking.status !== 'EN_ROUTE' && booking.status !== 'IN_PROGRESS')
         throw AppException.conflict(
           'BOOKING_INVALID_TRANSITION',
-          'Chỉ có thể gửi vị trí khi đang trên đường',
+          'Chỉ có thể gửi vị trí khi đang đến hoặc đang làm việc',
         );
       const { bookingId, customerId, status, version } = booking;
       const response = technicianJobActionResponseSchema.parse({ bookingId, status, version });

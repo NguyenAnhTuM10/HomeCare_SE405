@@ -25,6 +25,13 @@
       "expo-status-bar",
       "expo-web-browser",
       [
+        "expo-location",
+        {
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "HomeCare cần camera để chụp ảnh trước và sau khi làm việc.",

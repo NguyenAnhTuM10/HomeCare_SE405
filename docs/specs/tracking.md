@@ -1,6 +1,6 @@
 ﻿# HC-47 · Theo dõi thợ đang đến
 
-Chỉ TECHNICIAN đang được gán cho booking EN_ROUTE. Cả hai đường vào dùng cùng khóa hàng booking và cùng hạn mức. Không chuyển trạng thái. HC-52 xử lý geofence, HC-92 điều chỉnh GPS nền theo pin và tốc độ.
+Chỉ TECHNICIAN đang được gán cho booking EN_ROUTE hoặc IN_PROGRESS. Cả hai đường vào dùng cùng khóa hàng booking và cùng hạn mức. Không chuyển trạng thái. HC-52 xử lý geofence, [HC-92](hc92-background-gps.md) điều chỉnh GPS nền theo pin và tốc độ.
 
 - Socket.IO /realtime nhận technician.location.update theo locationUpdateSchema (bookingId, lat, lng, recordedAt epoch ms, accuracy mét và mocked tùy chọn). Ack {ok:true} hoặc {ok:false,code,message}.
 - POST /api/v1/technician/jobs/:bookingId/location dùng technicianJobLocationSchema với recordedAt ISO UTC, accuracy có thể null. Giữ phản hồi 201 hiện hành.

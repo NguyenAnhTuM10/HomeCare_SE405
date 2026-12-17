@@ -550,6 +550,16 @@ describe('Technician jobs (e2e)', () => {
       stranger.close();
     }
   });
+  it('only accepts in-progress GPS from the assigned technician', async () => {
+    const tech = await createTechnician();
+    const other = await createTechnician();
+    const booking = await createBooking({ technicianId: tech.id, status: 'IN_PROGRESS' });
+    await sendLocation(customerToken, booking.id).expect(403);
+    await sendLocation(other.token, booking.id).expect(404);
+    await sendLocation(tech.token, booking.id, { mocked: false }).expect(201);
+    const done = await createBooking({ technicianId: other.id, status: 'WORK_DONE' });
+    await sendLocation(other.token, done.id).expect(409);
+  });
   it('flags mocked GPS and denies manual arrival', async () => {
     const tech = await createTechnician();
     const booking = await createBooking({ technicianId: tech.id, status: 'EN_ROUTE' });

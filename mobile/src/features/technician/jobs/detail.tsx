@@ -24,6 +24,7 @@ import { ChatButton } from '@/features/chat/chat-button';
 import { ApiError, api } from '@/lib/api-client';
 import { OfferActions } from './offer-actions';
 import { JobSummary } from './job-summary';
+import { syncTracking } from '@/lib/location';
 
 const nextSteps = {
   OFFERED: { to: 'ASSIGNED', label: 'Nhận công việc' },
@@ -132,6 +133,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
       const response = technicianJobActionResponseSchema.parse(
         await api<unknown>(`${path}/status`, { method: 'PUT', body: parsed.data }),
       );
+      void syncTracking(response);
       setReturning(false);
       setReason('');
       if (response.status === 'PENDING_DISPATCH' || response.status === 'CANCELLED') {
