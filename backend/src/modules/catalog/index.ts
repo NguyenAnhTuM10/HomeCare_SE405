@@ -1,10 +1,11 @@
 /**
- * Public API of the catalog module. Other modules (e.g. the quote formula, HC-29) import ONLY from here:
- *   import { CatalogService } from '../catalog';
- *
- * Vì sao: luật "module khác chỉ import qua index.ts" (CLAUDE.md, quy tắc 1; ESLint kiểm tra).
- * Export CatalogService để HC-29 (công thức báo giá T = G + F - D) lấy phí F và cấu hình bảo hành mà không đọc bảng catalog.
+ * API công khai của catalog (HC-29, HC-33), module khác chỉ import qua đây theo CLAUDE.md quy tắc 1.
+ * Booking dùng CatalogService để báo giá, giữ lượt voucher và đọc tóm tắt dịch vụ cho danh sách, chi tiết.
+ * [QUAN TRỌNG] Mọi kênh dùng chung công thức báo giá và catalog giữ quyền truy vấn dữ liệu của mình.
+ * HC-57: payments dùng CatalogService để đọc hoa hồng.
  */
+// [GoF: Facade] CatalogService tập hợp truy vấn và nghiệp vụ catalog sau mặt tiền này để các module khác dùng chung.
 export { CatalogModule } from './catalog.module';
 export { CatalogService } from './service/catalog.service';
 export type { PricingSettings } from './mapper/catalog.mapper';
+export { dispatchDomain } from './dispatch-domain';

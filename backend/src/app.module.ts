@@ -1,3 +1,4 @@
+import { DispatchController, DispatchHandler } from './modules/dispatch';
 import { BookingModule } from './modules/booking';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { Module } from '@nestjs/common';
@@ -13,17 +14,24 @@ import { AllExceptionsFilter } from './common/http/all-exceptions.filter';
 import { IdempotencyInterceptor } from './common/http/idempotency';
 import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
+import { AssistantModule } from './modules/assistant';
 import { CatalogModule } from './modules/catalog';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
+import { NotificationsModule } from './modules/notifications';
+import { PaymentsModule } from './modules/payments';
+import { ProfileModule } from './modules/profile';
+import { RecommendationModule } from './modules/recommendation';
 import { QueueDemoModule } from './modules/queue-demo';
 import { RealtimeModule } from './modules/realtime';
 import { TechnicianModule } from './modules/technician';
+import { SupportModule } from './modules/support';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
  * Business modules are added to `imports` as each owner builds them:
  *   ProfileModule (TV1), CatalogModule/BookingModule/DispatchModule (TV2),
- *   PaymentsModule (TV3), TechnicianModule/TrackingModule/NotificationsModule (TV4).
+ *   TechnicianModule/TrackingModule (TV4).
+ * HC-36: PaymentsModule phục vụ checkout và IPN; luồng hết hạn thuộc WorkerModule.
  */
 @Module({
   imports: [
@@ -39,15 +47,24 @@ import { TechnicianModule } from './modules/technician';
       }),
     }),
     BookingModule,
+    PaymentsModule,
     IdentityModule,
     CatalogModule,
     RealtimeModule,
     // Producer side only: the Worker is never started in the api role
     QueueDemoModule,
     TechnicianModule,
+    SupportModule,
+    // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
+    ProfileModule,
+    // HC-43: gợi ý theo ngữ cảnh (đọc profile/booking/catalog/technician qua service công khai).
+    RecommendationModule,
+    NotificationsModule,
+    AssistantModule,
   ],
-  controllers: [HealthController, MetricsController],
+  controllers: [DispatchController, HealthController, MetricsController],
   providers: [
+    DispatchHandler,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     // Order matters: rate limit -> authenticate -> authorize

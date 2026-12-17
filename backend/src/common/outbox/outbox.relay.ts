@@ -7,11 +7,19 @@ const BATCH_SIZE = 50;
 /** After this many failed deliveries the event is parked (left unpublished) for manual inspection. */
 const MAX_ATTEMPTS = 10;
 
+/** Second argument of every outbox handler */
+export interface OutboxDeliveryMeta {
+  /** Same on every redelivery of one event: build idempotency keys from it */
+  eventId: string;
+}
+
 /**
  * Outbox relay (read side) — runs only in the `worker` role.
  * Uses `FOR UPDATE SKIP LOCKED`, so several worker replicas can poll concurrently without
  * delivering the same event twice at the same time.
- * Subscribe with `@OnEvent('identity.user_registered')` in any provider loaded by WorkerModule.
+ * Subscribe with `@OnEvent('identity.user_registered', { suppressErrors: false })` in any provider
+ * loaded by WorkerModule. Without that option the handler's errors are swallowed and the event is
+ * marked published. Handlers run inside the batch transaction: only write to the database there.
  */
 @Injectable()
 export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -57,7 +65,8 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
         let published = 0;
         for (const event of events) {
           try {
-            await this.events.emitAsync(event.type, event.payload);
+            const meta: OutboxDeliveryMeta = { eventId: event.id };
+            await this.events.emitAsync(event.type, event.payload, meta);
             await tx.outboxEvent.update({
               where: { id: event.id },
               data: { publishedAt: new Date(), attempts: { increment: 1 } },

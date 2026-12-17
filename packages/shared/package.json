@@ -12,12 +12,13 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.build.json --noEmit",
-    "test": "echo \"(shared) no tests yet\""
+    "test": "pnpm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@types/node": "^24.0.0",
     "typescript": "~5.9.3"
   }
 }

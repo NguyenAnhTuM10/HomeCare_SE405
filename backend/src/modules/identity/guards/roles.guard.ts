@@ -59,8 +59,8 @@ export class RolesGuard implements CanActivate {
       throw AppException.forbidden();
     }
 
-    // @Public: bỏ qua kiểm tra user (login, register, health...). Danh sách này bị chặn bởi
-    // PUBLIC_ROUTES trong test/route-access.e2e-spec.ts.
+    // @Public bỏ qua JWT; IPN HC-36 xác thực riêng bằng HMAC theo ADR-0003.
+    // PUBLIC_ROUTES trong test/route-access.e2e-spec.ts kiểm kê các route được mở.
     if (isPublic) return true;
 
     // Tới đây route cần đăng nhập: không có user (JwtAuthGuard không gắn được) -> 401.

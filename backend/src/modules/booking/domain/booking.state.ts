@@ -1,10 +1,21 @@
 /**
  * Layer domain (HC-18, PR #36): bảng trạng thái (State table) của booking, thuần logic, không đụng DB.
  * Mô tả luật ở docs/specs/luong-nghiep-vu.md mục 4 và ADR-0009 (khách trả khi việc xong).
- * BookingTransitionService gọi assertTransition() trước khi ghi; file này không gọi ai khác ngoài AppException.
+ * BookingTransitionService gọi assertTransition() trước khi ghi; BookingRepository đọc nhóm trạng thái giữ lịch (HC-33 vòng 1).
  */
 import type { BookingStatus, CancelReasonCode, ServiceDomain } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
+import { hasTwoHoursRemaining } from './booking-change.policy';
+
+// Theo docs/specs/luong-nghiep-vu.md mục 4 và 5.3 (BKG-4), lịch đã gán chiếm khung giờ của KTV.
+// WORK_DONE vẫn giữ khung giờ đã đặt vì booking còn chờ xác nhận thanh toán để hoàn tất.
+export const TECHNICIAN_OCCUPYING_BOOKING_STATUSES: readonly BookingStatus[] = [
+  'ASSIGNED',
+  'EN_ROUTE',
+  'ARRIVED',
+  'IN_PROGRESS',
+  'WORK_DONE',
+];
 
 // Bốn loại người thực hiện: khách, KTV, admin, hệ thống (job/IPN/geofence). Khớp enum BookingActorKind trong DB.
 export type ActorKind = 'CUSTOMER' | 'TECHNICIAN' | 'ADMIN' | 'SYSTEM';
@@ -25,12 +36,14 @@ export interface BookingSnapshot {
 // expectedVersion: nếu có, dùng cho khóa lạc quan (so với booking.version).
 export interface TransitionContext {
   technicianId?: string;
+  rescheduling?: boolean;
   dispatchSuspended?: boolean;
   reason?: string;
   cancelReasonCode?: CancelReasonCode;
   manualArrival?: boolean;
   serviceDomain?: ServiceDomain;
   quoteDecided?: boolean;
+  inspectionOnly?: boolean;
   photosComplete?: boolean;
   paymentConfirmed?: boolean;
   expectedVersion?: number;
@@ -108,13 +121,17 @@ export function requireReason({ ctx }: TransitionGuardInput): void {
   if (!ctx.reason?.trim()) reasonRequired();
 }
 
+export function requireRescheduleWindow({ booking, ctx, now }: TransitionGuardInput): void {
+  if (!ctx.rescheduling || !hasTwoHoursRemaining(booking.scheduledStart, now)) guardFailed();
+}
+
 // Mục 4 dòng * -> CANCELLED: "lưu mã lý do" (CancelReasonCode) để tính phí hủy ở mục 5.7.
 export function requireCancelReason({ ctx }: TransitionGuardInput): void {
   if (!ctx.cancelReasonCode) reasonRequired();
 }
 
 // Mục 4 dòng ARRIVED -> IN_PROGRESS (BKG-1): vệ sinh được làm ngay; sửa chữa/thiết bị phải có báo giá đã duyệt
-// hoặc đã bị từ chối. Thiếu serviceDomain thì từ chối (fail-closed).
+// Thiếu serviceDomain thì từ chối (fail-closed).
 export function requireQuoteDecision({ ctx }: TransitionGuardInput): void {
   if (!ctx.serviceDomain || (ctx.serviceDomain !== 'CLEANING' && ctx.quoteDecided !== true))
     guardFailed();
@@ -140,6 +157,9 @@ export function requireNoShowReason({ ctx }: TransitionGuardInput): void {
   if (ctx.cancelReasonCode !== 'CUSTOMER_NO_SHOW') guardFailed();
 }
 
+// [Không phải GoF State] Đây là state machine dạng BẢNG (luật là dữ liệu + hàm guard), không phải GoF State
+// (mỗi trạng thái một class). Chọn dạng bảng vì: luật nằm một chỗ, đối chiếu từng dòng với spec
+// luong-nghiep-vu mục 4 được, và unit test duyệt cả bảng dễ hơn nhiều class rời.
 // STATE TABLE pattern: toàn bộ luật chuyển trạng thái là dữ liệu (mảng), không phải chuỗi if/else rải rác.
 // Chuyển trạng thái nào không có dòng ở đây thì bị từ chối (deny by default). Bảng gốc: luong-nghiep-vu.md mục 4.
 export const transitionRules: readonly TransitionRule[] = [
@@ -155,8 +175,9 @@ export const transitionRules: readonly TransitionRule[] = [
   {
     from: 'ASSIGNED',
     to: 'PENDING_DISPATCH',
-    actors: ['TECHNICIAN'],
-    guards: [requireOwnership, requireReason],
+    actors: ['TECHNICIAN', 'CUSTOMER'],
+    guards: [requireOwnership],
+    actorGuards: { TECHNICIAN: [requireReason], CUSTOMER: [requireRescheduleWindow] },
   },
 
   // KTV xuất phát: chỉ trong 3 giờ trước giờ hẹn.
@@ -184,6 +205,17 @@ export const transitionRules: readonly TransitionRule[] = [
     guards: [requireOwnership, requireQuoteDecision],
   },
 
+  {
+    from: 'ARRIVED',
+    to: 'WORK_DONE',
+    actors: ['TECHNICIAN'],
+    guards: [
+      requireOwnership,
+      ({ ctx }) => {
+        if (!ctx.inspectionOnly) guardFailed();
+      },
+    ],
+  },
   // KTV báo xong: bắt buộc đủ ảnh trước/sau (TEC-1).
   {
     from: 'IN_PROGRESS',
@@ -200,7 +232,7 @@ export const transitionRules: readonly TransitionRule[] = [
     guards: [requireOwnership, requirePaymentConfirmed],
   },
 
-  // Hủy khi chưa có KTV (khách/admin/hệ thống khi không ai nhận): miễn phí, bắt buộc mã lý do.
+  // Hủy khi chưa có KTV: vẫn bắt buộc mã lý do để phân biệt khách hủy và điều phối thất bại.
   {
     from: 'PENDING_DISPATCH',
     to: 'CANCELLED',

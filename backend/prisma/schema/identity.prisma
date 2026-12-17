@@ -13,27 +13,30 @@ enum UserStatus {
 }
 
 model User {
-  id           String     @id @default(uuid(7)) @db.Uuid
-  email        String?    @unique
-  phone        String?    @unique
+  id             String     @id @default(uuid(7)) @db.Uuid
+  email          String?    @unique
+  phone          String?    @unique
   /// Login code for technicians, e.g. TECH-088. Identity owns every login identifier.
-  technicianCode String?  @unique @map("technician_code")
-  passwordHash String     @map("password_hash")
-  fullName     String     @map("full_name")
-  role         UserRole   @default(CUSTOMER)
-  status       UserStatus @default(ACTIVE)
-  lastLoginAt  DateTime?  @map("last_login_at") @db.Timestamptz(3)
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  technicianCode String?    @unique @map("technician_code")
+  passwordHash   String     @map("password_hash")
+  fullName       String     @map("full_name")
+  role           UserRole   @default(CUSTOMER)
+  status         UserStatus @default(ACTIVE)
+  lastLoginAt    DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  sessions          Session[]
-  customerProfile   CustomerProfile?
-  technicianProfile TechnicianProfile?
-  addresses         Address[]
-  devices           Device[]
-  reminders         MaintenanceReminder[]
-  customerBookings  Booking[]            @relation("BookingCustomer")
-  notifications     Notification[]
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  customerProfile     CustomerProfile?
+  technicianProfile   TechnicianProfile?
+  addresses           Address[]
+  devices             Device[]
+  reminders           MaintenanceReminder[]
+  reminderHistory     ReminderHistory[]
+  deviceMaintenances  DeviceMaintenance[]
+  customerBookings    Booking[]             @relation("BookingCustomer")
+  notifications       Notification[]
 
   @@index([role, status])
   @@map("users")
@@ -56,6 +59,21 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// HC-22: một-lần dùng cho "quên mật khẩu". Chỉ lưu SHA-256 của token, token thật đi trong email.
+model PasswordResetToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
 }
 
 /// Opaque refresh tokens; only the SHA-256 hash is stored. Each use rotates the token.

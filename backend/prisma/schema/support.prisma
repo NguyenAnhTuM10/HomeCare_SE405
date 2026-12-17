@@ -1,0 +1,28 @@
+// Module: support — owner package 3
+// Booking chat (HC-45). A chat is one booking with its current technician: when the technician
+// changes, the new pair starts an empty chat. No relations to other modules' tables on purpose.
+
+enum ChatMaskKind {
+  PHONE
+  LINK
+}
+
+model ChatMessage {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  bookingId    String         @map("booking_id") @db.Uuid
+  /// Technician the chat belongs to (user id), fixed when the message is sent
+  technicianId String         @map("technician_id") @db.Uuid
+  senderId     String         @map("sender_id") @db.Uuid
+  senderRole   UserRole       @map("sender_role")
+  /// Already masked; the original text is never stored
+  body         String
+  /// What was hidden. Non-empty = one contact-sharing violation by the sender
+  maskedKinds  ChatMaskKind[] @map("masked_kinds")
+  /// When the recipient read it
+  readAt       DateTime?      @map("read_at") @db.Timestamptz(3)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([bookingId, technicianId, createdAt, id])
+  @@index([senderId])
+  @@map("chat_messages")
+}

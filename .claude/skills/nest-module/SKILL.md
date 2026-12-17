@@ -67,6 +67,10 @@ Then add the module to `imports` in `backend/src/app.module.ts` (and to `worker.
 10. **Idempotency.** POST endpoints that create money-related resources require an `Idempotency-Key` header (table `idempotency_keys`).
 11. **Metrics.** Add a business counter in `common/metrics/metrics.ts` style for key outcomes (`bookings_created_total`...).
 
+## Design patterns
+
+Using a GoF design pattern -> tag it in place with `// [GoF: <Name>] <one-sentence why>` and add a row to `docs/architecture/design-patterns.md` in the same PR.
+
 ## Tests you must write
 
 - Unit: pure logic (state table, price calculation, ETA).

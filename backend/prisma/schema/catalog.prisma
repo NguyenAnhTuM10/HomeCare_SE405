@@ -66,7 +66,9 @@ model Voucher {
   endsAt       DateTime     @map("ends_at") @db.Timestamptz(3)
   usageLimit   Int?         @map("usage_limit")
   usedCount    Int          @default(0) @map("used_count")
+  ownerId      String?      @map("owner_id") @db.Uuid
 
+  @@index([ownerId])
   @@map("vouchers")
 }
 
@@ -99,6 +101,8 @@ enum CatalogSettingKey {
   REPAIR_DIAGNOSTIC_FEE
   REPAIR_WARRANTY_RATE_BP
   REPAIR_WARRANTY_DAYS
+  // HC-57: hoa hồng c của sổ cái, tách khỏi các phí tạo báo giá.
+  COMMISSION_RATE_BP
 }
 
 // Bảng khóa-giá trị có kiểu (khóa là enum nên gõ sai tên khóa bị DB từ chối). Thay cho hằng số rải trong code:
@@ -109,4 +113,12 @@ model CatalogSetting {
   updatedAt DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("catalog_settings")
+}
+
+model RepairItem {
+ code String @id
+ title String
+ minimum Int
+ maximum Int
+ @@map("repair_items")
 }

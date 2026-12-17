@@ -20,6 +20,9 @@ import { queueJobDuration, queueJobsTotal } from './queue.metrics';
  * ideally inside the same DB transaction as the change. Subclasses are plain providers listed in
  * a module; the worker host discovers them and starts a `Worker` only in the `worker` role.
  */
+// [GoF: Template Method] Template method = `process` (khung cố định: validate -> handle -> log/metric -> ném lỗi);
+// primitive operation = `handle` (abstract, lớp con cài đặt). Vì sao: mọi job đều validate/đo metric/retry giống
+// nhau, lớp con chỉ viết phần nghiệp vụ nên không thể quên các bước chung.
 // Template method: `process` là khung cố định (validate -> handle -> log/metric -> ném lỗi),
 // `handle` là bước biến đổi do lớp con cài đặt. Lớp con không thể quên validate hay đo metric.
 export abstract class IdempotentProcessor<TSchema extends z.ZodType> {

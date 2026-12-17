@@ -16,9 +16,10 @@ const states = [
 const actors: ActorKind[] = ['CUSTOMER', 'TECHNICIAN', 'ADMIN', 'SYSTEM'];
 const allowed: Record<string, ActorKind[]> = {
   'PENDING_DISPATCH:ASSIGNED': ['TECHNICIAN', 'ADMIN'],
-  'ASSIGNED:PENDING_DISPATCH': ['TECHNICIAN'],
+  'ASSIGNED:PENDING_DISPATCH': ['TECHNICIAN', 'CUSTOMER'],
   'ASSIGNED:EN_ROUTE': ['TECHNICIAN'],
   'EN_ROUTE:ARRIVED': ['TECHNICIAN', 'SYSTEM'],
+  'ARRIVED:WORK_DONE': ['TECHNICIAN'],
   'ARRIVED:IN_PROGRESS': ['TECHNICIAN'],
   'IN_PROGRESS:WORK_DONE': ['TECHNICIAN'],
   'WORK_DONE:COMPLETED': ['SYSTEM'],
@@ -36,12 +37,14 @@ const snapshot = (status: BookingStatus) => ({
 });
 const context: TransitionContext = {
   technicianId: 'T1',
+  rescheduling: true,
   dispatchSuspended: false,
   reason: 'Reason',
   cancelReasonCode: 'CUSTOMER_NO_SHOW',
   manualArrival: true,
   serviceDomain: 'REPAIR',
   quoteDecided: true,
+  inspectionOnly: true,
   photosComplete: true,
   paymentConfirmed: true,
 };
@@ -97,6 +100,14 @@ describe('booking transition matrix', () => {
       'BOOKING_GUARD_FAILED',
     ],
     ['ASSIGNED', 'PENDING_DISPATCH', 'TECHNICIAN', {}, { reason: ' ' }, 'BOOKING_REASON_REQUIRED'],
+    [
+      'ASSIGNED',
+      'PENDING_DISPATCH',
+      'CUSTOMER',
+      {},
+      { rescheduling: undefined },
+      'BOOKING_GUARD_FAILED',
+    ],
     [
       'PENDING_DISPATCH',
       'CANCELLED',

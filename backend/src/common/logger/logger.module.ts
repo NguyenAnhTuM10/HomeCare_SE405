@@ -9,7 +9,7 @@ const QUIET_PATHS = ['/health/live', '/health/ready', '/metrics'];
 /**
  * Structured JSON logs (pino). Every line carries the request id and the instance hostname,
  * so logs from several API replicas behind the load balancer can be correlated.
- * Secrets (Authorization header, cookies) are redacted.
+ * HC-36: chỉ ghi path để chữ ký IPN theo ADR-0003 không vào log HTTP.
  */
 export const LoggerModule = PinoLoggerModule.forRootAsync({
   inject: [ConfigService],
@@ -19,6 +19,14 @@ export const LoggerModule = PinoLoggerModule.forRootAsync({
       pinoHttp: {
         level: config.get('LOG_LEVEL', { infer: true }),
         base: { role: config.get('APP_ROLE', { infer: true }), instance: hostname() },
+        // Bỏ query và Referer có thể mang chữ ký checkout/returnUrl theo CLAUDE.md quy tắc 8.
+        serializers: {
+          req: (req: { url?: string; query?: unknown }) => ({
+            ...req,
+            url: req.url?.split('?')[0],
+            query: undefined,
+          }),
+        },
         genReqId: (req, res) => {
           const incoming = req.headers['x-request-id'];
           const id =
@@ -32,6 +40,7 @@ export const LoggerModule = PinoLoggerModule.forRootAsync({
           paths: [
             'req.headers.authorization',
             'req.headers.cookie',
+            'req.headers.referer',
             'res.headers["set-cookie"]',
             '*.password',
             '*.refreshToken',

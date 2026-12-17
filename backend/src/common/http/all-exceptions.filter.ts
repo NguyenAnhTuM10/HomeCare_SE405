@@ -20,6 +20,7 @@ const statusToCode: Record<number, ErrorCode> = {
   403: 'FORBIDDEN',
   404: 'NOT_FOUND',
   409: 'CONFLICT',
+  413: 'VALIDATION_FAILED',
   429: 'RATE_LIMITED',
 };
 
@@ -43,6 +44,7 @@ const statusToMessage: Record<number, string> = {
 /**
  * Turns every error into the shared `ApiErrorBody` shape. Internal details (stack traces,
  * SQL errors) are logged with the request id but never sent to the client.
+ * HC-36: log path bỏ query vì IPN mang chữ ký theo ADR-0003.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -59,7 +61,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (body.statusCode >= 500) {
       this.logger.error(
-        { err: exception, requestId: body.requestId, path: req.url },
+        { err: exception, requestId: body.requestId, path: req.path },
         'Unhandled error',
       );
     }

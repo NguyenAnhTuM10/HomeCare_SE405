@@ -1,0 +1,20 @@
+import { Module } from '@nestjs/common';
+import { BookingModule } from '../booking';
+import { CatalogModule } from '../catalog';
+import { ProfileModule } from '../profile';
+import { TechnicianModule } from '../technician';
+import { RecommendationController } from './controller/recommendation.controller';
+import { RecommendationService } from './service/recommendation.service';
+import { WeatherService } from './weather/weather.service';
+
+/**
+ * HC-43: gợi ý theo ngữ cảnh. Chỉ gọi service công khai của các module khác qua `index.ts`;
+ * không truy vấn bảng của profile/booking/catalog/technician.
+ */
+@Module({
+  imports: [ProfileModule, BookingModule, CatalogModule, TechnicianModule],
+  controllers: [RecommendationController],
+  providers: [RecommendationService, WeatherService],
+  exports: [RecommendationService],
+})
+export class RecommendationModule {}

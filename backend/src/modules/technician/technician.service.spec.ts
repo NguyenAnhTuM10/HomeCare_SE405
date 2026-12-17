@@ -1,5 +1,5 @@
-import { toTechnicianJob, type BookingForJob } from './technician.service';
 import { technicianJobSchema } from '@homecare/shared';
+import { TechnicianService, toTechnicianJob, type BookingForJob } from './technician.service';
 
 const booking: BookingForJob = {
   id: '01936b2f-0000-7000-8000-000000000001',
@@ -72,5 +72,42 @@ describe('technician job privacy', () => {
     expect(job.customer.address).toBeNull();
     expect(job.customer.ward).toBe('Phường 1');
     expect(job.customer.district).toBe('Quận 1');
+  });
+});
+
+describe('technician job detail', () => {
+  it('scopes booking and offer queries to the caller and refuses invisible jobs', async () => {
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([{ status: 'ASSIGNED' }]),
+      technicianProfile: {
+        findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false, isOnline: true }),
+      },
+      dispatchOffer: { findMany: jest.fn().mockResolvedValue([]) },
+      booking: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const service = new TechnicianService(
+      prisma as unknown as ConstructorParameters<typeof TechnicianService>[0],
+      { technicianOverview: jest.fn() } as unknown as ConstructorParameters<
+        typeof TechnicianService
+      >[1],
+      { technicianContact: jest.fn() } as unknown as ConstructorParameters<
+        typeof TechnicianService
+      >[2],
+    );
+    await service.onModuleInit();
+
+    await expect(service.job('other-technician', 'booking')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'NOT_FOUND' }),
+    });
+    expect(prisma.dispatchOffer.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ technicianId: 'other-technician', bookingId: 'booking' }),
+      }),
+    );
+    expect(prisma.booking.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ technicianId: 'other-technician', id: 'booking' }),
+      }),
+    );
   });
 });

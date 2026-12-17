@@ -121,6 +121,11 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
 
+  // HC-19 dùng cùng biến kiểm thử Jest như backend cho cổng giả lập độc lập.
+  {
+    files: ['payment-sandbox/**/*.spec.ts'],
+    languageOptions: { globals: { ...globals.node, ...globals.jest } },
+  },
   // ---------- Config files ----------
   {
     files: ['**/*.{js,mjs,cjs}'],

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
+// HC-36: địa chỉ mở cổng và quay về là URL HTTP(S) tuyệt đối theo hợp đồng sandbox.
+const httpUrl = z.url({ protocol: /^https?$/ });
 
 /**
  * Every environment variable the API reads. The process refuses to start when one is invalid,
@@ -22,16 +24,59 @@ export const envSchema = z
           .map((o) => o.trim())
           .filter(Boolean),
       ),
-    /** Number of reverse-proxy hops to trust for X-Forwarded-For (1 behind Nginx). */
+    /**
+     * Number of reverse-proxy hops to trust for X-Forwarded-For (1 behind Nginx).
+     * Production behind Nginx MUST set 1: with 0 every request carries the proxy address, so the
+     * per-IP login lockout would hit all users at once (docs/specs/identity-login-lockout.md).
+     */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 
     DATABASE_URL: z.string().min(1),
     REDIS_URL: z.string().min(1),
 
+    S3_ENDPOINT: httpUrl.default('http://127.0.0.1:9000'),
+    S3_BUCKET: z.string().min(3).default('homecare-photos'),
+    S3_ACCESS_KEY: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
+    S3_SECRET_KEY: z
+      .string()
+      .refine((value) => value.trim().length > 0)
+      .optional(),
+
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
     COOKIE_SECURE: bool.default(false),
+
+    /** HC-22: trang nhận `?token=...`; token đặt lại sống PASSWORD_RESET_TTL_MINUTES phút và chỉ dùng một lần. */
+    PASSWORD_RESET_URL: httpUrl.default('http://localhost:3020/reset-password'),
+    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
+
+    // ADR-0003: backend và sandbox dùng cùng mã merchant và khóa HMAC; cấu hình sai dừng lúc khởi động.
+    // Có mặc định cho máy dev để `pnpm dev` của cả nhóm chạy ngay sau khi pull, không phải tự điền khóa.
+    // Khóa mặc định bắt đầu bằng `dev-` nên kiểm tra production bên dưới vẫn từ chối nó (quy tắc 8).
+    VNPAY_PROVIDER: z.enum(['mock-vnpay']).default('mock-vnpay'),
+    VNPAY_TMN_CODE: z
+      .string()
+      .regex(/^[A-Za-z0-9]{8}$/)
+      .default('HCDEMO01'),
+    VNPAY_HASH_SECRET: z
+      .string()
+      .refine((value) => value.trim().length > 0, 'Thiếu khóa HMAC VNPay')
+      .default('dev-local-vnpay-secret'),
+    VNPAY_PAYMENT_URL: httpUrl.default('http://127.0.0.1:4100/paymentv2/vpcpay.html'),
+    VNPAY_REFUND_URL: httpUrl.optional(),
+    VNPAY_RETURN_URL: httpUrl.default('http://127.0.0.1:3020/'),
+
+    BOOKING_LATE_CANCELLATION_FEE_VND: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(2_147_483_647)
+      .default(30_000),
+    TECHNICIAN_DEBT_LIMIT_VND: z.coerce.number().int().min(1).max(2_147_483_647).default(300_000),
 
     /** Disables rate limiting (e2e tests only). Ignored in production. */
     THROTTLE_DISABLED: bool.default(false),
@@ -44,14 +89,55 @@ export const envSchema = z
     QUEUE_DEFAULT_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
     /** Realtime: most Socket.IO connections one user may hold at once, across all replicas */
     REALTIME_MAX_SOCKETS_PER_USER: z.coerce.number().int().positive().default(5),
+
+    // HC-44: outgoing email. The defaults point at Mailpit (`pnpm infra:up`, UI http://localhost:8025)
+    // so dev machines and CI start without SMTP settings; staging/production set real values.
+    /** SMTP server as a URL, e.g. smtp://127.0.0.1:1025 or smtps://user:pass@smtp.example.com:465 */
+    EXPO_ACCESS_TOKEN: z.string().trim().min(1).optional(),
+    SMTP_URL: z.string().min(1).default('smtp://127.0.0.1:1025'),
+    /** Sender of every email, e.g. "HomeCare <no-reply@homecare.vn>" */
+    MAIL_FROM: z.string().min(1).default('HomeCare <no-reply@homecare.local>'),
+
+    // HC-53: trợ lý AI (Gemini). Mặc định rỗng để CI và máy dev khởi động không cần khóa; khi rỗng chỉ riêng
+    // các route của assistant trả ASSISTANT_NOT_CONFIGURED. Khóa chỉ nằm ở biến môi trường (quy tắc 8).
+    /** Gemini API key from Google AI Studio. Empty = the assistant is switched off */
+    AI_API_KEY: z.string().trim().default(''),
+    /** Model used by the agent. Pick one your key can use (see docs/specs/assistant.md section 11) */
+    AI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
+    /** Messages one customer may send to the assistant per day (Vietnam time) */
+    ASSISTANT_MAX_MESSAGES_PER_DAY: z.coerce.number().int().positive().default(30),
+    /** Model calls per minute for the whole system (all replicas); set to the RPM limit of your key */
+    ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
+      if (!env.S3_ACCESS_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_ACCESS_KEY'],
+          message: 'Required in production',
+        });
+      }
+      if (!env.S3_SECRET_KEY || env.S3_SECRET_KEY === 'homecare-secret') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_SECRET_KEY'],
+          message: 'A non-development storage secret is required in production',
+        });
+      }
       if (env.JWT_ACCESS_SECRET.startsWith('dev-')) {
         ctx.addIssue({
           code: 'custom',
           path: ['JWT_ACCESS_SECRET'],
           message: 'Development JWT secret must not be used in production',
+        });
+      }
+      // CLAUDE.md quy tắc 8: khóa mẫu dùng thử không được mang sang production.
+      if (/^\s*dev-/i.test(env.VNPAY_HASH_SECRET)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['VNPAY_HASH_SECRET'],
+          message: 'Development VNPay secret must not be used in production',
         });
       }
       if (!env.COOKIE_SECURE) {
@@ -62,7 +148,12 @@ export const envSchema = z
         });
       }
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    S3_ACCESS_KEY: env.S3_ACCESS_KEY ?? 'homecare',
+    S3_SECRET_KEY: env.S3_SECRET_KEY ?? 'homecare-secret',
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 

@@ -1,17 +1,37 @@
 /**
- * Layer service (HC-18, PR #36): các truy vấn ĐỌC của module booking cho module khác dùng qua `index.ts`.
- * Tách khỏi BookingTransitionService (chỉ lo GHI/đổi trạng thái) để mỗi service một việc.
- * Ai gọi: module technician/dispatch của gói 2 (HC-35: thợ đổi trạng thái, nhận offer) trước khi gọi
- * BookingTransitionService.transition(...) trong CÙNG transaction. Gọi xuống: BookingRepository.
+ * Layer service (HC-18, HC-33): các use case ĐỌC booking, cho BookingController và module khác qua index.ts.
+ * Tách khỏi BookingTransitionService (chỉ lo đổi trạng thái) và BookingCommandService (tạo) để mỗi service một việc.
+ * Ai gọi: BookingController (danh sách và chi tiết của khách, HC-33); technician/dispatch (HC-35) đọc ngữ cảnh trước khi chuyển
+ * trạng thái trong CÙNG transaction; support (HC-45: chat); technician availability (HC-31) đọc lịch bận của KTV.
+ * HC-36/HC-105: payments đọc tổng, chính chủ và KTV được gán qua khóa dòng booking; HC-57 đọc G để ghi sổ.
+ * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết).
  */
-import { Injectable } from '@nestjs/common';
-import type { BookingStatus, ServiceDomain } from '@homecare/shared';
+import { hasWaitedForNoShow } from '../domain/booking-change.policy';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import {
+  ErrorCode,
+  TAB_STATUSES,
+  type BookingDetail,
+  type BookingListResponse,
+  type BookingStatus,
+  type ListBookingsQuery,
+  type ServiceDomain,
+} from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
-import { BookingRepository } from '../repository/booking.repository';
+import { CatalogService } from '../../catalog';
+import { UserDirectoryService } from '../../identity';
+import { toBookingDetail, toBookingListItem } from '../mapper/booking.mapper';
+import {
+  BookingRepository,
+  type BookingCashPaymentActor,
+  type BookingCashPaymentContext,
+} from '../repository/booking.repository';
 
 /** What another module needs to prepare a booking transition — nothing more (no address, no prices). */
 export interface BookingWorkflowContext {
+  lat: number;
+  lng: number;
   bookingId: string;
   status: BookingStatus;
   technicianId: string | null;
@@ -21,9 +41,286 @@ export interface BookingWorkflowContext {
   serviceDomain: ServiceDomain;
 }
 
+/** What the booking chat (support module, HC-45) needs: who is in it and how far the booking has got. */
+export interface BookingChatContext {
+  customerId: string;
+  /** User id of the assigned technician */
+  technicianId: string | null;
+  status: BookingStatus;
+  /**
+   * When the booking became COMPLETED or CANCELLED (booking_status_history). Null while it is still
+   * running, or if an ended booking has no history row (written by hand): treat that as long ended.
+   */
+  endedAt: Date | null;
+}
+
 @Injectable()
 export class BookingQueryService {
-  constructor(private readonly bookings: BookingRepository) {}
+  async onsite(id: string, repair: boolean, contactAt: Date | undefined, tx: DbClient) {
+    const arrival = contactAt ? await this.bookings.findLatestArrival(id, tx) : null;
+    const now = new Date();
+    const quote = repair ? await this.bookings.latestQuote(id, tx) : null;
+    return {
+      repair,
+      quote: quote ? { id: quote.id, amount: quote.amount, approved: quote.approved } : null,
+      canReportNoShow: !!(
+        arrival &&
+        contactAt &&
+        (arrival.actorRole !== 'TECHNICIAN' || arrival.manualArrivalApprovedAt) &&
+        hasWaitedForNoShow(arrival.createdAt, now) &&
+        contactAt >= arrival.createdAt &&
+        contactAt <= now
+      ),
+    };
+  }
+  waitForDecision(id: string) {
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.bookings.decisions.off(id, done);
+        resolve();
+      };
+      const timer = setTimeout(done, 8000);
+      this.bookings.decisions.once(id, done);
+    });
+  }
+  async technicianOverview(technicianId: string) {
+    // Vietnam local midnight, independent of the server timezone.
+    const day = 86400000;
+    const offset = 7 * 3600000;
+    const start = Math.floor((Date.now() + offset) / day) * day - offset;
+    const [assigned, completedJobs, rows] = await this.bookings.technicianOverview(
+      technicianId,
+      new Date(start),
+      new Date(start + day),
+    );
+    const services = await this.catalog.getServiceSummaries([
+      ...new Set(rows.map((row) => row.serviceId)),
+    ]);
+    const titles = new Map(services.map((s) => [s.id, s.title]));
+    const today = rows.map((row) => {
+      const serviceName = titles.get(row.serviceId);
+      if (!serviceName) throw AppException.notFound('Không tìm thấy dịch vụ của lịch đặt');
+      return { code: row.code, serviceName, scheduledStart: row.scheduledStart.toISOString() };
+    });
+    return { assigned, completedJobs, today };
+  }
+
+  constructor(
+    private readonly bookings: BookingRepository,
+    private readonly catalog: CatalogService,
+    private readonly users: UserDirectoryService,
+  ) {}
+
+  async getCustomerTracking(id: string, customerId: string) {
+    const row = await this.bookings.findTracking(id, customerId);
+    if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return row;
+  }
+  // [QUAN TRỌNG] PAY-7: lấy tổng từ booking đã chốt. Với tx của lệnh tạo, khóa dòng
+  // thuộc khách đến khi commit để hai request cùng booking không cùng mở giao dịch.
+  async getPaymentContext(bookingId: string, customerId: string, tx?: DbClient) {
+    if (tx) await this.bookings.lockOwnedById(bookingId, customerId, tx);
+
+    const booking = await this.bookings.findOwnedPaymentContext(bookingId, customerId, tx);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return booking;
+  }
+
+  async getUncollectedContext(bookingId: string, technicianId: string, tx: DbClient) {
+    await this.bookings.lockById(bookingId, tx);
+    const booking = await this.bookings.findUncollectedById(bookingId, technicianId, tx);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch chưa thu tiền');
+    return {
+      bookingId: booking.id,
+      code: booking.code,
+      customerId: booking.customerId,
+      technicianId: booking.technicianId!,
+      total: booking.total,
+      workDoneAt: booking.statusHistory[0]?.createdAt ?? null,
+    };
+  }
+
+  async listUncollectedForTechnician(technicianId: string, cutoff: Date) {
+    const rows = await this.bookings.listUncollectedForTechnician(technicianId, cutoff);
+    return rows
+      .filter((row) => row.statusHistory[0])
+      .map((row) => ({
+        bookingId: row.id,
+        code: row.code,
+        total: row.total,
+        workDoneAt: row.statusHistory[0]!.createdAt,
+      }));
+  }
+
+  // [QUAN TRỌNG] CLAUDE.md quy tắc 1 và 3: API chỉ thấy lịch thuộc người gọi;
+  // worker dùng SYSTEM cho giao dịch đã nhận từ Outbox, luôn khóa trước khi xét payment.
+  async getCashPaymentContext(
+    bookingId: string,
+    actor: BookingCashPaymentActor,
+    tx: DbClient,
+  ): Promise<BookingCashPaymentContext> {
+    const booking = await this.bookings.lockCashPaymentContext(bookingId, actor, tx);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return booking;
+  }
+
+  // HC-36: đọc chi tiết payment chỉ cần xác minh quyền, không cần lấy giá hoặc khóa booking.
+  async isOwnedByCustomer(bookingId: string, customerId: string): Promise<boolean> {
+    return (await this.bookings.findOwnedPaymentContext(bookingId, customerId)) !== null;
+  }
+
+  // HC-57: worker nhận payment.succeeded đã commit và đọc G qua cổng công khai của booking (quy tắc 1).
+  async getEarningContext(bookingId: string, tx?: DbClient) {
+    const booking = await this.bookings.findEarningContext(bookingId, tx);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return { technicianId: booking.technicianId, serviceAmount: booking.subtotal };
+  }
+
+  /**
+   * HC-43: tổng hợp lịch sử đã hoàn tất của khách cho recommendation. Chỉ trả số đếm theo dịch vụ,
+   * không trả địa chỉ hay giá.
+   */
+  async getCustomerServiceHistory(
+    customerId: string,
+    days = 180,
+  ): Promise<Array<{ serviceId: string; count: number; lastAt: Date }>> {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    return this.bookings.findCompletedServiceCounts(customerId, since);
+  }
+
+  /**
+   * HC-43: nhu cầu theo ô lưới quanh vị trí khách, gom từ các lần đặt đã hoàn tất.
+   * Grid = làm tròn 2 chữ số thập phân (~1,1 km). Chỉ trả khóa ô + serviceId + số lượt.
+   */
+  async getAreaServiceDemand(
+    lat: number,
+    lng: number,
+    options: { days?: number; gridPrecision?: number; radiusCells?: number } = {},
+  ): Promise<Array<{ gridKey: string; serviceId: string; count: number }>> {
+    const days = options.days ?? 60;
+    const precision = options.gridPrecision ?? 2;
+    const radiusCells = options.radiusCells ?? 1;
+    const factor = 10 ** precision;
+    const cell = 1 / factor;
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const centerLat = Math.round(lat * factor) / factor;
+    const centerLng = Math.round(lng * factor) / factor;
+    const rows = await this.bookings.findCompletedAreaRows({
+      minLat: centerLat - cell * (radiusCells + 0.5),
+      maxLat: centerLat + cell * (radiusCells + 0.5),
+      minLng: centerLng - cell * (radiusCells + 0.5),
+      maxLng: centerLng + cell * (radiusCells + 0.5),
+      since,
+    });
+
+    const counts = new Map<string, { serviceId: string; count: number }>();
+    for (const row of rows) {
+      const rowLat = Math.round(row.lat * factor) / factor;
+      const rowLng = Math.round(row.lng * factor) / factor;
+      if (
+        Math.abs(rowLat - centerLat) > cell * radiusCells + 1e-9 ||
+        Math.abs(rowLng - centerLng) > cell * radiusCells + 1e-9
+      ) {
+        continue;
+      }
+      const gridKey = `${rowLat.toFixed(precision)},${rowLng.toFixed(precision)}`;
+      const key = `${gridKey}|${row.serviceId}`;
+      const current = counts.get(key);
+      if (current) current.count += 1;
+      else counts.set(key, { serviceId: row.serviceId, count: 1 });
+    }
+
+    return [...counts.entries()].map(([key, value]) => ({
+      gridKey: key.split('|')[0]!,
+      serviceId: value.serviceId,
+      count: value.count,
+    }));
+  }
+
+  async listOwned(customerId: string, query: ListBookingsQuery): Promise<BookingListResponse> {
+    // Tab đang xử lý ưu tiên giờ hẹn sớm nhất; tab đã kết thúc ưu tiên lịch gần đây nhất.
+    const order = query.tab === 'upcoming' || query.tab === 'active' ? 'asc' : 'desc';
+    const rows = await this.bookings.findOwnedPage(customerId, {
+      statuses: TAB_STATUSES[query.tab],
+      order,
+      limit: query.limit,
+      cursor: query.cursor,
+    });
+
+    // Cursor không tồn tại, khác khách hoặc khác tab có cùng lỗi để không lộ sự tồn tại (chống IDOR).
+    if (!rows) {
+      throw new AppException(
+        ErrorCode.VALIDATION_FAILED,
+        'Vị trí phân trang không hợp lệ',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (rows.length === 0) return { items: [], nextCursor: null };
+
+    // Mục đọc dư chỉ dùng để biết còn trang. Tra catalog một lần cho các ID duy nhất sẽ trả (quy tắc 1).
+    const page = rows.slice(0, query.limit);
+    const serviceIds = [...new Set(page.map((row) => row.serviceId))];
+    const summaries = await this.catalog.getServiceSummaries(serviceIds);
+    const summaryById = new Map(summaries.map((summary) => [summary.id, summary]));
+    const items = page.map((row) => {
+      const summary = summaryById.get(row.serviceId);
+      // Khóa ngoại bảo đảm có dịch vụ. Nếu dữ liệu đổi giữa hai lượt đọc, báo lỗi thay vì trả thiếu lịch.
+      if (!summary) throw AppException.notFound('Không tìm thấy dịch vụ của lịch đặt');
+      return toBookingListItem(row, summary);
+    });
+
+    return {
+      items,
+      nextCursor: rows.length > query.limit ? items[items.length - 1].id : null,
+    };
+  }
+
+  // CLAUDE.md quy tắc 3: thiếu hoặc không sở hữu đều trả 404 để người khác không dò được id booking.
+  async getOwnedDetail(id: string, customerId: string): Promise<BookingDetail> {
+    const row = await this.bookings.findOwnedDetail(id, customerId);
+    if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
+
+    // CLAUDE.md quy tắc 1: đọc tên và nhóm dịch vụ qua catalog, kể cả khi dịch vụ đã tắt bán.
+    const [service, contact] = await Promise.all([
+      this.catalog.getServiceSummary(row.serviceId),
+      row.technicianId ? this.users.getContact(row.technicianId) : Promise.resolve(null),
+    ]);
+    return toBookingDetail(
+      row,
+      service,
+      row.technicianId && contact ? { id: row.technicianId, name: contact.fullName } : null,
+    );
+  }
+
+  async findTechnicianIdsWithOverlappingBookings(
+    technicianIds: string[],
+    scheduledStart: Date,
+    scheduledEnd: Date,
+    tx?: DbClient,
+  ): Promise<string[]> {
+    // Khi HC-31 đã lọc hết ứng viên, trả ngay vì không có KTV nào cần kiểm lịch.
+    if (technicianIds.length === 0) return [];
+
+    // Kiểm tra khoảng giờ có độ dài dương ở service để Repository chỉ chịu trách nhiệm đọc DB.
+    if (!(scheduledStart < scheduledEnd)) {
+      throw new AppException(
+        ErrorCode.VALIDATION_FAILED,
+        'Giờ kết thúc phải sau giờ bắt đầu',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    // HC-31 gọi qua index.ts. BookingRepository giữ truy vấn của bảng booking trong module chủ
+    // theo CLAUDE.md quy tắc 1, rồi service bảo đảm hợp đồng trả mỗi KTV bận đúng một lần.
+    const overlappingTechnicianIds = await this.bookings.findTechnicianIdsWithOverlappingBookings(
+      technicianIds,
+      scheduledStart,
+      scheduledEnd,
+      tx,
+    );
+    return [...new Set(overlappingTechnicianIds)];
+  }
 
   /**
    * Ngữ cảnh để module khác chuẩn bị chuyển trạng thái booking.
@@ -46,12 +343,32 @@ export class BookingQueryService {
     // Trả object phẳng thay vì row Prisma: caller không phụ thuộc vào cấu trúc bảng của module booking.
     return {
       bookingId: row.id,
+      lat: row.lat,
+      lng: row.lng,
       status: row.status,
       technicianId: row.technicianId,
       customerId: row.customerId,
       version: row.version,
       scheduledStart: row.scheduledStart,
       serviceDomain: row.service.domain,
+    };
+  }
+
+  /**
+   * Ngữ cảnh cho chat khách–thợ (HC-45). Chỉ đọc, không khóa, không cần transaction.
+   * Không có booking -> null (không ném 404): support tự trả 404 "không tìm thấy cuộc trò chuyện" cho mọi
+   * trường hợp không được xem, để người ngoài không phân biệt được booking có tồn tại hay không.
+   */
+  async getChatContext(bookingId: string, tx?: DbClient): Promise<BookingChatContext | null> {
+    const row = await this.bookings.findChatContext(bookingId, tx);
+    if (!row) return null;
+
+    return {
+      customerId: row.customerId,
+      technicianId: row.technicianId,
+      status: row.status,
+      // Như technician.service (TEC-4): thiếu dòng lịch sử thì null, phía gọi coi là đã hết hạn (an toàn theo hướng đóng).
+      endedAt: row.statusHistory[0]?.createdAt ?? null,
     };
   }
 }

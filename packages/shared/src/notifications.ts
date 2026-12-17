@@ -1,0 +1,81 @@
+import { z } from 'zod';
+import type { BookingStatus } from './enums';
+
+/**
+ * Notifications contract (owner: package 3). Server: backend/src/modules/notifications.
+ * Spec: docs/specs/notifications.md. Every endpoint only touches the caller's own data.
+ * New notifications are also pushed over Socket.IO as `notification.created` (`NotificationView`).
+ */
+export const NotificationTemplate = {
+  ACCOUNT_WELCOME: 'account.welcome',
+  BOOKING_STATUS_CHANGED: 'booking.status_changed',
+  BOOKING_VISIT_REMINDER: 'booking.visit_reminder',
+  BOOKING_QUOTE_PROPOSED: 'booking.quote_proposed',
+  DEVICE_MAINTENANCE_DUE: 'device.maintenance_due',
+} as const;
+export type NotificationTemplate = (typeof NotificationTemplate)[keyof typeof NotificationTemplate];
+
+export type NotificationAudience = 'CUSTOMER' | 'TECHNICIAN';
+
+/**
+ * What each template needs. The same object reaches clients as `data`, to navigate on tap.
+ * Booking templates carry only `bookingId`: `booking.status_changed` has no booking code and
+ * `notifications` may not read the booking tables, so the text names no booking.
+ */
+export type NotificationData = {
+  'account.welcome': { fullName: string };
+  'booking.status_changed': {
+    bookingId: string;
+    status: BookingStatus;
+    audience: NotificationAudience;
+  };
+  'booking.visit_reminder': { bookingId: string; scheduledAt: string };
+  'booking.quote_proposed': { bookingId: string };
+  'device.maintenance_due': { deviceId: string; deviceName: string };
+};
+
+export interface NotificationView {
+  id: string;
+  type: NotificationTemplate;
+  title: string;
+  body: string;
+  data: Record<string, unknown> | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationPage {
+  items: NotificationView[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+export interface UnreadCount {
+  count: number;
+}
+
+export const listNotificationsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .strict();
+export type ListNotificationsQuery = z.infer<typeof listNotificationsQuerySchema>;
+
+/** The three switches in the profile screen. Switching one off never hides the in-app entry. */
+export const notificationPreferencesSchema = z
+  .object({
+    /** "Nhắc lịch trước khi kỹ thuật viên đến" */
+    visitReminder: z.boolean(),
+    /** "Báo giá sau khi kiểm tra" */
+    quote: z.boolean(),
+    /** "Cảnh báo đến hạn bảo trì vật dụng" */
+    maintenanceDue: z.boolean(),
+  })
+  .strict();
+export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
+
+/** Expo push token of the device holding the current login session */
+export const pushTokenSchema = z.object({ token: z.string().trim().min(1).max(255) }).strict();
+export type PushTokenInput = z.infer<typeof pushTokenSchema>;

@@ -50,6 +50,7 @@ enum PaymentMethod {
 }
 
 model Booking {
+ repairQuotes RepairQuote[]
   id                    String               @id @default(uuid(7)) @db.Uuid
   code                  String               @unique
   customerId            String               @map("customer_id") @db.Uuid
@@ -97,6 +98,8 @@ model Booking {
   @@index([customerId, createdAt(sort: Desc)])
   @@index([technicianId, scheduledStart])
   @@index([status])
+  /// HC-43: gom nhu cầu đã hoàn tất theo ô lưới quanh khách (status + thời gian + toạ độ).
+  @@index([status, scheduledStart, lat, lng], map: "bookings_area_demand_idx")
   @@map("bookings")
 }
 
@@ -114,21 +117,24 @@ model BookingAddOn {
 }
 
 model BookingStatusHistory {
-  id        String            @id @default(uuid(7)) @db.Uuid
-  bookingId String            @map("booking_id") @db.Uuid
-  from      BookingStatus?
-  to        BookingStatus
-  actorId   String?           @map("actor_id") @db.Uuid
+  id                      String            @id @default(uuid(7)) @db.Uuid
+  bookingId               String            @map("booking_id") @db.Uuid
+  from                    BookingStatus?
+  to                      BookingStatus
+  actorId                 String?           @map("actor_id") @db.Uuid
   // Kiểu enum BookingActorKind riêng (trước dùng UserRole, không có SYSTEM nên không ghi được hệ thống).
-  actorRole BookingActorKind? @map("actor_role")
+  actorRole               BookingActorKind? @map("actor_role")
   // Cột mới: payload sự kiện + cờ như manualArrival, để tra cứu/tranh chấp sau này.
-  metadata  Json?
-  reason    String?
-  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  metadata                Json?
+  reason                  String?
+  createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  manualArrivalApprovedAt DateTime?         @map("manual_arrival_approved_at") @db.Timestamptz(3)
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
   @@index([bookingId, createdAt])
+  @@index([actorId, actorRole, to, createdAt], map: "booking_history_actor_arrival_idx")
+  @@index([actorRole, to, manualArrivalApprovedAt, createdAt], map: "booking_history_arrival_review_idx")
   @@map("booking_status_history")
 }
 
@@ -155,4 +161,19 @@ model DispatchOffer {
   @@index([technicianId, status])
   @@index([bookingId])
   @@map("dispatch_offers")
+}
+
+model RepairQuote {
+ id String @id @default(uuid(7)) @db.Uuid
+ bookingId String @map("booking_id") @db.Uuid
+ booking Booking @relation(fields:[bookingId], references:[id], onDelete:Cascade)
+ lines Json
+ note String
+ photos String[]
+ amount Int
+ total Int
+ approved Boolean?
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+ @@index([bookingId,createdAt])
+ @@map("repair_quotes")
 }

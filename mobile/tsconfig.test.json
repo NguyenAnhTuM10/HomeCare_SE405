@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "customConditions": [],
+    "paths": {
+      "@/*": ["./src/*"],
+      "react-native": ["./node_modules/react-native/types_generated/index.d.ts"]
+    }
+  }
+}

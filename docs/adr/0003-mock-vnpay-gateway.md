@@ -14,8 +14,8 @@
   - Trang sandbox cho chọn: thành công / thất bại / hủy / "IPN gửi 2 lần" / "IPN trễ 30 s".
   - Sandbox gọi **IPN server-to-server** về API; chỉ IPN được đổi trạng thái payment. `returnUrl` chỉ để hiển thị.
 - Trong API, interface `PaymentProvider` (`createPaymentUrl`, `verifyCallback`, `refund`) có hai implementation: `MockVnpayProvider` và `VnpayProvider` (sandbox thật), chọn bằng biến môi trường.
-- IPN: verify chữ ký → ghi `payment_events` (kể cả khi sai) → khóa dòng payment (`FOR UPDATE`) → nếu đã ở trạng thái cuối thì trả `RspCode=02` (idempotent) → kiểm tra số tiền → cập nhật + outbox `payments.payment_succeeded` trong một transaction.
-- Job BullMQ hủy payment `PENDING` quá 15 phút → booking `EXPIRED`.
+- IPN xác minh chữ ký, ghi `payment_events` kể cả khi xác thực thất bại và khóa dòng liên quan. Theo [hợp đồng HC-36](../specs/payments.md), merchant kiểm tra số tiền trước khi trả `RspCode=02` cho lượt đã kết thúc. IPN thành công cập nhật payment và ghi outbox `payment.succeeded` trong cùng transaction.
+- Theo ADR-0009, job BullMQ chuyển payment `PENDING` đã tới hạn 15 phút sang `EXPIRED`. Booking tiếp tục ở `WORK_DONE` để khách thanh toán lại.
 
 ## Hệ quả
 

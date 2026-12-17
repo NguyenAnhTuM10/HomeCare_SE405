@@ -124,18 +124,26 @@ Tách worker giúp request của người dùng không bị chậm bởi job n�
 flowchart LR
   identity[identity\ngói 4]
   profile[profile\ngói 4]
+  recommendation[recommendation\ngói 4]
   catalog[catalog\ngói 1]
   booking[booking\ngói 1]
   dispatch[dispatch\ngói 2]
   payments[payments\ngói 1]
+  debts[customer-debts\ngói 1]
   technician[technician\ngói 2]
   tracking[tracking\ngói 2]
   notifications[notifications\ngói 3]
 
+  recommendation -->|thiết bị, nhắc| profile
+  recommendation -->|lịch sử, nhu cầu khu vực| booking
+  recommendation -->|dịch vụ| catalog
+  recommendation -->|thợ gần| technician
   booking -->|tính giá| catalog
   booking -->|gán KTV| dispatch
   dispatch -->|lịch, kỹ năng| technician
-  payments -. payment.succeeded .-> booking
+  payments -->|khóa lịch, hoàn tất| booking
+  booking -->|kiểm nợ, ghi phí hủy| debts
+  payments -->|thu và tất toán nợ| debts
   booking -. booking.status_changed .-> notifications
   booking -. booking.status_changed .-> tracking
   dispatch -. dispatch.offer_created .-> notifications
@@ -331,7 +339,7 @@ flowchart LR
 ```
 
 - Nhánh: `dev` là nơi tích hợp và chạy staging; `main` chỉ nhận release PR từ `dev` hoặc `hotfix/*` (CI chặn các trường hợp khác). Chi tiết: [ADR-0007](../adr/0007-branching-strategy.md).
-- Môi trường: `local` (pnpm dev + infra) → `stack` (docker compose giống production trên 1 máy) → `staging` (nhánh `dev`, tự deploy) → `production` (nhánh `main`, CD qua SSH, có duyệt tay). Mỗi môi trường có server và secret riêng.
+- Môi trường: `local` (pnpm dev + infra) → `stack` (docker compose giống production trên 1 máy) → `staging` (nhánh `dev`, tự deploy) → `production` (nhánh `main`, CD qua SSH, có duyệt tay). Mỗi môi trường có server và secret riêng. Trên staging và production, Caddy kết thúc TLS và chuyển yêu cầu qua Unix socket tới Nginx. Xem [hướng dẫn deploy](../deploy.md).
 - **Migration an toàn khi rolling update:** vì phiên bản cũ vẫn chạy trong lúc deploy, migration phải tương thích ngược (thêm cột trước, đổi code, xóa cột ở release sau).
 - Secrets chỉ nằm trong GitHub Environments; app từ chối khởi động nếu dùng secret dev ở production.
 
