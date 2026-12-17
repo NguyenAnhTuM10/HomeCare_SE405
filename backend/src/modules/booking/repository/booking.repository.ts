@@ -342,6 +342,27 @@ export class BookingRepository {
     });
   }
 
+  // HC-63 (gói 3): support cần biết lịch của ai, nhóm dịch vụ nào và lúc nào chuyển sang COMPLETED để xét cửa sổ khiếu nại
+  // (24 giờ, hoặc 7 ngày bảo hành sửa chữa). Mốc lấy từ lịch sử chuyển trạng thái, lần COMPLETED gần nhất.
+  findDisputeContext(id: string, tx?: DbClient) {
+    return (tx ?? this.prisma).booking.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        customerId: true,
+        technicianId: true,
+        status: true,
+        service: { select: { domain: true } },
+        statusHistory: {
+          where: { to: 'COMPLETED' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
+    });
+  }
+
   // Như findById nhưng ném lỗi nếu không có; dùng sau khi đã chắc chắn tồn tại (đọc lại bản mới sau khi update).
   getById(id: string, tx?: DbClient): Promise<Booking> {
     return (tx ?? this.prisma).booking.findUniqueOrThrow({ where: { id } });

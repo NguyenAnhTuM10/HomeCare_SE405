@@ -1,0 +1,54 @@
+/**
+ * Layer controller (HC-63): API khiếu nại của khách. Xin URL ảnh, mở khiếu nại, xem danh sách và chi tiết của chính mình.
+ * Chủ sở hữu luôn lấy từ JWT (@CurrentUser), client không gửi customerId. Sai chủ trả 404 ở service.
+ */
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import type { Dispute, DisputeList, DisputePhotoUpload } from '@homecare/shared';
+import { Authenticated } from '../../../common/http/authenticated.decorator';
+import { Idempotent } from '../../../common/http/idempotency';
+import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
+import { CreateDisputeDto, DisputeListQueryDto } from '../dto/dispute.dto';
+import { DisputeService } from '../service/dispute.service';
+
+@ApiTags('disputes')
+@ApiBearerAuth()
+@Controller('disputes')
+export class DisputeController {
+  constructor(private readonly disputes: DisputeService) {}
+
+  @Post('photos')
+  @Roles('CUSTOMER')
+  createPhotoUpload(@CurrentUser() user: AuthenticatedUser): Promise<DisputePhotoUpload> {
+    return this.disputes.createPhotoUpload(user.id);
+  }
+
+  // Mọi vai trò đều vào được route để service trả 404 (không phải 403) cho người không sở hữu lịch,
+  // nên thợ hay khách khác không phân biệt được "lịch không tồn tại" với "lịch của người khác".
+  @Post()
+  @Authenticated()
+  @Idempotent('dispute:create')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  open(@CurrentUser() user: AuthenticatedUser, @Body() body: CreateDisputeDto): Promise<Dispute> {
+    return this.disputes.open(user.id, body);
+  }
+
+  // Khai báo trước `:id` để "me" không bị hiểu là id.
+  @Get('me')
+  @Roles('CUSTOMER')
+  listMine(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: DisputeListQueryDto,
+  ): Promise<DisputeList> {
+    return this.disputes.listMine(user.id, query);
+  }
+
+  @Get(':id')
+  @Authenticated()
+  get(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<Dispute> {
+    return this.disputes.getMine(user.id, id);
+  }
+}
