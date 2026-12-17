@@ -40,6 +40,8 @@ function RootNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
+      {/* HC-89: deep link `homecare://reset-password?token=...` mở màn đặt lại, kể cả khi chưa đăng nhập. */}
+      <Stack.Screen name="reset-password" />
       <Stack.Protected guard={status === 'authenticated'}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
