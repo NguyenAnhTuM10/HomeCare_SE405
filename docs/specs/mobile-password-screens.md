@@ -18,12 +18,12 @@
 
 ## 2. Giao diện (theo prototype `legacy/web/src/features/auth/pages/ForgotPasswordPage.tsx`)
 
-| Màn                | Nội dung chính                                                                                                 |
-| ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Quên mật khẩu      | Khối "Khôi phục tài khoản của bạn", 3 dòng tính năng; form "Quên mật khẩu" / "Nhập email để nhận hướng dẫn đặt lại mật khẩu"; label Email + icon Mail; nút "Gửi liên kết" + icon Send; "Quay lại đăng nhập" |
-| Đã gửi email       | "Kiểm tra email của bạn", email đã nhập, nhắc liên kết dùng một lần/30 phút, nút "Quay lại đăng nhập"           |
-| Đặt lại mật khẩu   | Header "Đặt lại mật khẩu"; form Mật khẩu mới + Nhập lại; hiện/ẩn mật khẩu; lỗi liên kết hết hạn có nút quay lại |
-| Đổi mật khẩu       | Thẻ trong Hồ sơ có nút "Đổi mật khẩu"; mở form Mật khẩu hiện tại / Mật khẩu mới / Nhập lại; Hủy / Lưu mật khẩu mới |
+| Màn              | Nội dung chính                                                                                                                                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quên mật khẩu    | Khối "Khôi phục tài khoản của bạn", 3 dòng tính năng; form "Quên mật khẩu" / "Nhập email để nhận hướng dẫn đặt lại mật khẩu"; label Email + icon Mail; nút "Gửi liên kết" + icon Send; "Quay lại đăng nhập" |
+| Đã gửi email     | "Kiểm tra email của bạn", email đã nhập, nhắc liên kết dùng một lần/30 phút, nút "Quay lại đăng nhập"                                                                                                       |
+| Đặt lại mật khẩu | Header "Đặt lại mật khẩu"; form Mật khẩu mới + Nhập lại; hiện/ẩn mật khẩu; lỗi liên kết hết hạn có nút quay lại                                                                                             |
+| Đổi mật khẩu     | Thẻ trong Hồ sơ có nút "Đổi mật khẩu"; mở form Mật khẩu hiện tại / Mật khẩu mới / Nhập lại; Hủy / Lưu mật khẩu mới                                                                                          |
 
 Trên điện thoại giữ màu, chữ, icon của prototype (xanh `blue-600`, chữ `slate`, nút bo tròn `rounded-2xl`); panel
 giới thiệu đổi thành dải màu xanh ở đầu màn để vừa khung điện thoại (giống cách màn đăng nhập đã làm).

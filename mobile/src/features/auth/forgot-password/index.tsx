@@ -114,7 +114,10 @@ export default function ForgotPasswordScreen() {
                 </View>
 
                 {!!error && (
-                  <Text accessibilityRole="alert" className="mt-3 text-sm font-semibold text-rose-600">
+                  <Text
+                    accessibilityRole="alert"
+                    className="mt-3 text-sm font-semibold text-rose-600"
+                  >
                     {error}
                   </Text>
                 )}

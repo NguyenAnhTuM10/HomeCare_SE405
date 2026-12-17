@@ -143,7 +143,11 @@ export default function ResetPasswordScreen() {
                     onPress={() => setShow((value) => !value)}
                     hitSlop={8}
                   >
-                    {show ? <EyeOff size={18} color="#94a3b8" /> : <Eye size={18} color="#94a3b8" />}
+                    {show ? (
+                      <EyeOff size={18} color="#94a3b8" />
+                    ) : (
+                      <Eye size={18} color="#94a3b8" />
+                    )}
                   </Pressable>
                 </View>
 
@@ -165,7 +169,10 @@ export default function ResetPasswordScreen() {
                 </View>
 
                 {!!error && (
-                  <Text accessibilityRole="alert" className="mt-3 text-sm font-semibold text-rose-600">
+                  <Text
+                    accessibilityRole="alert"
+                    className="mt-3 text-sm font-semibold text-rose-600"
+                  >
                     {error}
                   </Text>
                 )}
