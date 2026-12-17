@@ -1,7 +1,7 @@
 # Spec: Profile — hồ sơ, địa chỉ có toạ độ và phương thức thanh toán
 
 - Module: profile · Người phụ trách: TV1 · Trạng thái: **Đã xong API** (HC-21, 2026-12-10)
-- Liên quan: HC-33 (port `OwnedAddressPort`), HC-32 (màn hồ sơ/địa chỉ trên app), HC-23 (thiết bị)
+- Liên quan: HC-33 (port `OwnedAddressPort`), HC-32 (màn hồ sơ/địa chỉ trên app), [HC-23 thiết bị & nhắc bảo trì](devices.md)
 - Code: `backend/src/modules/profile`, `backend/src/modules/identity/account.service.ts`,
   `packages/shared/src/profile.ts`, `backend/prisma/schema/profile.prisma`,
   `docs/specs/booking.md` (mục 5.1 địa chỉ)
@@ -21,10 +21,10 @@ Thành công đo được: e2e có ca hai khách không thấy địa chỉ/phư
 
 ## 2. Phạm vi
 
-|                   |                                                                                                                                                                   |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Trong phạm vi** | `GET/PUT /profile`, `GET /profile-options`, `GET /payment-methods`, CRUD `/addresses`, port địa chỉ cho booking                                                   |
-| **Ngoài phạm vi** | Màn hồ sơ/địa chỉ trên app (HC-32), thiết bị & nhắc bảo trì (HC-23), lưu tùy chọn thông báo (HC-44/notifications), upload ảnh đại diện, đổi email/SĐT có xác minh |
+|                   |                                                                                                                                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Trong phạm vi** | `GET/PUT /profile`, `GET /profile-options`, `GET /payment-methods`, CRUD `/addresses`, port địa chỉ cho booking                                                                                          |
+| **Ngoài phạm vi** | Màn hồ sơ/địa chỉ trên app (HC-32), lưu tùy chọn thông báo (HC-44/notifications), upload ảnh đại diện, đổi email/SĐT có xác minh. Thiết bị & nhắc bảo trì đã tách sang [spec riêng](devices.md) (HC-23). |
 
 ## 3. Luồng người dùng
 

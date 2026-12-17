@@ -2,8 +2,8 @@
  * Cấu hình module booking (HC-18, HC-33): nối route, service, repository và port địa chỉ.
  * Import CatalogModule để dùng Facade theo CLAUDE.md quy tắc 1, giữ repository và lệnh tạo booking nội bộ.
  */
+import { forwardRef, Module } from '@nestjs/common';
 import { StorageModule } from '../../infra/storage';
-import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog';
 import { UserDirectoryModule } from '../identity';
 import { ProfileModule } from '../profile';
@@ -20,7 +20,13 @@ import { BookingRepository } from './repository/booking.repository';
 @Module({
   // HC-106: chỉ import customer-debts (kiểm nợ, ghi phí hủy). Không import payments: payments đã
   // import booking, thêm chiều ngược sẽ thành vòng.
-  imports: [StorageModule, CatalogModule, ProfileModule, UserDirectoryModule, CustomerDebtsModule],
+  imports: [
+    StorageModule,
+    CatalogModule,
+    forwardRef(() => ProfileModule),
+    UserDirectoryModule,
+    CustomerDebtsModule,
+  ],
   controllers: [BookingController, AdminManualArrivalController],
   providers: [
     RepairQuoteService,

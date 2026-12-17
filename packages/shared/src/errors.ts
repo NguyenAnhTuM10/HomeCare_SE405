@@ -43,6 +43,9 @@ export const ErrorCode = {
   TECHNICIAN_REPORT_ALREADY_EXISTS: 'TECHNICIAN_REPORT_ALREADY_EXISTS',
 
   CHAT_READ_ONLY: 'CHAT_READ_ONLY',
+  // HC-23: trạng thái nhắc việc không hợp lệ (DONE là trạng thái cuối) hoặc thiếu mã lịch hẹn.
+  PROFILE_REMINDER_STATUS_INVALID: 'PROFILE_REMINDER_STATUS_INVALID',
+  PROFILE_REMINDER_BOOKING_REQUIRED: 'PROFILE_REMINDER_BOOKING_REQUIRED',
   // HC-53: trợ lý AI chưa có khóa (503), hoặc model lỗi, quá tải, hết quota (503); app báo "trợ lý đang bận".
   ASSISTANT_NOT_CONFIGURED: 'ASSISTANT_NOT_CONFIGURED',
   ASSISTANT_UNAVAILABLE: 'ASSISTANT_UNAVAILABLE',
