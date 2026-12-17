@@ -60,6 +60,22 @@ export class BookingRepository {
   }
 
   constructor(private readonly prisma: PrismaService) {}
+  findTracking(id: string, customerId: string) {
+    return this.prisma.booking.findFirst({
+      where: { id, customerId },
+      select: {
+        code: true,
+        status: true,
+        technicianId: true,
+        lat: true,
+        lng: true,
+        statusHistory: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { to: true, createdAt: true },
+        },
+      },
+    });
+  }
 
   technicianOverview(technicianId: string, gte: Date, lt: Date) {
     const active = { technicianId, status: { in: [...TECHNICIAN_OCCUPYING_BOOKING_STATUSES] } };
