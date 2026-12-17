@@ -45,5 +45,9 @@ giới thiệu đổi thành dải màu xanh ở đầu màn để vừa khung �
 - Mobile: `pnpm --filter @homecare/mobile typecheck` và `lint` xanh.
 - Backend: typecheck xanh; các ca `forgot-password/reset-password/change-password` của HC-22 vẫn giữ nguyên
   (`backend/test/auth.e2e-spec.ts`, `password-reset-mail.e2e-spec.ts`).
-- Kiểm tra trên máy thật (cần API + Mailpit + Expo dev build): bấm liên kết trong Mailpit mở đúng màn đặt lại; đặt lại
-  xong các phiên cũ bị đăng xuất; đổi mật khẩu trong Hồ sơ thành công và thiết bị khác bị đăng xuất.
+- Đã chạy trên Expo web (khung điện thoại 390×844, API + Mailpit thật): gửi email từ màn Quên mật khẩu → Mailpit có
+  link `homecare://reset-password?token=...` → mở đúng màn Đặt lại → đặt lại xong gọi API bằng token cũ trả 401 →
+  đăng nhập bằng mật khẩu mới → đổi mật khẩu trong Hồ sơ và đăng nhập lại bằng mật khẩu cũ (200), mật khẩu tạm bị từ
+  chối (401). Ảnh: `docs/screenshots/hc89-*.png`.
+- Chưa kiểm tra được trên điện thoại thật/emulator (môi trường không có thiết bị): cần bấm link `homecare://` trong
+  Mailpit trên máy thật để xác nhận app mở màn đặt lại ngoài màn hình khóa.
