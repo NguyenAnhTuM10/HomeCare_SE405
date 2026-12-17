@@ -132,6 +132,13 @@ export const dispatchOfferCreatedSchema = dispatchDecisionSchema
   })
   .strict();
 
+export const declineOfferSchema = z.object({ offerExpiresAt: z.iso.datetime() }).strict();
+export const dispatchJobSchema = z.discriminatedUnion('kind', [
+  dispatchOfferCreatedSchema.extend({ kind: z.literal('expire') }).strict(),
+  dispatchDecisionSchema.extend({ kind: z.literal('cutoff') }).strict(),
+  dispatchDecisionSchema.extend({ kind: z.literal('redispatch'), droppedBy: z.uuid() }).strict(),
+]);
+
 export const bookingStatusChangedSchema = z
   .object({
     bookingId: z.uuid(),

@@ -11,4 +11,8 @@ export {
 // HC-105: payments dùng kiểu snapshot của ngữ cảnh đã khóa, không truy cập repository booking.
 export type { BookingCashPaymentContext } from './repository/booking.repository';
 export type { ActorKind, TransitionActor, TransitionContext } from './domain/booking.state';
-export { lockDispatchBooking, dispatchHistory } from './repository/dispatch-query';
+export {
+  lockDispatchBooking,
+  dispatchHistory,
+  dispatchDropHistory,
+} from './repository/dispatch-query';

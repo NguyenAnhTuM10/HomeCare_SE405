@@ -20,6 +20,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChatButton } from '@/features/chat/chat-button';
 import { ApiError, api } from '@/lib/api-client';
+import { OfferActions } from './offer-actions';
 import { JobSummary } from './job-summary';
 
 const nextSteps = {
@@ -95,24 +96,35 @@ function JobDetail({ bookingId }: { bookingId: string }) {
     else router.replace('/technician/jobs');
   }
 
-  async function transition(input: TechnicianJobTransition) {
+  async function transition(input: TechnicianJobTransition | 'decline') {
     if (requestInProgress.current) return;
     if (job?.offerExpiresAt && Date.parse(job.offerExpiresAt) <= Date.now()) {
       setError('Đã hết hạn nhận việc.');
       return;
     }
-    const parsed = technicianJobTransitionSchema.safeParse(input);
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Thao tác không hợp lệ.');
-      return;
-    }
-
     requestInProgress.current = true;
     const version = readVersion.current;
     setSaving(true);
     setError('');
     setNotice('');
     try {
+      if (input === 'decline') {
+        if (!job?.offerExpiresAt) return;
+        await api(path + '/decline', {
+          method: 'PUT',
+          body: { offerExpiresAt: job.offerExpiresAt },
+        });
+        if (!focused.current || version !== readVersion.current) return;
+        setJob(null);
+        setNotice('Đã từ chối công việc.');
+        backToJobs();
+        return;
+      }
+      const parsed = technicianJobTransitionSchema.safeParse(input);
+      if (!parsed.success) {
+        setError(parsed.error.issues[0]?.message ?? 'Thao tác không hợp lệ.');
+        return;
+      }
       const response = technicianJobActionResponseSchema.parse(
         await api<unknown>(`${path}/status`, { method: 'PUT', body: parsed.data }),
       );
@@ -199,12 +211,18 @@ function JobDetail({ bookingId }: { bookingId: string }) {
           ) : null}
           {expired ? <Text className="text-sm text-amber-700">Đã hết hạn nhận việc.</Text> : null}
 
-          {next && !expired && !returning ? (
+          {job?.status === 'OFFERED' && !expired ? (
+            <OfferActions
+              saving={saving}
+              accept={() => void transition({ to: 'ASSIGNED' })}
+              decline={() => void transition('decline')}
+            />
+          ) : next && !expired && !returning ? (
             <Pressable
               accessibilityRole="button"
               disabled={saving}
               onPress={() => void transition({ to: next.to })}
-              className={`min-h-11 flex-row items-center justify-center gap-2 rounded-xl px-3 disabled:opacity-50 ${job.status === 'OFFERED' ? 'bg-emerald-600' : 'bg-sky-600'}`}
+              className="min-h-11 flex-row items-center justify-center gap-2 rounded-xl px-3 disabled:opacity-50 bg-sky-600"
             >
               <CheckCircle2 size={16} color="white" />
               <Text className="font-bold text-white">{next.label}</Text>
