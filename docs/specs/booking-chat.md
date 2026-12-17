@@ -1,7 +1,7 @@
 # Spec: Chat khách–thợ theo booking, ẩn số điện thoại (HC-45)
 
 - Module: support · Người phụ trách: Gói 3 · Trạng thái: **Đã duyệt** (05/12/2026, người làm gói 3), đã triển khai
-- Liên quan: HC-45; chặn HC-94 (màn chat trên app); sau HC-24 (đã merge). [realtime.md](realtime.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.4 và bảng TEC-4, [rà soát 23/11](../review/2026-11-23-ra-soat-nghiep-vu.md) TEC-3, TEC-4
+- Liên quan: HC-45; màn chat trên app: HC-94 ([mobile-booking-chat.md](mobile-booking-chat.md)); sau HC-24 (đã merge). [realtime.md](realtime.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.4 và bảng TEC-4, [rà soát 23/11](../review/2026-11-23-ra-soat-nghiep-vu.md) TEC-3, TEC-4
 - Code: `backend/src/modules/support` (chia layer theo [module-layout.md](../architecture/module-layout.md)), `BookingQueryService.getChatContext` trong `backend/src/modules/booking`, `packages/shared/src/chat.ts`
 
 ## 1. Mục tiêu
@@ -254,7 +254,7 @@ Người làm gói 3 duyệt spec ngày 05/12/2026 và chọn làm theo mọi đ
 | 6   | Có lưu nội dung gốc để xử khiếu nại?                                                                                                          | Không lưu                                                                                                                 | Lead         |
 | 7   | Có cần endpoint admin xem số lần vi phạm?                                                                                                     | Để sau, làm cùng màn admin cần nó                                                                                         | Bạn          |
 | 8   | Push khi có tin mới? Không có thì người nhận chỉ biết khi mở app                                                                              | Ticket riêng, sau khi HC-44 PR 2 xong                                                                                     | Lead         |
-| 9   | App gửi lại khi mạng yếu có thể tạo tin trùng. Thêm `clientMessageId` chống trùng?                                                            | Chưa thêm; xét lại khi làm HC-94                                                                                          | Bạn          |
+| 9   | App gửi lại khi mạng yếu có thể tạo tin trùng. Thêm `clientMessageId` chống trùng?                                                            | Chưa thêm; HC-94 khóa nút gửi khi chờ, tải lại danh sách khi lỗi mạng (mobile-booking-chat.md)                            | Bạn          |
 | 10  | `maxHttpBufferSize` bao nhiêu?                                                                                                                | 16 KB: tin nhắn đi qua REST, client chỉ gửi sự kiện nhỏ qua socket                                                        | Gói 3        |
 | 11  | DoD audit/outbox và ảnh so sánh màn hình có áp dụng?                                                                                          | Không: không đổi trạng thái, không có màn hình                                                                            | Lead         |
 

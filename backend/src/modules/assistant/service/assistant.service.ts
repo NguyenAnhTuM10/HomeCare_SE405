@@ -8,11 +8,12 @@ import {
   type SendAssistantMessageResponse,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
+import { PrismaService } from '../../../common/prisma/prisma.service';
 import type { AiContent } from '../client/ai-provider.port';
 import { buildHistory, HISTORY_MESSAGE_LIMIT } from '../domain/history';
 import { toConversationView, toMessageView } from '../mapper/assistant.mapper';
 import { AssistantRepository } from '../repository/assistant.repository';
-import { AgentRunner } from './agent.runner';
+import { AgentRunner, type AgentProgress } from './agent.runner';
 import { AssistantLimiter } from './assistant-limiter.service';
 
 /**
@@ -22,6 +23,7 @@ import { AssistantLimiter } from './assistant-limiter.service';
 @Injectable()
 export class AssistantService {
   constructor(
+    private readonly prisma: PrismaService,
     private readonly repo: AssistantRepository,
     private readonly agent: AgentRunner,
     private readonly limiter: AssistantLimiter,
@@ -61,8 +63,10 @@ export class AssistantService {
   }
 
   /**
-   * One customer message and the assistant's answer. The customer's daily allowance is taken first and given back
-   * if the turn fails, and nothing is stored for a failed turn, so a retry starts from the same conversation.
+   * One customer message and the assistant's answer. Nothing is stored for a failed turn, so a retry starts from
+   * the same conversation. The daily allowance is taken first and given back only when the model never answered
+   * (no key, provider down, minute ceiling used up): a turn the model did answer used the quota, so a prompt that
+   * keeps getting blocked or keeps the agent calling tools still counts.
    */
   async sendMessage(
     userId: string,
@@ -71,6 +75,7 @@ export class AssistantService {
   ): Promise<SendAssistantMessageResponse> {
     await this.requireOwned(userId, conversationId);
     const slot = await this.limiter.takeMessage(userId);
+    const progress: AgentProgress = { modelAnswered: false };
 
     try {
       const userAt = new Date();
@@ -87,22 +92,33 @@ export class AssistantService {
         })),
       );
 
-      const result = await this.agent.run({ userId, conversationId, history, text });
+      const result = await this.agent.run({ userId, conversationId, history, text }, progress);
 
       // The reply is stamped after the message so the (createdAt, id) order always reads message, then reply
       const replyAt = new Date(Math.max(Date.now(), userAt.getTime() + 1));
-      const saved = await this.repo.saveTurn({
-        conversationId,
-        userText: text,
-        userAt,
-        replyText: result.text,
-        replyCards: result.cards,
-        replySteps: result.steps,
-        replyAt,
+      // A turn is stored whole or not at all: the customer's message, the reply and the conversation's last activity
+      const saved = await this.prisma.$transaction(async (tx) => {
+        const user = await this.repo.createMessage(
+          { conversationId, role: 'USER', text, createdAt: userAt },
+          tx,
+        );
+        const reply = await this.repo.createMessage(
+          {
+            conversationId,
+            role: 'ASSISTANT',
+            text: result.text,
+            cards: result.cards,
+            steps: result.steps,
+            createdAt: replyAt,
+          },
+          tx,
+        );
+        await this.repo.touchConversation(conversationId, replyAt, tx);
+        return { user, reply };
       });
       return { userMessage: toMessageView(saved.user), reply: toMessageView(saved.reply) };
     } catch (error) {
-      await this.limiter.refundMessage(slot);
+      if (!progress.modelAnswered) await this.limiter.refundMessage(slot);
       throw error;
     }
   }

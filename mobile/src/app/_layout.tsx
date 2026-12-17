@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { SplashScreen } from '@/components/SplashScreen';
+import { useRealtimeConnection } from '@/lib/realtime';
 
 export default function RootLayout() {
   return (
@@ -20,11 +21,13 @@ export default function RootLayout() {
  */
 function RootNavigator() {
   const { status } = useAuth();
+  useRealtimeConnection(status === 'authenticated');
 
   if (status === 'loading') return <SplashScreen />;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
       <Stack.Protected guard={status === 'authenticated'}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>

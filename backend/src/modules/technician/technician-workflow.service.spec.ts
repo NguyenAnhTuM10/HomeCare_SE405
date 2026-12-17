@@ -1,3 +1,4 @@
+import type { TrackingService } from '../tracking';
 import { Prisma } from '../../generated/prisma/client';
 import sharp from 'sharp';
 import { technicianJobReportRequestSchema, technicianJobTransitionSchema } from '@homecare/shared';
@@ -40,7 +41,9 @@ describe('TechnicianWorkflowService', () => {
   beforeEach(() => {
     tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ user_id: technicianId }]),
-      technicianProfile: { findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false }) },
+      technicianProfile: {
+        findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false, isOnline: true }),
+      },
       locationPing: { findFirst: jest.fn().mockResolvedValue(null) },
       dispatchOffer: {
         findFirst: jest.fn().mockResolvedValue({ id: 'offer-id' }),
@@ -82,6 +85,7 @@ describe('TechnicianWorkflowService', () => {
       transitions as unknown as BookingTransitionService,
       storage as unknown as StorageService,
       { latestTechnicianContact: jest.fn() } as unknown as ChatContactService,
+      { latest: tx.locationPing.findFirst } as unknown as TrackingService,
     );
   });
 
@@ -198,6 +202,14 @@ describe('TechnicianWorkflowService', () => {
     );
   });
 
+  it('rejects offline acceptance before reading the booking', async () => {
+    tx.technicianProfile.findUnique.mockResolvedValue({ isOnline: false });
+    await expect(
+      service.transition(technicianId, bookingId, { to: 'ASSIGNED' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(bookingQuery.getWorkflowContext).not.toHaveBeenCalled();
+  });
+
   it('locks the technician profile before accepting an offer to serialize against suspension events', async () => {
     transitions.transition.mockResolvedValue({ id: bookingId, status: 'ASSIGNED', version: 1 });
     await expect(service.transition(technicianId, bookingId, { to: 'ASSIGNED' })).resolves.toEqual({
@@ -221,7 +233,7 @@ describe('TechnicianWorkflowService', () => {
     );
   });
 
-  it('fails closed for repair work until HC-102 provides a quote decision', async () => {
+  it('leaves repair approval verification to the booking transition service', async () => {
     bookingQuery.getWorkflowContext.mockResolvedValue({
       bookingId,
       technicianId,
@@ -233,7 +245,7 @@ describe('TechnicianWorkflowService', () => {
       bookingId,
       'IN_PROGRESS',
       { kind: 'TECHNICIAN', id: technicianId },
-      { serviceDomain: 'REPAIR', quoteDecided: false },
+      { serviceDomain: 'REPAIR' },
       tx,
     );
   });

@@ -33,7 +33,7 @@ describe('Booking changes (HC-71)', () => {
         passwordHash: 'unused',
         role,
         ...(role === 'TECHNICIAN'
-          ? { technicianProfile: { create: { skills: ['CLEANING'] } } }
+          ? { technicianProfile: { create: { skills: ['CLEANING'], isOnline: true } } }
           : {}),
       },
     });
@@ -354,7 +354,7 @@ describe('Booking changes (HC-71)', () => {
     const technician = await actor('TECHNICIAN');
     const early = await booking('ASSIGNED', later(4), technician.id);
     const tooSoon = await booking('PENDING_DISPATCH', later(1));
-    const departed = await booking('EN_ROUTE', later(2.5), technician.id);
+    const departed = await booking('EN_ROUTE', later(2.25), technician.id);
     const move = (id: string, hours: number) =>
       post(reschedulePath(id), customerToken).send({ scheduledStart: later(hours).toISOString() });
 

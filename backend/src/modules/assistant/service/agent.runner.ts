@@ -15,7 +15,7 @@ import { AssistantToolRegistry } from '../tools/assistant-tool.registry';
 import { AssistantLimiter } from './assistant-limiter.service';
 
 /** Most calls to the model for one customer message (a tool round is one call) */
-export const MAX_ROUNDS = 4;
+export const MAX_ROUNDS = 5;
 /** The whole turn must end within this, so an HTTP request never hangs behind a slow model */
 export const TURN_DEADLINE_MS = 45_000;
 /** One call to the model must end within this (or the time left in the turn, whichever is shorter) */
@@ -30,6 +30,12 @@ export interface AgentInput {
   /** Earlier turns of the conversation, oldest first */
   history: AiContent[];
   text: string;
+}
+
+/** How far a turn got, filled in while it runs; the service reads it when the turn fails */
+export interface AgentProgress {
+  /** At least one call reached the model and came back, so the turn used the provider's quota */
+  modelAnswered: boolean;
 }
 
 export interface AgentResult {
@@ -55,7 +61,10 @@ export class AgentRunner {
     private readonly audit: AuditService,
   ) {}
 
-  async run(input: AgentInput): Promise<AgentResult> {
+  async run(
+    input: AgentInput,
+    progress: AgentProgress = { modelAnswered: false },
+  ): Promise<AgentResult> {
     const startedAt = Date.now();
     const system = buildSystemPrompt(new Date(startedAt));
     const declarations = this.tools.declarations();
@@ -77,6 +86,7 @@ export class AgentRunner {
         tools: declarations,
         timeoutMs: Math.min(CALL_TIMEOUT_MS, timeLeft),
       });
+      progress.modelAnswered = true;
       const modelContent: AiContent = { role: 'model', parts };
       contents.push(modelContent);
       steps.push(modelContent);
@@ -87,6 +97,7 @@ export class AgentRunner {
           .map((part) => (part.kind === 'text' ? part.text : ''))
           .join('')
           .trim();
+        // Nothing to show: a blocked prompt or an empty reply
         if (!text) throw assistantUnavailable();
         return { text, cards, steps };
       }

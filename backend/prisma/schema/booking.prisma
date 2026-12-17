@@ -50,6 +50,7 @@ enum PaymentMethod {
 }
 
 model Booking {
+ repairQuotes RepairQuote[]
   id                    String               @id @default(uuid(7)) @db.Uuid
   code                  String               @unique
   customerId            String               @map("customer_id") @db.Uuid
@@ -160,4 +161,19 @@ model DispatchOffer {
   @@index([technicianId, status])
   @@index([bookingId])
   @@map("dispatch_offers")
+}
+
+model RepairQuote {
+ id String @id @default(uuid(7)) @db.Uuid
+ bookingId String @map("booking_id") @db.Uuid
+ booking Booking @relation(fields:[bookingId], references:[id], onDelete:Cascade)
+ lines Json
+ note String
+ photos String[]
+ amount Int
+ total Int
+ approved Boolean?
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+ @@index([bookingId,createdAt])
+ @@map("repair_quotes")
 }

@@ -5,6 +5,12 @@ import { Platform } from 'react-native';
 /** First tab the customer sees. */
 export const unstable_settings = { anchor: 'home' };
 
+const fullScreenRoute = {
+  tabBarItemStyle: { display: 'none' },
+  tabBarButton: () => null,
+  tabBarStyle: { display: 'none' },
+} as const;
+
 /** Prototype customer navigation (sidebar) becomes the phone's bottom tab bar. */
 export default function CustomerLayout() {
   return (
@@ -59,7 +65,19 @@ export default function CustomerLayout() {
       {/* Reachable from the service cards later; no tab button of their own. */}
       <Tabs.Screen name="cleaning" options={{ href: null }} />
       <Tabs.Screen name="repair" options={{ href: null }} />
-      <Tabs.Screen name="tracking" options={{ tabBarButton: () => null }} />
+      <Tabs.Screen name="devices" options={{ href: null }} />
+      <Tabs.Screen
+        name="tracking"
+        options={{ tabBarItemStyle: { display: 'none' }, tabBarButton: () => null }}
+      />
+      {/*
+        Màn mở bằng điều hướng, không có nút trên thanh tab và ẩn thanh tab khi đang mở. Không dùng
+        `href: null`: từ expo-router 58 tab có `href: null` là tab ẩn, mở tới là bị chuyển về tab đầu.
+      */}
+      {/* HC-94: chat của một booking, mở từ màn chi tiết. */}
+      <Tabs.Screen name="chat/[bookingId]" options={fullScreenRoute} />
+      {/* HC-58: đặt lịch bằng chat với trợ lý, mở từ màn Đặt lịch. */}
+      <Tabs.Screen name="assistant" options={fullScreenRoute} />
     </Tabs>
   );
 }

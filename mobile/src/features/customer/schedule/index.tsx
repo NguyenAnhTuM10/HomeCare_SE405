@@ -1,3 +1,4 @@
+import { RepairQuotes } from './repair-quotes';
 import type {
   BookingDetail,
   BookingListItem,
@@ -34,6 +35,7 @@ import {
   getBookingDays,
   getBookingSlots,
 } from '@/features/customer/booking/booking-draft';
+import { ChatButton } from '@/features/chat/chat-button';
 import { ApiError } from '@/lib/api-client';
 import { isBookingId } from '@/features/customer/payment/payment-state';
 import {
@@ -438,8 +440,18 @@ export default function ScheduleScreen() {
                 {!!detail.note && <Text className="text-slate-600">Ghi chú: {detail.note}</Text>}
               </View>
             )}
+            {detail?.service.domain === 'REPAIR' &&
+              ['ARRIVED', 'IN_PROGRESS', 'WORK_DONE', 'COMPLETED'].includes(detail.status) && (
+                <RepairQuotes
+                  key={detail.id}
+                  id={detail.id}
+                  active={['ARRIVED', 'IN_PROGRESS'].includes(detail.status)}
+                  reload={reload}
+                />
+              )}
             {detail && actions && (
               <View className="gap-3">
+                <ChatButton key={`${detail.id}:${detail.status}`} bookingId={detail.id} />
                 {actions.tracking && (
                   <ActionButton
                     label="Theo dõi kỹ thuật viên"

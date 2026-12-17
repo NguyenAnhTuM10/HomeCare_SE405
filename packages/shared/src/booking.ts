@@ -117,6 +117,21 @@ export const bookingCreatedSchema = z
   .strict();
 export type BookingCreated = z.infer<typeof bookingCreatedSchema>;
 
+export const dispatchDecisionSchema = z
+  .object({
+    bookingId: z.uuid(),
+    version: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export const dispatchOfferCreatedSchema = dispatchDecisionSchema
+  .extend({
+    offerId: z.uuid(),
+    technicianId: z.uuid(),
+    expiresAt: z.iso.datetime(),
+  })
+  .strict();
+
 export const bookingStatusChangedSchema = z
   .object({
     bookingId: z.uuid(),

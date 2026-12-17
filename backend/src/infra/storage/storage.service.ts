@@ -1,4 +1,9 @@
-﻿import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+﻿import {
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { HttpStatus, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -47,6 +52,18 @@ export class StorageService implements OnModuleDestroy {
     }
   }
 
+  async read(key: string): Promise<Buffer> {
+    try {
+      const response = await this.client.send(
+        new GetObjectCommand({ Bucket: this.config.get('S3_BUCKET'), Key: key }),
+        { abortSignal: AbortSignal.timeout(STORAGE_TIMEOUT_MS) },
+      );
+      if (!response.Body) throw this.unavailable();
+      return Buffer.from(await response.Body.transformToByteArray());
+    } catch {
+      throw this.unavailable();
+    }
+  }
   async presignPut(key: string): Promise<string> {
     return getSignedUrl(
       this.client,

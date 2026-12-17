@@ -29,6 +29,8 @@ import {
 
 /** What another module needs to prepare a booking transition — nothing more (no address, no prices). */
 export interface BookingWorkflowContext {
+  lat: number;
+  lng: number;
   bookingId: string;
   status: BookingStatus;
   technicianId: string | null;
@@ -53,6 +55,28 @@ export interface BookingChatContext {
 
 @Injectable()
 export class BookingQueryService {
+  async technicianOverview(technicianId: string) {
+    // Vietnam local midnight, independent of the server timezone.
+    const day = 86400000;
+    const offset = 7 * 3600000;
+    const start = Math.floor((Date.now() + offset) / day) * day - offset;
+    const [assigned, completedJobs, rows] = await this.bookings.technicianOverview(
+      technicianId,
+      new Date(start),
+      new Date(start + day),
+    );
+    const services = await this.catalog.getServiceSummaries([
+      ...new Set(rows.map((row) => row.serviceId)),
+    ]);
+    const titles = new Map(services.map((s) => [s.id, s.title]));
+    const today = rows.map((row) => {
+      const serviceName = titles.get(row.serviceId);
+      if (!serviceName) throw AppException.notFound('Không tìm thấy dịch vụ của lịch đặt');
+      return { code: row.code, serviceName, scheduledStart: row.scheduledStart.toISOString() };
+    });
+    return { assigned, completedJobs, today };
+  }
+
   constructor(
     private readonly bookings: BookingRepository,
     private readonly catalog: CatalogService,
@@ -285,6 +309,8 @@ export class BookingQueryService {
     // Trả object phẳng thay vì row Prisma: caller không phụ thuộc vào cấu trúc bảng của module booking.
     return {
       bookingId: row.id,
+      lat: row.lat,
+      lng: row.lng,
       status: row.status,
       technicianId: row.technicianId,
       customerId: row.customerId,

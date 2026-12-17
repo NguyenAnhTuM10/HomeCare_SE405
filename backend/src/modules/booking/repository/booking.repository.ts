@@ -52,7 +52,30 @@ type BookingPageCriteria = {
 
 @Injectable()
 export class BookingRepository {
+  latestQuote(bookingId: string, tx: DbClient) {
+    return tx.repairQuote.findFirst({
+      where: { bookingId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
   constructor(private readonly prisma: PrismaService) {}
+
+  technicianOverview(technicianId: string, gte: Date, lt: Date) {
+    const active = { technicianId, status: { in: [...TECHNICIAN_OCCUPYING_BOOKING_STATUSES] } };
+    return this.prisma.$transaction(
+      [
+        this.prisma.booking.count({ where: active }),
+        this.prisma.booking.count({ where: { technicianId, status: 'COMPLETED' } }),
+        this.prisma.booking.findMany({
+          where: { ...active, scheduledStart: { gte, lt } },
+          select: { code: true, scheduledStart: true, serviceId: true },
+          orderBy: [{ scheduledStart: 'asc' }, { id: 'asc' }],
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
 
   // Lưu giá add-on ngay khi đặt (mục 3, 5.1) để chi tiết vẫn đúng khi catalog đổi giá.
   create(data: Prisma.BookingUncheckedCreateInput, tx?: DbClient): Promise<BookingDetailRow> {
@@ -270,6 +293,8 @@ export class BookingRepository {
       where: { id },
       select: {
         id: true,
+        lat: true,
+        lng: true,
         status: true,
         technicianId: true,
         customerId: true,
@@ -334,7 +359,7 @@ export class BookingRepository {
 
   findLatestArrival(bookingId: string, tx: DbClient) {
     return tx.bookingStatusHistory.findFirst({
-      where: { bookingId, to: 'ARRIVED' },
+      where: { bookingId, from: 'EN_ROUTE', to: 'ARRIVED' },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { actorRole: true, manualArrivalApprovedAt: true, createdAt: true, id: true },
     });

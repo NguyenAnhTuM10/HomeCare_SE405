@@ -1,0 +1,279 @@
+﻿import {
+  technicianJobActionResponseSchema,
+  technicianJobSchema,
+  technicianJobTransitionSchema,
+  type TechnicianJob,
+  type TechnicianJobTransition,
+} from '@homecare/shared';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ArrowLeft, CheckCircle2, PlayCircle } from 'lucide-react-native';
+import { useCallback, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ChatButton } from '@/features/chat/chat-button';
+import { ApiError, api } from '@/lib/api-client';
+import { JobSummary } from './job-summary';
+
+const nextSteps = {
+  OFFERED: { to: 'ASSIGNED', label: 'Nhận công việc' },
+  ASSIGNED: { to: 'EN_ROUTE', label: 'Đang di chuyển' },
+  EN_ROUTE: { to: 'ARRIVED', label: 'Xác nhận đã đến nơi' },
+  ARRIVED: { to: 'IN_PROGRESS', label: 'Bắt đầu thực hiện' },
+  IN_PROGRESS: null,
+  WORK_DONE: null,
+  COMPLETED: null,
+  CANCELLED: null,
+} satisfies Record<
+  TechnicianJob['status'],
+  { to: TechnicianJobTransition['to']; label: string } | null
+>;
+
+export default function TechnicianJobDetail() {
+  const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
+  // A new route parameter gets fresh form and request state.
+  return <JobDetail key={bookingId} bookingId={bookingId} />;
+}
+
+function JobDetail({ bookingId }: { bookingId: string }) {
+  const path = `/technician/jobs/${encodeURIComponent(bookingId)}`;
+  const [job, setJob] = useState<TechnicianJob | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const requestInProgress = useRef(false);
+  const readVersion = useRef(0);
+  const focused = useRef(false);
+
+  const load = useCallback(async () => {
+    if (!focused.current) return;
+    const version = ++readVersion.current;
+    setLoading(true);
+    setJob(null);
+    setError('');
+    try {
+      const result = technicianJobSchema.parse(await api<unknown>(path));
+      if (version === readVersion.current) setJob(result);
+    } catch (failure) {
+      if (version === readVersion.current) {
+        setError(failure instanceof Error ? failure.message : 'Không thể tải công việc.');
+      }
+    } finally {
+      if (version === readVersion.current) setLoading(false);
+    }
+  }, [path]);
+
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      if (!requestInProgress.current) {
+        setNotice('');
+        void load();
+      }
+      return () => {
+        focused.current = false;
+        readVersion.current += 1;
+        setJob(null);
+        setReturning(false);
+        setReason('');
+      };
+    }, [load]),
+  );
+
+  function backToJobs() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/technician/jobs');
+  }
+
+  async function transition(input: TechnicianJobTransition) {
+    if (requestInProgress.current) return;
+    if (job?.offerExpiresAt && Date.parse(job.offerExpiresAt) <= Date.now()) {
+      setError('Đã hết hạn nhận việc.');
+      return;
+    }
+    const parsed = technicianJobTransitionSchema.safeParse(input);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Thao tác không hợp lệ.');
+      return;
+    }
+
+    requestInProgress.current = true;
+    const version = readVersion.current;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = technicianJobActionResponseSchema.parse(
+        await api<unknown>(`${path}/status`, { method: 'PUT', body: parsed.data }),
+      );
+      setReturning(false);
+      setReason('');
+      if (response.status === 'PENDING_DISPATCH' || response.status === 'CANCELLED') {
+        setJob(null);
+        setLoading(false);
+        setNotice(response.status === 'CANCELLED' ? 'Đã báo khách vắng mặt.' : 'Đã trả công việc.');
+        return;
+      }
+      setNotice('Đã cập nhật trạng thái công việc.');
+      await load();
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'Không thể cập nhật trạng thái.';
+      if (
+        version !== readVersion.current ||
+        !(failure instanceof ApiError) ||
+        [0, 403, 404, 409].includes(failure.status) ||
+        failure.status >= 500
+      ) {
+        setReturning(false);
+        await load();
+      }
+      setError(message);
+    } finally {
+      requestInProgress.current = false;
+      setSaving(false);
+    }
+  }
+
+  const next = job && nextSteps[job.status];
+  const expired = job?.offerExpiresAt ? Date.parse(job.offerExpiresAt) <= Date.now() : false;
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-100">
+      <View className="border-b border-slate-200 bg-white px-4 py-2">
+        <Pressable
+          accessibilityRole="button"
+          disabled={saving}
+          onPress={backToJobs}
+          className="min-h-11 self-start flex-row items-center gap-2"
+        >
+          <ArrowLeft size={20} color="#0369a1" />
+          <Text className="font-bold text-sky-700">Danh sách công việc</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView contentContainerClassName="p-4 pb-8" keyboardShouldPersistTaps="handled">
+        <View className="gap-4 rounded-3xl border border-slate-200 bg-white p-5">
+          <View className="flex-row items-center gap-3">
+            <View className="h-10 w-10 items-center justify-center rounded-2xl bg-slate-100">
+              <PlayCircle size={20} color="#334155" />
+            </View>
+            <Text className="text-lg font-bold text-slate-950">Thao tác công việc</Text>
+          </View>
+
+          {job && (
+            <View className="rounded-2xl bg-slate-50 p-4">
+              <JobSummary job={job} detail />
+            </View>
+          )}
+          {job ? <ChatButton key={job.status} bookingId={bookingId} /> : null}
+          {notice ? (
+            <Text accessibilityLiveRegion="polite" className="text-sm text-emerald-700">
+              {notice}
+            </Text>
+          ) : null}
+          {error ? (
+            <Text accessibilityRole="alert" className="text-sm text-rose-700">
+              {error}
+            </Text>
+          ) : null}
+          {loading || saving ? <ActivityIndicator color="#0284c7" /> : null}
+
+          {!job && error && !loading && !saving ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void load()}
+              className="min-h-11 justify-center"
+            >
+              <Text className="font-bold text-sky-700">Tải lại công việc</Text>
+            </Pressable>
+          ) : null}
+          {expired ? <Text className="text-sm text-amber-700">Đã hết hạn nhận việc.</Text> : null}
+
+          {next && !expired && !returning ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving}
+              onPress={() => void transition({ to: next.to })}
+              className={`min-h-11 flex-row items-center justify-center gap-2 rounded-xl px-3 disabled:opacity-50 ${job.status === 'OFFERED' ? 'bg-emerald-600' : 'bg-sky-600'}`}
+            >
+              <CheckCircle2 size={16} color="white" />
+              <Text className="font-bold text-white">{next.label}</Text>
+            </Pressable>
+          ) : null}
+
+          {job?.status === 'ASSIGNED' &&
+            (returning ? (
+              <View className="gap-3">
+                <Text className="text-sm font-semibold text-slate-700">Lý do trả công việc</Text>
+                <TextInput
+                  accessibilityLabel="Lý do trả công việc"
+                  value={reason}
+                  onChangeText={setReason}
+                  editable={!saving}
+                  maxLength={500}
+                  multiline
+                  className="min-h-20 rounded-xl border border-slate-300 p-3 text-slate-950"
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={saving || !reason.trim()}
+                  onPress={() => void transition({ to: 'PENDING_DISPATCH', reason })}
+                  className="min-h-11 items-center justify-center rounded-xl bg-rose-700 disabled:opacity-50"
+                >
+                  <Text className="font-bold text-white">Xác nhận trả công việc</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={saving}
+                  onPress={() => setReturning(false)}
+                  className="min-h-11 items-center justify-center"
+                >
+                  <Text className="font-semibold text-slate-600">Quay lại</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                disabled={saving}
+                onPress={() => setReturning(true)}
+                className="min-h-11 items-center justify-center rounded-xl border border-rose-200"
+              >
+                <Text className="font-bold text-rose-700">Trả công việc</Text>
+              </Pressable>
+            ))}
+
+          {job?.status === 'ARRIVED' && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving}
+              onPress={() =>
+                Alert.alert('Báo khách vắng mặt', 'Xác nhận khách vắng mặt tại địa chỉ dịch vụ?', [
+                  { text: 'Quay lại', style: 'cancel' },
+                  {
+                    text: 'Xác nhận',
+                    style: 'destructive',
+                    onPress: () =>
+                      void transition({ to: 'CANCELLED', cancelReasonCode: 'CUSTOMER_NO_SHOW' }),
+                  },
+                ])
+              }
+              className="min-h-11 items-center justify-center rounded-xl border border-rose-200"
+            >
+              <Text className="font-bold text-rose-700">Báo khách vắng mặt</Text>
+            </Pressable>
+          )}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

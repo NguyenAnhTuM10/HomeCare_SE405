@@ -20,7 +20,19 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-router", "expo-status-bar", "expo-web-browser"],
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-web-browser",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "HomeCare cần camera để chụp ảnh trước và sau khi làm việc.",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ]
+    ],
     "scheme": "homecare",
     "experiments": {
       "typedRoutes": true
