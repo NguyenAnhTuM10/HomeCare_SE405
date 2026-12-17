@@ -1,3 +1,7 @@
+export { RecommendationModule } from './recommendation.module';
+export { RecommendationService } from './service/recommendation.service';
+export { WeatherService } from './weather/weather.service';
+
 type Coordinates = { lat: number; lng: number };
 export interface Candidate {
   userId: string;

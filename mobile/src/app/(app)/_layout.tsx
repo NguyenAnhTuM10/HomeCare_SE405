@@ -22,6 +22,7 @@ export default function AppLayout() {
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#f8fafc' } }}>
       <Stack.Screen name="customer" />
+      <Stack.Screen name="devices" />
       <Stack.Screen name="technician" />
     </Stack>
   );

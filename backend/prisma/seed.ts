@@ -15,6 +15,7 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { CatalogSettingKey, PrismaClient, ServiceDomain } from '../src/generated/prisma/client';
+import { computeDeviceHealth } from '../src/modules/profile/domain/device-health';
 
 // NODE_ENV covers the app processes; DEPLOY_ENV covers the migrator container on a server, which
 // runs without NODE_ENV (infra/docker-compose.prod.yml).
@@ -46,6 +47,87 @@ const daysFromNow = (days: number) => {
   d.setUTCDate(d.getUTCDate() + days);
   return d;
 };
+
+const now = new Date();
+
+/** Ngày UTC cách hôm nay `days` ngày (âm = quá khứ), giữ nguyên giờ hiện tại. */
+const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+
+// Bộ sinh số giả ngẫu nhiên có hạt: chạy seed lại cho cùng dữ liệu, dễ so sánh khi demo.
+function createRng(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+    return state / 0x1_0000_0000;
+  };
+}
+
+// HC-23: chu kỳ bảo trì theo loại thiết bị (ACC-5). `serviceCode` là mã catalog dùng cho gợi ý HC-43.
+const deviceTypes: Array<{
+  type: string;
+  domain: ServiceDomain;
+  cycleDays: number;
+  serviceCode: string;
+}> = [
+  { type: 'Máy lạnh', domain: 'CLEANING', cycleDays: 90, serviceCode: 'cleaning-aircon' },
+  { type: 'Tủ lạnh', domain: 'APPLIANCE', cycleDays: 180, serviceCode: 'appliance-fridge' },
+  { type: 'Máy giặt', domain: 'APPLIANCE', cycleDays: 180, serviceCode: 'appliance-maintenance' },
+  {
+    type: 'Máy lọc nước',
+    domain: 'APPLIANCE',
+    cycleDays: 180,
+    serviceCode: 'appliance-maintenance',
+  },
+  { type: 'Máy hút mùi', domain: 'CLEANING', cycleDays: 180, serviceCode: 'cleaning-kitchen' },
+  { type: 'Lò vi sóng', domain: 'APPLIANCE', cycleDays: 365, serviceCode: 'appliance-maintenance' },
+  {
+    type: 'Nồi cơm điện',
+    domain: 'APPLIANCE',
+    cycleDays: 365,
+    serviceCode: 'appliance-maintenance',
+  },
+  { type: 'Bếp từ', domain: 'REPAIR', cycleDays: 365, serviceCode: 'repair-general' },
+  { type: 'Tivi', domain: 'REPAIR', cycleDays: 365, serviceCode: 'repair-electronics' },
+  { type: 'Quạt', domain: 'CLEANING', cycleDays: 365, serviceCode: 'cleaning-aircon' },
+];
+
+// HC-41: tâm các quận/huyện để rải lịch sử đặt lịch giả lập khắp TP.HCM.
+const hcmcDistricts: Array<{ name: string; lat: number; lng: number; favorite: string }> = [
+  { name: 'Quận 1', lat: 10.7769, lng: 106.7009, favorite: 'cleaning-deep-home' },
+  { name: 'Quận 3', lat: 10.784, lng: 106.684, favorite: 'cleaning-aircon' },
+  { name: 'Quận 4', lat: 10.757, lng: 106.705, favorite: 'repair-water' },
+  { name: 'Quận 5', lat: 10.754, lng: 106.663, favorite: 'cleaning-kitchen' },
+  { name: 'Quận 6', lat: 10.746, lng: 106.635, favorite: 'repair-electric' },
+  { name: 'Quận 7', lat: 10.734, lng: 106.721, favorite: 'cleaning-aircon' },
+  { name: 'Quận 8', lat: 10.74, lng: 106.66, favorite: 'appliance-fridge' },
+  { name: 'Quận 10', lat: 10.772, lng: 106.668, favorite: 'cleaning-bathroom' },
+  { name: 'Quận 11', lat: 10.763, lng: 106.65, favorite: 'repair-washer' },
+  { name: 'Quận 12', lat: 10.867, lng: 106.641, favorite: 'cleaning-sofa' },
+  { name: 'Bình Thạnh', lat: 10.81, lng: 106.709, favorite: 'cleaning-aircon' },
+  { name: 'Phú Nhuận', lat: 10.799, lng: 106.68, favorite: 'cleaning-deep-home' },
+  { name: 'Tân Bình', lat: 10.801, lng: 106.652, favorite: 'appliance-maintenance' },
+  { name: 'Tân Phú', lat: 10.79, lng: 106.628, favorite: 'repair-aircon' },
+  { name: 'Gò Vấp', lat: 10.838, lng: 106.665, favorite: 'cleaning-aircon' },
+  { name: 'Bình Tân', lat: 10.765, lng: 106.603, favorite: 'repair-water' },
+  { name: 'TP Thủ Đức', lat: 10.85, lng: 106.76, favorite: 'cleaning-deep-home' },
+  { name: 'Nhà Bè', lat: 10.695, lng: 106.735, favorite: 'cleaning-sofa' },
+  { name: 'Hóc Môn', lat: 10.886, lng: 106.594, favorite: 'repair-general' },
+  { name: 'Bình Chánh', lat: 10.687, lng: 106.594, favorite: 'cleaning-bathroom' },
+  { name: 'Củ Chi', lat: 10.973, lng: 106.493, favorite: 'repair-electric' },
+  { name: 'Cần Giờ', lat: 10.508, lng: 106.863, favorite: 'cleaning-balcony-glass' },
+];
+
+const fakeStreets = [
+  'Nguyễn Trãi',
+  'Lê Lợi',
+  'Trần Hưng Đạo',
+  'Điện Biên Phủ',
+  'Võ Văn Tần',
+  'Nguyễn Thị Minh Khai',
+  'Cách Mạng Tháng 8',
+  'Phan Xích Long',
+  'Nguyễn Văn Linh',
+];
 
 const services: Array<{
   code: string;
@@ -412,6 +494,7 @@ async function main(): Promise<void> {
     create: { ...linhData, email: CUSTOMER_2_EMAIL },
   });
 
+  const technicianIds = new Map<string, string>();
   for (const t of technicians) {
     const user = await prisma.user.upsert({
       where: { technicianCode: t.code },
@@ -437,13 +520,19 @@ async function main(): Promise<void> {
         completedJobs: t.completedJobs,
       },
     });
+    technicianIds.set(t.code, user.id);
   }
 
   // ---- catalog ----
   // Mọi bản ghi catalog dùng upsert theo khóa duy nhất (code/label/key): chạy `db:seed` nhiều lần không tạo trùng
   // và vẫn cập nhật giá trị mới (seed idempotent).
+  const serviceByCode = new Map<
+    string,
+    { id: string; basePrice: number; durationMin: number; domain: ServiceDomain }
+  >();
   for (const s of services) {
-    await prisma.service.upsert({ where: { code: s.code }, update: s, create: s });
+    const row = await prisma.service.upsert({ where: { code: s.code }, update: s, create: s });
+    serviceByCode.set(s.code, row);
   }
   for (const a of addOns) {
     await prisma.addOn.upsert({ where: { code: a.code }, update: a, create: a });
@@ -479,7 +568,13 @@ async function main(): Promise<void> {
   });
 
   // ---- profile (dev data is recreated on every run) ----
+  for (const t of deviceTypes) {
+    await prisma.deviceType.upsert({ where: { type: t.type }, update: t, create: t });
+  }
+  // Xoá theo thứ tự con -> cha để không vướng khóa ngoại; dữ liệu giả lập chỉ của hai khách seed.
   for (const user of [khang, linh]) {
+    await prisma.reminderHistory.deleteMany({ where: { userId: user.id } });
+    await prisma.deviceMaintenance.deleteMany({ where: { userId: user.id } });
     await prisma.maintenanceReminder.deleteMany({ where: { userId: user.id } });
     await prisma.device.deleteMany({ where: { userId: user.id } });
     await prisma.address.deleteMany({ where: { userId: user.id } });
@@ -518,45 +613,107 @@ async function main(): Promise<void> {
     create: { userId: linh.id, defaultAddressId: linhHome.id },
   });
 
-  const aircon = await prisma.device.create({
-    data: {
-      userId: khang.id,
-      name: 'Máy lạnh phòng khách',
-      type: 'Máy lạnh',
-      brand: 'Daikin',
-      room: 'Phòng khách',
-      healthScore: 92,
-    },
+  const cycleByType = new Map(deviceTypes.map((type) => [type.type, type.cycleDays]));
+  const createSeedDevice = async (input: {
+    userId: string;
+    name: string;
+    type: string;
+    brand: string;
+    room: string;
+    lastServiceDaysAgo: number;
+    warrantyDays: number | null;
+  }) => {
+    const cycleDays = cycleByType.get(input.type) ?? 180;
+    const lastServicedAt = daysAgo(input.lastServiceDaysAgo);
+    // Thiết bị được thêm trước lần bảo trì gần nhất 30 ngày để `createdAt` không nằm sau `lastServicedAt`.
+    const createdAt = daysAgo(input.lastServiceDaysAgo + 30);
+    const health = computeDeviceHealth({ lastServicedAt, createdAt, cycleDays, now });
+    const device = await prisma.device.create({
+      data: {
+        userId: input.userId,
+        name: input.name,
+        type: input.type,
+        brand: input.brand,
+        room: input.room,
+        healthScore: health.score,
+        lastServicedAt,
+        warrantyUntil: input.warrantyDays === null ? null : daysFromNow(input.warrantyDays),
+        createdAt,
+      },
+    });
+    await prisma.deviceMaintenance.create({
+      data: {
+        deviceId: device.id,
+        userId: input.userId,
+        performedAt: lastServicedAt,
+        note: 'Bảo trì gần nhất (dữ liệu seed)',
+      },
+    });
+    return device;
+  };
+
+  const aircon = await createSeedDevice({
+    userId: khang.id,
+    name: 'Máy lạnh phòng khách',
+    type: 'Máy lạnh',
+    brand: 'Daikin',
+    room: 'Phòng khách',
+    lastServiceDaysAgo: 15,
+    warrantyDays: 120,
   });
-  const washer = await prisma.device.create({
-    data: {
-      userId: khang.id,
-      name: 'Máy giặt LG',
-      type: 'Máy giặt',
-      brand: 'LG',
-      room: 'Ban công',
-      healthScore: 68,
-    },
+  const washer = await createSeedDevice({
+    userId: khang.id,
+    name: 'Máy giặt LG',
+    type: 'Máy giặt',
+    brand: 'LG',
+    room: 'Ban công',
+    lastServiceDaysAgo: 105,
+    warrantyDays: null,
   });
-  await prisma.device.create({
-    data: {
-      userId: khang.id,
-      name: 'Tủ lạnh Samsung',
-      type: 'Tủ lạnh',
-      brand: 'Samsung',
-      room: 'Bếp',
-      healthScore: 44,
-    },
+  const fridge = await createSeedDevice({
+    userId: khang.id,
+    name: 'Tủ lạnh Samsung',
+    type: 'Tủ lạnh',
+    brand: 'Samsung',
+    room: 'Bếp',
+    lastServiceDaysAgo: 183,
+    warrantyDays: null,
   });
-  const linhAircon = await prisma.device.create({
-    data: {
-      userId: linh.id,
-      name: 'Máy lạnh phòng ngủ',
-      type: 'Máy lạnh',
-      brand: 'Panasonic',
-      room: 'Phòng ngủ',
-      healthScore: 61,
-    },
+  await createSeedDevice({
+    userId: khang.id,
+    name: 'Máy hút mùi bếp',
+    type: 'Máy hút mùi',
+    brand: 'Hafele',
+    room: 'Bếp',
+    lastServiceDaysAgo: 200,
+    warrantyDays: null,
+  });
+  const linhAircon = await createSeedDevice({
+    userId: linh.id,
+    name: 'Máy lạnh phòng ngủ',
+    type: 'Máy lạnh',
+    brand: 'Panasonic',
+    room: 'Phòng ngủ',
+    lastServiceDaysAgo: 64,
+    warrantyDays: 300,
+  });
+  const linhFridge = await createSeedDevice({
+    userId: linh.id,
+    name: 'Tủ lạnh Panasonic',
+    type: 'Tủ lạnh',
+    brand: 'Panasonic',
+    room: 'Bếp',
+    lastServiceDaysAgo: 170,
+    warrantyDays: null,
+  });
+  const linhWater = await createSeedDevice({
+    userId: linh.id,
+    name: 'Máy lọc nước Karofi',
+    type: 'Máy lọc nước',
+    brand: 'Karofi',
+    room: 'Bếp',
+    lastServiceDaysAgo: 62,
+    warrantyDays: 200,
   });
 
   await prisma.maintenanceReminder.createMany({
@@ -565,6 +722,7 @@ async function main(): Promise<void> {
         userId: khang.id,
         deviceId: aircon.id,
         title: 'Vệ sinh lưới lọc máy lạnh',
+        type: 'Vệ sinh định kỳ',
         domain: 'CLEANING',
         dueDate: daysFromNow(3),
         note: 'Đã hơn 90 ngày từ lần vệ sinh gần nhất.',
@@ -573,24 +731,131 @@ async function main(): Promise<void> {
         userId: khang.id,
         deviceId: washer.id,
         title: 'Kiểm tra ống xả máy giặt',
+        type: 'Kiểm tra kỹ thuật',
         domain: 'REPAIR',
         dueDate: daysFromNow(1),
         note: 'Ống xả có dấu hiệu thoát nước chậm.',
       },
       {
+        // Nhắc đã xong nhưng hạn ở quá khứ: API phải trả isOverdue=false (bug mock 22/11).
+        userId: khang.id,
+        deviceId: fridge.id,
+        title: 'Bảo trì tủ lạnh định kỳ',
+        type: 'Bảo trì',
+        domain: 'APPLIANCE',
+        dueDate: daysFromNow(-190),
+        status: 'DONE',
+        completedAt: daysAgo(183),
+        note: 'Đã bảo trì xong; lịch sử vẫn giữ để tra cứu.',
+      },
+      {
         userId: linh.id,
         deviceId: linhAircon.id,
         title: 'Đặt lịch vệ sinh máy lạnh phòng ngủ',
+        type: 'Vệ sinh định kỳ',
         domain: 'CLEANING',
         dueDate: daysFromNow(5),
         note: 'Hiệu suất lạnh giảm trong tuần gần đây.',
       },
+      {
+        userId: linh.id,
+        deviceId: linhFridge.id,
+        title: 'Kiểm tra nhiệt độ tủ lạnh',
+        type: 'Bảo trì',
+        domain: 'APPLIANCE',
+        dueDate: daysFromNow(12),
+        note: 'Tủ lạnh chạy lâu hơn bình thường.',
+      },
+      {
+        userId: linh.id,
+        deviceId: linhWater.id,
+        title: 'Thay lõi lọc nước định kỳ',
+        type: 'Bảo trì',
+        domain: 'APPLIANCE',
+        dueDate: daysFromNow(8),
+        note: 'Chu kỳ thay lõi sắp đến hạn.',
+      },
     ],
   });
+
+  // ---- HC-41: lịch sử đặt lịch giả lập khắp TP.HCM ----
+  // Dữ liệu GIẢ LẬP phục vụ gợi ý theo khu vực và bản đồ nhiệt; mỗi dòng ghi rõ trong `note`.
+  // Xoá theo tiền tố mã trước khi tạo lại để seed vẫn idempotent.
+  await prisma.booking.deleteMany({ where: { code: { startsWith: 'HC-SEED-' } } });
+  const rng = createRng(20_261_213);
+  const serviceCodes = [...serviceByCode.keys()];
+  const fakeBookings: Array<{
+    code: string;
+    customerId: string;
+    technicianId: string;
+    serviceId: string;
+    addressSnapshot: { label: string; line1: string; ward: string; district: string; city: string };
+    lat: number;
+    lng: number;
+    scheduledStart: Date;
+    scheduledEnd: Date;
+    status: 'COMPLETED';
+    paymentStatus: 'PAID';
+    paymentMethod: 'CASH';
+    subtotal: number;
+    platformFee: number;
+    total: number;
+    note: string;
+    createdAt: Date;
+  }> = [];
+
+  let fakeIndex = 0;
+  for (const district of hcmcDistricts) {
+    // Mỗi quận 7–14 lịch sử; ưu tiên dịch vụ đặc trưng của quận để bản đồ nhiệt có ý nghĩa.
+    const count = 7 + Math.floor(rng() * 8);
+    for (let i = 0; i < count; i += 1) {
+      const code =
+        rng() < 0.62 ? district.favorite : serviceCodes[Math.floor(rng() * serviceCodes.length)]!;
+      const service = serviceByCode.get(code)!;
+      const technician = technicians.find((tech) => tech.serviceAreas.includes(district.name));
+      const customer = rng() < 0.6 ? khang : linh;
+      const start = new Date(now);
+      start.setUTCDate(start.getUTCDate() - (1 + Math.floor(rng() * 89)));
+      start.setUTCHours(8 + Math.floor(rng() * 10), rng() < 0.5 ? 0 : 30, 0, 0);
+      const end = new Date(start.getTime() + service.durationMin * 60_000);
+      const street = fakeStreets[Math.floor(rng() * fakeStreets.length)]!;
+      fakeIndex += 1;
+      fakeBookings.push({
+        code: `HC-SEED-${String(fakeIndex).padStart(4, '0')}`,
+        customerId: customer.id,
+        technicianId: technicianIds.get(technician?.code ?? 'TECH-088')!,
+        serviceId: service.id,
+        addressSnapshot: {
+          label: 'Nhà mẫu',
+          line1: `${1 + Math.floor(rng() * 220)} ${street}`,
+          ward: `Phường ${1 + Math.floor(rng() * 15)}`,
+          district: district.name,
+          city: 'TP.HCM',
+        },
+        lat: Math.round((district.lat + (rng() - 0.5) * 0.024) * 100_000) / 100_000,
+        lng: Math.round((district.lng + (rng() - 0.5) * 0.024) * 100_000) / 100_000,
+        scheduledStart: start,
+        scheduledEnd: end,
+        status: 'COMPLETED',
+        paymentStatus: 'PAID',
+        paymentMethod: 'CASH',
+        subtotal: service.basePrice,
+        platformFee: 15_000,
+        total: service.basePrice + 15_000,
+        note: 'Dữ liệu giả lập HC-41 — lịch sử đặt lịch khắp TP.HCM',
+        createdAt: new Date(start.getTime() - 24 * 60 * 60 * 1000),
+      });
+    }
+  }
+  await prisma.booking.createMany({ data: fakeBookings });
 
   console.warn(
     `Seed complete. Accounts: ${ADMIN_EMAIL}, ${CUSTOMER_EMAIL}, ${CUSTOMER_2_EMAIL}, ` +
       `${technicians.map((t) => t.code).join(', ')} (password: SEED_PASSWORD in backend/.env)`,
+  );
+  console.warn(
+    `HC-41: ${fakeBookings.length} lịch sử đặt lịch GIẢ LẬP trên ${hcmcDistricts.length} quận/huyện TP.HCM ` +
+      '(mã HC-SEED-*, note ghi rõ nguồn). Không dùng làm số liệu thật khi bảo vệ.',
   );
 }
 

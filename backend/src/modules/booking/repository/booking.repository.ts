@@ -62,6 +62,22 @@ export class BookingRepository {
   }
 
   constructor(private readonly prisma: PrismaService) {}
+  findTracking(id: string, customerId: string) {
+    return this.prisma.booking.findFirst({
+      where: { id, customerId },
+      select: {
+        code: true,
+        status: true,
+        technicianId: true,
+        lat: true,
+        lng: true,
+        statusHistory: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { to: true, createdAt: true },
+        },
+      },
+    });
+  }
 
   technicianOverview(technicianId: string, gte: Date, lt: Date) {
     const active = { technicianId, status: { in: [...TECHNICIAN_OCCUPYING_BOOKING_STATUSES] } };
@@ -385,6 +401,43 @@ export class BookingRepository {
         manualArrivalApprovedAt: null,
       },
       data: { manualArrivalApprovedAt: new Date() },
+    });
+  }
+
+  // HC-43: lịch sử dịch vụ đã hoàn tất của một khách, gom theo serviceId để recommendation giải thích
+  // "bạn thường đặt dịch vụ này". Chỉ đọc tổng hợp, không lộ địa chỉ hay từng lần đặt.
+  async findCompletedServiceCounts(
+    customerId: string,
+    since: Date,
+    tx?: DbClient,
+  ): Promise<Array<{ serviceId: string; count: number; lastAt: Date }>> {
+    const rows = await (tx ?? this.prisma).booking.groupBy({
+      by: ['serviceId'],
+      where: { customerId, status: 'COMPLETED', scheduledStart: { gte: since } },
+      _count: { _all: true },
+      _max: { scheduledStart: true },
+    });
+    return rows.map((row) => ({
+      serviceId: row.serviceId,
+      count: row._count._all,
+      lastAt: row._max.scheduledStart ?? since,
+    }));
+  }
+
+  // HC-43: các lần đặt đã hoàn tất trong hộp giới hạn quanh vị trí khách. Recommendation tự gom
+  // theo ô lưới (~1 km) trước khi dùng, nên dữ liệu phân tích không lưu toạ độ thô của khách.
+  findCompletedAreaRows(
+    bounds: { minLat: number; maxLat: number; minLng: number; maxLng: number; since: Date },
+    tx?: DbClient,
+  ): Promise<Array<{ serviceId: string; lat: number; lng: number }>> {
+    return (tx ?? this.prisma).booking.findMany({
+      where: {
+        status: 'COMPLETED',
+        scheduledStart: { gte: bounds.since },
+        lat: { gte: bounds.minLat, lte: bounds.maxLat },
+        lng: { gte: bounds.minLng, lte: bounds.maxLng },
+      },
+      select: { serviceId: true, lat: true, lng: true },
     });
   }
 

@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
-import type { Address } from '../../../generated/prisma/client';
+import type {
+  Address,
+  Device,
+  DeviceType,
+  MaintenanceReminder,
+  ReminderStatus,
+} from '../../../generated/prisma/client';
+import type { Prisma } from '../../../generated/prisma/client';
 
 /** Các trường client được gửi; toạ độ do app lấy từ bản đồ chứ không do server suy ra. */
 export interface AddressData {
@@ -88,4 +95,123 @@ export class ProfileRepository {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
   }
+
+  // -----------------------------------------------------------------------------------------------------------
+  // HC-23: thiết bị & nhắc bảo trì. Mọi truy vấn của khách đều kèm userId (CLAUDE.md quy tắc 3).
+  // -----------------------------------------------------------------------------------------------------------
+
+  /** Bảng tra nhỏ (vài chục dòng) nên đọc hết; service tự ghép loại thiết bị với chu kỳ. */
+  findDeviceTypes(tx?: DbClient): Promise<DeviceType[]> {
+    return (tx ?? this.prisma).deviceType.findMany({ orderBy: { type: 'asc' } });
+  }
+
+  findDevices(userId: string, tx?: DbClient): Promise<Device[]> {
+    return (tx ?? this.prisma).device.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  findOwnedDevice(userId: string, deviceId: string, tx?: DbClient): Promise<Device | null> {
+    return (tx ?? this.prisma).device.findFirst({ where: { id: deviceId, userId } });
+  }
+
+  createDevice(
+    userId: string,
+    data: Omit<Prisma.DeviceUncheckedCreateInput, 'userId'>,
+    tx: DbClient,
+  ): Promise<Device> {
+    return tx.device.create({ data: { ...data, userId } });
+  }
+
+  async updateDevice(
+    userId: string,
+    deviceId: string,
+    data: Prisma.DeviceUncheckedUpdateManyInput,
+    tx: DbClient,
+  ): Promise<Device> {
+    await tx.device.updateMany({ where: { id: deviceId, userId }, data });
+    const updated = await tx.device.findFirst({ where: { id: deviceId, userId } });
+    if (!updated) throw new Error('Device disappeared during update');
+    return updated;
+  }
+
+  /** Cập nhật điểm sức khỏe + mốc bảo trì trong đúng transaction đã ghi lịch sử bảo trì. */
+  async setDeviceHealth(
+    userId: string,
+    deviceId: string,
+    data: { healthScore: number; lastServicedAt?: Date },
+    tx: DbClient,
+  ): Promise<void> {
+    await tx.device.updateMany({ where: { id: deviceId, userId }, data });
+  }
+
+  createDeviceMaintenance(
+    data: Prisma.DeviceMaintenanceUncheckedCreateInput,
+    tx: DbClient,
+  ): Promise<void> {
+    return tx.deviceMaintenance.create({ data }).then(() => undefined);
+  }
+
+  findReminders(userId: string, tx?: DbClient): Promise<ReminderRow[]> {
+    return (tx ?? this.prisma).maintenanceReminder.findMany({
+      where: { userId },
+      include: reminderDeviceInclude,
+      orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  findOwnedReminder(
+    userId: string,
+    reminderId: string,
+    tx?: DbClient,
+  ): Promise<ReminderRow | null> {
+    return (tx ?? this.prisma).maintenanceReminder.findFirst({
+      where: { id: reminderId, userId },
+      include: reminderDeviceInclude,
+    });
+  }
+
+  createReminder(
+    data: Prisma.MaintenanceReminderUncheckedCreateInput,
+    tx: DbClient,
+  ): Promise<ReminderRow> {
+    return tx.maintenanceReminder.create({ data, include: reminderDeviceInclude });
+  }
+
+  /**
+   * Cập nhật có điều kiện trạng thái đã đọc (`expectedStatus`) để hai request đồng thời không cùng
+   * chuyển DONE và ghi trùng lịch sử bảo trì. `null` = thua race hoặc nhắc đã đổi trạng thái.
+   */
+  async updateReminderStatus(
+    userId: string,
+    reminderId: string,
+    data: {
+      status: ReminderStatus;
+      bookingId?: string | null;
+      completedAt?: Date | null;
+    },
+    expectedStatus: ReminderStatus,
+    tx: DbClient,
+  ): Promise<ReminderRow | null> {
+    const result = await tx.maintenanceReminder.updateMany({
+      where: { id: reminderId, userId, status: expectedStatus },
+      data,
+    });
+    if (result.count === 0) return null;
+    return tx.maintenanceReminder.findFirst({
+      where: { id: reminderId, userId },
+      include: reminderDeviceInclude,
+    });
+  }
+
+  addReminderHistory(
+    data: Prisma.ReminderHistoryUncheckedCreateInput,
+    tx: DbClient,
+  ): Promise<void> {
+    return tx.reminderHistory.create({ data }).then(() => undefined);
+  }
 }
+
+const reminderDeviceInclude = { device: { select: { name: true } } } as const;
+export type ReminderRow = MaintenanceReminder & { device: { name: string } | null };

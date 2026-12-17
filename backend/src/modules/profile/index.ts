@@ -4,4 +4,4 @@
  */
 export { ProfileModule } from './profile.module';
 export { ProfileService } from './service/profile.service';
-export type { OwnedAddressSnapshot } from './service/profile.service';
+export type { DeviceFact, OwnedAddressSnapshot, ReminderFact } from './service/profile.service';

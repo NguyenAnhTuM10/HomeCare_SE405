@@ -66,6 +66,7 @@ function emitSession(user: AuthUser | null): void {
 }
 
 interface SendOptions {
+  signal?: AbortSignal;
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   idempotencyKey?: string;
@@ -73,12 +74,13 @@ interface SendOptions {
 
 async function send(
   path: string,
-  { method = 'GET', body, idempotencyKey }: SendOptions,
+  { method = 'GET', body, idempotencyKey, signal }: SendOptions,
   token: string | null,
 ): Promise<Response> {
   try {
     return await fetch(`${API_BASE_URL}${path}`, {
       method,
+      signal,
       headers: {
         Accept: 'application/json',
         ...(body !== undefined && !(body instanceof FormData)
@@ -238,4 +240,9 @@ export async function api<T>(
   if (!res.ok) throw await toApiError(res);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** Current access token, sent in the realtime handshake (lib/realtime). Null when signed out. */
+export function getAccessToken(): string | null {
+  return accessToken;
 }

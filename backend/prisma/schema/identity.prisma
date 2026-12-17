@@ -33,6 +33,8 @@ model User {
   addresses           Address[]
   devices             Device[]
   reminders           MaintenanceReminder[]
+  reminderHistory     ReminderHistory[]
+  deviceMaintenances  DeviceMaintenance[]
   customerBookings    Booking[]             @relation("BookingCustomer")
   notifications       Notification[]
 

@@ -1,6 +1,7 @@
-﻿import { ClipboardList } from 'lucide-react-native';
+﻿import { router } from 'expo-router';
+import { Bot, ClipboardList } from 'lucide-react-native';
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookingSchedule, BookingTechnicians } from './booking-details';
 import type { BookingDomain } from './booking-draft';
@@ -26,6 +27,16 @@ export default function BookingScreen({
         <Text accessibilityRole="header" className="text-xl font-bold text-slate-950">
           Đặt lịch dịch vụ
         </Text>
+        {/* HC-58: lối vào màn đặt lịch bằng chat với trợ lý (gói 3). */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Đặt lịch bằng chat với trợ lý"
+          onPress={() => router.push('/customer/assistant')}
+          className="ml-auto min-h-11 flex-row items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3"
+        >
+          <Bot size={18} color="#4338ca" />
+          <Text className="text-sm font-semibold text-indigo-700">Trợ lý</Text>
+        </Pressable>
       </View>
       <ScrollView
         key={flow.receipt ? 'receipt' : 'form'}

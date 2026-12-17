@@ -1,3 +1,4 @@
+import { DispatchController, DispatchHandler } from './modules/dispatch';
 import { BookingModule } from './modules/booking';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { Module } from '@nestjs/common';
@@ -19,6 +20,7 @@ import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { NotificationsModule } from './modules/notifications';
 import { PaymentsModule } from './modules/payments';
 import { ProfileModule } from './modules/profile';
+import { RecommendationModule } from './modules/recommendation';
 import { QueueDemoModule } from './modules/queue-demo';
 import { RealtimeModule } from './modules/realtime';
 import { TechnicianModule } from './modules/technician';
@@ -55,11 +57,14 @@ import { SupportModule } from './modules/support';
     SupportModule,
     // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
     ProfileModule,
+    // HC-43: gợi ý theo ngữ cảnh (đọc profile/booking/catalog/technician qua service công khai).
+    RecommendationModule,
     NotificationsModule,
     AssistantModule,
   ],
-  controllers: [HealthController, MetricsController],
+  controllers: [DispatchController, HealthController, MetricsController],
   providers: [
+    DispatchHandler,
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     // Order matters: rate limit -> authenticate -> authorize

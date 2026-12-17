@@ -112,6 +112,11 @@ export class BookingQueryService {
     private readonly users: UserDirectoryService,
   ) {}
 
+  async getCustomerTracking(id: string, customerId: string) {
+    const row = await this.bookings.findTracking(id, customerId);
+    if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return row;
+  }
   // [QUAN TRỌNG] PAY-7: lấy tổng từ booking đã chốt. Với tx của lệnh tạo, khóa dòng
   // thuộc khách đến khi commit để hai request cùng booking không cùng mở giao dịch.
   async getPaymentContext(bookingId: string, customerId: string, tx?: DbClient) {
@@ -170,6 +175,67 @@ export class BookingQueryService {
     const booking = await this.bookings.findEarningContext(bookingId, tx);
     if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
     return { technicianId: booking.technicianId, serviceAmount: booking.subtotal };
+  }
+
+  /**
+   * HC-43: tổng hợp lịch sử đã hoàn tất của khách cho recommendation. Chỉ trả số đếm theo dịch vụ,
+   * không trả địa chỉ hay giá.
+   */
+  async getCustomerServiceHistory(
+    customerId: string,
+    days = 180,
+  ): Promise<Array<{ serviceId: string; count: number; lastAt: Date }>> {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    return this.bookings.findCompletedServiceCounts(customerId, since);
+  }
+
+  /**
+   * HC-43: nhu cầu theo ô lưới quanh vị trí khách, gom từ các lần đặt đã hoàn tất.
+   * Grid = làm tròn 2 chữ số thập phân (~1,1 km). Chỉ trả khóa ô + serviceId + số lượt.
+   */
+  async getAreaServiceDemand(
+    lat: number,
+    lng: number,
+    options: { days?: number; gridPrecision?: number; radiusCells?: number } = {},
+  ): Promise<Array<{ gridKey: string; serviceId: string; count: number }>> {
+    const days = options.days ?? 60;
+    const precision = options.gridPrecision ?? 2;
+    const radiusCells = options.radiusCells ?? 1;
+    const factor = 10 ** precision;
+    const cell = 1 / factor;
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const centerLat = Math.round(lat * factor) / factor;
+    const centerLng = Math.round(lng * factor) / factor;
+    const rows = await this.bookings.findCompletedAreaRows({
+      minLat: centerLat - cell * (radiusCells + 0.5),
+      maxLat: centerLat + cell * (radiusCells + 0.5),
+      minLng: centerLng - cell * (radiusCells + 0.5),
+      maxLng: centerLng + cell * (radiusCells + 0.5),
+      since,
+    });
+
+    const counts = new Map<string, { serviceId: string; count: number }>();
+    for (const row of rows) {
+      const rowLat = Math.round(row.lat * factor) / factor;
+      const rowLng = Math.round(row.lng * factor) / factor;
+      if (
+        Math.abs(rowLat - centerLat) > cell * radiusCells + 1e-9 ||
+        Math.abs(rowLng - centerLng) > cell * radiusCells + 1e-9
+      ) {
+        continue;
+      }
+      const gridKey = `${rowLat.toFixed(precision)},${rowLng.toFixed(precision)}`;
+      const key = `${gridKey}|${row.serviceId}`;
+      const current = counts.get(key);
+      if (current) current.count += 1;
+      else counts.set(key, { serviceId: row.serviceId, count: 1 });
+    }
+
+    return [...counts.entries()].map(([key, value]) => ({
+      gridKey: key.split('|')[0]!,
+      serviceId: value.serviceId,
+      count: value.count,
+    }));
   }
 
   async listOwned(customerId: string, query: ListBookingsQuery): Promise<BookingListResponse> {
