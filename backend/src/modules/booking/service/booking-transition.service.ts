@@ -62,7 +62,12 @@ export class BookingTransitionService {
     deviceId: string,
     tx: DbClient,
   ): Promise<void> {
-    const linked = await this.bookings.linkDeviceForTechnician(bookingId, technicianId, deviceId, tx);
+    const linked = await this.bookings.linkDeviceForTechnician(
+      bookingId,
+      technicianId,
+      deviceId,
+      tx,
+    );
     if (!linked) throw AppException.notFound('Không tìm thấy lịch đặt');
     await this.audit.record(
       {

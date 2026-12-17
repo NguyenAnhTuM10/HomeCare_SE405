@@ -18,18 +18,18 @@
 
 ## 2. API (hợp đồng)
 
-| Method | Path                             | Vai trò               | Request (zod `.strict()`)        | Response                  | Lỗi (`code`)                                              |
-| ------ | -------------------------------- | --------------------- | -------------------------------- | ------------------------- | --------------------------------------------------------- |
-| GET    | `/api/v1/devices/qr/:qrToken`    | CUSTOMER, TECHNICIAN  | –                                | `DeviceQrLookupView`      | `NOT_FOUND` (IDOR/không tồn tại), `UNAUTHENTICATED`        |
-| GET    | `/api/v1/devices/:id/history`    | CUSTOMER, TECHNICIAN  | –                                | `DeviceMaintenanceView[]` | `NOT_FOUND` (IDOR), `VALIDATION_FAILED`                    |
-| POST   | `/api/v1/technician/devices`     | TECHNICIAN            | `technicianDeviceCreateSchema`   | `DeviceView` 201          | `NOT_FOUND` (lịch người khác), `DEVICE_BOOKING_STATE_INVALID` (409), `VALIDATION_FAILED` |
-| PUT    | `/api/v1/technician/devices/:id` | TECHNICIAN            | `technicianDeviceUpdateSchema`   | `DeviceView`              | `NOT_FOUND` (lịch/thiết bị người khác), `DEVICE_BOOKING_STATE_INVALID` (409), `VALIDATION_FAILED` |
+| Method | Path                             | Vai trò              | Request (zod `.strict()`)      | Response                  | Lỗi (`code`)                                                                                      |
+| ------ | -------------------------------- | -------------------- | ------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------- |
+| GET    | `/api/v1/devices/qr/:qrToken`    | CUSTOMER, TECHNICIAN | –                              | `DeviceQrLookupView`      | `NOT_FOUND` (IDOR/không tồn tại), `UNAUTHENTICATED`                                               |
+| GET    | `/api/v1/devices/:id/history`    | CUSTOMER, TECHNICIAN | –                              | `DeviceMaintenanceView[]` | `NOT_FOUND` (IDOR), `VALIDATION_FAILED`                                                           |
+| POST   | `/api/v1/technician/devices`     | TECHNICIAN           | `technicianDeviceCreateSchema` | `DeviceView` 201          | `NOT_FOUND` (lịch người khác), `DEVICE_BOOKING_STATE_INVALID` (409), `VALIDATION_FAILED`          |
+| PUT    | `/api/v1/technician/devices/:id` | TECHNICIAN           | `technicianDeviceUpdateSchema` | `DeviceView`              | `NOT_FOUND` (lịch/thiết bị người khác), `DEVICE_BOOKING_STATE_INVALID` (409), `VALIDATION_FAILED` |
 
 - `deviceInputSchema` thêm `model?`, `serial?`; `deviceUpdateSchema` kế thừa. Client **không** gửi được `qrToken`
   (field lạ → 400), server tự sinh token.
 - `deviceView` thêm `model: string | null`, `serial: string | null`, `qrToken: string`.
 - `technicianDeviceCreateSchema = deviceInputSchema + { bookingId }`; `technicianDeviceUpdateSchema =
-  deviceUpdateSchema + { bookingId }`.
+deviceUpdateSchema + { bookingId }`.
 - `createBookingRequestSchema` thêm `deviceId?`; thiết bị không thuộc khách → 404.
 
 ## 3. Dữ liệu (migration expand)
@@ -56,11 +56,11 @@
 
 ## 5. Event & audit
 
-| Outbox type             | Aggregate | Payload chính                                                   |
-| ----------------------- | --------- | --------------------------------------------------------------- |
-| `profile.device_created`| device    | `{ userId, deviceId, type, actorId?, bookingId? }`              |
-| `profile.device_updated`| device    | `{ userId, deviceId, actorId?, bookingId? }`                    |
-| `booking.device_linked` | booking   | `{ bookingId, technicianId, deviceId }`                         |
+| Outbox type              | Aggregate | Payload chính                                      |
+| ------------------------ | --------- | -------------------------------------------------- |
+| `profile.device_created` | device    | `{ userId, deviceId, type, actorId?, bookingId? }` |
+| `profile.device_updated` | device    | `{ userId, deviceId, actorId?, bookingId? }`       |
+| `booking.device_linked`  | booking   | `{ bookingId, technicianId, deviceId }`            |
 
 Audit: `profile.device_created` / `profile.device_updated` (có `actorId`, `actorRole`, `bookingId` khi KTV thao tác),
 `booking.device_linked` khi gắn thiết bị vào lịch.

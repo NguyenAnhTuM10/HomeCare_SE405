@@ -356,10 +356,22 @@ describe('Booking API (e2e)', () => {
   // HC-50: gắn lịch với thiết bị của chính khách; thiết bị người khác trả 404 (IDOR).
   it('links a booking to the customer’s own device and hides another customer’s device', async () => {
     const own = await prisma.device.create({
-      data: { userId: ownerId, name: 'Máy lạnh nhà', type: 'Máy lạnh', brand: 'Daikin', room: 'Khách' },
+      data: {
+        userId: ownerId,
+        name: 'Máy lạnh nhà',
+        type: 'Máy lạnh',
+        brand: 'Daikin',
+        room: 'Khách',
+      },
     });
     const foreign = await prisma.device.create({
-      data: { userId: otherId, name: 'Máy lạnh khác', type: 'Máy lạnh', brand: 'Daikin', room: 'Khách' },
+      data: {
+        userId: otherId,
+        name: 'Máy lạnh khác',
+        type: 'Máy lạnh',
+        brand: 'Daikin',
+        room: 'Khách',
+      },
     });
 
     const created = await postBooking({ ...bookingInput(), deviceId: own.id }).expect(201);

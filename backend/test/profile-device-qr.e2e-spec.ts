@@ -125,7 +125,12 @@ describe('Device QR, maintenance history and technician device edits (e2e, HC-50
     await prisma.deviceType.upsert({
       where: { type: 'Máy lạnh' },
       update: { domain: 'CLEANING', cycleDays: 90, serviceCode: 'cleaning-aircon' },
-      create: { type: 'Máy lạnh', domain: 'CLEANING', cycleDays: 90, serviceCode: 'cleaning-aircon' },
+      create: {
+        type: 'Máy lạnh',
+        domain: 'CLEANING',
+        cycleDays: 90,
+        serviceCode: 'cleaning-aircon',
+      },
     });
     const service = await prisma.service.create({
       data: {

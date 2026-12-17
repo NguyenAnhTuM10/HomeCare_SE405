@@ -272,10 +272,7 @@ export class ProfileService {
    * HC-50: đổi token tem QR ra thiết bị kèm lịch sử chăm sóc theo thiết bị.
    * Chủ máy xem được; thợ chỉ xem khi đang có job với khách đó; người khác nhận 404 (IDOR).
    */
-  async lookupDeviceByQr(
-    actor: AuthenticatedUser,
-    qrToken: string,
-  ): Promise<DeviceQrLookupView> {
+  async lookupDeviceByQr(actor: AuthenticatedUser, qrToken: string): Promise<DeviceQrLookupView> {
     const device = await this.repository.findDeviceByQrToken(qrToken);
     if (!device) throw AppException.notFound('Không tìm thấy thiết bị');
     await this.assertDeviceAccess(actor, device);
