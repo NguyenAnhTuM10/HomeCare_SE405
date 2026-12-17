@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 /**
  * Layer repository (HC-18, HC-33): REPOSITORY pattern, nơi duy nhất của module booking chạm Prisma.
  * BookingCommandService (tạo), BookingQueryService (danh sách, chi tiết, lịch bận HC-31, thanh toán HC-36/HC-105) và
@@ -52,6 +53,7 @@ type BookingPageCriteria = {
 
 @Injectable()
 export class BookingRepository {
+  readonly decisions = new EventEmitter();
   latestQuote(bookingId: string, tx: DbClient) {
     return tx.repairQuote.findFirst({
       where: { bookingId },

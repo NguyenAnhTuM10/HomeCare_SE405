@@ -25,3 +25,28 @@ export type RepairEstimate = Omit<RepairProposal, 'lines'> & {
   total: number;
   approved: boolean | null;
 };
+
+export const repairItemsSchema = z.array(
+  z
+    .object({
+      code: z.string(),
+      title: z.string(),
+      minimum: z.number().int(),
+      maximum: z.number().int(),
+    })
+    .strict(),
+);
+export type RepairItem = z.infer<typeof repairItemsSchema>[number];
+export const onsiteSchema = z
+  .object({
+    repair: z.boolean(),
+    canReportNoShow: z.boolean(),
+    quote: z
+      .object({ id: z.string().uuid(), approved: z.boolean().nullable(), amount: z.number().int() })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type Onsite = z.infer<typeof onsiteSchema>;
+
+export const onsiteQuerySchema = z.object({ waiting: z.string().uuid().optional() }).strict();
