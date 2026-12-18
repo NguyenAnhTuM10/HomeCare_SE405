@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CoreModule } from './common/core.module';
 import { OutboxRelay } from './common/outbox/outbox.relay';
+import { AssistantWorkerModule } from './modules/assistant';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
 import { QueueDemoModule } from './modules/queue-demo';
@@ -26,6 +27,8 @@ import { DispatchHandler, DispatchProcessor, DISPATCH_QUEUE } from './modules/di
     TechnicianModule,
     NotificationsWorkerModule,
     PaymentsWorkerModule,
+    // HC-95: support bot (outbox listener + queue processor)
+    AssistantWorkerModule,
   ],
   providers: [OutboxRelay, DispatchHandler, DispatchProcessor],
 })
