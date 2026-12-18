@@ -60,6 +60,15 @@ export const ErrorCode = {
   // HC-57: app xử lý riêng trường hợp chưa có thu nhập và trường hợp bị giữ vì khiếu nại.
   EARNING_NOT_READY: 'EARNING_NOT_READY',
   EARNING_HELD: 'EARNING_HELD',
+  // HC-63: khiếu nại ngoài cửa sổ 24 giờ (hoặc 7 ngày bảo hành sửa chữa), lịch chưa hoàn tất,
+  // đã có khiếu nại đang mở, ảnh bằng chứng không hợp lệ hoặc chưa tải lên.
+  DISPUTE_WINDOW_CLOSED: 'DISPUTE_WINDOW_CLOSED',
+  DISPUTE_NOT_ALLOWED: 'DISPUTE_NOT_ALLOWED',
+  DISPUTE_ALREADY_OPEN: 'DISPUTE_ALREADY_OPEN',
+  DISPUTE_PHOTO_MISSING: 'DISPUTE_PHOTO_MISSING',
+  DISPUTE_INVALID_TRANSITION: 'DISPUTE_INVALID_TRANSITION',
+  // HC-63: khoản hoàn tiền của khiếu nại đã được giữ chỗ, không đổi quyết định được nữa.
+  DISPUTE_REFUND_IN_PROGRESS: 'DISPUTE_REFUND_IN_PROGRESS',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

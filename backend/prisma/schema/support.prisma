@@ -28,6 +28,86 @@ model ChatMessage {
   @@map("chat_messages")
 }
 
+// HC-63: khiếu nại của khách sau khi lịch COMPLETED (docs/specs/luong-nghiep-vu.md mục 5.8).
+// Không có relation sang bảng module khác: bookingId/customerId/technicianId chỉ là id, support
+// đọc ngữ cảnh qua BookingQueryService. Ràng buộc "một khiếu nại đang mở mỗi booking" nằm ở partial
+// unique index trong migration (Prisma schema không biểu diễn được WHERE).
+
+/// Loại khiếu nại khách chọn. CASH_MISMATCH chỉ do hệ thống tạo khi hai bên khai lệch tiền mặt (PAY-6)
+enum DisputeKind {
+  SERVICE_QUALITY
+  DAMAGE
+  WARRANTY_REDO
+  CASH_MISMATCH
+  OTHER
+}
+
+enum DisputeStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  REJECTED
+}
+
+/// Kết quả admin quyết định. REJECTED dùng khi từ chối khiếu nại
+enum DisputeOutcome {
+  REFUND
+  REDO
+  REJECTED
+  NO_ACTION
+}
+
+model Dispute {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  bookingId      String          @map("booking_id") @db.Uuid
+  customerId     String          @map("customer_id") @db.Uuid
+  /// Thợ phụ trách booking lúc mở khiếu nại (user id)
+  technicianId   String?         @map("technician_id") @db.Uuid
+  kind           DisputeKind
+  description    String
+  /// Khóa ảnh bằng chứng trong kho lưu trữ, dạng disputes/<customerId>/<uuid>.jpg
+  photoKeys      String[]        @map("photo_keys")
+  status         DisputeStatus   @default(OPEN)
+  outcome        DisputeOutcome?
+  /// Số tiền hoàn (VND), chỉ có khi outcome = REFUND
+  refundAmount   Int?            @map("refund_amount")
+  resolutionNote String?         @map("resolution_note")
+  /// Khóa duy nhất cho khiếu nại tự mở từ tiền mặt lệch: phát lại sự kiện không tạo bản thứ hai
+  paymentId      String?         @unique @map("payment_id") @db.Uuid
+  /// Admin đang xử lý
+  assigneeId     String?         @map("assignee_id") @db.Uuid
+  /// Khóa lạc quan: mỗi lần đổi trạng thái tăng 1
+  version        Int             @default(0)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  resolvedAt     DateTime?       @map("resolved_at") @db.Timestamptz(3)
+
+  history DisputeHistory[]
+
+  @@index([customerId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@index([bookingId])
+  @@map("disputes")
+}
+
+model DisputeHistory {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  disputeId String         @map("dispute_id") @db.Uuid
+  /// Null ở dòng đầu tiên (lúc mở)
+  from      DisputeStatus?
+  to        DisputeStatus
+  /// Null khi hệ thống tự mở (tiền mặt lệch)
+  actorId   String?        @map("actor_id") @db.Uuid
+  actorRole UserRole?      @map("actor_role")
+  note      String?
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  dispute Dispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+
+  @@index([disputeId, createdAt])
+  @@map("dispute_history")
+}
+
 enum SupportTicketStatus {
   BOT
   WAITING_STAFF
