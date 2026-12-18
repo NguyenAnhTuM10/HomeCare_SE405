@@ -452,6 +452,17 @@ export default function ScheduleScreen() {
             {detail && actions && (
               <View className="gap-3">
                 <ChatButton key={`${detail.id}:${detail.status}`} bookingId={detail.id} />
+                {detail.status === 'COMPLETED' && detail.technician && (
+                  <ActionButton
+                    label="Đặt lại thợ này"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/customer/booking',
+                        params: { rebookId: detail.id },
+                      })
+                    }
+                  />
+                )}
                 {actions.tracking && (
                   <ActionButton
                     label="Theo dõi kỹ thuật viên"
