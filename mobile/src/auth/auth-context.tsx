@@ -14,6 +14,7 @@ import {
   signIn as apiSignIn,
   signOut as apiSignOut,
 } from '../lib/api-client';
+import { unregisterFromPush } from '../lib/push';
 
 type Status = 'loading' | 'authenticated' | 'anonymous';
 
@@ -63,6 +64,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // HC-93: gỡ push token khi phiên còn hiệu lực. Lỗi (mất mạng) thì vẫn đăng xuất: server không
+    // gửi push tới phiên đã đăng xuất và tự xóa token của phiên đó.
+    await unregisterFromPush().catch(() => undefined);
     await apiSignOut();
     setUser(null);
     setStatus('anonymous');
