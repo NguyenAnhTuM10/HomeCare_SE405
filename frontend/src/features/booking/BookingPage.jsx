@@ -148,7 +148,6 @@ export default function BookingApp() {
   const [maintenanceRequest] = useState(() => readMaintenanceRequest());
   const [services, setServices] = useState([]);
   const [selectedService, setSelectedService] = useState(null);
-  const [technicians, setTechnicians] = useState([]);
   const [timeSlots, setTimeSlots] = useState([]);
   const [platformFee, setPlatformFee] = useState(0);
   const [addOns, setAddOns] = useState([]);
@@ -156,8 +155,7 @@ export default function BookingApp() {
   const [loadError, setLoadError] = useState("");
   const [selectedDate, setSelectedDate] = useState(maintenanceRequest?.dueDate || todayInputValue());
   const [selectedTime, setSelectedTime] = useState("");
-  const [selectedTechnician, setSelectedTechnician] = useState(null);
-  const [bookedTechnicians, setBookedTechnicians] = useState([]);
+  const [available, setAvailable] = useState(false);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [selectedAddOns, setSelectedAddOns] = useState([]);
   const [keyword, setKeyword] = useState("");
@@ -184,25 +182,23 @@ export default function BookingApp() {
   useEffect(() => {
     Promise.all([
       apiFetch(`/services`),
-      apiFetch(`/technicians`),
       apiFetch(`/booking-options`),
       apiFetch(`/bookings`),
       apiFetch(`/profile`),
     ])
-      .then(async ([servicesResponse, techniciansResponse, optionsResponse, bookingsResponse, profileResponse]) => {
-        if (![servicesResponse, techniciansResponse, optionsResponse, bookingsResponse, profileResponse].every((response) => response.ok)) {
+      .then(async ([servicesResponse, optionsResponse, bookingsResponse, profileResponse]) => {
+        if (![servicesResponse, optionsResponse, bookingsResponse, profileResponse].every((response) => response.ok)) {
           throw new Error("Không thể tải dữ liệu đặt lịch từ máy chủ.");
         }
 
         return Promise.all([
           servicesResponse.json(),
-          techniciansResponse.json(),
           optionsResponse.json(),
           bookingsResponse.json(),
           profileResponse.json(),
         ]);
       })
-      .then(([serviceItems, technicianItems, options, bookingItems, profile]) => {
+      .then(([serviceItems, options, bookingItems, profile]) => {
         const nextServices = serviceItems.map(normalizeService);
         const requestedService = maintenanceRequest
           ? nextServices.find(
@@ -215,7 +211,6 @@ export default function BookingApp() {
         setServices(nextServices);
         setSelectedService(requestedService || nextServices[0] || null);
         if (requestedService) setDomainFilter(requestedService.domain);
-        setTechnicians(technicianItems);
         setTimeSlots(options.bookingTimeSlots || []);
         setPlatformFee(Number(options.bookingPlatformFee || 0));
         setAddOns(options.addOns || []);
@@ -289,20 +284,6 @@ export default function BookingApp() {
   const paginatedBookings = filteredBookings.slice(bookingStartIndex, bookingStartIndex + BOOKINGS_PER_PAGE);
   const selectedScheduleTime = `${bookingDateLabel(selectedDate)}, ${selectedTime}`;
 
-  const suggestedTechnicians = useMemo(() => {
-    return selectedService
-      ? technicians.filter((technician) => technician.domains?.includes(selectedService.domain))
-      : [];
-  }, [selectedService, technicians]);
-
-  const availableTechnicians = useMemo(
-    () => suggestedTechnicians.filter((technician) => !bookedTechnicians.includes(technician.name)),
-    [bookedTechnicians, suggestedTechnicians]
-  );
-
-  const selectedTechnicianBusy = selectedTechnician
-    ? bookedTechnicians.includes(selectedTechnician.name)
-    : false;
 
   const addOnTotal = addOns
     .filter((item) => selectedAddOns.includes(item.id))
@@ -312,28 +293,22 @@ export default function BookingApp() {
   const total = Math.max((selectedService?.price || 0) + addOnTotal + platformFee - discount, 0);
 
   useEffect(() => {
-    const nextTechnician = availableTechnicians[0] || suggestedTechnicians[0] || null;
-    setSelectedTechnician((current) =>
-      current && suggestedTechnicians.some((technician) => technician.id === current.id) && !bookedTechnicians.includes(current.name)
-        ? current
-        : nextTechnician
-    );
-  }, [availableTechnicians, bookedTechnicians, suggestedTechnicians]);
-
-  useEffect(() => {
+    let active = true;
+    setAvailable(false);
     setAvailabilityLoading(true);
 
-    apiFetch(`/technician-availability?time=${encodeURIComponent(selectedScheduleTime)}`, {
+    apiFetch(`/technician-availability?time=${encodeURIComponent(selectedScheduleTime)}&domain=${encodeURIComponent(selectedService?.domain || "")}`, {
     })
       .then((response) => (response.ok ? response.json() : Promise.reject()))
       .then((data) => {
-        setBookedTechnicians(Array.isArray(data.bookedTechnicians) ? data.bookedTechnicians : []);
+        if (active) setAvailable(data.available === true);
       })
       .catch((error) => {
-        setLoadError(error instanceof Error ? error.message : "Không thể kiểm tra lịch kỹ thuật viên.");
+        if (active) setLoadError(error instanceof Error ? error.message : "Không thể kiểm tra lịch kỹ thuật viên.");
       })
-      .finally(() => setAvailabilityLoading(false));
-  }, [selectedScheduleTime]);
+      .finally(() => { if (active) setAvailabilityLoading(false); });
+    return () => { active = false; };
+  }, [selectedScheduleTime, selectedService?.domain]);
 
   useEffect(() => {
     setServicePage(1);
@@ -352,8 +327,8 @@ export default function BookingApp() {
   };
 
   const confirmBooking = async () => {
-    if (!selectedService || !selectedTechnician || !selectedTime || !address.trim()) {
-      setToast("Vui lòng chọn dịch vụ, giờ hẹn, kỹ thuật viên và nhập địa chỉ.");
+    if (!selectedService || !available || !selectedTime || !address.trim()) {
+      setToast("Vui lòng chọn dịch vụ, giờ hẹn và nhập địa chỉ.");
       return;
     }
 
@@ -370,8 +345,6 @@ export default function BookingApp() {
           domain: selectedService.domain,
           serviceId: selectedService.id,
           time: selectedScheduleTime,
-          // TODO(TV2): the real API takes a technicianId or lets dispatch assign (docs/frontend-migration.md §5.3)
-          technician: selectedTechnician.name,
           // TODO(owner): the real API must compute the price server-side — stop sending it (docs/frontend-migration.md §5.2)
           amount: total,
           address,
@@ -424,9 +397,8 @@ export default function BookingApp() {
   return (
     <section className="min-h-screen text-slate-950">
       <div className="flex w-full flex-col gap-6">
-        <section className="grid gap-3 sm:grid-cols-3">
+        <section className="grid gap-3 sm:grid-cols-2">
           <Metric value={activeBookings.length} label="Lịch hẹn đang xử lý" />
-          <Metric value={technicians.length} label="Kỹ thuật viên" />
           <Metric value={services.length} label="Dịch vụ" />
         </section>
 
@@ -470,7 +442,7 @@ export default function BookingApp() {
                 <div>
                   <h2 className="text-xl font-bold">Chọn dịch vụ</h2>
                   <p className="mt-1 text-sm text-slate-500">
-                    Chọn một dịch vụ để hệ thống gợi ý kỹ thuật viên phù hợp.
+                    Chọn một dịch vụ để hệ thống điều phối kỹ thuật viên phù hợp.
                   </p>
                 </div>
 
@@ -615,7 +587,7 @@ export default function BookingApp() {
                   {timeSlots.length === 0 && <p className="text-sm text-slate-500">Chưa có khung giờ khả dụng.</p>}
                 </div>
                 <p className="mt-3 text-sm font-semibold text-slate-500">
-                  Đang kiểm tra lịch trống cho {selectedScheduleTime}.
+                  Thời gian đã chọn: {selectedScheduleTime}.
                 </p>
 
                 <label className="mt-4 block">
@@ -638,49 +610,8 @@ export default function BookingApp() {
                       Đang kiểm tra kỹ thuật viên trống lịch...
                     </div>
                   )}
-                  {suggestedTechnicians.map((technician) => {
-                    const active = selectedTechnician?.id === technician.id;
-                    const busy = bookedTechnicians.includes(technician.name);
-
-                    return (
-                      <button
-                        key={technician.id}
-                        disabled={busy}
-                        onClick={() => setSelectedTechnician(technician)}
-                        className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3 text-left transition ${
-                          busy
-                            ? "cursor-not-allowed border-slate-200 bg-slate-100 opacity-70"
-                            : active
-                            ? "border-indigo-300 bg-indigo-50"
-                            : "border-slate-200 bg-white hover:border-slate-300"
-                        }`}
-                      >
-                        <div>
-                          <p className="font-bold text-slate-950">{technician.name}</p>
-                          <p className="mt-1 text-sm text-slate-500">{technician.specialty}</p>
-                          <p className="mt-2 text-xs font-semibold text-slate-400">
-                            Phù hợp {domainLabels[selectedService?.domain] || selectedService?.domain} • {technician.distance} • {technician.jobs} lượt hoàn tất
-                          </p>
-                          {busy && (
-                            <p className="mt-2 text-xs font-bold text-rose-600">
-                              Đã có lịch trong khung giờ {selectedScheduleTime}
-                            </p>
-                          )}
-                        </div>
-                        <span className="flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1 text-sm font-bold text-slate-700 ring-1 ring-slate-200">
-                          {busy ? (
-                            "Bận"
-                          ) : (
-                            <>
-                              <Star size={15} />
-                              {technician.rating}
-                            </>
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {availableTechnicians.length === 0 && !availabilityLoading && (
+                  {available && <p>HomeCare sẽ tìm kỹ thuật viên phù hợp với lịch của bạn.</p>}
+                  {!available && !availabilityLoading && (
                     <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">
                         Chưa có kỹ thuật viên khả dụng phù hợp với dịch vụ và khung giờ này.
                     </div>
@@ -846,7 +777,7 @@ export default function BookingApp() {
                 <SummaryRow label="Dịch vụ" value={selectedService?.title || "Chưa chọn"} />
                 <SummaryRow label="Loại dịch vụ" value={domainLabels[selectedService?.domain] || selectedService?.domain || "—"} />
                 <SummaryRow label="Thời gian" value={selectedScheduleTime} />
-                <SummaryRow label="Kỹ thuật viên" value={selectedTechnician?.name || "Chưa chọn"} />
+                <SummaryRow label="Kỹ thuật viên" value="HomeCare điều phối" />
                 <SummaryRow label="Phí dịch vụ" value={formatCurrency(selectedService?.price || 0)} />
                 <SummaryRow label="Dịch vụ thêm" value={formatCurrency(addOnTotal)} />
                 <SummaryRow label="Nền tảng" value={formatCurrency(platformFee)} />
@@ -857,14 +788,14 @@ export default function BookingApp() {
                 <SummaryRow label="Tổng thanh toán" value={formatCurrency(total)} strong />
                 <button
                   onClick={confirmBooking}
-                  disabled={!address.trim() || !selectedService || !selectedTime || !selectedTechnician || saving || selectedTechnicianBusy || availableTechnicians.length === 0}
+                  disabled={!address.trim() || !selectedService || !selectedTime || !available || saving || availabilityLoading}
                   className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-indigo-400 text-sm font-bold text-slate-950 transition hover:bg-indigo-300 disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-300"
                 >
                   <CreditCard size={18} />
                   {saving
                     ? "Đang lưu..."
-                    : selectedTechnicianBusy || availableTechnicians.length === 0
-                    ? "Chọn giờ hoặc kỹ thuật viên khác"
+                    : !available
+                    ? "Chọn giờ khác"
                     : "Xác nhận đặt lịch"}
                 </button>
               </div>
