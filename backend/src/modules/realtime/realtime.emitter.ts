@@ -14,14 +14,23 @@ export class RealtimeEmitter {
   constructor(@Inject(REDIS) private readonly redis: Redis) {}
 
   /** Rejects when Redis did not take the event, so the caller can retry. */
-  async emitToUser(userId: string, event: ServerEvent, payload: object): Promise<void> {
+  emitToUser(userId: string, event: ServerEvent, payload: object): Promise<void> {
+    return this.emit(Room.user(userId), event, payload);
+  }
+
+  /** Same as `emitToUser`, for the `ticket` room of a support ticket (HC-59). */
+  emitToTicket(ticketId: string, event: ServerEvent, payload: object): Promise<void> {
+    return this.emit(Room.ticket(ticketId), event, payload);
+  }
+
+  private async emit(room: string, event: ServerEvent, payload: object): Promise<void> {
     // Emitter publishes without returning the promise: keep it ourselves
     let published: Promise<number> | undefined;
     const emitter = new Emitter({
       publish: (channel: string, message: Buffer) =>
         (published = this.redis.publish(channel, message)),
     });
-    emitter.of(RealtimeNamespace).to(Room.user(userId)).emit(event, payload);
+    emitter.of(RealtimeNamespace).to(room).emit(event, payload);
     await published;
   }
 }
