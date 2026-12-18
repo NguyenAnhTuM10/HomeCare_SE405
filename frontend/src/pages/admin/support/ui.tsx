@@ -4,7 +4,7 @@
  */
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Inbox, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../../../lib/api-client';
 import { errorMessage } from './support';
 
@@ -28,6 +28,49 @@ export function Failure({ error, retry }: { error: unknown; retry?: () => void }
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * Hộp thoại dùng chung cho cả tab Ticket và Khiếu nại (thẻ <dialog> gốc của trình duyệt).
+ * Dùng thay cho window.confirm() để giao diện thống nhất và đóng được bằng phím Esc.
+ * Khi đang gửi (busy) thì không cho đóng, tránh admin rời hộp thoại giữa chừng một thao tác.
+ */
+export function Modal({
+  title,
+  close,
+  busy,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  busy?: boolean;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) close();
+      }}
+      className="m-auto w-full max-w-xl space-y-4 rounded-2xl p-5 text-sm backdrop:bg-slate-950/60"
+    >
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-bold">{title}</h2>
+        <button disabled={busy} className={secondary} onClick={close}>
+          Đóng
+        </button>
+      </div>
+      {children}
+    </dialog>
   );
 }
 

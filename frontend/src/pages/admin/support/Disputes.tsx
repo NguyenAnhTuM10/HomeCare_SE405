@@ -10,10 +10,10 @@ import {
   type ResolveDisputeInput,
 } from '@homecare/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, useRef, useEffect, type ReactNode } from 'react';
+import { useState } from 'react';
 import { api, ApiError } from '../../../lib/api-client';
 import { actionsFor, errorMessage, resolution } from './support';
-import { date, Failure, field, primary, Queue, secondary } from './ui';
+import { date, Failure, field, Modal, primary, Queue, secondary } from './ui';
 
 const path = '/admin/disputes';
 const labels: Record<DisputeStatus, string> = {
@@ -52,44 +52,6 @@ export function Disputes() {
       )}
       detail={(id) => <Detail id={id} />}
     />
-  );
-}
-
-function Modal({
-  title,
-  close,
-  busy,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  busy?: boolean;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
-      }}
-      className="m-auto w-full max-w-xl space-y-4 rounded-2xl p-5 text-sm backdrop:bg-slate-950/60"
-    >
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold">{title}</h2>
-        <button disabled={busy} className={secondary} onClick={close}>
-          Đóng
-        </button>
-      </div>
-      {children}
-    </dialog>
   );
 }
 
@@ -218,6 +180,7 @@ function Detail({ id }: { id: string }) {
             lockedAmount={actions.locked ? d.refundAmount : null}
             disabled={blocked || !actions[dialog.mode]}
             submit={mutation.mutate}
+            onEdit={mutation.reset}
           />
           <Failure error={mutation.error} />
         </Modal>
@@ -231,11 +194,15 @@ function DecisionForm({
   lockedAmount,
   disabled,
   submit,
+  onEdit,
 }: {
   resolutionKey?: string;
   lockedAmount: number | null;
   disabled: boolean;
   submit: (d: Decision) => void;
+  // Gọi khi admin đổi phương án hoặc số tiền: lỗi của lần gửi trước (ví dụ "Không thể hoàn tiền")
+  // không còn đúng với lựa chọn mới nên phải xóa, tránh admin tưởng lựa chọn mới cũng bị từ chối.
+  onEdit: () => void;
 }) {
   const reject = resolutionKey === undefined;
   const [choice, setChoice] = useState<ResolveDisputeInput['outcome']>('REFUND');
@@ -264,7 +231,10 @@ function DecisionForm({
                 className={field}
                 value={outcome}
                 disabled={locked}
-                onChange={(e) => setChoice(e.target.value as typeof choice)}
+                onChange={(e) => {
+                  setChoice(e.target.value as typeof choice);
+                  onEdit();
+                }}
               >
                 {Object.entries(outcomes).map(([value, label]) => (
                   <option key={value} value={value}>
@@ -283,7 +253,10 @@ function DecisionForm({
                   pattern="[0-9]+"
                   readOnly={locked}
                   value={amount}
-                  onChange={(e) => setInput(e.target.value)}
+                  onChange={(e) => {
+                    setInput(e.target.value);
+                    onEdit();
+                  }}
                 />
                 <span className="text-xs text-slate-600">
                   Nhập số nguyên dương tối đa 2.147.483.647 VND. Tổng hoàn không được vượt số tiền

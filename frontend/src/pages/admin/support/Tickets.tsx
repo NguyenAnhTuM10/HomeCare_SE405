@@ -24,7 +24,7 @@ import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { api, getAccessToken, onAuthChange } from '../../../lib/api-client';
 import { mergeMessages } from './support';
-import { date, Failure, field, primary, Queue, secondary } from './ui';
+import { date, Failure, field, Modal, primary, Queue, secondary } from './ui';
 
 const path = '/support/tickets';
 const labels: Record<SupportTicketStatus, string> = {
@@ -121,6 +121,8 @@ function Conversation({ id }: { id: string }) {
   const live = useTicketRoom(id);
   const client = useQueryClient();
   const [body, setBody] = useState('');
+  // Hộp thoại xác nhận đóng ticket: đóng là không gửi tin được nữa, nên hỏi lại trước khi gọi /resolve.
+  const [confirmClose, setConfirmClose] = useState(false);
   const url = path + '/' + id;
   const refetchInterval = live ? false : 5000;
   const ticket = useQuery({
@@ -227,10 +229,8 @@ function Conversation({ id }: { id: string }) {
               disabled={action.isPending}
               className={secondary}
               onClick={() => {
-                if (
-                  window.confirm('Đóng ticket này? Sau khi đóng, bạn chỉ có thể xem lại hội thoại.')
-                )
-                  action.mutate('resolve');
+                action.reset();
+                setConfirmClose(true);
               }}
             >
               Đóng ticket
@@ -240,6 +240,29 @@ function Conversation({ id }: { id: string }) {
             </button>
           </div>
         </form>
+      )}
+      {confirmClose && (
+        <Modal title="Đóng ticket" busy={action.isPending} close={() => setConfirmClose(false)}>
+          <p>Đóng ticket này? Sau khi đóng, bạn chỉ có thể xem lại hội thoại.</p>
+          <Failure error={action.error} />
+          <div className="flex justify-end gap-2">
+            <button
+              className={secondary}
+              disabled={action.isPending}
+              onClick={() => setConfirmClose(false)}
+            >
+              Hủy
+            </button>
+            {/* Chỉ đóng hộp thoại khi server đã nhận /resolve; lỗi thì giữ hộp thoại để hiện thông báo. */}
+            <button
+              className={primary}
+              disabled={action.isPending}
+              onClick={() => action.mutate('resolve', { onSuccess: () => setConfirmClose(false) })}
+            >
+              Đóng ticket
+            </button>
+          </div>
+        </Modal>
       )}
     </div>
   );
