@@ -399,6 +399,7 @@ export class BookingTransitionService {
     const payload = await this.enqueueStatusChanged(tx, booking, to, technicianId, actor, ctx);
     const metadata = {
       ...payload,
+      ...(to === 'ASSIGNED' && actor.kind === 'ADMIN' ? { reason: ctx.reason?.trim() } : {}),
       ...(to === 'ARRIVED' ? { manualArrival: actor.kind === 'TECHNICIAN' } : {}),
       ...(to === 'CANCELLED' ? { cancellationFee: fee } : {}),
       ...noShowEvidence,
