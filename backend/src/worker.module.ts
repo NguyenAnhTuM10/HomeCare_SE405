@@ -3,6 +3,7 @@ import { CoreModule } from './common/core.module';
 import { OutboxRelay } from './common/outbox/outbox.relay';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
+import { SupportWorkerModule } from './modules/support';
 import { QueueDemoModule } from './modules/queue-demo';
 import { TechnicianModule } from './modules/technician';
 import { QueueModule } from './infra/queue';
@@ -26,6 +27,8 @@ import { DispatchHandler, DispatchProcessor, DISPATCH_QUEUE } from './modules/di
     TechnicianModule,
     NotificationsWorkerModule,
     PaymentsWorkerModule,
+    // HC-63: khiếu nại tự mở khi hai bên khai lệch tiền mặt.
+    SupportWorkerModule,
   ],
   providers: [OutboxRelay, DispatchHandler, DispatchProcessor],
 })
