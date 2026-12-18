@@ -1,6 +1,7 @@
 // Module: support — owner package 3
 // Booking chat (HC-45). A chat is one booking with its current technician: when the technician
 // changes, the new pair starts an empty chat. No relations to other modules' tables on purpose.
+// Support tickets (HC-59): a customer's conversation with the bot, then staff. Spec: docs/specs/support.md
 
 enum ChatMaskKind {
   PHONE
@@ -105,4 +106,86 @@ model DisputeHistory {
 
   @@index([disputeId, createdAt])
   @@map("dispute_history")
+}
+
+enum SupportTicketStatus {
+  BOT
+  WAITING_STAFF
+  IN_PROGRESS
+  RESOLVED
+}
+
+/// STAFF = a user with role ADMIN
+enum SupportActorKind {
+  CUSTOMER
+  STAFF
+  BOT
+  SYSTEM
+}
+
+enum SupportHandoffReason {
+  NO_BOT
+  CUSTOMER_REQUEST
+  MONEY
+  SAFETY
+  BOT_UNRESOLVED
+  STAFF_TAKEOVER
+}
+
+model SupportTicket {
+  id            String                @id @default(uuid(7)) @db.Uuid
+  customerId    String                @map("customer_id") @db.Uuid
+  /// One of the customer's bookings, checked when the ticket is created
+  bookingId     String?               @map("booking_id") @db.Uuid
+  status        SupportTicketStatus
+  /// Set when the ticket goes to staff
+  handoffReason SupportHandoffReason? @map("handoff_reason")
+  /// Staff member (user id) who answered first
+  assigneeId    String?               @map("assignee_id") @db.Uuid
+  lastMessageAt DateTime              @map("last_message_at") @db.Timestamptz(3)
+  resolvedAt    DateTime?             @map("resolved_at") @db.Timestamptz(3)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  messages SupportMessage[]
+  history  SupportTicketHistory[]
+
+  @@index([customerId, lastMessageAt, id])
+  @@index([status, lastMessageAt, id])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  ticketId   String           @map("ticket_id") @db.Uuid
+  senderKind SupportActorKind @map("sender_kind")
+  /// User id for CUSTOMER and STAFF; null for BOT and SYSTEM
+  senderId   String?          @map("sender_id") @db.Uuid
+  body       String
+  /// BOT only: the customer message this answers. Unique, so a redelivered event cannot answer twice
+  replyToId  String?          @unique @map("reply_to_id") @db.Uuid
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt, id])
+  @@map("support_messages")
+}
+
+/// Every status change of a ticket, append-only
+model SupportTicketHistory {
+  id         String                @id @default(uuid(7)) @db.Uuid
+  ticketId   String                @map("ticket_id") @db.Uuid
+  /// Null for the row written when the ticket is created
+  fromStatus SupportTicketStatus?  @map("from_status")
+  toStatus   SupportTicketStatus   @map("to_status")
+  actorKind  SupportActorKind      @map("actor_kind")
+  actorId    String?               @map("actor_id") @db.Uuid
+  reason     SupportHandoffReason?
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_history")
 }

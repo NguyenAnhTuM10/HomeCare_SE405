@@ -9,6 +9,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
+import { NotificationBell } from '@/features/notifications/notification-bell';
 import { api } from '@/lib/api-client';
 import { JobSummary } from './job-summary';
 
@@ -73,6 +74,7 @@ export default function TechnicianJobs() {
               Xin chào, {user?.fullName}
             </Text>
           </View>
+          <NotificationBell />
           <Pressable
             accessibilityRole="button"
             disabled={signingOut}
