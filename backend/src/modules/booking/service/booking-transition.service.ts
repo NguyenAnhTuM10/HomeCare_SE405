@@ -401,6 +401,9 @@ export class BookingTransitionService {
       ...payload,
       ...(to === 'ARRIVED' ? { manualArrival: actor.kind === 'TECHNICIAN' } : {}),
       ...(to === 'CANCELLED' ? { cancellationFee: fee } : {}),
+      ...(to === 'CANCELLED' && booking.status === 'ARRIVED'
+        ? { cancelledAfterArrival: true }
+        : {}),
       ...noShowEvidence,
     };
     await this.recordChange(

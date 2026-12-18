@@ -570,6 +570,52 @@ describe('Technician jobs (e2e)', () => {
     );
     await transition(tech.token, booking.id, { to: 'ARRIVED' }).expect(403);
   });
+  it('HC-52 derives arrival only from assigned GPS and commits one system transition', async () => {
+    const tech = await createTechnician();
+    const other = await createTechnician();
+    const booking = await createBooking({ technicianId: tech.id, status: 'EN_ROUTE' });
+    const bookingId = booking.id;
+    const at = new Date(Date.now() - 10000);
+    await prisma.locationPing.create({
+      data: {
+        bookingId,
+        technicianId: tech.id,
+        lat: 10.771,
+        lng: 106.7,
+        accuracy: 15,
+        recordedAt: at,
+        receivedAt: at,
+        flagged: false,
+      },
+    });
+    const fix = { accuracy: 100 };
+    await sendLocation(customerToken, bookingId, fix).expect(403);
+    await sendLocation(other.token, bookingId, fix).expect(404);
+    await sendLocation(tech.token, bookingId, { ...fix, to: 'ARRIVED' }).expect(400);
+    await transition(tech.token, bookingId, { to: 'ARRIVED' }).expect(403);
+    const result = await sendLocation(tech.token, bookingId, fix).expect(201);
+    expect(result.body).toMatchObject({ status: 'ARRIVED', version: 1 });
+    await sendLocation(tech.token, bookingId, fix).expect(409);
+    expect(await prisma.bookingStatusHistory.findMany({ where: { bookingId } })).toMatchObject([
+      {
+        from: 'EN_ROUTE',
+        to: 'ARRIVED',
+        actorRole: 'SYSTEM',
+        actorId: null,
+        metadata: { manualArrival: false },
+      },
+    ]);
+    expect(
+      await prisma.auditLog.count({
+        where: { entityId: bookingId, action: 'booking.status_changed' },
+      }),
+    ).toBe(1);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { aggregateId: bookingId, type: 'booking.status_changed' },
+      }),
+    ).toBe(1);
+  });
   it('records a GPS fix at the booking coordinates without changing the booking status', async () => {
     const technician = await createTechnician();
     const otherTechnician = await createTechnician();
