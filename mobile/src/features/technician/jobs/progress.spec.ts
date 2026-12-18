@@ -1,0 +1,95 @@
+import { api, ApiError } from '@/lib/api-client';
+import * as storage from 'expo-secure-store';
+import { enqueueProgress, flushProgress } from './progress';
+
+jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+jest.mock('expo-crypto', () => ({ randomUUID: jest.requireActual('node:crypto').randomUUID }));
+jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn() }));
+jest.mock('@/auth/auth-context', () => ({}), { virtual: true });
+jest.mock('@/lib/location', () => ({ syncTracking: jest.fn() }), { virtual: true });
+jest.mock(
+  '@/lib/api-client',
+  () => ({
+    api: jest.fn(),
+    ApiError: class extends Error {
+      constructor(readonly status: number) {
+        super();
+      }
+    },
+  }),
+  { virtual: true },
+);
+
+const expectedScheduledStart = new Date().toISOString();
+const bookingId = 'd478294a-639e-4b3b-8479-7fe1fff89398';
+const disk = new Map<string, string>();
+beforeEach(() => {
+  jest.clearAllMocks();
+  disk.clear();
+  jest.mocked(storage.getItemAsync).mockImplementation(async (key) => disk.get(key) ?? null);
+  jest.mocked(storage.setItemAsync).mockImplementation(async (key, value) => {
+    disk.set(key, value);
+  });
+});
+
+it('persists before sending and reuses the same key only for the signed-in owner', async () => {
+  let persisted: string | undefined;
+  jest
+    .mocked(api)
+    .mockImplementationOnce(async () => {
+      persisted = disk.get('homecare.progress.a');
+      throw new ApiError(0, 'INTERNAL', 'offline');
+    })
+    .mockResolvedValueOnce({ bookingId, status: 'EN_ROUTE', version: 1 });
+  await enqueueProgress('a', bookingId, { expectedScheduledStart, to: 'EN_ROUTE' });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await flushProgress('b');
+  expect(persisted).toContain(bookingId);
+  expect(api).toHaveBeenCalledTimes(1);
+  await Promise.all([flushProgress('a'), flushProgress('a')]);
+  expect(api).toHaveBeenCalledTimes(2);
+  const first = jest.mocked(api).mock.calls[0]![1]!;
+  expect(first.idempotencyKey).toBeTruthy();
+  expect(api).toHaveBeenLastCalledWith(
+    '/technician/jobs/' + bookingId + '/progress',
+    expect.objectContaining({
+      ownerId: 'a',
+      body: { expectedScheduledStart, to: 'EN_ROUTE' },
+      idempotencyKey: first.idempotencyKey,
+    }),
+  );
+  expect(disk.get('homecare.progress.a')).toBe('[]');
+});
+it('stops retrying a rejected transition', async () => {
+  jest.mocked(api).mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'denied'));
+  await enqueueProgress('a', bookingId, { expectedScheduledStart, to: 'ARRIVED' });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await flushProgress('b');
+  await flushProgress('a');
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(disk.get('homecare.progress.a')).toBe('[]');
+});
+
+it('saves a second job during a slow send and skips a transient failure on retry', async () => {
+  let release!: () => void;
+  const slow = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const second = 'd478294a-639e-4b3b-8479-7fe1fff89399';
+  jest
+    .mocked(api)
+    .mockImplementationOnce(async () => {
+      await slow;
+      throw new ApiError(503, 'INTERNAL', 'retry');
+    })
+    .mockRejectedValueOnce(new ApiError(503, 'INTERNAL', 'retry'))
+    .mockResolvedValueOnce({ bookingId: second, status: 'EN_ROUTE', version: 1 });
+  await enqueueProgress('c', bookingId, { expectedScheduledStart, to: 'EN_ROUTE' });
+  await enqueueProgress('c', second, { expectedScheduledStart, to: 'EN_ROUTE' });
+  expect(disk.get('homecare.progress.c')).toContain(second);
+  release();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await flushProgress('c');
+  expect(disk.get('homecare.progress.c')).toContain(bookingId);
+  expect(disk.get('homecare.progress.c')).not.toContain(second);
+});

@@ -1,3 +1,6 @@
+import { useAuth } from '@/auth/auth-context';
+import { enqueueProgress, useProgress } from './progress';
+import { jobProgressSchema } from '@homecare/shared';
 import { OnsitePanel } from './onsite-panel';
 import type { Onsite } from '@homecare/shared';
 import {
@@ -9,7 +12,7 @@ import {
 } from '@homecare/shared';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, CheckCircle2, PlayCircle } from 'lucide-react-native';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -47,6 +50,9 @@ export default function TechnicianJobDetail() {
 }
 
 function JobDetail({ bookingId }: { bookingId: string }) {
+  const { user } = useAuth();
+  const progress = useProgress(user?.id);
+  const pending = progress.jobs.includes(bookingId);
   const path = `/technician/jobs/${encodeURIComponent(bookingId)}`;
   const [job, setJob] = useState<TechnicianJob | null>(null);
   const [onsite, setOnsite] = useState<Onsite | null>(null);
@@ -79,6 +85,10 @@ function JobDetail({ bookingId }: { bookingId: string }) {
     }
   }, [path]);
 
+  useEffect(() => {
+    if (progress.revision > 0) void load();
+  }, [load, progress.revision]);
+
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
@@ -102,7 +112,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
   }
 
   async function transition(input: TechnicianJobTransition | 'decline') {
-    if (requestInProgress.current) return;
+    if (requestInProgress.current || pending) return;
     if (job?.offerExpiresAt && Date.parse(job.offerExpiresAt) <= Date.now()) {
       setError('Đã hết hạn nhận việc.');
       return;
@@ -128,6 +138,14 @@ function JobDetail({ bookingId }: { bookingId: string }) {
       const parsed = technicianJobTransitionSchema.safeParse(input);
       if (!parsed.success) {
         setError(parsed.error.issues[0]?.message ?? 'Thao tác không hợp lệ.');
+        return;
+      }
+      const update = jobProgressSchema.safeParse({
+        ...parsed.data,
+        expectedScheduledStart: job?.scheduledStart,
+      });
+      if (update.success) {
+        if (user) await enqueueProgress(user.id, bookingId, update.data);
         return;
       }
       const response = technicianJobActionResponseSchema.parse(
@@ -194,6 +212,19 @@ function JobDetail({ bookingId }: { bookingId: string }) {
             </View>
           )}
           {job ? <ChatButton key={job.status} bookingId={bookingId} /> : null}
+          {pending ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              className="rounded-xl bg-amber-50 p-3 text-amber-800"
+            >
+              Đang chờ đồng bộ. Ứng dụng sẽ tự gửi lại khi có mạng.
+            </Text>
+          ) : null}
+          {progress.failure?.id === bookingId ? (
+            <Text accessibilityRole="alert" className="text-rose-700">
+              {progress.failure.message}
+            </Text>
+          ) : null}
           {notice ? (
             <Text accessibilityLiveRegion="polite" className="text-sm text-emerald-700">
               {notice}
@@ -223,7 +254,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               arrived={job.status === 'ARRIVED'}
               state={onsite}
               update={setOnsite}
-              disabled={saving}
+              disabled={saving || pending}
             />
           )}
           {job?.status === 'OFFERED' && !expired ? (
@@ -239,7 +270,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
             !returning ? (
             <Pressable
               accessibilityRole="button"
-              disabled={saving}
+              disabled={saving || pending}
               onPress={() => void transition({ to: next.to })}
               className="min-h-11 flex-row items-center justify-center gap-2 rounded-xl px-3 disabled:opacity-50 bg-sky-600"
             >
@@ -271,7 +302,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  disabled={saving}
+                  disabled={saving || pending}
                   onPress={() => setReturning(false)}
                   className="min-h-11 items-center justify-center"
                 >
@@ -281,7 +312,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
             ) : (
               <Pressable
                 accessibilityRole="button"
-                disabled={saving}
+                disabled={saving || pending}
                 onPress={() => setReturning(true)}
                 className="min-h-11 items-center justify-center rounded-xl border border-rose-200"
               >
@@ -292,7 +323,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
           {job?.status === 'ARRIVED' && onsite?.canReportNoShow && (
             <Pressable
               accessibilityRole="button"
-              disabled={saving}
+              disabled={saving || pending}
               onPress={() =>
                 Alert.alert('Báo khách vắng mặt', 'Hủy công việc và tính phí hủy muộn cho khách?', [
                   { text: 'Quay lại', style: 'cancel' },
