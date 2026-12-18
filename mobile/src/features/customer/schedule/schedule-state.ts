@@ -7,6 +7,22 @@ import {
 
 export type ScheduleTab = ListBookingsQuery['tab'];
 
+// HC-99: ẩn nút khi đã hết cả hạn thường và hạn bảo hành. BookingDetail hiện chưa
+// có completedAt, nên không suy đoán từ giờ hẹn mà để POST /disputes kiểm tra.
+export function disputeWindow(
+  booking: Pick<BookingDetail, 'status'> & {
+    service: Pick<BookingDetail['service'], 'domain'>;
+    completedAt?: string | null;
+  },
+  now = Date.now(),
+) {
+  if (booking.status !== 'COMPLETED') return null;
+  const elapsed = now - Date.parse(booking.completedAt ?? '');
+  const day = 24 * 60 * 60 * 1000;
+  if (!Number.isFinite(elapsed) || elapsed <= day) return 'standard';
+  return booking.service.domain === 'REPAIR' && elapsed <= 7 * day ? 'warranty' : null;
+}
+
 export const scheduleTabs: { id: ScheduleTab; label: string }[] = [
   { id: 'upcoming', label: 'Sắp tới' },
   { id: 'active', label: 'Đang làm' },
