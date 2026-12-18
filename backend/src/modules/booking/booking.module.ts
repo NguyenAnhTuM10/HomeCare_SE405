@@ -12,6 +12,7 @@ import { OWNED_ADDRESS_PORT } from './client/owned-address.port';
 import { ProfileAddressAdapter } from './client/profile-address.adapter';
 import { AdminManualArrivalController } from './controller/admin-manual-arrival.controller';
 import { BookingController } from './controller/booking.controller';
+import { BookingReviewService } from './service/booking-review.service';
 import { RepairQuoteService } from './service/repair-quote.service';
 import { BookingCommandService } from './service/booking-command.service';
 import { BookingQueryService } from './service/booking-query.service';
@@ -29,6 +30,7 @@ import { BookingRepository } from './repository/booking.repository';
   ],
   controllers: [BookingController, AdminManualArrivalController],
   providers: [
+    BookingReviewService,
     RepairQuoteService,
     BookingRepository,
     BookingTransitionService,

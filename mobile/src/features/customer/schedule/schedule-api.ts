@@ -1,4 +1,5 @@
 import type {
+  BookingReview,
   BookingCancellationResult,
   BookingDetail,
   BookingListResponse,
@@ -42,6 +43,14 @@ export function confirmBookingSatisfaction(id: string, key: string) {
   return api<unknown>('/payments/earnings/confirm-satisfaction', {
     method: 'POST',
     body: { bookingId: id },
+    idempotencyKey: key,
+  });
+}
+
+export function reviewBooking(id: string, body: BookingReview, key: string) {
+  return api<BookingReview>(`/bookings/${encodeURIComponent(id)}/review`, {
+    method: 'POST',
+    body,
     idempotencyKey: key,
   });
 }

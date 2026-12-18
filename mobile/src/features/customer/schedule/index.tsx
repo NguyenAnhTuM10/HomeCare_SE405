@@ -1,3 +1,4 @@
+import { ReviewCard } from './review-card';
 import { RepairQuotes } from './repair-quotes';
 import type {
   BookingDetail,
@@ -440,6 +441,17 @@ export default function ScheduleScreen() {
                 {!!detail.note && <Text className="text-slate-600">Ghi chú: {detail.note}</Text>}
               </View>
             )}
+            {detail?.status === 'COMPLETED' &&
+              detail.paymentStatus === 'PAID' &&
+              detail.technician && (
+                <ReviewCard
+                  key={detail.id}
+                  id={detail.id}
+                  name={detail.technician.name}
+                  review={detail.review}
+                  reload={reload}
+                />
+              )}
             {detail?.service.domain === 'REPAIR' &&
               ['ARRIVED', 'IN_PROGRESS', 'WORK_DONE', 'COMPLETED'].includes(detail.status) && (
                 <RepairQuotes
