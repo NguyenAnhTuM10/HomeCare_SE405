@@ -183,6 +183,22 @@ describe('TechnicianWorkflowService', () => {
     expect(tx.jobReport.create).not.toHaveBeenCalled();
   });
 
+  it('rejects queued progress after reassignment before attempting a transition', async () => {
+    bookingQuery.getWorkflowContext.mockResolvedValue({
+      technicianId: 'another',
+      status: 'ASSIGNED',
+    });
+    await expect(
+      service.transition(
+        technicianId,
+        bookingId,
+        { to: 'EN_ROUTE' },
+        { expectedScheduledStart: new Date().toISOString() },
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(transitions.transition).not.toHaveBeenCalled();
+  });
+
   it('routes technician status changes through BookingTransitionService and marks manual arrival', async () => {
     bookingQuery.getWorkflowContext.mockResolvedValue({ technicianId, status: 'EN_ROUTE' });
     tx.locationPing.findFirst.mockResolvedValue({

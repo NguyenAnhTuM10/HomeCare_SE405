@@ -1,11 +1,12 @@
-﻿import {
+import { useProgress } from './progress';
+import {
   technicianJobSchema,
   technicianJobsQuerySchema,
   type TechnicianJob,
 } from '@homecare/shared';
 import { Link, useFocusEffect } from 'expo-router';
 import { ChevronRight, ClipboardList, LogOut } from 'lucide-react-native';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
@@ -17,6 +18,7 @@ const limit = 25;
 
 export default function TechnicianJobs() {
   const { user, signOut } = useAuth();
+  const progress = useProgress(user?.id);
   const [jobs, setJobs] = useState<TechnicianJob[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -52,6 +54,10 @@ export default function TechnicianJobs() {
       if (id === request.current) setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (progress.revision > 0) void load();
+  }, [load, progress.revision]);
 
   useFocusEffect(
     useCallback(() => {
@@ -90,6 +96,16 @@ export default function TechnicianJobs() {
         </View>
       </View>
 
+      {progress.jobs.length ? (
+        <Text className="bg-amber-50 p-3 text-amber-800">
+          {progress.jobs.length} cập nhật đang chờ đồng bộ
+        </Text>
+      ) : null}
+      {progress.failure ? (
+        <Text accessibilityRole="alert" className="p-3 text-rose-700">
+          {progress.failure.message}
+        </Text>
+      ) : null}
       <FlatList
         className="mx-4 mt-6 rounded-3xl border border-slate-200 bg-white"
         contentContainerClassName="gap-4 p-5"
