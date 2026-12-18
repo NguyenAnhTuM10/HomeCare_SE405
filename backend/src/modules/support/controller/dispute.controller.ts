@@ -4,7 +4,7 @@
  */
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
-import type { Dispute, DisputeList, DisputePhotoUpload } from '@homecare/shared';
+import type { Dispute, DisputeDetail, DisputeList, DisputePhotoUpload } from '@homecare/shared';
 import { Authenticated } from '../../../common/http/authenticated.decorator';
 import { Idempotent } from '../../../common/http/idempotency';
 import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
@@ -48,7 +48,7 @@ export class DisputeController {
   get(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,
-  ): Promise<Dispute> {
+  ): Promise<DisputeDetail> {
     return this.disputes.getMine(user.id, id);
   }
 }

@@ -8,6 +8,7 @@ import type { Server } from 'node:http';
 import {
   disputeOpenedSchema,
   disputeResolvedSchema,
+  disputeDetailSchema,
   type BookingStatus,
   type Dispute,
   type UserRole,
@@ -90,6 +91,12 @@ describe('Disputes (e2e)', () => {
     repairId = (await service('REPAIR')).id;
     cleaningId = (await service('CLEANING')).id;
     admin = await actor('ADMIN');
+  });
+
+  beforeEach(() => {
+    jest
+      .spyOn(app.get(StorageService, { strict: false }), 'presignGet')
+      .mockImplementation((key) => Promise.resolve(`https://photos.test/${key}`));
   });
 
   afterEach(async () => {
@@ -365,6 +372,24 @@ describe('Disputes (e2e)', () => {
     });
   });
 
+  // Chỉ trả URL của đúng các ảnh đã gắn với khiếu nại, theo thứ tự khách gửi.
+  it.each(['admin', 'owner'])('returns dispute photos to the %s', async (role) => {
+    const { customer, bookingId } = await scenario();
+    const photoKeys = [photo(customer.id), photo(customer.id)];
+    const created = await open(customer, body(customer.id, bookingId, { photoKeys })).expect(201);
+    const { id } = created.body as Dispute;
+    const detail =
+      role === 'admin'
+        ? admin_(`/${id}`)
+        : http_().get(`${API}/disputes/${id}`).set('Authorization', `Bearer ${customer.token}`);
+    const res = await detail.expect(200);
+    const dispute = disputeDetailSchema.parse(res.body);
+    expect(dispute.photoKeys).toEqual(photoKeys);
+    expect(dispute.photos).toEqual(
+      photoKeys.map((key) => ({ key, url: `https://photos.test/${key}` })),
+    );
+  });
+
   // AC4: IDOR (sai chủ là 404, không lộ tồn tại) và phân quyền admin.
   describe('ownership and roles', () => {
     it('answers 404 to other customers and technicians, 403 to customers on admin routes', async () => {
@@ -379,6 +404,8 @@ describe('Disputes (e2e)', () => {
           .set('Authorization', `Bearer ${who.token}`)
           .expect(404);
       }
+      // Trả 404 phải chặn cả việc ký URL để không cấp quyền đọc ảnh cho người khác.
+      expect(app.get(StorageService, { strict: false }).presignGet).not.toHaveBeenCalled();
       // Danh sách của người khác không chứa khiếu nại này.
       const list = await http_()
         .get(`${API}/disputes/me`)
@@ -704,6 +731,9 @@ describe('Disputes (e2e)', () => {
         photoKeys: [],
       },
     ]);
+    // Khiếu nại lệch tiền do hệ thống mở không có ảnh bằng chứng.
+    const detail = await admin_(`/${rows[0].id}`).expect(200);
+    expect(disputeDetailSchema.parse(detail.body).photos).toEqual([]);
     expect(await events(rows[0].id, 'dispute.opened')).toHaveLength(1);
     expect(await prisma.disputeHistory.count({ where: { disputeId: rows[0].id } })).toBe(1);
     expect(

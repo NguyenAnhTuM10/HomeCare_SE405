@@ -8,6 +8,7 @@ import {
   ErrorCode,
   type CreateDisputeInput,
   type Dispute,
+  type DisputeDetail,
   type DisputeList,
   type DisputeListQuery,
   type DisputePhotoUpload,
@@ -19,7 +20,7 @@ import { StorageService } from '../../../infra/storage';
 import { BookingQueryService } from '../../booking';
 import { assertCanOpenDispute } from '../domain/dispute-window.policy';
 import { uuidV7 } from '../domain/uuid-v7';
-import { toDispute } from '../mapper/dispute.mapper';
+import { toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
 import { DisputeRepository } from '../repository/dispute.repository';
 import { DisputeOpenerService } from './dispute-opener.service';
 
@@ -118,10 +119,11 @@ export class DisputeService {
     };
   }
 
-  async getMine(customerId: string, id: string): Promise<Dispute> {
+  async getMine(customerId: string, id: string): Promise<DisputeDetail> {
+    // Sai chủ cũng trả 404 trước khi ký URL để không tiết lộ khiếu nại có tồn tại.
     const row = await this.disputes.findOwned(id, customerId);
     if (!row) throw AppException.notFound('Không tìm thấy khiếu nại');
-    return toDispute(row);
+    return toDisputeDetail(row, this.storage);
   }
 
   // Ảnh phải nằm đúng thư mục của khách (chặn dùng ảnh của người khác) và đã được tải lên thật (head).

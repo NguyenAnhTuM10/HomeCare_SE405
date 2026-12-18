@@ -15,7 +15,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
-import type { Dispute, DisputeList } from '@homecare/shared';
+import type { Dispute, DisputeDetail, DisputeList } from '@homecare/shared';
 import { Idempotent } from '../../../common/http/idempotency';
 import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
 import { DisputeListQueryDto, RejectDisputeDto, ResolveDisputeDto } from '../dto/dispute.dto';
@@ -34,7 +34,7 @@ export class AdminDisputeController {
   }
 
   @Get(':id')
-  get(@Param('id', new ParseUUIDPipe()) id: string): Promise<Dispute> {
+  get(@Param('id', new ParseUUIDPipe()) id: string): Promise<DisputeDetail> {
     return this.disputes.get(id);
   }
 

@@ -8,6 +8,7 @@ import {
   disputeResolvedSchema,
   ErrorCode,
   type Dispute,
+  type DisputeDetail,
   type DisputeList,
   type DisputeListQuery,
   type DisputeOutcome,
@@ -19,9 +20,10 @@ import { AuditService } from '../../../common/audit/audit.service';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import type { Dispute as DisputeRow } from '../../../generated/prisma/client';
+import { StorageService } from '../../../infra/storage';
 import { RefundService } from '../../payments';
 import { assertDisputeTransition } from '../domain/dispute.state';
-import { toDispute } from '../mapper/dispute.mapper';
+import { toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
 import { DisputeRepository, type DisputeTransitionData } from '../repository/dispute.repository';
 
 export const DISPUTE_RESOLVED = 'dispute.resolved';
@@ -38,6 +40,7 @@ export class DisputeAdminService {
     private readonly refunds: RefundService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly storage: StorageService,
   ) {}
 
   async list(query: DisputeListQuery): Promise<DisputeList> {
@@ -56,8 +59,8 @@ export class DisputeAdminService {
     };
   }
 
-  async get(id: string): Promise<Dispute> {
-    return toDispute(await this.find(id));
+  async get(id: string): Promise<DisputeDetail> {
+    return toDisputeDetail(await this.find(id), this.storage);
   }
 
   // OPEN -> REVIEWING: admin nhận xử lý. Chưa có sự kiện cho payments (thu nhập đã HELD từ lúc mở).

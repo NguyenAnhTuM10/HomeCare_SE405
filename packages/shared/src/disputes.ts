@@ -64,6 +64,14 @@ export const disputeSchema = z
   .strict();
 export type Dispute = z.infer<typeof disputeSchema>;
 
+// Chỉ chi tiết có URL đọc ảnh tạm thời để tránh lưu URL hết hạn trong phản hồi tạo và xử lý.
+export const disputeDetailSchema = disputeSchema
+  .extend({
+    photos: z.array(z.object({ key: z.string(), url: z.url() }).strict()),
+  })
+  .strict();
+export type DisputeDetail = z.infer<typeof disputeDetailSchema>;
+
 export const disputeListSchema = z
   .object({ items: z.array(disputeSchema), nextCursor: z.uuid().nullable() })
   .strict();
