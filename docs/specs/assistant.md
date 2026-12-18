@@ -2,6 +2,7 @@
 
 - Module: assistant · Người phụ trách: Gói 3 · Trạng thái: **Nháp** (12/12/2026), chờ người làm gói 3 duyệt
 - Liên quan: HC-53, HC-95 (bot hỗ trợ, cùng agent), HC-58 (màn chat trên app: [mobile-assistant-chat.md](mobile-assistant-chat.md)), HC-21 (hồ sơ và địa chỉ, đã merge), HC-31 (lịch trống, đã merge). [ADR-0010](../adr/0010-tro-ly-ai-mot-agent.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2 và 9, [rà soát 23/11](../review/2026-11-23-ra-soat-nghiep-vu.md) AI-1
+- Điểm vào Hỗ trợ (HC-95 phần 1, chưa RAG): mục 4.4
 - Code: `backend/src/modules/assistant` (chia layer theo [module-layout.md](../architecture/module-layout.md)), `packages/shared/src/assistant.ts`, `backend/prisma/schema/assistant.prisma`
 
 ## 1. Mục tiêu
@@ -31,7 +32,8 @@ Thành công khi:
 
 **Ngoài phạm vi**
 
-- `search_policies` (RAG), `handoff_to_staff`, cấu hình "hỗ trợ" của agent: HC-95. Cần thêm HC-59 cho ticket.
+- `search_policies` (RAG), `docs/policies/`: HC-95 phần sau. Điểm vào Hỗ trợ với `handoff_to_staff` đã có (mục 4.4).
+- `handoff_to_staff` trong màn Đặt lịch bằng chat (mở ticket thay khách bằng `SupportTicketService.create(..., { handoffReason })`): chưa làm.
 - Màn chat trên app (HC-58, [mobile-assistant-chat.md](mobile-assistant-chat.md)), MCP server (HC-75), streaming, nhập bằng giọng nói.
 
 ## 3. Luồng người dùng
@@ -190,6 +192,39 @@ Biến môi trường (có mặc định để CI và máy dev khởi động kh
 | `ASSISTANT_MAX_MESSAGES_PER_DAY`          | 30                      | Số tin mỗi khách mỗi ngày (theo giờ Việt Nam)                                |
 | `ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE` | 10                      | Số lần gọi model mỗi phút của **cả hệ thống**; đặt theo hạn mức RPM của khóa |
 
+### 4.4 Điểm vào Hỗ trợ (HC-95)
+
+Cùng agent (ADR-0010), điểm vào thứ hai: bot trả lời ticket hỗ trợ của HC-59 ([support.md](support.md) mục 4.2). Chưa có RAG, chưa có `docs/policies/`.
+
+```mermaid
+sequenceDiagram
+  participant C as Khách (app)
+  participant S as SupportTicketService
+  participant R as OutboxRelay (worker)
+  participant Q as BullMQ assistant-support
+  participant B as SupportBotService (worker)
+  participant AI as AiProvider
+  C->>S: tin nhắn (ticket ở BOT)
+  S->>S: tin + outbox support.message_created (1 transaction)
+  R->>Q: SupportMessageListener: enqueue support.bot_reply (jobId = id tin)
+  Q->>B: SupportBotReplyProcessor
+  B->>S: getBotContext
+  B->>AI: AgentRunner, prompt Hỗ trợ, get_my_bookings + handoff_to_staff
+  B->>S: postBotMessage, rồi handoffToStaff nếu model yêu cầu
+```
+
+- **Bật bot:** `SupportBotActivator` (trong `AssistantModule`, chỉ role `api`) gọi `SupportBotSwitch.enable()` ở `onModuleInit` khi `AI_API_KEY` có giá trị. Không có khóa: ticket mới vào thẳng hàng đợi nhân viên (`NO_BOT`).
+- **Hàng đợi:** handler outbox chỉ đưa job vào hàng đợi, không gọi AI (relay chạy cả lô trong một transaction 5 giây). Chỉ tin `senderKind = CUSTOMER` khi `ticketStatus = BOT`. Queue `assistant-support`, job `support.bot_reply` `{ ticketId, messageId, answer? }` (`answer` do processor ghi, mục Idempotent), `jobId = support.bot_reply.<messageId>` nên relay giao lại không thêm job. Tối đa 3 lần thử (backoff mũ từ 1 giây). Worker xử lý qua `AssistantWorkerModule` (import trong `WorkerModule`).
+- **Một lượt:** đọc `getBotContext` (30 tin). Ticket không còn ở `BOT`, hoặc tin không phải tin của khách trong ticket: không làm gì. Lịch sử cho model: tin khách là `user`, tin bot là `model`, tin nhân viên và hệ thống bỏ qua; chỉ tính các tin tới tin đang trả lời; các tin khách liền nhau chưa được trả lời gộp vào câu hỏi.
+- **Prompt:** tiếng Việt, ngắn gọn; thông tin lịch hẹn chỉ lấy từ `get_my_bookings`; không tự trả lời chính sách hủy, đổi lịch, hoàn tiền, bảo hành, phí, khuyến mãi mà hướng dẫn gặp nhân viên và chuyển; ticket gắn lịch hẹn thì prompt có id lịch đó.
+- **Công cụ:** `get_my_bookings` (như mục 4.2) và `handoff_to_staff` `{ reason }` với `reason` ∈ `MONEY` (tiền, thanh toán, hoàn tiền), `SAFETY` (an toàn), `CUSTOMER_REQUEST` (khách muốn gặp nhân viên), `BOT_UNRESOLVED` (chính sách hoặc không giải quyết được). `handoff_to_staff` chỉ ghi lại lý do; sau khi lưu câu trả lời bằng `postBotMessage`, `SupportBotService` gọi `handoffToStaff` (ticket rời `BOT` thì bot không đăng tin được nữa, nên khách đọc lời giải thích trước). Model gọi nhiều lần thì giữ lý do đầu tiên.
+- **2 lượt:** ticket đã có 2 câu trả lời của bot mà khách vẫn nhắn thì chuyển `BOT_UNRESOLVED`, không gọi model (đếm tin `BOT` trong `getBotContext`).
+- **Không im lặng:** model báo lỗi (`AppException`: không trả lời được, chưa cấu hình khóa, hết lượt gọi model trong phút, lượt không có chữ) hoặc khách hết hạn mức tin trong ngày: chuyển `BOT_UNRESOLVED` (hoặc lý do model đã yêu cầu). Lỗi khác (DB, Redis) để BullMQ thử lại; lần thử cuối vẫn lỗi thì chuyển `BOT_UNRESOLVED` trước khi báo job thất bại.
+- **Hạn mức:** mỗi lượt của bot tính 1 tin vào hạn mức ngày của chủ ticket (chung với màn Đặt lịch bằng chat), hoàn lại khi model chưa trả lời; mỗi lần gọi model lấy 1 lượt của giới hạn mỗi phút toàn hệ thống.
+- **Chống IDOR:** công cụ chạy với `userId` = `customerId` của ticket (từ `getBotContext`), không bao giờ từ model; tham số `.strict()` từ chối `userId` lạ. Audit `assistant.tool_called` với `entityType = support_ticket`, `entityId` = id ticket.
+- **Idempotent:** chạy lại cùng job: ticket đã rời `BOT` thì dừng; `postBotMessage` giữ câu trả lời đầu tiên cho mỗi tin; `handoffToStaff` không đổi ticket đã rời `BOT`. Model trả lời xong thì câu trả lời và lý do chuyển được lưu vào dữ liệu job (`answer`) trước khi đăng; lần thử lại dùng lại, không gọi model lần nữa, nên lời "đã chuyển nhân viên" luôn đi kèm việc chuyển.
+- **Hạn chế:** khi nhiều tin của cùng ticket được xử lý song song, bot có thể trả lời một câu hỏi hai lần (mỗi tin một câu). Khách nhắn "cảm ơn" sau 2 câu trả lời của bot cũng chuyển nhân viên (`BOT_UNRESOLVED`).
+
 ## 5. Dữ liệu
 
 File mới `backend/prisma/schema/assistant.prisma`, migration `20261211000000_assistant_conversations` chỉ thêm bảng và enum nên tương thích ngược. Không có bảng cho lịch nháp: nháp chỉ nằm trong `cards` của câu trả lời.
@@ -247,7 +282,9 @@ model AssistantMessage {
 
 ## 7. Event
 
-Trợ lý không phát và không nhận event (công cụ chỉ đọc, lịch nháp không ghi gì). Lịch tạo khi khách xác nhận phát `booking.created` qua outbox bên trong `POST /bookings` (module booking), như mọi lịch khác.
+Màn Đặt lịch bằng chat không phát và không nhận event (công cụ chỉ đọc, lịch nháp không ghi gì). Lịch tạo khi khách xác nhận phát `booking.created` qua outbox bên trong `POST /bookings` (module booking), như mọi lịch khác.
+
+Điểm vào Hỗ trợ (mục 4.4) nhận `support.message_created` ở worker (`SupportMessageListener`, `{ suppressErrors: false }`) và không tự phát event: tin của bot và việc chuyển nhân viên do `SupportTicketService` ghi kèm outbox của module support.
 
 ## 8. Kiểm thử
 
@@ -260,6 +297,10 @@ Trợ lý không phát và không nhận event (công cụ chỉ đọc, lịch 
 - `domain/history.spec.ts`: 6 tin trợ lý gần nhất phát lại `steps`, tin cũ chỉ còn `text`, tin không có `steps` dùng `text`.
 - `domain/system-prompt.spec.ts`: giờ Việt Nam, sang ngày lúc 17:00 UTC, prompt có ngày giờ hiện tại và quy tắc chỉ nút trên thẻ mới đặt lịch.
 - `service/assistant-limiter.service.spec.ts`: đếm theo ngày giờ Việt Nam, hoàn lại, mỗi khách riêng, hết hạn khóa đếm, giới hạn mỗi phút.
+
+- Hỗ trợ (HC-95): `domain/support-turn.spec.ts` (dựng lịch sử, gộp tin chưa trả lời, đếm câu trả lời của bot, bỏ tin sau và tin nhân viên), `domain/support-prompt.spec.ts`, `service/support-bot.service.spec.ts` (agent thật + `ScriptedAiProvider`: prompt và công cụ của điểm vào Hỗ trợ, tra đơn theo chủ ticket, 4 lý do chuyển và thứ tự trả lời rồi chuyển, 2 lượt, idempotency, AI lỗi, hết lượt mỗi phút, hết hạn mức ngày), `processor/support-bot-reply.processor.spec.ts` (giữ câu trả lời của model trong job, thử lại, lần cuối chuyển nhân viên), `listener/support-message.listener.spec.ts` (chỉ tin khách khi `BOT`, `jobId` theo tin), `service/support-bot.activator.spec.ts`.
+
+**E2E hỗ trợ** (`backend/test/support-bot.e2e-spec.ts`, API + `WorkerModule`, provider giả, chạy relay và processor trực tiếp): ticket → job → `postBotMessage`, chỉ tra đơn của chủ ticket (đơn của khách khác không lọt vào, `userId` lạ bị từ chối, model không thấy địa chỉ); một job mỗi tin dù relay giao lại, chạy job hai lần chỉ một câu trả lời và một lần gọi model; `handoff_to_staff` `MONEY` sau câu trả lời, tin sau không còn job; 2 lượt thì `BOT_UNRESOLVED` không gọi model; model lỗi thì `BOT_UNRESOLVED`; nhân viên đã nhận thì job không làm gì.
 
 **E2E** (`backend/test/assistant.e2e-spec.ts`, provider giả có kịch bản, DB và Redis thật)
 
@@ -295,7 +336,8 @@ Trợ lý không phát và không nhận event (công cụ chỉ đọc, lịch 
 1. **Bước 0**: spec này và script `backend/scripts/gemini-spike.mjs` kiểm tra khóa, danh sách model và embedding của Gemini.
 2. **HC-53 phần lõi** (PR #68, đã merge): hợp đồng `packages/shared/src/assistant.ts`, biến môi trường, schema và migration, module `assistant` (cổng provider, bốn công cụ chỉ đọc, vòng lặp, bộ giới hạn, controller), test.
 3. **HC-53 lịch nháp**: `get_my_addresses`, `get_availability`, `create_booking_draft`, thẻ `BOOKING_DRAFT`, export `TechnicianAvailabilityService`, các sửa sau review của PR #68 (khai báo công cụ không tham số, chỉ hoàn lượt khi model chưa trả lời, transaction ở service), test.
-4. **HC-95** (sau): `docs/policies/`, RAG, `handoff_to_staff`, cấu hình "hỗ trợ".
+4. **HC-95 phần 1**: điểm vào Hỗ trợ (mục 4.4): hàng đợi, `handoff_to_staff`, quy tắc chuyển nhân viên, test.
+5. **HC-95 phần sau**: `docs/policies/`, RAG (`search_policies`), có thể `handoff_to_staff` ở màn Đặt lịch bằng chat.
 
 ## 11. Kết quả spike Gemini
 
