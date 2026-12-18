@@ -82,6 +82,15 @@ export default function TechnicianLayout() {
           tabBarStyle: { display: 'none' },
         }}
       />
+      {/* HC-93: màn Thông báo (Chuông), mở từ nút chuông ở Công việc hoặc khi bấm push. */}
+      <Tabs.Screen
+        name="notifications"
+        options={{
+          tabBarItemStyle: { display: 'none' },
+          tabBarButton: () => null,
+          tabBarStyle: { display: 'none' },
+        }}
+      />
     </Tabs>
   );
 }
