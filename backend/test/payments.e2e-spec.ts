@@ -1162,6 +1162,14 @@ describe('Payments API (e2e)', () => {
       await getMine(ownerToken).expect(403);
       const { body } = await getMine(technician.token).expect(200);
       const summary = body as MyEarnings;
+      expect(summary.income.totals).toEqual({ day: 480000, week: 480000, month: 480000 });
+      expect(summary.income.jobs.map((job) => job.id)).toEqual([available.id, held.id, pending.id]);
+      expect(summary.income.jobs[0]).toMatchObject({
+        price: 200000,
+        commission: 40000,
+        net: 160000,
+        cashDebt: null,
+      });
       expect(summary.totals).toEqual({
         pending: EXPECTED_EARNING,
         available: EXPECTED_EARNING,
