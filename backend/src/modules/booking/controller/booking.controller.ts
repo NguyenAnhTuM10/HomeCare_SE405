@@ -28,6 +28,9 @@ import { technicianReportPhotoMaxBytes } from '@homecare/shared';
 import { repairProposalSchema, repairDecisionSchema } from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
 import { RepairQuoteService } from '../service/repair-quote.service';
+import { BookingReviewService } from '../service/booking-review.service';
+import { bookingReviewSchema } from '@homecare/shared';
+class ReviewDto extends createZodDto(bookingReviewSchema) {}
 class ProposalDto extends createZodDto(repairProposalSchema) {}
 class DecisionDto extends createZodDto(repairDecisionSchema) {}
 @ApiTags('booking')
@@ -100,7 +103,19 @@ export class BookingController {
     );
     return { status, version };
   }
+  @Post(':id/review')
+  @Roles('CUSTOMER')
+  @Idempotent('booking:review')
+  review(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ReviewDto,
+  ) {
+    return this.reviews.submit(id, user.id, body);
+  }
+
   constructor(
+    private readonly reviews: BookingReviewService,
     private readonly estimates: RepairQuoteService,
     private readonly commands: BookingCommandService,
     private readonly queries: BookingQueryService,

@@ -81,7 +81,21 @@ export type BookingAddressSnapshot = z.infer<typeof bookingAddressFieldsSchema> 
   lng: number;
 };
 
+export const bookingReviewSchema = z
+  .object({
+    stars: z.number().int().min(1).max(5),
+    comment: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((value) => !value.includes('\0'))
+      .optional(),
+  })
+  .strict();
+export type BookingReview = z.infer<typeof bookingReviewSchema>;
+
 export interface BookingDetail {
+  review?: BookingReview | null;
   id: string;
   code: string;
   status: BookingStatus;
