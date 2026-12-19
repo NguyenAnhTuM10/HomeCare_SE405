@@ -337,6 +337,11 @@ export class BookingQueryService {
     return [...new Set(overlappingTechnicianIds)];
   }
 
+  /** HC-50: KTV có lịch đang chạy với khách hàng này hay không. */
+  hasActiveJobWithCustomer(technicianId: string, customerId: string): Promise<boolean> {
+    return this.bookings.hasActiveJobWithCustomer(technicianId, customerId);
+  }
+
   /**
    * Ngữ cảnh để module khác chuẩn bị chuyển trạng thái booking.
    * - `tx` bắt buộc: caller mở transaction, đọc ngữ cảnh, rồi gọi `transition(..., tx)` trong cùng transaction.

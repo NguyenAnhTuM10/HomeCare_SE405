@@ -34,6 +34,8 @@ export const createBookingRequestSchema = quoteRequestSchema
     addressId: z.uuid(),
     scheduledStart: z.iso.datetime({ offset: true }),
     preferredTechnicianId: z.uuid().optional(),
+    // HC-50: gắn lịch với thiết bị của chính khách (kiểm sở hữu ở server).
+    deviceId: z.uuid().optional(),
     note: z.string().trim().max(500).optional(),
   })
   .strict();
@@ -98,6 +100,7 @@ export interface BookingDetail {
   discount: number;
   total: number;
   voucherCode: string | null;
+  deviceId: string | null;
   note: string | null;
   createdAt: string;
 }

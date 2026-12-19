@@ -89,6 +89,8 @@ model Booking {
   customer      User                   @relation("BookingCustomer", fields: [customerId], references: [id])
   technician    TechnicianProfile?     @relation(fields: [technicianId], references: [userId])
   service       Service                @relation(fields: [serviceId], references: [id])
+  // HC-50: khóa ngoại thiết bị (gói 4 sở hữu bảng devices); xoá thiết bị thì lịch giữ lại, deviceId = null.
+  device        Device?                @relation(fields: [deviceId], references: [id], onDelete: SetNull)
   addOns        BookingAddOn[]
   statusHistory BookingStatusHistory[]
   payments      Payment[]

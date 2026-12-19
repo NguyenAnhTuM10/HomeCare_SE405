@@ -355,6 +355,34 @@ describe('Booking API (e2e)', () => {
     expect(otherAddress.body.message).toBe(missingAddress.body.message);
   });
 
+  // HC-50: gắn lịch với thiết bị của chính khách; thiết bị người khác trả 404 (IDOR).
+  it('links a booking to the customer’s own device and hides another customer’s device', async () => {
+    const own = await prisma.device.create({
+      data: {
+        userId: ownerId,
+        name: 'Máy lạnh nhà',
+        type: 'Máy lạnh',
+        brand: 'Daikin',
+        room: 'Khách',
+      },
+    });
+    const foreign = await prisma.device.create({
+      data: {
+        userId: otherId,
+        name: 'Máy lạnh khác',
+        type: 'Máy lạnh',
+        brand: 'Daikin',
+        room: 'Khách',
+      },
+    });
+
+    const created = await postBooking({ ...bookingInput(), deviceId: own.id }).expect(201);
+    expect((created.body as BookingDetail).deviceId).toBe(own.id);
+
+    const rejected = await postBooking({ ...bookingInput(), deviceId: foreign.id }).expect(404);
+    expect(rejected.body.code).toBe('NOT_FOUND');
+  });
+
   it('HC-49 restricts tracking and real history to the booking customer', async () => {
     const { body } = await postBooking(bookingInput()).expect(201);
     const read = () => request(http).get(API + '/bookings/' + body.id + '/tracking');

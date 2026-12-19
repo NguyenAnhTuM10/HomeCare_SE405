@@ -10,6 +10,8 @@ import { ProfileModule } from '../profile';
 import { CustomerDebtsModule } from '../customer-debts';
 import { OWNED_ADDRESS_PORT } from './client/owned-address.port';
 import { ProfileAddressAdapter } from './client/profile-address.adapter';
+import { OWNED_DEVICE_PORT } from './client/owned-device.port';
+import { ProfileDeviceAdapter } from './client/profile-device.adapter';
 import { AdminManualArrivalController } from './controller/admin-manual-arrival.controller';
 import { BookingController } from './controller/booking.controller';
 import { RepairQuoteService } from './service/repair-quote.service';
@@ -36,6 +38,8 @@ import { BookingRepository } from './repository/booking.repository';
     BookingCommandService,
     // HC-21: adapter thật gọi ProfileService.getOwnedAddress qua index của module profile.
     { provide: OWNED_ADDRESS_PORT, useClass: ProfileAddressAdapter },
+    // HC-50: adapter thật gọi ProfileService.isOwnedDevice qua index của module profile.
+    { provide: OWNED_DEVICE_PORT, useClass: ProfileDeviceAdapter },
   ],
   // BookingQueryService: hàm đọc cho module khác (HC-35); BookingTransitionService: đổi trạng thái.
   exports: [BookingTransitionService, BookingQueryService],

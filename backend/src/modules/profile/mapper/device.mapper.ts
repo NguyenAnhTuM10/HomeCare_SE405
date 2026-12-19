@@ -1,5 +1,5 @@
-import type { DeviceView, ReminderView } from '@homecare/shared';
-import type { Device } from '../../../generated/prisma/client';
+import type { DeviceMaintenanceView, DeviceView, ReminderView } from '@homecare/shared';
+import type { Device, DeviceMaintenance } from '../../../generated/prisma/client';
 import { computeDeviceHealth } from '../domain/device-health';
 import { isReminderOverdue, toReminderStatusView } from '../domain/reminder.policy';
 import type { ReminderRow } from '../repository/profile.repository';
@@ -23,6 +23,9 @@ export function toDeviceView(device: Device, cycleDays: number, now = new Date()
     type: device.type,
     brand: device.brand ?? 'Chưa cập nhật',
     room: device.room ?? 'Chưa phân phòng',
+    model: device.model ?? null,
+    serial: device.serial ?? null,
+    qrToken: device.qrToken,
     status: health.status,
     health: health.score,
     energy: 'Ổn định',
@@ -33,6 +36,19 @@ export function toDeviceView(device: Device, cycleDays: number, now = new Date()
     cycleDays: health.cycleDays,
     createdAt: device.createdAt.toISOString(),
     updatedAt: device.updatedAt.toISOString(),
+  };
+}
+
+export function toDeviceMaintenanceView(row: DeviceMaintenance): DeviceMaintenanceView {
+  return {
+    id: row.id,
+    deviceId: row.deviceId,
+    performedAt: row.performedAt.toISOString(),
+    serviceId: row.serviceId,
+    bookingId: row.bookingId,
+    reminderId: row.reminderId,
+    note: row.note,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
