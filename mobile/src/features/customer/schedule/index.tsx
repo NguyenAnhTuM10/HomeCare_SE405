@@ -49,6 +49,7 @@ import {
 } from './schedule-api';
 import {
   allowedActions,
+  disputeWindow,
   mergeBookingPage,
   nextScheduleAttempt,
   scheduleTabs,
@@ -306,6 +307,7 @@ export default function ScheduleScreen() {
 
   // Phương thức thanh toán lấy từ API payments, cần cho điều kiện nút "Xác nhận hài lòng".
   const actions = detail ? allowedActions(detail, payment?.method) : null;
+  const complaintWindow = detail ? disputeWindow(detail) : null;
   const days = rescheduling ? getBookingDays(Date.now()) : [];
   const slots = day ? getBookingSlots(day, Date.now()) : [];
   const address = detail
@@ -464,6 +466,31 @@ export default function ScheduleScreen() {
             {detail && actions && (
               <View className="gap-3">
                 <ChatButton key={`${detail.id}:${detail.status}`} bookingId={detail.id} />
+                <ActionButton
+                  label="Cần hỗ trợ"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/customer/support-chat',
+                      params: { bookingId: detail.id },
+                    })
+                  }
+                />
+                {complaintWindow && (
+                  <ActionButton
+                    label="Khiếu nại"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/customer/new-dispute',
+                        params: {
+                          bookingId: detail.id,
+                          window: complaintWindow,
+                          domain: detail.service.domain,
+                          code: detail.code,
+                        },
+                      })
+                    }
+                  />
+                )}
                 {actions.tracking && (
                   <ActionButton
                     label="Theo dõi kỹ thuật viên"

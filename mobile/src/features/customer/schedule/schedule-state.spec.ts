@@ -1,6 +1,7 @@
 import { TAB_STATUSES, type BookingDetail } from '@homecare/shared';
 import {
   allowedActions,
+  disputeWindow,
   mergeBookingPage,
   nextScheduleAttempt,
   scheduleTabs,
@@ -12,6 +13,23 @@ const booking = {
   paymentStatus: 'UNPAID',
   scheduledStart: '2026-12-12T09:00:00.000Z',
 } as BookingDetail;
+
+// HC-99: giữ hai mốc cuối hạn, không dùng giờ hẹn thay thời điểm hoàn tất.
+it('lọc khiếu nại theo trạng thái, thời hạn và dịch vụ', () => {
+  const day = 86400000;
+  const repair = {
+    status: 'COMPLETED',
+    service: { domain: 'REPAIR' },
+    completedAt: new Date(0).toISOString(),
+  } as const;
+  expect(disputeWindow({ ...repair, status: 'WORK_DONE' }, 0)).toBeNull();
+  expect(disputeWindow({ ...repair, completedAt: null }, 8 * day)).toBe('standard');
+  expect(disputeWindow(repair, day)).toBe('standard');
+  expect(disputeWindow({ ...repair, service: { domain: 'CLEANING' } }, day + 1)).toBeNull();
+  expect(disputeWindow(repair, day + 1)).toBe('warranty');
+  expect(disputeWindow(repair, 7 * day)).toBe('warranty');
+  expect(disputeWindow(repair, 7 * day + 1)).toBeNull();
+});
 
 const tabForStatus = (status: BookingDetail['status']) =>
   scheduleTabs.find(({ id }) => (TAB_STATUSES[id] as readonly string[]).includes(status))?.id;
