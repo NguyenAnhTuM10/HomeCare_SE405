@@ -8,7 +8,7 @@ const statuses = {
   EN_ROUTE: ['Đang di chuyển', 'bg-sky-50 text-sky-700'],
   ARRIVED: ['Đã đến nơi', 'bg-sky-50 text-sky-700'],
   IN_PROGRESS: ['Đang thực hiện', 'bg-sky-50 text-sky-700'],
-  WORK_DONE: ['Đã gửi báo cáo', 'bg-emerald-50 text-emerald-700'],
+  WORK_DONE: ['Chờ thanh toán', 'bg-emerald-50 text-emerald-700'],
   COMPLETED: ['Hoàn thành', 'bg-emerald-50 text-emerald-700'],
   CANCELLED: ['Đã hủy', 'bg-rose-50 text-rose-700'],
 } satisfies Record<TechnicianJob['status'], [string, string]>;

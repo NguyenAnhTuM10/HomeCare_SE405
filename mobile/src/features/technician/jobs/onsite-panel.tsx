@@ -117,6 +117,7 @@ export function OnsitePanel({
       {current?.repair && (!quote || (!arrived && quote.approved !== null)) && (
         <Proposal
           id={bookingId}
+          secondary={!arrived}
           disabled={disabled || offline}
           sent={() => {
             update(null);
@@ -127,7 +128,17 @@ export function OnsitePanel({
     </View>
   );
 }
-function Proposal({ id, disabled, sent }: { id: string; disabled: boolean; sent: () => void }) {
+function Proposal({
+  id,
+  secondary,
+  disabled,
+  sent,
+}: {
+  id: string;
+  secondary: boolean;
+  disabled: boolean;
+  sent: () => void;
+}) {
   const [items, setItems] = useState<RepairItem[]>([]);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
@@ -137,6 +148,9 @@ function Proposal({ id, disabled, sent }: { id: string; disabled: boolean; sent:
   const [error, setError] = useState('');
   const retry = useRef<{ draft: string; key: string; photoId: string } | null>(null);
   const lock = useRef(false);
+  // HC-54 ưu tiên gửi báo cáo khi đang làm. Báo giá bổ sung HC-102 là thao tác phụ.
+  const buttonTone = secondary ? 'border border-sky-300' : 'bg-sky-600';
+  const buttonText = secondary ? 'text-sky-700' : 'text-white';
   const selected = items.filter((i) => Object.hasOwn(prices, i.code));
   const lines = selected.map((i) => ({ code: i.code, price: Number(prices[i.code]) }));
   const ready =
@@ -271,9 +285,9 @@ function Proposal({ id, disabled, sent }: { id: string; disabled: boolean; sent:
       <Pressable
         disabled={busy || disabled || (items.length > 0 && !ready)}
         onPress={() => void run(items.length > 0)}
-        className="items-center rounded-xl bg-sky-600 p-3 disabled:opacity-50"
+        className={`items-center rounded-xl p-3 disabled:opacity-50 ${buttonTone}`}
       >
-        <Text className="font-bold text-white">
+        <Text className={`font-bold ${buttonText}`}>
           {busy ? 'Đang xử lý…' : items.length ? 'Gửi khách duyệt' : 'Đề xuất báo giá tại chỗ'}
         </Text>
       </Pressable>
