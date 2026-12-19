@@ -157,6 +157,7 @@ model TechnicianLedgerEntry {
   technician TechnicianProfile @relation(fields: [technicianId], references: [userId], onDelete: Restrict)
 
   @@index([technicianId, status])
+  @@index([technicianId, createdAt, id], map: "ledger_technician_date_id_idx")
   @@index([bookingId])
   @@map("technician_ledger_entries")
 }
