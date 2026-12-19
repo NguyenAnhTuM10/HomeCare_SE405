@@ -2,6 +2,7 @@ import { HotlineCard } from '@/components/HotlineCard';
 import { ScreenPlaceholder } from '@/components/ScreenPlaceholder';
 import { SignOutCard } from '@/components/SignOutCard';
 import { NotificationPreferencesCard } from '@/features/notifications/preferences-card';
+import { ChangePasswordCard } from '@/features/auth/change-password';
 
 /** HC-32 · Hồ sơ khách hàng, địa chỉ, thiết bị. */
 export default function CustomerProfileScreen() {
@@ -13,6 +14,7 @@ export default function CustomerProfileScreen() {
       ticket="HC-32"
     >
       <NotificationPreferencesCard />
+      <ChangePasswordCard />
       <HotlineCard />
       <SignOutCard />
     </ScreenPlaceholder>

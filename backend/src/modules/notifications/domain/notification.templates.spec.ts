@@ -35,4 +35,15 @@ describe('notification templates', () => {
     expect(body).toContain('09:30');
     expect(body).toContain('10/12/2026');
   });
+
+  it('tells the technician to answer a job offer before its deadline, in Vietnam time', () => {
+    const { title, body } = render('dispatch.offer_created', {
+      bookingId: 'b1',
+      offerId: 'o1',
+      expiresAt: '2026-12-10T02:30:00.000Z',
+    });
+    expect(title).toBe('Có việc mới');
+    expect(body).toContain('09:30');
+    expect(body).toContain('10/12/2026');
+  });
 });

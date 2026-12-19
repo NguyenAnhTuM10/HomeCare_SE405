@@ -152,7 +152,20 @@ export const dispatchOfferCreatedSchema = dispatchDecisionSchema
     expiresAt: z.iso.datetime(),
   })
   .strict();
+export type DispatchOfferCreated = z.infer<typeof dispatchOfferCreatedSchema>;
 
+const assignment = {
+  version: z.number().int().nonnegative(),
+  offerId: z.uuid().nullable(),
+  technicianId: z.uuid(),
+};
+export const adminDispatchSchema = z.discriminatedUnion('mode', [
+  z.object({ ...assignment, mode: z.literal('offer') }).strict(),
+  z
+    .object({ ...assignment, mode: z.literal('force'), reason: z.string().trim().min(1).max(500) })
+    .strict(),
+]);
+export type AdminDispatch = z.infer<typeof adminDispatchSchema>;
 export const declineOfferSchema = z.object({ offerExpiresAt: z.iso.datetime() }).strict();
 export const dispatchJobSchema = z.discriminatedUnion('kind', [
   dispatchOfferCreatedSchema.extend({ kind: z.literal('expire') }).strict(),

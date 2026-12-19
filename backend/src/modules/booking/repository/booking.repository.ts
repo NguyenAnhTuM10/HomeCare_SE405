@@ -281,6 +281,13 @@ export class BookingRepository {
   }
 
   // HC-57, luồng nghiệp vụ mục 3: subtotal là G đã chốt, chưa trừ voucher hoặc cộng phí sàn.
+  findIncomeBookings(ids: string[], tx: DbClient) {
+    return tx.booking.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, code: true, subtotal: true },
+    });
+  }
+
   findEarningContext(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).booking.findUnique({
       where: { id },

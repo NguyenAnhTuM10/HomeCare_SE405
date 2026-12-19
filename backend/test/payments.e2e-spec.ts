@@ -127,13 +127,17 @@ describe('Payments API (e2e)', () => {
   });
 
   // Fixture độc lập catalog settings vì HC-36 nhận giá đã lưu sau WORK_DONE.
+  // Các lịch của cùng thợ không được trùng giờ, kể cả khi chạy cả bộ test tiền mặt.
+  let nextSlot = Date.now() - 3_600_000;
   const seedBooking = (
     status: BookingStatus = 'WORK_DONE',
     paymentStatus: BookingPaymentStatus = 'UNPAID',
     assignedTechnicianId?: string,
     discount = 0,
-  ) =>
-    prisma.booking.create({
+  ) => {
+    const scheduledEnd = new Date(nextSlot);
+    nextSlot -= 3_600_000;
+    return prisma.booking.create({
       data: {
         code: `HC36-${randomUUID()}`,
         customerId: ownerId,
@@ -141,8 +145,8 @@ describe('Payments API (e2e)', () => {
         addressSnapshot: {},
         lat: 10.78,
         lng: 106.7,
-        scheduledStart: new Date(Date.now() - 7_200_000),
-        scheduledEnd: new Date(Date.now() - 3_600_000),
+        scheduledStart: new Date(nextSlot),
+        scheduledEnd,
         subtotal: 200_000,
         platformFee: 15_000,
         // HC-57: giá thanh toán có thể giảm theo voucher, nhưng G dùng tính E vẫn giữ nguyên.
@@ -153,6 +157,7 @@ describe('Payments API (e2e)', () => {
         technicianId: assignedTechnicianId,
       },
     });
+  };
 
   const post = (
     bookingId: string,
@@ -1162,6 +1167,14 @@ describe('Payments API (e2e)', () => {
       await getMine(ownerToken).expect(403);
       const { body } = await getMine(technician.token).expect(200);
       const summary = body as MyEarnings;
+      expect(summary.income.totals).toEqual({ day: 480000, week: 480000, month: 480000 });
+      expect(summary.income.jobs.map((job) => job.id)).toEqual([available.id, held.id, pending.id]);
+      expect(summary.income.jobs[0]).toMatchObject({
+        price: 200000,
+        commission: 40000,
+        net: 160000,
+        cashDebt: null,
+      });
       expect(summary.totals).toEqual({
         pending: EXPECTED_EARNING,
         available: EXPECTED_EARNING,

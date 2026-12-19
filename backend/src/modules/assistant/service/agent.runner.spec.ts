@@ -2,17 +2,16 @@ import { z } from 'zod';
 import type { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
 import { ScriptedAiProvider, scriptedCall, scriptedText } from '../client/scripted-ai.provider';
-import type { AssistantTool } from '../tools/assistant-tool';
-import type { AssistantToolRegistry } from '../tools/assistant-tool.registry';
-import { AgentRunner, CALL_TIMEOUT_MS, MAX_ROUNDS, TURN_DEADLINE_MS } from './agent.runner';
+import { buildSystemPrompt } from '../domain/system-prompt';
+import type { AgentToolSet, AssistantTool } from '../tools/assistant-tool';
+import {
+  AgentRunner,
+  CALL_TIMEOUT_MS,
+  MAX_ROUNDS,
+  TURN_DEADLINE_MS,
+  type AgentInput,
+} from './agent.runner';
 import type { AssistantLimiter } from './assistant-limiter.service';
-
-const input = {
-  userId: 'user-1',
-  conversationId: 'conv-1',
-  history: [],
-  text: 'có dịch vụ gì?',
-};
 
 describe('AgentRunner', () => {
   const searchTool = (): jest.Mocked<AssistantTool> => ({
@@ -31,21 +30,31 @@ describe('AgentRunner', () => {
   let limiter: { takeProviderCall: jest.Mock };
   let audit: { record: jest.Mock };
   let runner: AgentRunner;
+  let input: AgentInput;
 
   beforeEach(() => {
     provider = new ScriptedAiProvider();
     tool = searchTool();
     limiter = { takeProviderCall: jest.fn().mockResolvedValue(undefined) };
     audit = { record: jest.fn().mockResolvedValue(undefined) };
-    const registry = {
+    const tools: AgentToolSet = {
       declarations: () => [
         { name: tool.name, description: tool.description, parameters: tool.parameters },
       ],
       get: (name: string) => (name === tool.name ? tool : undefined),
-    } as unknown as AssistantToolRegistry;
+    };
+    input = {
+      userId: 'user-1',
+      entry: {
+        systemPrompt: buildSystemPrompt,
+        tools,
+        auditEntity: { type: 'assistant_conversation', id: 'conv-1' },
+      },
+      history: [],
+      text: 'có dịch vụ gì?',
+    };
     runner = new AgentRunner(
       provider,
-      registry,
       limiter as unknown as AssistantLimiter,
       audit as unknown as AuditService,
     );
@@ -96,6 +105,23 @@ describe('AgentRunner', () => {
     expect(result.cards).toEqual([{ type: 'SERVICES', items: [] }]);
     // model call, tool result, final answer
     expect(result.steps.map((step) => step.role)).toEqual(['model', 'tool', 'model']);
+  });
+
+  it('gives the tools the context of the entry and audits against its entity', async () => {
+    const support = { ticketId: 'ticket-1', requestHandoff: jest.fn() };
+    input.entry = {
+      ...input.entry,
+      auditEntity: { type: 'support_ticket', id: 'ticket-1' },
+      toolContext: { support },
+    };
+    provider.enqueue(scriptedCall('search_services'), scriptedText('ok'));
+
+    await runner.run(input);
+
+    expect(tool.execute).toHaveBeenCalledWith({ userId: 'user-1', support }, {});
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ entityType: 'support_ticket', entityId: 'ticket-1' }),
+    );
   });
 
   it('records which tool ran and whether it worked, never its arguments or result', async () => {

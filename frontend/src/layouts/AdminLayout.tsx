@@ -5,7 +5,7 @@ import { UserMenu } from './UserMenu';
 const adminNav = [
   { to: '/admin/users', label: 'Người dùng', icon: Users, ready: true, owner: 'TV1' },
   { to: '/admin/support', label: 'Hỗ trợ', icon: Headset, ready: true },
-  { to: '/admin/dispatch', label: 'Điều phối', icon: RouteIcon, ready: false, owner: 'TV2' },
+  { to: '/admin/dispatch', label: 'Điều phối', icon: RouteIcon, ready: true, owner: 'TV2' },
   {
     to: '/admin/payments',
     label: 'Đối soát thanh toán',

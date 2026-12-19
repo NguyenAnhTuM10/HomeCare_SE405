@@ -68,12 +68,12 @@ Bảng mới trong `backend/prisma/schema/identity.prisma` (migration `202612100
 
 Cấu hình mới (`backend/src/common/config/env.schema.ts`, `.env.example`):
 
-| Biến                         | Mặc định                               | Ý nghĩa                                                 |
-| ---------------------------- | -------------------------------------- | ------------------------------------------------------- |
-| `SMTP_URL`                   | `smtp://127.0.0.1:1025`                | SMTP dùng chung với HC-44; mặc định là Mailpit ở dev/CI |
-| `MAIL_FROM`                  | `HomeCare <no-reply@homecare.local>`   | Người gửi của mọi email                                 |
-| `PASSWORD_RESET_URL`         | `http://localhost:3020/reset-password` | Trang nhận `?token=`                                    |
-| `PASSWORD_RESET_TTL_MINUTES` | `30`                                   | Thời hạn liên kết                                       |
+| Biến                         | Mặc định                                           | Ý nghĩa                                                 |
+| ---------------------------- | -------------------------------------------------- | ------------------------------------------------------- |
+| `SMTP_URL`                   | `smtp://127.0.0.1:1025`                            | SMTP dùng chung với HC-44; mặc định là Mailpit ở dev/CI |
+| `MAIL_FROM`                  | `HomeCare <no-reply@homecare.local>`               | Người gửi của mọi email                                 |
+| `PASSWORD_RESET_URL`         | `homecare://reset-password` (HC-89) hoặc URL HTTPS | Đích nhận `?token=` (deep link app hoặc trang web)      |
+| `PASSWORD_RESET_TTL_MINUTES` | `30`                                               | Thời hạn liên kết                                       |
 
 Không thêm phụ thuộc mới: `nodemailer` đã có sẵn từ HC-44 và `MailService` nằm ở `backend/src/infra/mail` (shared kernel), identity chỉ soạn nội dung trong `identity-mail.ts`.
 

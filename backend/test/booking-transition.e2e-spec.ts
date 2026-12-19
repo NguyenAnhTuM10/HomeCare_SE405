@@ -195,7 +195,7 @@ describe('Booking transitions (real database)', () => {
         b.id,
         'ASSIGNED',
         { kind: 'ADMIN', id: customerId },
-        { technicianId, dispatchSuspended: false },
+        { technicianId, dispatchSuspended: false, reason: 'Availability confirmed by phone' },
       ),
     ).toMatchObject({ technicianId });
     expect(
