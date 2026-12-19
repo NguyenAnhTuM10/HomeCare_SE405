@@ -445,7 +445,7 @@ export default function ScheduleScreen() {
               detail.paymentStatus === 'PAID' &&
               detail.technician && (
                 <ReviewCard
-                  key={detail.id}
+                  key={`review-${detail.id}`}
                   id={detail.id}
                   name={detail.technician.name}
                   review={detail.review}
