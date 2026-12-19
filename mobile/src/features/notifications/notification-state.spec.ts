@@ -100,6 +100,10 @@ describe('presentNotification', () => {
       label: 'Việc mới',
       tone: 'sky',
     });
+    expect(presentNotification({ type: 'payment.cash_collected', data: null })).toEqual({
+      label: 'Thanh toán',
+      tone: 'amber',
+    });
     expect(
       presentNotification({ type: 'support.future' as NotificationView['type'], data: null }),
     ).toEqual({ label: 'Thông báo', tone: 'slate' });

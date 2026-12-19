@@ -1,8 +1,16 @@
 import { ArrowLeft, Banknote, Check, LockKeyhole, QrCode, ShieldCheck } from 'lucide-react-native';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import type { BookingDetail } from '@homecare/shared';
-import { currency, formatPaymentTime, paymentState } from './payment-state';
+import { confirmDialog } from './confirm-dialog';
+import {
+  canChoosePaymentMethod,
+  currency,
+  effectivePaymentMethod,
+  formatPaymentTime,
+  paymentState,
+} from './payment-state';
 import { useBookingPayment } from './use-booking-payment';
 
 const states = {
@@ -11,7 +19,10 @@ const states = {
   paid: 'Đã thanh toán',
   refunded: 'Đã hoàn tiền',
   'cash-pending': 'Kỹ thuật viên đã báo thu tiền mặt. Bạn đã trả tiền cho kỹ thuật viên chưa?',
-  'cash-disputed': 'Đã ghi nhận phản hồi chưa trả tiền mặt.',
+  'cash-disputed':
+    'Bạn đã báo chưa trả tiền mặt. HomeCare đang xử lý khiếu nại, bạn chưa cần thanh toán lại.',
+  'cash-dispute-closed':
+    'Khiếu nại đã xử lý xong. Lịch này chưa được ghi nhận thanh toán, bạn có thể trả qua app.',
   'gateway-pending': 'Đang chờ cổng thanh toán xác nhận giao dịch.',
   'gateway-expired': 'Phiên thanh toán đã hết hạn. Bạn có thể mở phiên mới.',
   'gateway-cancelled': 'Phiên thanh toán đã bị hủy.',
@@ -38,13 +49,36 @@ export function BookingPaymentView({
   const { details, readError, actionError, operation, refresh, act } = useBookingPayment(bookingId);
   const [selected, setSelected] = useState<'GATEWAY' | 'CASH'>('GATEWAY');
   const [checking, setChecking] = useState(false);
-  const state = details ? paymentState(details.booking, details.payment) : 'unavailable';
+  const state = details
+    ? paymentState(details.booking, details.payment, undefined, details.disputeOpen)
+    : 'unavailable';
   const locked = Boolean(operation || readError || checking);
-  const showMethods = !['unavailable', 'paid', 'refunded', 'cash-pending'].includes(state);
+  // AC6: cash-disputed không hiện phương thức nào, khách không có lối trả lần hai qua cổng.
+  const showMethods = canChoosePaymentMethod(state);
   const gatewayPending = state === 'gateway-pending';
-  const cashDisputed = state === 'cash-disputed';
+  const gatewayOnly = gatewayPending || state === 'cash-dispute-closed';
   const cashOnly = details?.booking.total === 0;
-  const effectiveMethod = cashOnly ? 'CASH' : gatewayPending || cashDisputed ? 'GATEWAY' : selected;
+  const effectiveMethod = effectivePaymentMethod(state, cashOnly, selected);
+  // Chặn bấm hai lần khi hộp xác nhận "chưa trả" đang mở (chống hai request cash-unpaid).
+  const confirming = useRef(false);
+
+  function reportUnpaid() {
+    if (confirming.current) return;
+    confirming.current = true;
+    const done = () => {
+      confirming.current = false;
+    };
+    confirmDialog(
+      'Báo chưa trả tiền mặt',
+      'Xác nhận bạn chưa trả tiền cho kỹ thuật viên?',
+      'Báo chưa trả',
+      () => {
+        done();
+        void act('cash-unpaid');
+      },
+      done,
+    );
+  }
 
   async function checkStatus() {
     setChecking(true);
@@ -76,6 +110,11 @@ export function BookingPaymentView({
                 {states[state]}
               </Text>
               {state === 'cash-pending' && details.payment && (
+                <Text className="text-lg font-bold text-cyan-900">
+                  Số tiền kỹ thuật viên báo đã thu: {currency.format(details.payment.amount)}
+                </Text>
+              )}
+              {state === 'cash-pending' && details.payment && (
                 <Text className="text-sm text-cyan-900">
                   Tự xác nhận lúc {formatPaymentTime(details.payment.expiresAt)} nếu chưa có phản
                   hồi.
@@ -85,6 +124,29 @@ export function BookingPaymentView({
                 <Text className="text-sm text-cyan-900">
                   {formatPaymentTime(details.payment.paidAt)}
                 </Text>
+              )}
+              {state === 'cash-disputed' && (
+                <Pressable
+                  accessibilityRole="button"
+                  className="mt-2 min-h-12 items-center justify-center rounded-2xl bg-cyan-400 px-4 active:bg-cyan-300"
+                  onPress={() => router.push('/customer/disputes')}
+                >
+                  <Text className="font-bold text-slate-950">Xem khiếu nại</Text>
+                </Pressable>
+              )}
+              {state === 'paid' && (
+                <Pressable
+                  accessibilityRole="button"
+                  className="mt-2 min-h-12 items-center justify-center rounded-2xl bg-cyan-400 px-4 active:bg-cyan-300"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/customer/schedule',
+                      params: { bookingId: details.booking.id },
+                    })
+                  }
+                >
+                  <Text className="font-bold text-slate-950">Xem lịch hẹn và đánh giá</Text>
+                </Pressable>
               )}
             </View>
           )}
@@ -99,9 +161,7 @@ export function BookingPaymentView({
               {methods.map(({ id, label, description, Icon }) => {
                 const active = effectiveMethod === id;
                 const disabled =
-                  locked ||
-                  (id === 'GATEWAY' && cashOnly) ||
-                  (id === 'CASH' && (gatewayPending || cashDisputed));
+                  locked || (id === 'GATEWAY' && cashOnly) || (id === 'CASH' && gatewayOnly);
                 return (
                   <Pressable
                     key={id}
@@ -124,8 +184,8 @@ export function BookingPaymentView({
               })}
               {effectiveMethod === 'CASH' && (
                 <Text className="text-sm leading-5 text-slate-600">
-                  Trả tiền cho kỹ thuật viên sau khi hoàn thành dịch vụ. Kiểm tra lại tại đây khi kỹ
-                  thuật viên báo đã thu.
+                  Vui lòng trả {currency.format(details.booking.total)} cho kỹ thuật viên. Màn này
+                  sẽ tự cập nhật khi kỹ thuật viên báo đã thu.
                 </Text>
               )}
             </View>
@@ -143,16 +203,8 @@ export function BookingPaymentView({
                 <ActionButton
                   disabled={locked}
                   label="Tôi chưa trả tiền"
-                  onPress={() =>
-                    Alert.alert(
-                      'Báo chưa trả tiền mặt',
-                      'Xác nhận bạn chưa trả tiền cho kỹ thuật viên?',
-                      [
-                        { text: 'Quay lại', style: 'cancel' },
-                        { text: 'Báo chưa trả', onPress: () => void act('cash-unpaid') },
-                      ],
-                    )
-                  }
+                  secondary
+                  onPress={reportUnpaid}
                 />
               </>
             ) : showMethods && effectiveMethod === 'GATEWAY' && details.booking.total > 0 ? (
@@ -238,21 +290,27 @@ function ActionButton({
   label,
   disabled,
   onPress,
+  secondary = false,
 }: {
   label: string;
   disabled: boolean;
   onPress: () => void;
+  secondary?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      className={`min-h-12 flex-row items-center justify-center gap-2 rounded-2xl px-4 py-2 ${disabled ? 'bg-slate-400' : 'bg-cyan-400 active:bg-cyan-300'}`}
+      className={`min-h-12 flex-row items-center justify-center gap-2 rounded-2xl px-4 py-2 ${disabled ? 'bg-slate-400' : secondary ? 'border border-slate-500 bg-transparent' : 'bg-cyan-400 active:bg-cyan-300'}`}
       disabled={disabled}
       onPress={onPress}
     >
-      <ShieldCheck size={18} color="#020617" />
-      <Text className="shrink text-center font-bold text-slate-950">{label}</Text>
+      <ShieldCheck size={18} color={secondary && !disabled ? '#fff' : '#020617'} />
+      <Text
+        className={`shrink text-center font-bold ${secondary && !disabled ? 'text-white' : 'text-slate-950'}`}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }

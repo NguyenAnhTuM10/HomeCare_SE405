@@ -49,6 +49,7 @@ import {
 } from './schedule-api';
 import {
   allowedActions,
+  paymentButton,
   disputeWindow,
   mergeBookingPage,
   nextScheduleAttempt,
@@ -515,7 +516,7 @@ export default function ScheduleScreen() {
                 )}
                 {actions.payment && (
                   <ActionButton
-                    label="Thanh toán"
+                    label={paymentButton(payment).label}
                     onPress={() =>
                       router.push({
                         pathname: '/customer/payment',

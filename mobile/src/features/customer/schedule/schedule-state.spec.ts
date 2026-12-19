@@ -4,6 +4,7 @@ import {
   disputeWindow,
   mergeBookingPage,
   nextScheduleAttempt,
+  paymentButton,
   scheduleTabs,
   shouldSwitchTab,
 } from './schedule-state';
@@ -112,4 +113,17 @@ it('reuses an action key only for the same booking and body', () => {
   expect(nextScheduleAttempt(first, 'booking-a', 'cancel', 'new reason', createKey).key).toBe(
     'key-3',
   );
+});
+
+// HC-105 AC6/7: nhãn nút thanh toán theo khoản tiền mặt gần nhất.
+it('labels the payment button by the latest cash payment', () => {
+  expect(paymentButton(null)).toEqual({ label: 'Thanh toán' });
+  expect(paymentButton({ method: 'GATEWAY', status: 'PENDING' })).toEqual({ label: 'Thanh toán' });
+  expect(paymentButton({ method: 'CASH', status: 'PENDING' })).toEqual({
+    label: 'Xác nhận đã trả tiền mặt',
+  });
+  // Không mời trả khi đang tranh chấp, nhưng vẫn còn lối vào xem để không thành ngõ cụt.
+  expect(paymentButton({ method: 'CASH', status: 'FAILED' })).toEqual({
+    label: 'Xem trạng thái thanh toán',
+  });
 });

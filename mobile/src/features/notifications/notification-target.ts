@@ -6,6 +6,7 @@ import { NotificationTemplate } from '@homecare/shared';
  */
 export type NotificationTarget =
   | { pathname: '/customer/schedule'; params: { bookingId: string } }
+  | { pathname: '/customer/payment'; params: { bookingId: string } }
   | { pathname: '/technician/jobs/[bookingId]'; params: { bookingId: string } }
   | { pathname: '/technician/jobs' }
   | { pathname: '/devices' };
@@ -51,6 +52,11 @@ export function notificationTarget(
       return { pathname: '/technician/jobs/[bookingId]', params: { bookingId } };
     case NotificationTemplate.DEVICE_MAINTENANCE_DUE:
       return role === 'CUSTOMER' ? { pathname: '/devices' } : null;
+    case NotificationTemplate.PAYMENT_CASH_COLLECTED:
+      // HC-105: thợ báo đã thu tiền mặt, khách mở thẳng màn thanh toán của lịch đó để xác nhận.
+      return role === 'CUSTOMER' && bookingId
+        ? { pathname: '/customer/payment', params: { bookingId } }
+        : null;
     case NotificationTemplate.DISPATCH_OFFER_CREATED:
       return role === 'TECHNICIAN' && bookingId
         ? { pathname: '/technician/jobs/[bookingId]', params: { bookingId } }

@@ -61,6 +61,8 @@ export function presentNotification(item: Pick<NotificationView, 'type' | 'data'
       return { label: 'Báo giá', tone: 'emerald' };
     case NotificationTemplate.DEVICE_MAINTENANCE_DUE:
       return { label: 'Bảo trì', tone: 'amber' };
+    case NotificationTemplate.PAYMENT_CASH_COLLECTED:
+      return { label: 'Thanh toán', tone: 'amber' };
     case NotificationTemplate.ACCOUNT_WELCOME:
       return { label: 'Tài khoản', tone: 'slate' };
     case NotificationTemplate.DISPATCH_OFFER_CREATED:

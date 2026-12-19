@@ -63,6 +63,19 @@ export function allowedActions(
   };
 }
 
+// HC-105: nút thanh toán ở chi tiết lịch WORK_DONE theo khoản gần nhất. Tiền mặt đang chờ khách
+// xác nhận thì ghi rõ việc cần làm; đã báo chưa trả (khoản CASH FAILED) thì chỉ dẫn tới màn trạng thái,
+// màn đó mới biết khiếu nại còn đang xử lý hay đã đóng. Chưa tải được khoản thì giữ nhãn mặc định.
+export function paymentButton(payment: Pick<BookingPayment, 'method' | 'status'> | null): {
+  label: string;
+} {
+  if (payment?.method === 'CASH' && payment.status === 'FAILED')
+    return { label: 'Xem trạng thái thanh toán' };
+  if (payment?.method === 'CASH' && payment.status === 'PENDING')
+    return { label: 'Xác nhận đã trả tiền mặt' };
+  return { label: 'Thanh toán' };
+}
+
 export function mergeBookingPage(
   previous: BookingListResponse,
   next: BookingListResponse,
