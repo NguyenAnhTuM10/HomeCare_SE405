@@ -491,6 +491,17 @@ export default function ScheduleScreen() {
                     }
                   />
                 )}
+                {detail.status === 'COMPLETED' && detail.technician && (
+                  <ActionButton
+                    label="Đặt lại thợ này"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/customer/booking',
+                        params: { rebookId: detail.id },
+                      })
+                    }
+                  />
+                )}
                 {actions.tracking && (
                   <ActionButton
                     label="Theo dõi kỹ thuật viên"

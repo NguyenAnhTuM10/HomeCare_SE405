@@ -24,10 +24,11 @@ describe('Technician debt top-up (e2e)', () => {
   let config: AppConfig;
   let technicianId: string;
   let token: string;
+  let adminToken: string;
   let customerToken: string;
   let otherToken: string;
 
-  const actor = async (role: 'CUSTOMER' | 'TECHNICIAN') => {
+  const actor = async (role: 'ADMIN' | 'CUSTOMER' | 'TECHNICIAN') => {
     const user = await prisma.user.create({
       data: {
         email: `hc107-${randomUUID()}@example.com`,
@@ -85,6 +86,7 @@ describe('Technician debt top-up (e2e)', () => {
     technicianId = technician.id;
     token = technician.token;
     otherToken = (await actor('TECHNICIAN')).token;
+    adminToken = (await actor('ADMIN')).token;
     customerToken = (await actor('CUSTOMER')).token;
     await prisma.technicianProfile.create({
       data: {
@@ -126,7 +128,7 @@ describe('Technician debt top-up (e2e)', () => {
         await request(http)
           .get('/api/v1/technicians')
           .query({ area: testArea, skill: 'CLEANING' })
-          .set('Authorization', `Bearer ${customerToken}`)
+          .set('Authorization', `Bearer ${adminToken}`)
           .expect(200)
       ).body,
     ).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: technicianId })]));
@@ -192,7 +194,7 @@ describe('Technician debt top-up (e2e)', () => {
         await request(http)
           .get('/api/v1/technicians')
           .query({ area: testArea, skill: 'CLEANING' })
-          .set('Authorization', `Bearer ${customerToken}`)
+          .set('Authorization', `Bearer ${adminToken}`)
           .expect(200)
       ).body,
     ).toEqual(expect.arrayContaining([expect.objectContaining({ id: technicianId })]));

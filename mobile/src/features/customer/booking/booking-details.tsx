@@ -1,11 +1,4 @@
-import {
-  CalendarDays,
-  Clock3,
-  MapPin,
-  Star,
-  UserRoundCheck,
-  UsersRound,
-} from 'lucide-react-native';
+import { CalendarDays, Clock3, MapPin, UserRoundCheck } from 'lucide-react-native';
 import { ScrollView, Text, View } from 'react-native';
 import { BookingAddressForm } from './booking-address-form';
 import {
@@ -170,10 +163,10 @@ export function BookingTechnicians({ flow, locked }: { flow: BookingFlow; locked
   const options = flow.technicianOptions;
 
   return (
-    <BookingPanel title="Kỹ thuật viên phù hợp" icon={UserRoundCheck}>
+    <BookingPanel title="Khung giờ phục vụ" icon={UserRoundCheck}>
       {!flow.technicianQueryKey && (
         <Text className="text-sm text-slate-600">
-          Chọn khung giờ và địa chỉ để xem kỹ thuật viên.
+          Chọn khung giờ và địa chỉ để kiểm tra giờ phục vụ.
         </Text>
       )}
       {!!flow.technicianQueryKey && !options && <BookingLoading label="Đang kiểm tra khung giờ…" />}
@@ -188,7 +181,7 @@ export function BookingTechnicians({ flow, locked }: { flow: BookingFlow; locked
           />
         </>
       )}
-      {options?.data && !options.data.availability.available && (
+      {options?.data && !options.data.available && (
         <>
           <BookingNotice message="Không còn kỹ thuật viên phù hợp trong khung giờ này. Vui lòng chọn giờ hoặc địa chỉ khác." />
           <BookingButton
@@ -199,31 +192,8 @@ export function BookingTechnicians({ flow, locked }: { flow: BookingFlow; locked
           />
         </>
       )}
-      {options?.data?.availability.available && (
-        <>
-          <BookingChoice
-            title="Để HomeCare gán kỹ thuật viên"
-            detail="HomeCare sẽ tìm người phù hợp với dịch vụ và khung giờ."
-            icon={UsersRound}
-            selected={!flow.technician}
-            disabled={locked}
-            onPress={() => flow.actions.changeTechnician()}
-          />
-          <Text className="text-sm leading-5 text-slate-600">
-            Bạn có thể ưu tiên một kỹ thuật viên. HomeCare sẽ xác nhận sau khi điều phối.
-          </Text>
-          {options.data.technicians.map((technician) => (
-            <BookingChoice
-              key={technician.id}
-              title={technician.name}
-              detail={`${technician.specialty} · ${technician.rating.toLocaleString('vi-VN')} / 5 · ${technician.area}`}
-              icon={Star}
-              selected={technician.id === flow.technician?.id}
-              disabled={locked}
-              onPress={() => flow.actions.changeTechnician(technician.id)}
-            />
-          ))}
-        </>
+      {options?.data?.available && (
+        <BookingNotice message="Có kỹ thuật viên phù hợp trong khung giờ này." />
       )}
     </BookingPanel>
   );

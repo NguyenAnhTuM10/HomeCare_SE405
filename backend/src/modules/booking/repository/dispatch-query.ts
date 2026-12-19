@@ -28,6 +28,19 @@ export async function lockDispatchBooking(tx: DbClient, id: string, version?: nu
   });
 }
 
+export async function familiarTechnician(
+  tx: DbClient,
+  customerId: string,
+  technicianId?: string | null,
+) {
+  if (!technicianId) return null;
+  const completed = await tx.booking.findFirst({
+    where: { customerId, technicianId, status: 'COMPLETED' },
+    select: { technicianId: true },
+  });
+  return completed?.technicianId ?? null;
+}
+
 export async function dispatchHistory(
   tx: DbClient,
   ids: string[],
@@ -35,12 +48,7 @@ export async function dispatchHistory(
   preferred: string | null,
 ) {
   const familiar =
-    preferred &&
-    ids.includes(preferred) &&
-    (await tx.booking.findFirst({
-      where: { customerId, technicianId: preferred, status: 'COMPLETED' },
-      select: { id: true },
-    }));
+    preferred && ids.includes(preferred) && (await familiarTechnician(tx, customerId, preferred));
   const jobs = await tx.booking.findMany({
     where: {
       technicianId: { in: ids },

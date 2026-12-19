@@ -10,7 +10,7 @@ class TechniciansQueryDto extends createZodDto(techniciansQuerySchema) {}
 
 @ApiTags('technicians')
 @ApiBearerAuth()
-@Roles('CUSTOMER', 'ADMIN')
+@Roles('ADMIN')
 @Controller()
 export class TechniciansController {
   constructor(private readonly technicians: TechnicianDirectoryService) {}

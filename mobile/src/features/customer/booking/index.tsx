@@ -1,4 +1,6 @@
-﻿import { router } from 'expo-router';
+import type { BookingDetail } from '@homecare/shared';
+import { BookingButton, BookingNotice } from './booking-controls';
+import { router } from 'expo-router';
 import { Bot, ClipboardList } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -11,10 +13,12 @@ import { useBookingFlow } from './use-booking-flow';
 
 export default function BookingScreen({
   initialDomain = 'CLEANING',
+  previous,
 }: {
   initialDomain?: BookingDomain;
+  previous?: BookingDetail;
 }) {
-  const flow = useBookingFlow(initialDomain);
+  const flow = useBookingFlow(initialDomain, previous);
   const [addingAddress, setAddingAddress] = useState(false);
   const locked = !!flow.pending || !!flow.retryBody;
 
@@ -48,6 +52,19 @@ export default function BookingScreen({
             <BookingReceipt receipt={flow.receipt} onReset={flow.actions.reset} />
           ) : (
             <>
+              {flow.technician && (
+                <View className="gap-2">
+                  <BookingNotice
+                    message={`Ưu tiên ${flow.technician.name}. Nếu thợ bận hoặc không nhận lịch, HomeCare sẽ tìm người khác.`}
+                  />
+                  <BookingButton
+                    variant="secondary"
+                    label="Bỏ ưu tiên"
+                    disabled={locked}
+                    onPress={flow.actions.removePreference}
+                  />
+                </View>
+              )}
               <BookingServices flow={flow} locked={locked || addingAddress} />
               {flow.hasServiceOptions && (
                 <>

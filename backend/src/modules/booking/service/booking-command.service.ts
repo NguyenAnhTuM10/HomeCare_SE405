@@ -19,6 +19,7 @@ import { OWNED_ADDRESS_PORT, type OwnedAddressPort } from '../client/owned-addre
 import { OWNED_DEVICE_PORT, type OwnedDevicePort } from '../client/owned-device.port';
 import { getBookingSchedule } from '../domain/booking-schedule.policy';
 import { toBookingDetail } from '../mapper/booking.mapper';
+import { familiarTechnician } from '../repository/dispatch-query';
 import { BookingRepository } from '../repository/booking.repository';
 
 const BOOKING_CREATED = 'booking.created';
@@ -96,7 +97,11 @@ export class BookingCommandService {
           lng: address.lng,
           status: INITIAL_STATUS,
           paymentStatus: 'UNPAID',
-          preferredTechnicianId: input.preferredTechnicianId,
+          preferredTechnicianId: await familiarTechnician(
+            tx,
+            customerId,
+            input.preferredTechnicianId,
+          ),
           subtotal: quote.serviceAmount,
           // G đã gồm add-on. Cột riêng chỉ ghi tổng các dòng snapshot để đối chiếu, không cộng lại vào T.
           addOnTotal: addOns.reduce((sum, line) => sum + line.price, 0),
