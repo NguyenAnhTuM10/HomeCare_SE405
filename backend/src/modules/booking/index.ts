@@ -13,6 +13,7 @@ export type { BookingCashPaymentContext } from './repository/booking.repository'
 export type { ActorKind, TransitionActor, TransitionContext } from './domain/booking.state';
 export {
   lockDispatchBooking,
+  dispatchQueue,
   dispatchHistory,
   dispatchDropHistory,
 } from './repository/dispatch-query';
