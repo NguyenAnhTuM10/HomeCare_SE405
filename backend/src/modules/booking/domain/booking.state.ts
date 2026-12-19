@@ -106,7 +106,8 @@ export function requireOwnership({ booking, to, actor, ctx }: TransitionGuardInp
 
 // Mục 4 dòng PENDING_DISPATCH -> ASSIGNED: "KTV không bị tạm ngưng nhận việc" (nợ quá hạn mức, ADR-0009 mục 3).
 // Fail-closed: chỉ qua khi dispatchSuspended === false rõ ràng; thiếu dữ liệu coi như không đủ điều kiện.
-export function requireDispatchEligibleTechnician({ ctx }: TransitionGuardInput): void {
+export function requireDispatchEligibleTechnician({ ctx, actor }: TransitionGuardInput): void {
+  if (actor.kind === 'ADMIN' && !ctx.reason?.trim()) reasonRequired();
   if (!ctx.technicianId || ctx.dispatchSuspended !== false) guardFailed();
 }
 

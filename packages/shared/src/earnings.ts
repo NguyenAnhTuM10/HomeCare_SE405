@@ -22,7 +22,28 @@ export interface EarningEntry {
   createdAt: string;
 }
 
+export const incomeReportSchema = z
+  .object({
+    totals: z.object({ day: z.int(), week: z.int(), month: z.int() }).strict(),
+    jobs: z.array(
+      z
+        .object({
+          id: z.uuid(),
+          code: z.string(),
+          createdAt: z.iso.datetime(),
+          price: z.int(),
+          commission: z.int(),
+          net: z.int(),
+          cashDebt: z.int().nonnegative().nullable(),
+          periods: z.array(z.enum(['day', 'week', 'month'])),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 export interface MyEarnings {
+  income: z.infer<typeof incomeReportSchema>;
   totals: { pending: number; available: number; held: number };
   dispatchSuspended: boolean;
   debtLimit: number;

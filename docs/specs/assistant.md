@@ -2,7 +2,8 @@
 
 - Module: assistant · Người phụ trách: Gói 3 · Trạng thái: **Nháp** (12/12/2026), chờ người làm gói 3 duyệt
 - Liên quan: HC-53, HC-95 (bot hỗ trợ, cùng agent), HC-58 (màn chat trên app: [mobile-assistant-chat.md](mobile-assistant-chat.md)), HC-21 (hồ sơ và địa chỉ, đã merge), HC-31 (lịch trống, đã merge). [ADR-0010](../adr/0010-tro-ly-ai-mot-agent.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2 và 9, [rà soát 23/11](../review/2026-11-23-ra-soat-nghiep-vu.md) AI-1
-- Điểm vào Hỗ trợ (HC-95 phần 1, chưa RAG): mục 4.4
+- Điểm vào Hỗ trợ (HC-95): mục 4.4; tìm chính sách (RAG, `search_policies`): mục 13
+- MCP server (HC-75): mục 12
 - Code: `backend/src/modules/assistant` (chia layer theo [module-layout.md](../architecture/module-layout.md)), `packages/shared/src/assistant.ts`, `backend/prisma/schema/assistant.prisma`
 
 ## 1. Mục tiêu
@@ -32,9 +33,9 @@ Thành công khi:
 
 **Ngoài phạm vi**
 
-- `search_policies` (RAG), `docs/policies/`: HC-95 phần sau. Điểm vào Hỗ trợ với `handoff_to_staff` đã có (mục 4.4).
+- `search_policies` (RAG) trong màn Đặt lịch bằng chat: chỉ điểm vào Hỗ trợ có (mục 13).
 - `handoff_to_staff` trong màn Đặt lịch bằng chat (mở ticket thay khách bằng `SupportTicketService.create(..., { handoffReason })`): chưa làm.
-- Màn chat trên app (HC-58, [mobile-assistant-chat.md](mobile-assistant-chat.md)), MCP server (HC-75), streaming, nhập bằng giọng nói.
+- Màn chat trên app (HC-58, [mobile-assistant-chat.md](mobile-assistant-chat.md)), streaming, nhập bằng giọng nói. MCP server (HC-75) đã có ở mục 12.
 
 ## 3. Luồng người dùng
 
@@ -194,7 +195,7 @@ Biến môi trường (có mặc định để CI và máy dev khởi động kh
 
 ### 4.4 Điểm vào Hỗ trợ (HC-95)
 
-Cùng agent (ADR-0010), điểm vào thứ hai: bot trả lời ticket hỗ trợ của HC-59 ([support.md](support.md) mục 4.2). Chưa có RAG, chưa có `docs/policies/`.
+Cùng agent (ADR-0010), điểm vào thứ hai: bot trả lời ticket hỗ trợ của HC-59 ([support.md](support.md) mục 4.2). Câu hỏi chính sách trả lời bằng RAG trên `docs/policies/` (mục 13).
 
 ```mermaid
 sequenceDiagram
@@ -209,15 +210,15 @@ sequenceDiagram
   R->>Q: SupportMessageListener: enqueue support.bot_reply (jobId = id tin)
   Q->>B: SupportBotReplyProcessor
   B->>S: getBotContext
-  B->>AI: AgentRunner, prompt Hỗ trợ, get_my_bookings + handoff_to_staff
+  B->>AI: AgentRunner, prompt Hỗ trợ, get_my_bookings + search_policies + handoff_to_staff
   B->>S: postBotMessage, rồi handoffToStaff nếu model yêu cầu
 ```
 
 - **Bật bot:** `SupportBotActivator` (trong `AssistantModule`, chỉ role `api`) gọi `SupportBotSwitch.enable()` ở `onModuleInit` khi `AI_API_KEY` có giá trị. Không có khóa: ticket mới vào thẳng hàng đợi nhân viên (`NO_BOT`).
 - **Hàng đợi:** handler outbox chỉ đưa job vào hàng đợi, không gọi AI (relay chạy cả lô trong một transaction 5 giây). Chỉ tin `senderKind = CUSTOMER` khi `ticketStatus = BOT`. Queue `assistant-support`, job `support.bot_reply` `{ ticketId, messageId, answer? }` (`answer` do processor ghi, mục Idempotent), `jobId = support.bot_reply.<messageId>` nên relay giao lại không thêm job. Tối đa 3 lần thử (backoff mũ từ 1 giây). Worker xử lý qua `AssistantWorkerModule` (import trong `WorkerModule`).
 - **Một lượt:** đọc `getBotContext` (30 tin). Ticket không còn ở `BOT`, hoặc tin không phải tin của khách trong ticket: không làm gì. Lịch sử cho model: tin khách là `user`, tin bot là `model`, tin nhân viên và hệ thống bỏ qua; chỉ tính các tin tới tin đang trả lời; các tin khách liền nhau chưa được trả lời gộp vào câu hỏi.
-- **Prompt:** tiếng Việt, ngắn gọn; thông tin lịch hẹn chỉ lấy từ `get_my_bookings`; không tự trả lời chính sách hủy, đổi lịch, hoàn tiền, bảo hành, phí, khuyến mãi mà hướng dẫn gặp nhân viên và chuyển; ticket gắn lịch hẹn thì prompt có id lịch đó.
-- **Công cụ:** `get_my_bookings` (như mục 4.2) và `handoff_to_staff` `{ reason }` với `reason` ∈ `MONEY` (tiền, thanh toán, hoàn tiền), `SAFETY` (an toàn), `CUSTOMER_REQUEST` (khách muốn gặp nhân viên), `BOT_UNRESOLVED` (chính sách hoặc không giải quyết được). `handoff_to_staff` chỉ ghi lại lý do; sau khi lưu câu trả lời bằng `postBotMessage`, `SupportBotService` gọi `handoffToStaff` (ticket rời `BOT` thì bot không đăng tin được nữa, nên khách đọc lời giải thích trước). Model gọi nhiều lần thì giữ lý do đầu tiên.
+- **Prompt:** tiếng Việt, ngắn gọn; thông tin lịch hẹn chỉ lấy từ `get_my_bookings`; câu hỏi chính sách và cách dùng app gọi `search_policies` trước, chỉ trả lời bằng các đoạn tìm được và kết thúc bằng "Nguồn: " kèm trường `source` của đoạn; không có đoạn phù hợp thì nói chưa có thông tin và chuyển `BOT_UNRESOLVED`; hoàn tiền hoặc vấn đề tiền của một lịch cụ thể thì nêu chính sách (nếu có) rồi chuyển `MONEY`; ticket gắn lịch hẹn thì prompt có id lịch đó.
+- **Công cụ:** `get_my_bookings` (như mục 4.2), `search_policies` `{ query }` (mục 13) và `handoff_to_staff` `{ reason }` với `reason` ∈ `MONEY` (tiền, thanh toán, hoàn tiền), `SAFETY` (an toàn), `CUSTOMER_REQUEST` (khách muốn gặp nhân viên), `BOT_UNRESOLVED` (chính sách không có trong tài liệu hoặc không giải quyết được). `handoff_to_staff` chỉ ghi lại lý do; sau khi lưu câu trả lời bằng `postBotMessage`, `SupportBotService` gọi `handoffToStaff` (ticket rời `BOT` thì bot không đăng tin được nữa, nên khách đọc lời giải thích trước). Model gọi nhiều lần thì giữ lý do đầu tiên.
 - **2 lượt:** ticket đã có 2 câu trả lời của bot mà khách vẫn nhắn thì chuyển `BOT_UNRESOLVED`, không gọi model (đếm tin `BOT` trong `getBotContext`).
 - **Không im lặng:** model báo lỗi (`AppException`: không trả lời được, chưa cấu hình khóa, hết lượt gọi model trong phút, lượt không có chữ) hoặc khách hết hạn mức tin trong ngày: chuyển `BOT_UNRESOLVED` (hoặc lý do model đã yêu cầu). Lỗi khác (DB, Redis) để BullMQ thử lại; lần thử cuối vẫn lỗi thì chuyển `BOT_UNRESOLVED` trước khi báo job thất bại.
 - **Hạn mức:** mỗi lượt của bot tính 1 tin vào hạn mức ngày của chủ ticket (chung với màn Đặt lịch bằng chat), hoàn lại khi model chưa trả lời; mỗi lần gọi model lấy 1 lượt của giới hạn mỗi phút toàn hệ thống.
@@ -337,7 +338,8 @@ Màn Đặt lịch bằng chat không phát và không nhận event (công cụ 
 2. **HC-53 phần lõi** (PR #68, đã merge): hợp đồng `packages/shared/src/assistant.ts`, biến môi trường, schema và migration, module `assistant` (cổng provider, bốn công cụ chỉ đọc, vòng lặp, bộ giới hạn, controller), test.
 3. **HC-53 lịch nháp**: `get_my_addresses`, `get_availability`, `create_booking_draft`, thẻ `BOOKING_DRAFT`, export `TechnicianAvailabilityService`, các sửa sau review của PR #68 (khai báo công cụ không tham số, chỉ hoàn lượt khi model chưa trả lời, transaction ở service), test.
 4. **HC-95 phần 1**: điểm vào Hỗ trợ (mục 4.4): hàng đợi, `handoff_to_staff`, quy tắc chuyển nhân viên, test.
-5. **HC-95 phần sau**: `docs/policies/`, RAG (`search_policies`), có thể `handoff_to_staff` ở màn Đặt lịch bằng chat.
+5. **HC-95 phần sau** (mục 13): `docs/policies/`, RAG (`search_policies`) cho điểm vào Hỗ trợ, lệnh `pnpm assistant:index`. `handoff_to_staff` và `search_policies` ở màn Đặt lịch bằng chat: chưa làm.
+6. **HC-75**: MCP server qua stdio mở bảy công cụ của màn Đặt lịch bằng chat (mục 12).
 
 ## 11. Kết quả spike Gemini
 
@@ -349,3 +351,127 @@ _Chưa chạy: môi trường phát triển của PR này không gọi được 
 | `embedContent` với `gemini-embedding-001` (cho HC-95): số chiều, tiếng Việt     |         |
 
 Chưa kiểm với model thật (script không còn dữ liệu giả để gọi công cụ, bỏ theo yêu cầu 11/12): khai báo hàm kiểu `OBJECT`/`STRING`/`ARRAY`/`INTEGER`, model gọi công cụ đúng, `thoughtSignature` và `id` của `functionCall`, việc gửi lại nguyên phần model trả về. `GeminiClient` giữ và gửi lại đúng như nhận nên theo đúng tài liệu của Gemini, nhưng lần chạy thật đầu tiên (gửi tin qua API với khóa thật) cần quan sát: model có gọi công cụ đúng không, `thoughtSignature` và `id` được gửi lại ở vòng thứ hai có được Gemini chấp nhận không, và hai công cụ không tham số (`get_service_options`, `get_my_addresses`) khai báo không có `parameters` có được nhận không.
+
+## 12. MCP server (HC-75)
+
+Mở đúng bảy công cụ của màn Đặt lịch bằng chat (mục 4.2) cho một client MCP như Claude Desktop, để demo trợ lý với model của client. Theo ADR-0010 điểm 6: cùng bộ công cụ, cùng giới hạn quyền.
+
+### 12.1 Quyết định
+
+| Vấn đề          | Chọn                                                                                                                                                                                                                                                                                                                                                                                  | Lý do                                                                                                                                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Kênh            | stdio, process riêng: `backend/src/mcp.ts` (như `worker.ts`), script `pnpm --filter @homecare/backend mcp`                                                                                                                                                                                                                                                                            | Claude Desktop chạy server stdio trên máy; không mở cổng HTTP mới, không đụng REST của assistant                                                                                                                                                                                     |
+| Thư viện        | `@modelcontextprotocol/sdk`, lớp `Server` mức thấp                                                                                                                                                                                                                                                                                                                                    | Công cụ đã có mô tả JSON (`parameters`) và schema zod `.strict()`; `McpServer` sẽ chuyển đổi schema lần nữa và tự kiểm tham số trước khi tới ta, nên không ghi audit được lần gọi sai tham số như `AgentRunner`                                                                      |
+| Xác thực        | Gọi đúng `POST /auth/login` của API đang chạy với `MCP_EMAIL` và `MCP_PASSWORD`, rồi kiểm token trả về bằng `TokenService.verifyAccessToken` (khóa JWT của chính backend). Chỉ nhận tài khoản `CUSTOMER`. `userId` và `sid` lấy từ token, dùng cho cả phiên MCP                                                                                                                       | Đi qua kiểm mật khẩu, khóa đăng nhập và trạng thái tài khoản có sẵn mà không đụng phần trong của identity hay shared kernel. Kiểm chữ ký nên `MCP_API_URL` trỏ sai cũng không đưa được `userId` của người khác. Cách `userId` cố định từ env bị loại vì không kiểm được ai đang dùng |
+| Biến môi trường | `MCP_EMAIL`, `MCP_PASSWORD`, `MCP_API_URL` (mặc định `http://localhost:4000/api/v1`; `http` chỉ cho `localhost`, máy khác phải `https` vì mật khẩu đi trong yêu cầu), kiểm bằng zod trong `assistant/mcp/mcp-login.ts`. `mcp.ts` tự nạp `backend/.env` bằng `process.loadEnvFile` trước khi khởi động, vì `ConfigModule` chỉ chép vào `process.env` các biến có trong `env.schema.ts` | Chỉ process MCP cần; không thêm vào `env.schema.ts` (shared kernel)                                                                                                                                                                                                                  |
+| Module Nest     | `McpModule` (gốc) = `CoreModule` + `AssistantMcpModule` (bảy công cụ, `AssistantToolRegistry`, `AssistantMcpService`, `IdentityModule`)                                                                                                                                                                                                                                               | Không nạp `GeminiClient`, controller, hàng đợi hay bot hỗ trợ                                                                                                                                                                                                                        |
+| stdout          | Chỉ dành cho giao thức MCP. Log của Nest ra stderr (`StderrLogger`), mọi hàm `console.*` ghi ra stderr. Giới hạn: logger pino của `CoreModule` vẫn trỏ stdout; process này không dùng nó (không có HTTP, không provider nào inject `PinoLogger`), nên không được inject `PinoLogger` vào provider mà process MCP nạp                                                                  | Một dòng log lọt vào stdout làm hỏng JSON-RPC                                                                                                                                                                                                                                        |
+
+### 12.2 Hành vi
+
+- `tools/list` trả đúng `MCP_TOOL_NAMES` (`assistant/mcp/mcp-tools.ts`): `search_services`, `get_service_options`, `get_quote`, `get_my_addresses`, `get_availability`, `create_booking_draft`, `get_my_bookings`. `handoff_to_staff` và mọi công cụ thêm sau không mở cho tới khi được thêm vào danh sách này. Thiếu một công cụ trong registry thì server không khởi động.
+- `inputSchema` dựng từ `parameters` của công cụ, mọi object có `additionalProperties: false`. Không công cụ nào có `userId`, `create_booking_draft` không có trường tiền hay `preferredTechnicianId`.
+- `tools/call` chạy như `AgentRunner`: kiểm bằng `argsSchema` (zod `.strict()`), chạy với `userId` của phiên đăng nhập, lỗi nghiệp vụ (`AppException`) trả về dạng văn bản với `isError: true`. Lỗi khác ghi log ở stderr và chỉ trả "Lỗi hệ thống, vui lòng thử lại sau" (không lộ chi tiết).
+- Client chỉ nhận `result`, đúng phần model của màn chat nhận; không nhận thẻ (thẻ lịch nháp có địa chỉ đầy đủ và nút Xác nhận, chỉ app hiển thị).
+- Lệnh ghi duy nhất là lịch nháp, và lịch nháp không ghi gì. Qua MCP không đặt được lịch thật: không có thẻ, không có nút Xác nhận; khách đặt trong app. Không có công cụ thanh toán, hủy, hoàn tiền.
+- Mỗi lần gọi ghi audit `assistant.tool_called`, `entityType` `assistant_mcp_session`, `entityId` là `sid` của phiên đăng nhập, `metadata` `{ tool, ok, via: 'mcp' }` (không ghi tham số hay kết quả).
+- `initialize` trả tên `homecare-assistant` và `instructions` nhắc quy tắc: chỉ nêu giá có trong kết quả, lịch nháp không phải lịch đặt.
+- Không có hạn mức tin hay lượt gọi model như REST: MCP không gọi Gemini, model là của client.
+- Quyền được xác định một lần lúc khởi động. Mỗi lần khởi động tạo một phiên đăng nhập; phiên bị thu hồi (`mcp_closed`) khi client ngắt kết nối. Khóa tài khoản hay đổi mật khẩu trong lúc server đang chạy không dừng phiên MCP đang mở: khởi động lại client (process bị dừng đột ngột thì phiên còn tới hết `REFRESH_TOKEN_TTL_DAYS`).
+
+### 12.3 Chạy với Claude Desktop
+
+Cần: `pnpm infra:up`, `pnpm db:migrate`, `pnpm db:seed`, API đang chạy (`pnpm dev` hoặc `pnpm dev:backend`) và một tài khoản khách (tài khoản seed hoặc tự đăng ký).
+
+1. Build backend: `pnpm --filter @homecare/backend build` (script `mcp` chạy `node dist/mcp.js`; build lại sau khi sửa code).
+2. Ghi tài khoản vào `backend/.env` (git bỏ qua), không ghi vào file cấu hình của Claude Desktop:
+
+   ```bash
+   MCP_EMAIL=<email tài khoản khách>
+   MCP_PASSWORD=<mật khẩu>
+   # MCP_API_URL=http://localhost:4000/api/v1
+   ```
+
+3. Thêm vào `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desktop_config.json`; macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`), sửa đường dẫn repo rồi khởi động lại Claude Desktop:
+
+   ```json
+   {
+     "mcpServers": {
+       "homecare": {
+         "command": "cmd",
+         "args": [
+           "/c",
+           "pnpm",
+           "--silent",
+           "--dir",
+           "D:/duong-dan/HomeCare_SE405",
+           "--filter",
+           "@homecare/backend",
+           "mcp"
+         ]
+       }
+     }
+   }
+   ```
+
+   Trên macOS/Linux dùng `"command": "pnpm"` và bỏ `"/c"`. `--silent` là bắt buộc: không có nó pnpm in dòng tiêu đề script ra stdout và làm hỏng giao thức. `pnpm --filter` chạy script trong `backend/` nên `backend/.env` được nạp như khi chạy API.
+
+4. Hỏi trong Claude Desktop, ví dụ "Có dịch vụ vệ sinh nào? Báo giá dịch vụ đầu tiên" hoặc "Đơn của tôi tới đâu rồi". Log của server nằm trong log MCP của Claude Desktop (stderr).
+
+### 12.4 Kiểm thử
+
+- `assistant/mcp/assistant-mcp.server.spec.ts`: client MCP thật của SDK nối với server qua `InMemoryTransport` (`initialize`, `tools/list`, `tools/call`), công cụ thật với service giả: đủ bảy công cụ và đúng registry của màn chat, không mở `handoff_to_staff`, chỉ một lệnh ghi là lịch nháp, schema đóng và không có `userId`, cả bảy công cụ từ chối trường lạ, lịch nháp từ chối `userId`, trường tiền, `preferredTechnicianId`, chạy với khách của phiên, lỗi nghiệp vụ thành văn bản, lỗi hệ thống không lộ chi tiết, audit.
+- `assistant/mcp/mcp-login.spec.ts` (`fetch` giả): gọi `POST /auth/login`, lấy khách từ token đã kiểm, từ chối tài khoản không phải khách, token không do backend ký, đăng nhập sai không in mật khẩu; biến môi trường bắt buộc.
+- `service/assistant-mcp.service.spec.ts`: thiếu biến môi trường thì không khởi động và không gọi đăng nhập; khởi động, phục vụ `tools/list` qua client MCP và thu hồi phiên khi client ngắt.
+- Không gọi model nào: MCP không dùng `AiProvider`.
+
+## 13. Tìm chính sách bằng RAG (HC-95)
+
+Theo ADR-0010 điểm 3: văn bản tự do (hủy, đổi lịch, thanh toán, hoàn tiền, bảo hành, cách dùng app) lấy từ `docs/policies/`, là nguồn duy nhất; giá, lịch và đơn vẫn lấy qua công cụ. Cách viết tài liệu: [docs/policies/README.md](../policies/README.md).
+
+```mermaid
+flowchart LR
+  D[docs/policies/*.md] -->|pnpm assistant:index| I[PolicyIndexer]
+  I -->|chia theo mục ##| E1[Gemini embedding RETRIEVAL_DOCUMENT]
+  E1 --> T[(assistant_policy_chunks, vector 768)]
+  Q[search_policies query] --> E2[Gemini embedding RETRIEVAL_QUERY]
+  E2 -->|cosine, 4 đoạn gần nhất, điểm >= 0.6| T
+  T --> R[đoạn + nguồn cho model]
+```
+
+### 13.1 Chỉ mục
+
+- **Nguồn:** mọi file `.md` trong `docs/policies/` trừ `README.md`. Mỗi mục `## ` là một đoạn (gồm cả `###` bên trong); phần trước mục `## ` đầu tiên không được chỉ mục. Đoạn mang tên file, tiêu đề `# ` của tài liệu và tên mục (`domain/policy-document.ts`).
+- **Embedding:** `gemini-embedding-001` (`AI_EMBEDDING_MODEL`, cùng khóa `AI_API_KEY`) qua REST `batchEmbedContents` bằng `fetch`, như `GeminiClient`: đoạn dùng `taskType = RETRIEVAL_DOCUMENT` và `title` = tiêu đề tài liệu, văn bản = tên mục + nội dung; câu hỏi dùng `RETRIEVAL_QUERY`. Rút còn **768 chiều** (`outputDimensionality`) để cột nhỏ; so sánh bằng cosine nên không cần chuẩn hóa độ dài. Tối đa 100 văn bản mỗi lần gọi. Lỗi như `GeminiClient`: thiếu khóa `ASSISTANT_NOT_CONFIGURED`, còn lại `ASSISTANT_UNAVAILABLE`; trả sai số vector hay sai số chiều cũng là `ASSISTANT_UNAVAILABLE`.
+- **Lưu trữ:** bảng `assistant_policy_chunks` (migration `20261219100000_assistant_policy_chunks`, chỉ thêm), cột `embedding vector(768)` của pgvector. Prisma không biết kiểu này (`Unsupported("vector(768)")`), nên `PolicyRepository` đọc ghi bằng SQL thuần; migration tự `CREATE EXTENSION IF NOT EXISTS vector`. Vài chục dòng nên tìm bằng quét tuần tự, không cần chỉ mục HNSW.
+- **Nạp:** `pnpm assistant:index` (build backend rồi chạy `dist/assistant-index.js`: Nest application context với `CoreModule` và `AssistantIndexModule`). Đọc tài liệu, so `content_hash` (sha256 của file, tiêu đề, mục, nội dung) với chỉ mục: giống hệt thì không gọi API và báo "Không có thay đổi"; khác thì embed lại mọi đoạn (một lần gọi) và thay cả bảng trong một transaction, nên lúc nạp bot vẫn tìm được bản cũ.
+- **Hạ tầng:** Postgres phải có pgvector: `infra/docker-compose.yml` và CI đổi `postgres:16-alpine` sang `pgvector/pgvector:pg16` (cùng Postgres 16). Chạm `infra/` và `.github/`: cần 2 reviewer.
+
+### 13.2 Công cụ `search_policies`
+
+- Tham số `{ query }` (chuỗi 1–500 ký tự đã trim, `.strict()`): câu hỏi của khách viết lại ngắn gọn. Không đọc dữ liệu của khách nào, không dùng `userId`.
+- Lấy **4 đoạn** gần nhất theo khoảng cách cosine, bỏ đoạn có độ tương đồng dưới **0.6** (`POLICY_MIN_SCORE`). Kết quả cho model: `{ passages: [{ source: "<tiêu đề>, mục \"<tên mục>\"", content }] }`; không còn đoạn nào thì `passages: []` kèm ghi chú bảo model nói chưa có thông tin và chuyển nhân viên.
+- Không có thẻ: câu trả lời của bot trong ticket là văn bản thuần (`postBotMessage`), nên nguồn nằm trong câu chữ ("Nguồn: ...", quy tắc 3 của prompt).
+- Mỗi lần tìm là một lần gọi embedding. Không đi qua giới hạn số lượt gọi model mỗi phút (đó là hạn mức của model chat); số lần tìm bị chặn bởi 5 vòng mỗi tin và hạn mức tin mỗi ngày. Audit như mọi công cụ (`assistant.tool_called`).
+- Embedding lỗi: công cụ trả `{ error }` cho model như mọi lỗi nghiệp vụ, prompt bảo model chuyển `BOT_UNRESOLVED`.
+
+### 13.3 Kiểm thử
+
+- Unit: `domain/policy-document.spec.ts` (chia mục, bỏ phần mở đầu và mục rỗng, hash đổi theo file và nội dung, thiếu tiêu đề), `client/gemini-embedding.client.spec.ts` (`fetch` giả: hình dạng yêu cầu, khóa chỉ ở header, task type, chia lô 100, lỗi), `service/policy-indexer.service.spec.ts` (bỏ README và file không phải `.md`, không đổi thì không gọi API, mục bị xóa thì nạp lại, thư mục rỗng), `tools/search-policies.tool.spec.ts` (ngưỡng điểm, nguồn, không có đoạn, tham số), `service/support-bot.service.spec.ts` (bộ công cụ của điểm vào Hỗ trợ, trả lời chính sách có nguồn mà không chuyển, câu hỏi hoàn tiền chuyển `MONEY`), `domain/support-prompt.spec.ts`.
+- E2E `support-bot.e2e-spec.ts`: nạp hai đoạn vào pgvector thật với embedding giả theo chủ đề, model gọi `search_policies` nhận đúng đoạn gần nhất kèm nguồn, câu hỏi lạc đề nhận `passages: []`, ticket vẫn ở `BOT`.
+- **Chưa kiểm với Gemini thật:** chạy spike (mục 11) để xác nhận `gemini-embedding-001` trả 768 chiều, rồi `pnpm assistant:index` và thử vài câu hỏi thật (có trong tài liệu, gần giống, lạc đề) để chỉnh `POLICY_MIN_SCORE`.
+
+### 13.4 Câu hỏi mở về nội dung chính sách
+
+Tài liệu viết theo code trên `dev` (19/12). Các điểm doc và code lệch hoặc chưa có, cần chốt trước khi duyệt câu chữ:
+
+| #   | Câu hỏi                                                                                                                                                        | Tài liệu đang ghi                                             | Ai chốt     |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------- |
+| 1   | Bảo hành sửa chữa 7 ngày (`luong-nghiep-vu.md`) hay 14 ngày (`REPAIR_WARRANTY_DAYS` trong seed, chưa dùng ở đâu)? Có thu 8% (`REPAIR_WARRANTY_RATE_BP`) không? | 7 ngày, làm lại miễn phí, không nói phí                       | Lead        |
+| 2   | Dịch vụ thêm "Bảo hành mở rộng 14 ngày" (45.000đ, vệ sinh) bảo hành gì?                                                                                        | Không nhắc; bot sẽ chuyển nhân viên                           | Lead        |
+| 3   | Phí mức khẩn (65.000đ, 140.000đ): app hiện nhưng server không cộng vào giá                                                                                     | Không nhắc                                                    | Lead, gói 2 |
+| 4   | Phí kiểm tra có trừ vào giá sửa chữa khi duyệt báo giá không? Doc nói có thể trừ, code không trừ                                                               | Không trừ (theo code)                                         | Gói 1       |
+| 5   | Khiếu nại trong 24 giờ chỉ có trong doc; HC-63 chưa có, hoàn tiền không kiểm hạn này                                                                           | Ghi 24 giờ, gửi qua chat hỗ trợ                               | Lead        |
+| 6   | Số hotline thật (app dùng mặc định `1900 1234`), giờ làm việc, thời gian phản hồi của nhân viên                                                                | Không ghi số, chỉ chỗ bấm trong app                           | Lead        |
+| 7   | App chưa có màn đăng ký, quên mật khẩu, sửa hồ sơ, sửa/xóa địa chỉ, chat hỗ trợ (HC-88, HC-89, HC-32, HC-99)                                                   | Ghi "đang được hoàn thiện"; sửa tài liệu khi các màn này xong | Gói 3       |
+| 8   | Đánh giá kỹ thuật viên (HC-101), nhắc bảo trì tự động (HC-70) chưa có                                                                                          | Không nhắc                                                    | –           |

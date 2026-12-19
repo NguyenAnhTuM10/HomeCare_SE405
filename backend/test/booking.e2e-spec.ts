@@ -22,7 +22,7 @@ import { AppModule } from '../src/app.module';
 import type { Job, Queue } from 'bullmq';
 import { BookingTransitionService } from '../src/modules/booking';
 import { DispatchHandler, DispatchProcessor } from '../src/modules/dispatch';
-import { AuditService } from '../src/common/audit/audit.service';
+
 import { configureApp } from '../src/bootstrap';
 import sharp from 'sharp';
 import { StorageService } from '../src/infra/storage';
@@ -111,7 +111,7 @@ describe('Booking API (e2e)', () => {
   };
 
   // Người dùng độc lập với seed và có JWT thật để test qua guard kiểm vai trò.
-  async function createActor(role: 'CUSTOMER' | 'TECHNICIAN') {
+  async function createActor(role: 'CUSTOMER' | 'ADMIN' | 'TECHNICIAN') {
     const { id } = await prisma.user.create({
       data: {
         email: `hc33-${randomUUID()}@example.com`,
@@ -889,6 +889,66 @@ describe('Booking API (e2e)', () => {
     },
   );
 
+  it('HC-60 protects the queue, offers first and forces only with a reason', async () => {
+    const admin = await createActor('ADMIN'),
+      tech = await createActor('TECHNICIAN');
+    const area = randomUUID();
+    await prisma.technicianProfile.create({
+      data: { userId: tech.id, isOnline: true, skills: ['CLEANING'], serviceAreas: [area] },
+    });
+    const { id } = (await postBooking(bookingInput()).expect(201)).body as BookingDetail;
+    await prisma.booking.update({
+      where: { id },
+      data: { addressSnapshot: { ...address, ward: null, district: area, city: area } },
+    });
+    const path = API + '/admin/dispatch';
+    const auth = 'Bearer ' + admin.token;
+    await request(http)
+      .get(path)
+      .set('Authorization', 'Bearer ' + ownerToken)
+      .expect(403);
+    await request(http)
+      .get(path + '/' + id + '/candidates')
+      .set('Authorization', 'Bearer ' + ownerToken)
+      .expect(403);
+    await request(http).get(path).set('Authorization', auth).expect(200);
+    await request(http)
+      .get(path + '/' + id + '/candidates')
+      .set('Authorization', auth)
+      .expect(200);
+    const send = (body: object, token = auth) =>
+      request(http)
+        .put(path + '/' + id)
+        .set('Authorization', token)
+        .send(body);
+    const input = { version: 0, offerId: null, technicianId: tech.id, mode: 'offer' };
+    await send(input, 'Bearer ' + tech.token).expect(403);
+    await send({ ...input, mode: 'force', reason: ' ' }).expect(400);
+    await send(input).expect(204);
+    expect((await send(input).expect(409)).body).toMatchObject({
+      code: 'BOOKING_VERSION_CONFLICT',
+    });
+    const offer = await prisma.dispatchOffer.findFirstOrThrow({
+      where: { bookingId: id, status: 'PENDING' },
+    });
+    await send({
+      ...input,
+      offerId: offer.id,
+      mode: 'force',
+      reason: 'Đã xác nhận qua điện thoại',
+    }).expect(204);
+    expect(
+      await prisma.bookingStatusHistory.findFirst({ where: { bookingId: id, to: 'ASSIGNED' } }),
+    ).toMatchObject({ actorId: admin.id, reason: 'Đã xác nhận qua điện thoại' });
+    expect(await prisma.booking.findUnique({ where: { id } })).toMatchObject({
+      status: 'ASSIGNED',
+      technicianId: tech.id,
+      version: 1,
+    });
+    expect(await prisma.dispatchOffer.count({ where: { bookingId: id, status: 'PENDING' } })).toBe(
+      0,
+    );
+  });
   it('HC-56 checks owner, rotates on decline, expires once, escalates and cancels', async () => {
     const first = await createActor('TECHNICIAN'),
       second = await createActor('TECHNICIAN');
@@ -1014,7 +1074,7 @@ describe('Booking API (e2e)', () => {
         recordedAt: new Date(),
       },
     });
-    const handler = new DispatchHandler(prisma, app.get(AuditService), app.get(OutboxService));
+    const handler = app.get(DispatchHandler);
     const result = await postBooking({
       ...bookingInput(),
       preferredTechnicianId: technicianId,

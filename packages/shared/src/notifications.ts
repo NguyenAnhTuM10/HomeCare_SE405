@@ -12,6 +12,7 @@ export const NotificationTemplate = {
   BOOKING_VISIT_REMINDER: 'booking.visit_reminder',
   BOOKING_QUOTE_PROPOSED: 'booking.quote_proposed',
   DEVICE_MAINTENANCE_DUE: 'device.maintenance_due',
+  DISPATCH_OFFER_CREATED: 'dispatch.offer_created',
 } as const;
 export type NotificationTemplate = (typeof NotificationTemplate)[keyof typeof NotificationTemplate];
 
@@ -32,7 +33,18 @@ export type NotificationData = {
   'booking.visit_reminder': { bookingId: string; scheduledAt: string };
   'booking.quote_proposed': { bookingId: string };
   'device.maintenance_due': { deviceId: string; deviceName: string };
+  /** HC-97: an offer for the technician; the push has Nhận / Từ chối buttons */
+  'dispatch.offer_created': { bookingId: string; offerId: string; expiresAt: string };
 };
+
+/**
+ * Job offer push (HC-97, docs/specs/technician-offer-push.md). The app registers the channel and the
+ * category with these ids; the server puts them on the push. No `-` or `:` in a category id (expo-notifications).
+ */
+export const JOB_OFFER_CHANNEL_ID = 'job-offers';
+export const JOB_OFFER_CATEGORY_ID = 'job_offer';
+export const JobOfferAction = { ACCEPT: 'accept', DECLINE: 'decline' } as const;
+export type JobOfferAction = (typeof JobOfferAction)[keyof typeof JobOfferAction];
 
 export interface NotificationView {
   id: string;

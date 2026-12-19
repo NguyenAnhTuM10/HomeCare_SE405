@@ -116,6 +116,8 @@ export const technicianJobTransitionSchema = z
 /** Only state-machine transitions that are initiated by the technician API. */
 export type TechnicianJobTransition = z.infer<typeof technicianJobTransitionSchema>;
 
+export const maxArrivalAccuracyMeters = 100;
+
 // Offline progress never carries client clocks, offer decisions or billing actions.
 export const jobProgressSchema = z
   .object({

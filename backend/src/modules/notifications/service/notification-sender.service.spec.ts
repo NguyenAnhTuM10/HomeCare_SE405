@@ -121,6 +121,52 @@ describe('NotificationSender', () => {
     await expect(sender.deliver('PUSH', notification)).rejects.toThrow('HTTP 503');
   });
 
+  describe('job offer push (HC-97)', () => {
+    const offer = (expiresAt: Date): Notification => ({
+      ...notification,
+      type: 'dispatch.offer_created',
+      title: 'Có việc mới',
+      body: 'Bạn có lời mời nhận việc mới.',
+      data: { bookingId: 'b1', offerId: 'o1', expiresAt: expiresAt.toISOString() },
+    });
+
+    it('adds the Nhận / Từ chối buttons, the offer channel and the deadline', async () => {
+      pushSend.mockResolvedValue([ok, ok]);
+      const expiresAt = new Date(Date.now() + 10 * 60_000);
+      const pending = offer(expiresAt);
+
+      await expect(sender.deliver('PUSH', pending)).resolves.toEqual({ status: 'SENT' });
+
+      const message = {
+        title: pending.title,
+        body: pending.body,
+        data: {
+          bookingId: 'b1',
+          offerId: 'o1',
+          expiresAt: expiresAt.toISOString(),
+          notificationId: 'n1',
+          type: 'dispatch.offer_created',
+        },
+        categoryId: 'job_offer',
+        channelId: 'job-offers',
+        expiration: Math.floor(expiresAt.getTime() / 1000),
+      };
+      expect(pushSend).toHaveBeenCalledWith([
+        { to: phone.token, ...message },
+        { to: tablet.token, ...message },
+      ]);
+    });
+
+    it('skips an offer already past its deadline', async () => {
+      await expect(sender.deliver('PUSH', offer(new Date(Date.now() - 1000)))).resolves.toEqual({
+        status: 'SKIPPED',
+        reason: 'Offer expired',
+      });
+      expect(findPushTokens).not.toHaveBeenCalled();
+      expect(pushSend).not.toHaveBeenCalled();
+    });
+  });
+
   it('emails the address on the account', async () => {
     getContact.mockResolvedValue({ email: 'bao@example.com', fullName: 'Bảo' });
     await expect(sender.deliver('EMAIL', notification)).resolves.toEqual({ status: 'SENT' });

@@ -1,8 +1,11 @@
 import { isRunningInExpoGo } from 'expo';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import * as TaskManager from 'expo-task-manager';
+import { AppState, Platform } from 'react-native';
+import { JOB_OFFER_CATEGORY_ID, JOB_OFFER_CHANNEL_ID, JobOfferAction } from '@homecare/shared';
 import { api } from '../api-client';
+import { readOfferAction, runOfferAction, type OfferActionDeps } from './offer-action';
 
 /**
  * Push qua Expo (HC-93). Spec: docs/specs/mobile-notifications.md; server: docs/specs/notifications.md
@@ -63,7 +66,25 @@ export async function registerForPush(ask: boolean): Promise<PushRegistration> {
       name: 'Thông báo',
       importance: Notifications.AndroidImportance.HIGH,
     });
+    await Notifications.setNotificationChannelAsync(JOB_OFFER_CHANNEL_ID, {
+      name: 'Lời mời nhận việc',
+      importance: Notifications.AndroidImportance.HIGH,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
   }
+  // Nút trên push lời mời (HC-97); chạy nền, không mở app
+  await Notifications.setNotificationCategoryAsync(JOB_OFFER_CATEGORY_ID, [
+    {
+      identifier: JobOfferAction.ACCEPT,
+      buttonTitle: 'Nhận',
+      options: { opensAppToForeground: false },
+    },
+    {
+      identifier: JobOfferAction.DECLINE,
+      buttonTitle: 'Từ chối',
+      options: { opensAppToForeground: false },
+    },
+  ]);
 
   let permission = await Notifications.getPermissionsAsync();
   if (ask && !isGranted(permission) && permission.canAskAgain) {
@@ -112,5 +133,47 @@ export function onPushOpened(listener: (data: Record<string, unknown>) => void):
   const last = Notifications.getLastNotificationResponse();
   if (last) handle(last);
   const subscription = Notifications.addNotificationResponseReceivedListener(handle);
+  return () => subscription.remove();
+}
+
+const offerDeps: OfferActionDeps = {
+  put: (path, body) => api(path, { method: 'PUT', body }),
+  dismiss: (id) => Notifications.dismissNotificationAsync(id),
+  present: (content) =>
+    Notifications.scheduleNotificationAsync({
+      content,
+      trigger: { channelId: JOB_OFFER_CHANNEL_ID },
+    }).then(() => undefined),
+  now: Date.now,
+};
+
+function respondToOffer(payload: Parameters<typeof readOfferAction>[0]): Promise<void> {
+  const offer = readOfferAction(payload);
+  return offer ? runOfferAction(offer, offerDeps).then(() => undefined) : Promise.resolve();
+}
+
+/** Android chạy task này khi bấm nút lúc app ở nền hoặc đã tắt (expo-notifications registerTaskAsync). */
+const OFFER_ACTION_TASK = 'homecare-offer-action';
+if (pushSupported && Platform.OS === 'android') {
+  TaskManager.defineTask<Notifications.NotificationTaskPayload>(OFFER_ACTION_TASK, ({ data }) =>
+    respondToOffer(data as Parameters<typeof readOfferAction>[0]),
+  );
+  void Notifications.registerTaskAsync(OFFER_ACTION_TASK).catch((error) => {
+    if (__DEV__) console.warn('[push] Không đăng ký được task lời mời.', error);
+  });
+}
+
+/**
+ * Bấm Nhận/Từ chối lúc app đang mở. Android ở nền hoặc tắt thì task trên xử lý, nên bỏ qua để
+ * không gọi API hai lần.
+ */
+export function onOfferAction(): () => void {
+  if (!pushSupported) return () => undefined;
+  const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+    if (Platform.OS === 'android' && AppState.currentState !== 'active') return;
+    void respondToOffer(response).catch((error) => {
+      if (__DEV__) console.warn('[push] Không xử lý được nút lời mời.', error);
+    });
+  });
   return () => subscription.remove();
 }
