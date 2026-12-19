@@ -9,9 +9,7 @@ import {
   type AiProvider,
 } from '../client/ai-provider.port';
 import { assistantUnavailable } from '../domain/assistant-errors';
-import { buildSystemPrompt } from '../domain/system-prompt';
-import type { ToolOutput } from '../tools/assistant-tool';
-import { AssistantToolRegistry } from '../tools/assistant-tool.registry';
+import type { AgentToolSet, ToolContext, ToolOutput } from '../tools/assistant-tool';
 import { AssistantLimiter } from './assistant-limiter.service';
 
 /** Most calls to the model for one customer message (a tool round is one call) */
@@ -24,9 +22,24 @@ export const CALL_TIMEOUT_MS = 20_000;
 type ToolCallPart = Extract<AiPart, { kind: 'tool_call' }>;
 type ToolResultPart = Extract<AiPart, { kind: 'tool_result' }>;
 
+/**
+ * One entry point of the agent (ADR-0010): "Đặt lịch bằng chat" or "Hỗ trợ". Same loop, same provider and limits;
+ * only the standing instructions, the tools and what a tool call is audited against differ.
+ */
+export interface AgentEntry {
+  /** Standing instructions for a turn that starts at `now` */
+  systemPrompt(now: Date): string;
+  tools: AgentToolSet;
+  /** Entity every tool call of the turn is audited against */
+  auditEntity: { type: string; id: string };
+  /** Given to the tools on top of the customer, e.g. the support ticket being answered */
+  toolContext?: Omit<ToolContext, 'userId'>;
+}
+
 export interface AgentInput {
+  /** Taken from the token (booking chat) or the ticket's owner (support), never from the model */
   userId: string;
-  conversationId: string;
+  entry: AgentEntry;
   /** Earlier turns of the conversation, oldest first */
   history: AiContent[];
   text: string;
@@ -56,7 +69,6 @@ export interface AgentResult {
 export class AgentRunner {
   constructor(
     @Inject(AI_PROVIDER) private readonly provider: AiProvider,
-    private readonly tools: AssistantToolRegistry,
     private readonly limiter: AssistantLimiter,
     private readonly audit: AuditService,
   ) {}
@@ -66,8 +78,8 @@ export class AgentRunner {
     progress: AgentProgress = { modelAnswered: false },
   ): Promise<AgentResult> {
     const startedAt = Date.now();
-    const system = buildSystemPrompt(new Date(startedAt));
-    const declarations = this.tools.declarations();
+    const system = input.entry.systemPrompt(new Date(startedAt));
+    const declarations = input.entry.tools.declarations();
     const contents: AiContent[] = [
       ...input.history,
       { role: 'user', parts: [{ kind: 'text', text: input.text }] },
@@ -121,7 +133,7 @@ export class AgentRunner {
     input: AgentInput,
     call: ToolCallPart,
   ): Promise<{ part: ToolResultPart; card?: AssistantCard }> {
-    const tool = this.tools.get(call.name);
+    const tool = input.entry.tools.get(call.name);
     let output: ToolOutput | undefined;
     let error: string | undefined;
 
@@ -135,7 +147,10 @@ export class AgentRunner {
           .join('; ')}`;
       } else {
         try {
-          output = await tool.execute({ userId: input.userId }, args.data);
+          output = await tool.execute(
+            { userId: input.userId, ...input.entry.toolContext },
+            args.data,
+          );
         } catch (caught) {
           if (!(caught instanceof AppException)) throw caught;
           error = caught.message;
@@ -146,8 +161,8 @@ export class AgentRunner {
     // The tool and whether it worked, never its arguments or result: those may hold the customer's data
     await this.audit.record({
       action: 'assistant.tool_called',
-      entityType: 'assistant_conversation',
-      entityId: input.conversationId,
+      entityType: input.entry.auditEntity.type,
+      entityId: input.entry.auditEntity.id,
       actorId: input.userId,
       actorRole: 'CUSTOMER',
       metadata: { tool: call.name, ok: error === undefined },
