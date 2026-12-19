@@ -152,6 +152,7 @@ export const dispatchOfferCreatedSchema = dispatchDecisionSchema
     expiresAt: z.iso.datetime(),
   })
   .strict();
+export type DispatchOfferCreated = z.infer<typeof dispatchOfferCreatedSchema>;
 
 export const declineOfferSchema = z.object({ offerExpiresAt: z.iso.datetime() }).strict();
 export const dispatchJobSchema = z.discriminatedUnion('kind', [

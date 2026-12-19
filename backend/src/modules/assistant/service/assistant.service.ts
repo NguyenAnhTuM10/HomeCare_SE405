@@ -11,8 +11,10 @@ import { AppException } from '../../../common/http/app.exception';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import type { AiContent } from '../client/ai-provider.port';
 import { buildHistory, HISTORY_MESSAGE_LIMIT } from '../domain/history';
+import { buildSystemPrompt } from '../domain/system-prompt';
 import { toConversationView, toMessageView } from '../mapper/assistant.mapper';
 import { AssistantRepository } from '../repository/assistant.repository';
+import { AssistantToolRegistry } from '../tools/assistant-tool.registry';
 import { AgentRunner, type AgentProgress } from './agent.runner';
 import { AssistantLimiter } from './assistant-limiter.service';
 
@@ -27,6 +29,7 @@ export class AssistantService {
     private readonly repo: AssistantRepository,
     private readonly agent: AgentRunner,
     private readonly limiter: AssistantLimiter,
+    private readonly tools: AssistantToolRegistry,
   ) {}
 
   async createConversation(userId: string): Promise<AssistantConversation> {
@@ -92,7 +95,19 @@ export class AssistantService {
         })),
       );
 
-      const result = await this.agent.run({ userId, conversationId, history, text }, progress);
+      const result = await this.agent.run(
+        {
+          userId,
+          entry: {
+            systemPrompt: buildSystemPrompt,
+            tools: this.tools,
+            auditEntity: { type: 'assistant_conversation', id: conversationId },
+          },
+          history,
+          text,
+        },
+        progress,
+      );
 
       // The reply is stamped after the message so the (createdAt, id) order always reads message, then reply
       const replyAt = new Date(Math.max(Date.now(), userAt.getTime() + 1));

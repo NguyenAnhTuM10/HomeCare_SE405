@@ -38,6 +38,13 @@
           "recordAudioAndroid": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#0284c7"
+        }
       ]
     ],
     "scheme": "homecare",

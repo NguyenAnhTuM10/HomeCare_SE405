@@ -79,6 +79,10 @@ const TEMPLATES: {
     title: 'Đến hạn bảo trì',
     body: `${deviceName} đã đến hạn bảo trì.`,
   }),
+  'dispatch.offer_created': ({ expiresAt }) => ({
+    title: 'Có việc mới',
+    body: `Bạn có lời mời nhận việc mới. Nhận hoặc từ chối trước ${formatTime.format(new Date(expiresAt))}.`,
+  }),
 };
 
 export function render<T extends NotificationTemplate>(

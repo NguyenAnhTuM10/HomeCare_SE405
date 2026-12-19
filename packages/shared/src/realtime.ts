@@ -39,6 +39,10 @@ export const ServerEvent = {
   CHAT_MESSAGE_CREATED: 'chat.message_created',
   /** Read receipt (`ChatReadEvent`), sent to both participants' `user` rooms */
   CHAT_READ: 'chat.read',
+  /** New support message (`SupportMessage`), sent to the `ticket` room */
+  SUPPORT_MESSAGE_CREATED: 'support.message_created',
+  /** Support ticket changed status (`SupportTicket`), sent to the `ticket` room */
+  SUPPORT_TICKET_UPDATED: 'support.ticket_updated',
 } as const;
 export type ServerEvent = (typeof ServerEvent)[keyof typeof ServerEvent];
 
