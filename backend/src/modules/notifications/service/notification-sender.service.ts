@@ -5,7 +5,7 @@ import type { Notification } from '../../../generated/prisma/client';
 import { UserDirectoryService } from '../../identity';
 import { RealtimeEmitter } from '../../realtime';
 import { ExpoPushClient, PushTicket } from '../client/expo-push.client';
-import type { DeliveryChannel } from '../domain/notification.channels';
+import { pushOptionsFor, type DeliveryChannel } from '../domain/notification.channels';
 import { toNotificationView } from '../mapper/notification.mapper';
 import { NotificationSettingsRepository } from '../repository/notification-settings.repository';
 
@@ -52,6 +52,9 @@ export class NotificationSender {
    * (an ended session never comes back), and so are tokens Expo reports as DeviceNotRegistered.
    */
   private async sendPush(notification: Notification): Promise<DeliveryOutcome> {
+    // An offer nobody can answer any more is not worth a push (HC-97)
+    const options = pushOptionsFor(notification.type, notification.data, Date.now());
+    if (!options) return skipped('Offer expired');
     const [tokens, activeSessions] = await Promise.all([
       this.settings.findPushTokens(notification.userId),
       this.users.activeSessionIds(notification.userId),
@@ -74,6 +77,7 @@ export class NotificationSender {
         title: notification.title,
         body: notification.body,
         data,
+        ...options,
       })),
     );
 
