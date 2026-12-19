@@ -446,6 +446,31 @@ describe('Technician jobs (e2e)', () => {
     await jobs(technician.token, `?status=COMPLETED&cursor=${page1.body[0].id}`).expect(404);
   });
 
+  it('revalidates offline progress and replays only the original technician request', async () => {
+    const owner = await createTechnician();
+    const other = await createTechnician();
+    const job = await createBooking({ technicianId: owner.id });
+    const sync = (token: string, body: object = { to: 'EN_ROUTE' }, key = job.id) =>
+      request(app.getHttpServer())
+        .put(`${API}/technician/jobs/${job.id}/progress`)
+        .set('Authorization', 'Bearer ' + token)
+        .set('Idempotency-Key', key)
+        .send({ expectedScheduledStart: job.scheduledStart.toISOString(), ...body });
+    await sync(
+      owner.token,
+      { to: 'EN_ROUTE', expectedScheduledStart: new Date(0).toISOString() },
+      other.id,
+    ).expect(409);
+    await sync(owner.token, { to: 'ASSIGNED' }).expect(400);
+    await sync(owner.token, { to: 'EN_ROUTE', receivedAt: new Date().toISOString() }).expect(400);
+    await sync(owner.token).expect(200);
+    await sync(owner.token).expect(200).expect('Idempotent-Replayed', 'true');
+    await sync(other.token).expect(403);
+    await sync(customerToken).expect(403);
+    await sync(owner.token, { to: 'ARRIVED' }).expect(409);
+    await sync(owner.token, { to: 'IN_PROGRESS' }, owner.id).expect(400);
+  });
+
   it('changes job status through the booking state machine and writes history, audit and outbox', async () => {
     const technician = await createTechnician();
     const otherTechnician = await createTechnician();

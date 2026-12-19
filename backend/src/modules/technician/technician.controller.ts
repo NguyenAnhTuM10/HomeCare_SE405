@@ -18,6 +18,7 @@ import type { TechnicianJob, TechnicianJobsQuery } from '@homecare/shared';
 import { technicianJobLocationSchema, technicianJobsQuerySchema } from '@homecare/shared';
 import {
   onsiteQuerySchema,
+  jobProgressSchema,
   cancelBookingRequestSchema,
   technicianJobReportRequestSchema,
   technicianJobTransitionSchema,
@@ -47,6 +48,7 @@ import type {
 } from '@homecare/shared';
 
 class TechnicianJobsQueryDto extends createZodDto(technicianJobsQuerySchema) {}
+class JobProgressDto extends createZodDto(jobProgressSchema) {}
 class OnsiteQueryDto extends createZodDto(onsiteQuerySchema) {}
 class OnlineDto extends createZodDto(technicianOnlineSchema) {}
 class TechnicianJobTransitionDto extends createZodDto(technicianJobTransitionSchema) {}
@@ -100,6 +102,22 @@ export class TechnicianController {
   ) {
     return this.workflow.onsite(user.id, id, query.waiting);
   }
+  @Put('jobs/:bookingId/progress')
+  @Idempotent('technician:progress')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  syncProgress(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+    @Body() body: JobProgressDto,
+  ) {
+    return this.workflow.transition(
+      user.id,
+      bookingId,
+      { to: body.to },
+      { expectedScheduledStart: body.expectedScheduledStart },
+    );
+  }
+
   @Put('jobs/:bookingId/status')
   transition(
     @CurrentUser() user: AuthenticatedUser,
