@@ -34,7 +34,8 @@
     "db:deploy": "pnpm --filter @homecare/backend db:deploy",
     "db:seed": "pnpm --filter @homecare/backend db:seed",
     "db:reset": "pnpm --filter @homecare/backend db:reset",
-    "db:studio": "pnpm --filter @homecare/backend db:studio"
+    "db:studio": "pnpm --filter @homecare/backend db:studio",
+    "assistant:index": "pnpm --filter @homecare/backend assistant:index"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
