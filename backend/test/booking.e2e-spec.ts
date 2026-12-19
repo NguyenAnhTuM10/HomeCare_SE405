@@ -383,7 +383,6 @@ describe('Booking API (e2e)', () => {
     expect(rejected.body.code).toBe('NOT_FOUND');
   });
 
-
   it('HC-49 restricts tracking and real history to the booking customer', async () => {
     const { body } = await postBooking(bookingInput()).expect(201);
     const read = () => request(http).get(API + '/bookings/' + body.id + '/tracking');
