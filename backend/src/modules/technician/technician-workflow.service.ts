@@ -14,6 +14,7 @@ import type {
   TechnicianReportPhotoUploadQuery,
 } from '@homecare/shared';
 import {
+  maxArrivalAccuracyMeters,
   technicianJobActionResponseSchema,
   technicianJobReportResponseSchema,
   technicianReportPhotoContentTypeSchema,
@@ -28,7 +29,6 @@ import { PrismaService, type DbClient } from '../../common/prisma/prisma.service
 import { BookingQueryService, BookingTransitionService } from '../booking';
 import { ChatContactService } from '../support';
 
-const WEAK_GPS_ACCURACY_METERS = 100;
 const PHOTO_UPLOAD_TTL_MS = 5 * 60_000;
 const REPORT_PHOTO_MAX_PIXELS = 24_000_000;
 const PHOTO_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -212,7 +212,7 @@ export class TechnicianWorkflowService {
       ping.receivedAt <= now &&
       ping.accuracy !== null &&
       Number.isFinite(ping.accuracy) &&
-      ping.accuracy > WEAK_GPS_ACCURACY_METERS
+      ping.accuracy > maxArrivalAccuracyMeters
     );
   }
 
