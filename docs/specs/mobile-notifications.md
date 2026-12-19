@@ -23,7 +23,7 @@ Khách và KTV nhận thông báo của HomeCare trên điện thoại cả khi 
 
 - Thay đổi server, `packages/shared` hay hợp đồng API (HC-44 đã đủ).
 - Nơi phát các thông báo còn thiếu: nhắc lịch (`booking.visit_reminder`, cần HC-86), đến hạn bảo trì (`device.maintenance_due`), tin chat mới, khiếu nại. Xem mục 8.
-- Push có nút Nhận/Từ chối (HC-97); số trên icon app (badge); tùy chọn cho KTV (cả 3 tùy chọn đều là thông báo của khách).
+- Push có nút Nhận/Từ chối: làm ở HC-97, xem [technician-offer-push.md](technician-offer-push.md). Số trên icon app (badge); tùy chọn cho KTV (cả 3 tùy chọn đều là thông báo của khách).
 
 Đường dẫn trong mô tả Jira (`mobile/app/(customer)/notifications`) là cấu trúc trước HC-15; app hiện để route trong `mobile/src/app/(app)/<customer|technician>/`.
 
@@ -49,11 +49,13 @@ sequenceDiagram
 - Chưa xong (mất mạng, chưa cho quyền, chưa có `projectId`) thì thử lại mỗi lần app quay lại trước mặt. Hệ điều hành đổi token (`addPushTokenListener`) thì đăng ký lại.
 - Đăng xuất: `DELETE /notifications/push-token` trước `POST /auth/logout`, vì cần access token của phiên. Lỗi vẫn đăng xuất: server không gửi tới phiên đã đăng xuất và tự xóa token của phiên đó (notifications.md mục 3).
 - Android 13+ chỉ hiện hộp xin quyền khi đã có kênh, nên tạo kênh trước. Kênh tên "Thông báo", mức `HIGH`.
+- Cùng lúc app tạo kênh `job-offers` ("Lời mời nhận việc", Android) và category `job_offer` với hai nút Nhận/Từ chối cho push lời mời (HC-97).
 
 ### 3.2 Nhận và bấm push
 
 - App đang mở: hiện banner, có tiếng, không đặt badge. Chuông và màn Thông báo cập nhật qua `notification.created`.
 - Bấm push (`DEFAULT_ACTION_IDENTIFIER`): `POST /notifications/:id/read` với `data.notificationId` (lỗi thì bỏ qua) rồi mở màn theo mục 4; loại không có màn thì mở màn Thông báo.
+- Bấm nút Nhận/Từ chối trên push lời mời (không phải chạm thường): xem [technician-offer-push.md](technician-offer-push.md) mục 3.
 - Push mở app từ trạng thái tắt: đọc `getLastNotificationResponse()` khi đã có phiên, xử lý rồi xóa (`clearLastNotificationResponse`) để đăng nhập lại không mở lại màn cũ.
 
 ### 3.3 Màn Thông báo (Chuông)
@@ -78,6 +80,7 @@ sequenceDiagram
 | ---------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------ |
 | `booking.status_changed`, `booking.visit_reminder`, `booking.quote_proposed` | Lịch của tôi, chi tiết đơn (`bookingId`) | Chi tiết công việc (`/technician/jobs/[bookingId]`); đơn đã hủy: danh sách công việc |
 | `device.maintenance_due`                                                     | Thiết bị (`/devices`)                    | Không mở                                                                             |
+| `dispatch.offer_created`                                                     | Không mở                                 | Chi tiết công việc (`/technician/jobs/[bookingId]`)                                  |
 | `account.welcome`, loại app chưa biết, thiếu `bookingId`                     | Không mở (push: mở màn Thông báo)        | Như khách                                                                            |
 
 Logic nằm trong `notification-target.ts`. Thêm loại mới (tin chat, khiếu nại) thì thêm một nhánh ở đây; push đã mang sẵn `type` và `data` của thông báo (notifications.md mục 4.5).
@@ -128,7 +131,7 @@ Plugin `expo-notifications` trong `app.json` đặt icon thông báo Android (`a
 
 ## 9. Kiểm thử
 
-- **Unit** (`mobile/src/features/notifications/*.spec.ts`): gộp và sắp xếp danh sách, bỏ trùng, giữ đã đọc; đánh dấu một/tất cả giữ `readAt` cũ; nhãn và màu theo loại; giờ Việt Nam hôm nay/khác ngày; số "9+"; màn mở ra theo vai trò, loại và trạng thái; đọc `notificationId`, `type` từ `data` của push.
+- **Unit** (`mobile/src/features/notifications/*.spec.ts`): gộp và sắp xếp danh sách, bỏ trùng, giữ đã đọc; đánh dấu một/tất cả giữ `readAt` cũ; nhãn và màu theo loại; giờ Việt Nam hôm nay/khác ngày; số "9+"; màn mở ra theo vai trò, loại và trạng thái; đọc `notificationId`, `type` từ `data` của push. `mobile/src/lib/push/offer-action.spec.ts` (HC-97): đọc nút Nhận/Từ chối từ listener và task nền, gọi đúng API, kết quả theo lỗi 409/403/mạng.
 - **Bản web với API giả (Playwright, chạy tay một lần, không có trong repo):** chuông hiện số chưa đọc; danh sách, giờ khác ngày; đánh dấu tất cả; bấm mục báo giá mở chi tiết đơn và gọi `read`; bảo trì mở Thiết bị; bấm tùy chọn gửi đủ 3 cờ; lỗi tải và **Thử lại**; đăng xuất trên web không gọi `push-token`; KTV: chuông ở Công việc, danh sách trống, quay lại về Công việc.
 - **Ca bị từ chối (IDOR, sai vai trò):** server quyết định, đã có e2e ở `backend/test/notifications.e2e-spec.ts` (HC-44): đọc thông báo của người khác trả 404, body thừa field trả 400, push token theo phiên.
 - **Thủ công trên máy thật** (tiêu chí "Xong khi"), sau khi làm mục 7:

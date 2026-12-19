@@ -63,6 +63,8 @@ export function presentNotification(item: Pick<NotificationView, 'type' | 'data'
       return { label: 'Bảo trì', tone: 'amber' };
     case NotificationTemplate.ACCOUNT_WELCOME:
       return { label: 'Tài khoản', tone: 'slate' };
+    case NotificationTemplate.DISPATCH_OFFER_CREATED:
+      return { label: 'Việc mới', tone: 'sky' };
     default:
       return { label: 'Thông báo', tone: 'slate' };
   }

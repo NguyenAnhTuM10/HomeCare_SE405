@@ -1,4 +1,10 @@
-import type { NotificationPreferences, NotificationTemplate } from '@homecare/shared';
+import {
+  JOB_OFFER_CATEGORY_ID,
+  JOB_OFFER_CHANNEL_ID,
+  NotificationTemplate,
+  type NotificationData,
+  type NotificationPreferences,
+} from '@homecare/shared';
 
 /** Same values as the Prisma enum `NotificationChannel` */
 export type DeliveryChannel = 'REALTIME' | 'PUSH' | 'EMAIL';
@@ -17,6 +23,7 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   'booking.visit_reminder': { outbound: ['PUSH'], preference: 'visitReminder' },
   'booking.quote_proposed': { outbound: ['PUSH'], preference: 'quote' },
   'device.maintenance_due': { outbound: ['PUSH'], preference: 'maintenanceDue' },
+  'dispatch.offer_created': { outbound: ['PUSH'] },
 };
 
 /** The switch to read before sending this template, if any */
@@ -35,4 +42,27 @@ export function channelsFor(
   const { outbound, preference } = RULES[template];
   const switchedOff = preference !== undefined && preferences?.[preference] === false;
   return switchedOff ? ['REALTIME'] : ['REALTIME', ...outbound];
+}
+
+/** Expo push fields besides title, body and data (spec section 4.5) */
+export interface PushOptions {
+  categoryId?: string;
+  channelId?: string;
+  /** Unix seconds; Expo/FCM/APNs drop the push if it is still undelivered then */
+  expiration?: number;
+}
+
+/**
+ * Per-template push fields. `null`: the push is out of date and must not be sent (an offer past
+ * its deadline: the dispatcher retries a push for up to ~7 min, longer than some offers live).
+ */
+export function pushOptionsFor(type: string, data: unknown, now: number): PushOptions | null {
+  if (type !== NotificationTemplate.DISPATCH_OFFER_CREATED) return {};
+  const expiresAt = Date.parse((data as NotificationData['dispatch.offer_created']).expiresAt);
+  if (expiresAt <= now) return null;
+  return {
+    categoryId: JOB_OFFER_CATEGORY_ID,
+    channelId: JOB_OFFER_CHANNEL_ID,
+    expiration: Math.floor(expiresAt / 1000),
+  };
 }

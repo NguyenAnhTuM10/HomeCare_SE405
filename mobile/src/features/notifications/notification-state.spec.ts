@@ -96,6 +96,10 @@ describe('presentNotification', () => {
       'Bảo trì',
     );
     expect(presentNotification({ type: 'account.welcome', data: null }).label).toBe('Tài khoản');
+    expect(presentNotification({ type: 'dispatch.offer_created', data: null })).toEqual({
+      label: 'Việc mới',
+      tone: 'sky',
+    });
     expect(
       presentNotification({ type: 'support.future' as NotificationView['type'], data: null }),
     ).toEqual({ label: 'Thông báo', tone: 'slate' });

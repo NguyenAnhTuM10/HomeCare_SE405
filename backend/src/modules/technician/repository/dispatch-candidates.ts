@@ -11,7 +11,13 @@ export async function dispatchCandidates(tx: DbClient, domain: ServiceDomain, ar
       skills: { has: domain },
       user: { status: 'ACTIVE', role: 'TECHNICIAN' },
     },
-    select: { userId: true, serviceAreas: true, rating: true, experienceYears: true },
+    select: {
+      user: { select: { fullName: true } },
+      userId: true,
+      serviceAreas: true,
+      rating: true,
+      experienceYears: true,
+    },
   });
   const eligible = profiles.filter((p) => matchesArea(area, p.serviceAreas));
   if (!eligible.length) return [];
@@ -23,8 +29,18 @@ SELECT DISTINCT ON (technician_id) technician_id AS id,lat,lng,flagged FROM loca
 WHERE technician_id IN (${Prisma.join(eligible.map((p) => Prisma.sql`${p.userId}::uuid`))})
 ORDER BY technician_id,recorded_at DESC,id DESC`;
   const latest = new Map(locations.map((l) => [l.id, l]));
-  return eligible.map(({ userId, rating, experienceYears }) => {
+  return eligible.map(({ user, userId, rating, experienceYears }) => {
     const ping = latest.get(userId);
-    return { userId, rating, experienceYears, location: ping && !ping.flagged ? ping : null };
+    return {
+      name: user.fullName,
+      userId,
+      rating,
+      experienceYears,
+      location: ping && !ping.flagged ? ping : null,
+    };
   });
+}
+
+export async function lockDispatchProfile(tx: DbClient, id: string) {
+  await tx.$queryRaw`SELECT user_id FROM technician_profiles WHERE user_id = ${id}::uuid FOR NO KEY UPDATE`;
 }

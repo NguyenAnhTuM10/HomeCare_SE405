@@ -612,7 +612,11 @@ describe('Booking changes (HC-71)', () => {
     await expect(
       db.bookingStatusHistory.findFirstOrThrow({ where: { bookingId: row.id, to: 'CANCELLED' } }),
     ).resolves.toMatchObject({
-      metadata: { arrivalId: arrival.id, contactMessageId: contact.body.id },
+      metadata: {
+        cancelledAfterArrival: true,
+        arrivalId: arrival.id,
+        contactMessageId: contact.body.id,
+      },
     });
   });
 });
