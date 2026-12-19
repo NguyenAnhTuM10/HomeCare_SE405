@@ -17,6 +17,7 @@ import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import type { TechnicianJob, TechnicianJobsQuery } from '@homecare/shared';
 import { technicianJobLocationSchema, technicianJobsQuerySchema } from '@homecare/shared';
 import {
+  onsiteQuerySchema,
   cancelBookingRequestSchema,
   technicianJobReportRequestSchema,
   technicianJobTransitionSchema,
@@ -46,6 +47,7 @@ import type {
 } from '@homecare/shared';
 
 class TechnicianJobsQueryDto extends createZodDto(technicianJobsQuerySchema) {}
+class OnsiteQueryDto extends createZodDto(onsiteQuerySchema) {}
 class OnlineDto extends createZodDto(technicianOnlineSchema) {}
 class TechnicianJobTransitionDto extends createZodDto(technicianJobTransitionSchema) {}
 class ReportNoShowDto extends createZodDto(cancelBookingRequestSchema) {}
@@ -90,6 +92,14 @@ export class TechnicianController {
     return this.technicians.job(user.id, bookingId);
   }
 
+  @Get('jobs/:bookingId/onsite')
+  onsite(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) id: string,
+    @Query() query: OnsiteQueryDto,
+  ) {
+    return this.workflow.onsite(user.id, id, query.waiting);
+  }
   @Put('jobs/:bookingId/status')
   transition(
     @CurrentUser() user: AuthenticatedUser,

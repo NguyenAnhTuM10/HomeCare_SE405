@@ -3,6 +3,10 @@
   "compilerOptions": {
     "module": "commonjs",
     "moduleResolution": "node",
-    "customConditions": []
+    "customConditions": [],
+    "paths": {
+      "@/*": ["./src/*"],
+      "react-native": ["./node_modules/react-native/types_generated/index.d.ts"]
+    }
   }
 }

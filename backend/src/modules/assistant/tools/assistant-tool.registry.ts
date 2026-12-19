@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { AiToolDeclaration } from '../client/ai-provider.port';
-import type { AssistantTool } from './assistant-tool';
+import type { AgentToolSet, AssistantTool } from './assistant-tool';
 import { CreateBookingDraftTool } from './create-booking-draft.tool';
 import { GetAvailabilityTool } from './get-availability.tool';
 import { GetMyAddressesTool } from './get-my-addresses.tool';
@@ -9,9 +9,9 @@ import { GetQuoteTool } from './get-quote.tool';
 import { GetServiceOptionsTool } from './get-service-options.tool';
 import { SearchServicesTool } from './search-services.tool';
 
-/** Every tool the agent may call. A new tool is added here and nowhere else in the loop. */
+/** Every tool of the booking chat entry. A new tool is added here and nowhere else in the loop. */
 @Injectable()
-export class AssistantToolRegistry {
+export class AssistantToolRegistry implements AgentToolSet {
   private readonly tools: ReadonlyMap<string, AssistantTool>;
 
   constructor(

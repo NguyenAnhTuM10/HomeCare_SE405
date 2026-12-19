@@ -14,6 +14,12 @@ describe('RealtimeEmitter', () => {
     expect(publish).toHaveBeenCalledWith('socket.io#/realtime#user:u1#', expect.any(Buffer));
   });
 
+  it('publishes to the ticket room', async () => {
+    publish.mockResolvedValue(1);
+    await emitter.emitToTicket('t1', ServerEvent.SUPPORT_TICKET_UPDATED, { id: 't1' });
+    expect(publish).toHaveBeenCalledWith('socket.io#/realtime#ticket:t1#', expect.any(Buffer));
+  });
+
   it('rejects when Redis refuses the publish', async () => {
     publish.mockRejectedValue(new Error('Connection is closed.'));
     await expect(

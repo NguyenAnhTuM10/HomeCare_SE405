@@ -115,6 +115,8 @@ export const envSchema = z
     AI_API_KEY: z.string().trim().default(''),
     /** Model used by the agent. Pick one your key can use (see docs/specs/assistant.md section 11) */
     AI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
+    /** HC-95: embedding model of the policy search (RAG); same key as AI_API_KEY */
+    AI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
     /** Messages one customer may send to the assistant per day (Vietnam time) */
     ASSISTANT_MAX_MESSAGES_PER_DAY: z.coerce.number().int().positive().default(30),
     /** Model calls per minute for the whole system (all replicas); set to the RPM limit of your key */
