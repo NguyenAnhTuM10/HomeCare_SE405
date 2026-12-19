@@ -19,7 +19,9 @@ import {
 } from '@homecare/shared';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
-import { DispatchHandler } from '../src/modules/dispatch';
+import type { Job, Queue } from 'bullmq';
+import { BookingTransitionService } from '../src/modules/booking';
+import { DispatchHandler, DispatchProcessor } from '../src/modules/dispatch';
 import { AuditService } from '../src/common/audit/audit.service';
 import { configureApp } from '../src/bootstrap';
 import sharp from 'sharp';
@@ -353,6 +355,36 @@ describe('Booking API (e2e)', () => {
     expect(otherAddress.body.message).toBe(missingAddress.body.message);
   });
 
+  it('HC-49 restricts tracking and real history to the booking customer', async () => {
+    const { body } = await postBooking(bookingInput()).expect(201);
+    const read = () => request(http).get(API + '/bookings/' + body.id + '/tracking');
+    expect((await read().expect(401)).body.code).toBe('UNAUTHENTICATED');
+    expect(
+      (
+        await read()
+          .set('Authorization', 'Bearer ' + technicianToken)
+          .expect(403)
+      ).body.code,
+    ).toBe('FORBIDDEN');
+    expect(
+      (
+        await read()
+          .set('Authorization', 'Bearer ' + otherToken)
+          .expect(404)
+      ).body.code,
+    ).toBe('NOT_FOUND');
+    await request(http)
+      .get(API + '/bookings/bad-id/tracking')
+      .set('Authorization', 'Bearer ' + ownerToken)
+      .expect(400);
+    const result = await read()
+      .set('Authorization', 'Bearer ' + ownerToken)
+      .expect(200);
+    expect(result.body).toMatchObject({
+      location: null,
+      history: [{ status: 'PENDING_DISPATCH', at: expect.any(String) }],
+    });
+  });
   // Giá giống POST /quotes, thời lượng từ catalog. BKG-2: mọi snapshot và lượt voucher cùng commit.
   it('persists quoted prices, initial history, audit, outbox and voucher use in a successful create', async () => {
     const voucher = await createVoucher();
@@ -857,6 +889,105 @@ describe('Booking API (e2e)', () => {
     },
   );
 
+  it('HC-56 checks owner, rotates on decline, expires once, escalates and cancels', async () => {
+    const first = await createActor('TECHNICIAN'),
+      second = await createActor('TECHNICIAN');
+    const area = randomUUID();
+    for (const tech of [first, second])
+      await prisma.technicianProfile.create({
+        data: {
+          userId: tech.id,
+          isOnline: true,
+          skills: ['CLEANING'],
+          serviceAreas: [area],
+          rating: tech === first ? 5 : 1,
+        },
+      });
+    const result = await postBooking(bookingInput()).expect(201);
+    const bookingId = (result.body as BookingDetail).id;
+    await prisma.booking.update({
+      where: { id: bookingId },
+      data: { addressSnapshot: { ...address, ward: null, district: area, city: area } },
+    });
+    const handler = app.get(DispatchHandler);
+    await handler.dispatch(bookingId, 0);
+    const pending = () =>
+      prisma.dispatchOffer.findFirstOrThrow({ where: { bookingId, status: 'PENDING' } });
+    const offer = await pending();
+    expect(offer.technicianId).toBe(first.id);
+    const decline = (token: string) =>
+      request(http)
+        .put(API + '/technician/jobs/' + bookingId + '/decline')
+        .set('Authorization', 'Bearer ' + token)
+        .send({ offerExpiresAt: offer.expiresAt.toISOString() });
+    await decline(ownerToken).expect(403);
+    expect((await decline(second.token).expect(409)).body).toMatchObject({
+      code: 'BOOKING_INVALID_TRANSITION',
+    });
+    await decline(first.token).expect(204);
+    await decline(first.token).expect(409);
+    const next = await pending();
+    expect(next.technicianId).toBe(second.id);
+    await prisma.dispatchOffer.update({
+      where: { id: next.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    const add = jest.fn().mockResolvedValue({ id: 'test' });
+    const processor = new DispatchProcessor(
+      { name: 'dispatch', add } as unknown as Queue,
+      handler,
+      prisma,
+      app.get(BookingTransitionService),
+    );
+    const run = (data: object) =>
+      processor.process({
+        name: 'dispatch.run',
+        attemptsMade: 0,
+        data: { bookingId, version: 0, ...data },
+      } as Job);
+    await processor.offered({
+      bookingId,
+      version: 0,
+      offerId: next.id,
+      technicianId: second.id,
+      expiresAt: next.expiresAt.toISOString(),
+    });
+    expect(add).toHaveBeenCalledWith(
+      'dispatch.run',
+      expect.objectContaining({ kind: 'expire' }),
+      expect.objectContaining({ jobId: 'expire.' + next.id, delay: expect.any(Number) }),
+    );
+    expect(add).toHaveBeenCalledWith(
+      'dispatch.run',
+      expect.objectContaining({ kind: 'cutoff' }),
+      expect.objectContaining({ jobId: 'cutoff.' + bookingId + '.0' }),
+    );
+    const expire = () =>
+      run({
+        kind: 'expire',
+        offerId: next.id,
+        technicianId: second.id,
+        expiresAt: next.expiresAt.toISOString(),
+      });
+    await Promise.all([expire(), expire()]);
+    expect(await prisma.dispatchOffer.count({ where: { bookingId, status: 'EXPIRED' } })).toBe(1);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { aggregateId: bookingId, type: 'dispatch.manual_required' },
+      }),
+    ).toBe(1);
+    await prisma.booking.update({
+      where: { id: bookingId },
+      data: { scheduledStart: new Date(Date.now() + 3000000) },
+    });
+    await run({ kind: 'cutoff' });
+    await run({ kind: 'cutoff' });
+    expect(await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } })).toMatchObject({
+      status: 'CANCELLED',
+      cancelReasonCode: 'NO_TECHNICIAN',
+      version: 1,
+    });
+  });
   it('HC-51 rejects the wrong role and dispatches unpaid bookings only once per version', async () => {
     await postBooking(bookingInput(), randomUUID(), technicianToken).expect(403);
     const actor = await createActor('TECHNICIAN');

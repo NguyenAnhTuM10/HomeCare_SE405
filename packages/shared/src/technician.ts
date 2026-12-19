@@ -116,7 +116,7 @@ export const technicianJobTransitionSchema = z
 /** Only state-machine transitions that are initiated by the technician API. */
 export type TechnicianJobTransition = z.infer<typeof technicianJobTransitionSchema>;
 
-/** Foreground GPS fix captured while the technician is on the way. */
+/** Foreground or background GPS fix during travel or work. */
 export const technicianJobLocationSchema = z
   .object({
     lat: z.number().min(-90).max(90),

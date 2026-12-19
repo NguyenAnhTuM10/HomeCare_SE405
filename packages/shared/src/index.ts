@@ -1,5 +1,7 @@
 export * from './auth';
 export * from './chat';
+// HC-59: ticket và chat hỗ trợ.
+export * from './support';
 export * from './enums';
 export * from './errors';
 export * from './realtime';

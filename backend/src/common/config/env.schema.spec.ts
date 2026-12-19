@@ -104,6 +104,7 @@ describe('validateEnv', () => {
     expect(validateEnv(base)).toMatchObject({
       AI_API_KEY: '',
       AI_MODEL: 'gemini-3.5-flash-lite',
+      AI_EMBEDDING_MODEL: 'gemini-embedding-001',
       ASSISTANT_MAX_MESSAGES_PER_DAY: 30,
       ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE: 10,
     });

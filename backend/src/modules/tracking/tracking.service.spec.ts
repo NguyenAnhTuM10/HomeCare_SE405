@@ -1,4 +1,4 @@
-﻿import type Redis from 'ioredis';
+import type Redis from 'ioredis';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { BookingQueryService } from '../booking';
 import type { RealtimeService } from '../realtime';
@@ -28,7 +28,10 @@ function setup() {
   const emitToUser = jest.fn();
   const service = new TrackingService(
     prisma as unknown as PrismaService,
-    { getWorkflowContext: () => booking } as unknown as BookingQueryService,
+    {
+      getWorkflowContext: () => booking,
+      getCustomerTracking: () => ({ ...booking, code: 'HC', statusHistory: [] }),
+    } as unknown as BookingQueryService,
     redis as unknown as Redis,
     { emitToUser } as unknown as RealtimeService,
   );
@@ -40,9 +43,34 @@ function setup() {
       mocked,
       recordedAt: new Date().toISOString(),
     });
-  return { send, locationPing, emitToUser, redis };
+  return { service, booking, send, locationPing, emitToUser, redis };
 }
 describe('tracking', () => {
+  it.each(['ARRIVED', 'WORK_DONE', 'CANCELLED'])('rejects GPS during %s', async (status) => {
+    const { booking, send, redis } = setup();
+    booking.status = status;
+    await expect(send(0)).rejects.toMatchObject({ code: 'BOOKING_INVALID_TRANSITION' });
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+  it('publishes an in-progress fix to the booking customer', async () => {
+    const { booking, send, emitToUser } = setup();
+    booking.status = 'IN_PROGRESS';
+    await send(0);
+    expect(emitToUser.mock.calls[0][0]).toBe(booking.customerId);
+  });
+  it('HC-49 hides flagged, expired and post-arrival positions', async () => {
+    const { send, service, booking } = setup();
+    const read = () => service.snapshot(booking.bookingId, booking.customerId);
+    await send(0);
+    expect((await read()).location).toMatchObject({ etaSeconds: 0, lat: 0 });
+    booking.status = 'ARRIVED';
+    expect((await read()).location).toBeNull();
+    booking.status = 'EN_ROUTE';
+    jest.advanceTimersByTime(120001);
+    expect((await read()).location).toBeNull();
+    await send(0, true);
+    expect((await read()).location).toBeNull();
+  });
   beforeEach(() => {
     jest.useFakeTimers();
   });

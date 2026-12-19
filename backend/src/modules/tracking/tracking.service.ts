@@ -1,5 +1,6 @@
-﻿import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
+  customerTrackingSchema,
   ServerEvent,
   technicianJobActionResponseSchema,
   type TechnicianJobLocation,
@@ -91,6 +92,30 @@ export class TrackingService {
     return { ...fix, recordedAt: new Date(fix.recordedAt), receivedAt: new Date(fix.receivedAt) };
   }
 
+  async snapshot(id: string, customerId: string) {
+    const row = await this.bookings.getCustomerTracking(id, customerId);
+    const fix =
+      row.status === 'EN_ROUTE' && row.technicianId
+        ? await this.latest(this.prisma, id, row.technicianId, new Date())
+        : null;
+    return customerTrackingSchema.parse({
+      code: row.code,
+      status: row.status,
+      destination: { lat: row.lat, lng: row.lng },
+      location:
+        fix && !fix.flagged
+          ? {
+              lat: fix.lat,
+              lng: fix.lng,
+              validForMs: Math.max(0, fix.recordedAt.getTime() + FRESH_MS - Date.now()),
+              at: fix.recordedAt.toISOString(),
+              etaSeconds: Math.ceil(distance(fix, row) / ETA_MPS),
+            }
+          : null,
+      history: row.statusHistory.map((h) => ({ status: h.to, at: h.createdAt.toISOString() })),
+    });
+  }
+
   async record(technicianId: string, id: string, location: TechnicianJobLocation) {
     // Bound replays and denied requests before they can acquire database locks.
     const attempts = await this.redis.eval(
@@ -106,10 +131,10 @@ export class TrackingService {
       const booking = await this.bookings.getWorkflowContext(id, tx);
       if (booking.technicianId !== technicianId)
         throw AppException.notFound('Không tìm thấy công việc');
-      if (booking.status !== 'EN_ROUTE')
+      if (booking.status !== 'EN_ROUTE' && booking.status !== 'IN_PROGRESS')
         throw AppException.conflict(
           'BOOKING_INVALID_TRANSITION',
-          'Chỉ có thể gửi vị trí khi đang trên đường',
+          'Chỉ có thể gửi vị trí khi đang đến hoặc đang làm việc',
         );
       const { bookingId, customerId, status, version } = booking;
       const response = technicianJobActionResponseSchema.parse({ bookingId, status, version });
