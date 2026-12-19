@@ -1,7 +1,13 @@
 import type { AuthUser } from '@homecare/shared';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import { onPushOpened, onPushTokenChange, pushSupported, registerForPush } from '@/lib/push';
+import {
+  onOfferAction,
+  onPushOpened,
+  onPushTokenChange,
+  pushSupported,
+  registerForPush,
+} from '@/lib/push';
 import { openPushNotification } from './open-notification';
 
 /**
@@ -10,6 +16,7 @@ import { openPushNotification } from './open-notification';
  *   Chưa được (mất mạng, chưa cho quyền) thì thử lại mỗi lần app quay lại trước mặt, không hỏi lại
  *   quyền (Android chỉ cho hỏi vài lần). Token đổi thì gửi lại.
  * - Bấm push: mở đúng màn (kể cả push đã mở app từ trạng thái tắt).
+ * - Bấm Nhận/Từ chối trên push lời mời (HC-97) khi app đang mở.
  * Gỡ token khi đăng xuất nằm ở `auth-context`, trước khi phiên bị thu hồi.
  */
 export function usePushNotifications(user: AuthUser | null): void {
@@ -55,6 +62,11 @@ export function usePushNotifications(user: AuthUser | null): void {
 
   useEffect(() => {
     if (!role) return;
-    return onPushOpened((data) => openPushNotification(role, data));
+    const opened = onPushOpened((data) => openPushNotification(role, data));
+    const offers = role === 'TECHNICIAN' ? onOfferAction() : () => undefined;
+    return () => {
+      opened();
+      offers();
+    };
   }, [role]);
 }

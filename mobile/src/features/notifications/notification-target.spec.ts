@@ -40,6 +40,17 @@ describe('notificationTarget', () => {
     ).toEqual({ pathname: '/technician/jobs' });
   });
 
+  it('opens the offered job for technicians only (HC-97)', () => {
+    const offer = (data: Record<string, unknown>) => ({ type: 'dispatch.offer_created', data });
+    const data = { bookingId: BOOKING, offerId: 'o1', expiresAt: '2026-12-19T02:01:30.000Z' };
+    expect(notificationTarget('TECHNICIAN', offer(data))).toEqual({
+      pathname: '/technician/jobs/[bookingId]',
+      params: { bookingId: BOOKING },
+    });
+    expect(notificationTarget('CUSTOMER', offer(data))).toBeNull();
+    expect(notificationTarget('TECHNICIAN', offer({ offerId: 'o1' }))).toBeNull();
+  });
+
   it('opens the devices screen for maintenance reminders, customers only', () => {
     const due = {
       type: 'device.maintenance_due',

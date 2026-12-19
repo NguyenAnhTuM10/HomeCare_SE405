@@ -51,6 +51,10 @@ export function notificationTarget(
       return { pathname: '/technician/jobs/[bookingId]', params: { bookingId } };
     case NotificationTemplate.DEVICE_MAINTENANCE_DUE:
       return role === 'CUSTOMER' ? { pathname: '/devices' } : null;
+    case NotificationTemplate.DISPATCH_OFFER_CREATED:
+      return role === 'TECHNICIAN' && bookingId
+        ? { pathname: '/technician/jobs/[bookingId]', params: { bookingId } }
+        : null;
     default:
       return null;
   }

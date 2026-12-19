@@ -1,4 +1,4 @@
-import type { BookingStatusChanged } from '@homecare/shared';
+import type { BookingStatusChanged, DispatchOfferCreated } from '@homecare/shared';
 import type { NotificationsService } from '../service/notifications.service';
 import { NotificationsListener } from './notifications.listener';
 
@@ -69,6 +69,26 @@ describe('NotificationsListener', () => {
       meta,
     );
     expect(send.mock.calls.map(([userId]) => userId)).toEqual(['customer']);
+  });
+
+  it('tells the offered technician about a new job offer once per event', async () => {
+    const offer: DispatchOfferCreated = {
+      bookingId: booking.bookingId,
+      version: 1,
+      offerId: '00000000-0000-7000-8000-000000000002',
+      technicianId: 'tech',
+      expiresAt: '2026-12-10T02:30:00.000Z',
+    };
+    await listener.onDispatchOfferCreated(offer, meta);
+    // `version` is the dispatcher's lock, not something the app needs
+    expect(send.mock.calls).toEqual([
+      [
+        'tech',
+        'dispatch.offer_created',
+        { bookingId: offer.bookingId, offerId: offer.offerId, expiresAt: offer.expiresAt },
+        { dedupeKey: 'e1:tech' },
+      ],
+    ]);
   });
 
   it('lets a failure through so the outbox retries the event', async () => {

@@ -152,6 +152,7 @@ export const dispatchOfferCreatedSchema = dispatchDecisionSchema
     expiresAt: z.iso.datetime(),
   })
   .strict();
+export type DispatchOfferCreated = z.infer<typeof dispatchOfferCreatedSchema>;
 
 const assignment = {
   version: z.number().int().nonnegative(),
