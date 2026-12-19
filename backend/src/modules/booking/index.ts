@@ -6,6 +6,7 @@ export { BookingTransitionService } from './service/booking-transition.service';
 export {
   BookingQueryService,
   type BookingChatContext,
+  type BookingDisputeContext,
   type BookingWorkflowContext,
 } from './service/booking-query.service';
 // HC-105: payments dùng kiểu snapshot của ngữ cảnh đã khóa, không truy cập repository booking.

@@ -13,3 +13,115 @@ export const disputeOpenedSchema = z
 export const disputeResolvedSchema = disputeOpenedSchema.extend({
   outcome: z.string().trim().min(1),
 });
+
+/**
+ * HC-63: hợp đồng API khiếu nại giữa app khách, màn admin và server (module support).
+ * Mọi schema `.strict()` (CLAUDE.md quy tắc 4); client chỉ gửi id, loại, mô tả, khóa ảnh.
+ * Số tiền đã trả, trạng thái, chủ sở hữu luôn do server tự lấy (quy tắc 2).
+ */
+
+// Khóa enum khớp 1:1 với enum Prisma trong support.prisma.
+export const DISPUTE_KINDS = [
+  'SERVICE_QUALITY',
+  'DAMAGE',
+  'WARRANTY_REDO',
+  'CASH_MISMATCH',
+  'OTHER',
+] as const;
+export const disputeKindSchema = z.enum(DISPUTE_KINDS);
+export type DisputeKind = z.infer<typeof disputeKindSchema>;
+
+export const DISPUTE_STATUSES = ['OPEN', 'REVIEWING', 'RESOLVED', 'REJECTED'] as const;
+export const disputeStatusSchema = z.enum(DISPUTE_STATUSES);
+export type DisputeStatus = z.infer<typeof disputeStatusSchema>;
+
+export const DISPUTE_OUTCOMES = ['REFUND', 'REDO', 'REJECTED', 'NO_ACTION'] as const;
+export const disputeOutcomeSchema = z.enum(DISPUTE_OUTCOMES);
+export type DisputeOutcome = z.infer<typeof disputeOutcomeSchema>;
+
+export const DISPUTE_DESCRIPTION_MIN = 10;
+export const DISPUTE_DESCRIPTION_MAX = 1000;
+export const DISPUTE_PHOTOS_MIN = 1;
+export const DISPUTE_PHOTOS_MAX = 6;
+
+// Bản ghi trả về cho khách và admin; ngày giờ là ISO 8601.
+export const disputeSchema = z
+  .object({
+    id: z.uuid(),
+    bookingId: z.uuid(),
+    customerId: z.uuid(),
+    technicianId: z.uuid().nullable(),
+    kind: disputeKindSchema,
+    description: z.string(),
+    photoKeys: z.array(z.string()),
+    status: disputeStatusSchema,
+    outcome: disputeOutcomeSchema.nullable(),
+    refundAmount: z.number().int().nullable(),
+    resolutionNote: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    resolvedAt: z.iso.datetime().nullable(),
+  })
+  .strict();
+export type Dispute = z.infer<typeof disputeSchema>;
+
+// Chỉ chi tiết có URL đọc ảnh tạm thời để tránh lưu URL hết hạn trong phản hồi tạo và xử lý.
+export const disputeDetailSchema = disputeSchema
+  .extend({
+    photos: z.array(z.object({ key: z.string(), url: z.url() }).strict()),
+  })
+  .strict();
+export type DisputeDetail = z.infer<typeof disputeDetailSchema>;
+
+export const disputeListSchema = z
+  .object({ items: z.array(disputeSchema), nextCursor: z.uuid().nullable() })
+  .strict();
+export type DisputeList = z.infer<typeof disputeListSchema>;
+
+// Xin URL tải ảnh bằng chứng: không cần tham số, server tự đặt khóa theo id khách.
+export const disputePhotoUploadSchema = z
+  .object({ photoKey: z.string(), uploadUrl: z.string() })
+  .strict();
+export type DisputePhotoUpload = z.infer<typeof disputePhotoUploadSchema>;
+
+export const createDisputeSchema = z
+  .object({
+    bookingId: z.uuid(),
+    // CASH_MISMATCH chỉ do hệ thống tự mở (PAY-6), khách không được tự chọn.
+    kind: z.enum(['SERVICE_QUALITY', 'DAMAGE', 'WARRANTY_REDO', 'OTHER']),
+    description: z.string().trim().min(DISPUTE_DESCRIPTION_MIN).max(DISPUTE_DESCRIPTION_MAX),
+    // Mỗi khóa ảnh chỉ được dùng một lần trong cùng khiếu nại.
+    photoKeys: z
+      .array(z.string().min(1).max(200))
+      .min(DISPUTE_PHOTOS_MIN)
+      .max(DISPUTE_PHOTOS_MAX)
+      .refine((keys) => new Set(keys).size === keys.length, 'Khóa ảnh bị trùng'),
+  })
+  .strict();
+export type CreateDisputeInput = z.infer<typeof createDisputeSchema>;
+
+// Danh sách của khách và của admin dùng chung phân trang cursor là id của dòng cuối trang trước.
+export const disputeListQuerySchema = z
+  .object({
+    status: disputeStatusSchema.optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+    cursor: z.uuid().optional(),
+  })
+  .strict();
+export type DisputeListQuery = z.infer<typeof disputeListQuerySchema>;
+
+// Giải quyết: REFUND bắt buộc refundAmount; REDO và NO_ACTION không được kèm số tiền.
+export const resolveDisputeSchema = z
+  .object({
+    outcome: z.enum(['REFUND', 'REDO', 'NO_ACTION']),
+    refundAmount: z.number().int().positive().max(2_147_483_647).optional(),
+    note: z.string().trim().min(1).max(500),
+  })
+  .strict()
+  .refine((value) => (value.outcome === 'REFUND') === (value.refundAmount !== undefined), {
+    message: 'refundAmount chỉ dùng và bắt buộc khi outcome = REFUND',
+    path: ['refundAmount'],
+  });
+export type ResolveDisputeInput = z.infer<typeof resolveDisputeSchema>;
+
+export const rejectDisputeSchema = z.object({ note: z.string().trim().min(1).max(500) }).strict();
+export type RejectDisputeInput = z.infer<typeof rejectDisputeSchema>;
