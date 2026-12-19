@@ -6,6 +6,7 @@ import type {
   ErrorCode,
   ForgotPasswordInput,
   LoginInput,
+  RegisterInput,
   ResetPasswordInput,
 } from '@homecare/shared';
 import Constants from 'expo-constants';
@@ -169,6 +170,22 @@ export async function signIn(
     throw new ApiError(403, 'FORBIDDEN', WEB_ONLY_ACCOUNT);
   }
 
+  await storeSession(data);
+  return data.user;
+}
+
+/**
+ * HC-88: POST /auth/register tạo tài khoản khách rồi lưu phiên y như signIn (mobile nhận
+ * refreshToken trong body). Server luôn tạo role CUSTOMER nên không cần kiểm role như login.
+ */
+export async function register(
+  input: RegisterInput,
+  options: { persist?: boolean } = {},
+): Promise<AuthUser> {
+  persistRefreshToken = options.persist ?? true;
+  const res = await send('/auth/register', { method: 'POST', body: input }, null);
+  if (!res.ok) throw await toApiError(res);
+  const data = (await res.json()) as AuthResponse;
   await storeSession(data);
   return data.user;
 }

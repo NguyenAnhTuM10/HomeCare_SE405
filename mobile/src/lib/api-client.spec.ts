@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 import type { AuthResponse, AuthUser } from '@homecare/shared';
 import * as SecureStore from 'expo-secure-store';
-import { api, restoreSession, signIn } from './api-client';
+import { api, register, restoreSession, signIn } from './api-client';
 
 jest.mock('expo-constants', () => ({
   __esModule: true,
@@ -163,4 +163,39 @@ it('keeps the payment idempotency key when refreshing after a 401', async () => 
     expect(req.headers['Idempotency-Key']).toBe('checkout-key');
     expect(req.body).toBe('{"bookingId":"booking-id","returnTo":"MOBILE"}');
   }
+});
+
+// HC-88: đăng ký khách lưu phiên như đăng nhập.
+describe('register', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined);
+    jest.mocked(SecureStore.deleteItemAsync).mockResolvedValue(undefined);
+  });
+
+  it('gửi đúng body tới /auth/register, lưu refresh token và trả user', async () => {
+    const fetchMock = jest.fn().mockResolvedValueOnce(respond(201, authResponse('CUSTOMER')));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const input = { fullName: 'Khang', email: 'khang@example.com', password: 'Matkhau123' };
+
+    await expect(register(input)).resolves.toMatchObject({ role: 'CUSTOMER' });
+
+    const [url, req] = fetchMock.mock.calls[0]!;
+    expect(url).toMatch(/\/auth\/register$/);
+    expect(req.body).toBe(JSON.stringify(input));
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith(REFRESH_TOKEN_KEY, 'refresh-token');
+  });
+
+  it('409 ném ApiError và không lưu gì', async () => {
+    globalThis.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(
+        respond(409, { code: 'AUTH_EMAIL_TAKEN', message: 'Email đã dùng' }),
+      ) as unknown as typeof fetch;
+
+    await expect(
+      register({ fullName: 'Khang', email: 'k@example.com', password: 'Matkhau123' }),
+    ).rejects.toMatchObject({ status: 409, code: 'AUTH_EMAIL_TAKEN' });
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  });
 });
