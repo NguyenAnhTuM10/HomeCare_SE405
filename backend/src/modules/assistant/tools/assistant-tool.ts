@@ -1,10 +1,19 @@
 import type { z } from 'zod';
-import type { AssistantCard } from '@homecare/shared';
-import type { AiSchema } from '../client/ai-provider.port';
+import type { AssistantCard, SupportBotHandoffReason } from '@homecare/shared';
+import type { AiSchema, AiToolDeclaration } from '../client/ai-provider.port';
+
+/** The support ticket a turn answers (entry "Hỗ trợ", HC-95) */
+export interface SupportToolContext {
+  ticketId: string;
+  /** Asks to hand the ticket to staff once the bot's reply is posted */
+  requestHandoff(reason: SupportBotHandoffReason): void;
+}
 
 export interface ToolContext {
-  /** Taken from the verified token, never from what the model sends */
+  /** Taken from the verified token (or the ticket's owner for support), never from what the model sends */
   userId: string;
+  /** Only in a support turn */
+  support?: SupportToolContext;
 }
 
 export interface ToolOutput {
@@ -24,4 +33,10 @@ export interface AssistantTool<Args = unknown> {
   readonly parameters: AiSchema;
   readonly argsSchema: z.ZodType<Args>;
   execute(context: ToolContext, args: Args): Promise<ToolOutput>;
+}
+
+/** The tools of one entry point of the agent */
+export interface AgentToolSet {
+  get(name: string): AssistantTool | undefined;
+  declarations(): AiToolDeclaration[];
 }

@@ -11,6 +11,7 @@ import { api } from '@/lib/api-client';
 import { currency, formatPaymentTime } from '../../customer/payment/payment-state';
 import { DebtButton, DebtError } from '../../debt/DebtControls';
 import { useDebt } from '../../debt/use-debt';
+import { Income } from './Income';
 import { DebtWarning } from './DebtWarning';
 import { Uncollected } from './Uncollected';
 
@@ -52,6 +53,7 @@ export default function EarningsScreen() {
         </View>
         <DebtError error={error} refresh={refresh} />
         {!data && !error && <ActivityIndicator />}
+        {data?.income && <Income income={data.income} />}
         {data && (
           <View className="gap-4 rounded-3xl border border-slate-200 bg-white p-5">
             <View className="gap-1">

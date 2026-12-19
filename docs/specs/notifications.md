@@ -1,7 +1,7 @@
 # Spec: Thông báo in-app, push (Expo) và email (HC-44)
 
 - Module: notifications · Người phụ trách: Gói 3 · Trạng thái: **Nháp**
-- Liên quan: HC-44 (đợt 1, kết thúc 06/12/2026), chặn HC-93 (app: [mobile-notifications.md](mobile-notifications.md)); làm sau [HC-24](realtime.md); nền cho HC-48, HC-97; [ADR-0006](../adr/0006-transactional-outbox.md)
+- Liên quan: HC-44 (đợt 1, kết thúc 06/12/2026), chặn HC-93 (app: [mobile-notifications.md](mobile-notifications.md)); làm sau [HC-24](realtime.md); nền cho HC-48, HC-97 ([technician-offer-push.md](technician-offer-push.md)); [ADR-0006](../adr/0006-transactional-outbox.md)
 - Code: `backend/src/modules/notifications` (chia layer theo [module-layout](../architecture/module-layout.md): `controller/ dto/ service/ domain/ repository/ mapper/ listener/ processor/`), `packages/shared/src/notifications.ts`, `backend/prisma/schema/notifications.prisma`
 
 > Các đề xuất ở mục 9 đã được người làm gói 3 chốt để code (câu 1–10 ngày 04/12/2026, câu 11–17 khi làm PR 2 ngày 08/12/2026), **chưa được Lead và gói 4 xác nhận**.
@@ -95,14 +95,15 @@ NotificationsService.send(userId, template, data, options?: { dedupeKey?: string
 
 ### 4.2 Danh sách thông báo
 
-| Template                 | Khi nào                                                            | Người nhận    | Kênh          | Tắt được              |
-| ------------------------ | ------------------------------------------------------------------ | ------------- | ------------- | --------------------- |
-| `account.welcome`        | `identity.user_registered`                                         | Người đăng ký | In-app, email | Không                 |
-| `booking.status_changed` | `to` = `ASSIGNED`, `EN_ROUTE`, `ARRIVED`, `WORK_DONE`, `CANCELLED` | Khách         | In-app, push  | Không                 |
-| `booking.status_changed` | `to` = `ASSIGNED`, `CANCELLED`                                     | KTV           | In-app, push  | Không                 |
-| `booking.visit_reminder` | Chưa có nơi phát                                                   | Khách         | In-app, push  | Có (`visitReminder`)  |
-| `booking.quote_proposed` | Báo giá sửa chữa (HC-102)                                          | Khách         | In-app, push  | Có (`quote`)          |
-| `device.maintenance_due` | Chưa có nơi phát                                                   | Khách         | In-app, push  | Có (`maintenanceDue`) |
+| Template                 | Khi nào                                                            | Người nhận    | Kênh                            | Tắt được              |
+| ------------------------ | ------------------------------------------------------------------ | ------------- | ------------------------------- | --------------------- |
+| `account.welcome`        | `identity.user_registered`                                         | Người đăng ký | In-app, email                   | Không                 |
+| `booking.status_changed` | `to` = `ASSIGNED`, `EN_ROUTE`, `ARRIVED`, `WORK_DONE`, `CANCELLED` | Khách         | In-app, push                    | Không                 |
+| `booking.status_changed` | `to` = `ASSIGNED`, `CANCELLED`                                     | KTV           | In-app, push                    | Không                 |
+| `booking.visit_reminder` | Chưa có nơi phát                                                   | Khách         | In-app, push                    | Có (`visitReminder`)  |
+| `booking.quote_proposed` | Báo giá sửa chữa (HC-102)                                          | Khách         | In-app, push                    | Có (`quote`)          |
+| `device.maintenance_due` | Chưa có nơi phát                                                   | Khách         | In-app, push                    | Có (`maintenanceDue`) |
+| `dispatch.offer_created` | `dispatch.offer_created` (HC-56, HC-97)                            | KTV được mời  | In-app, push (nút Nhận/Từ chối) | Không                 |
 
 Ba tùy chọn trong Hồ sơ:
 
@@ -139,6 +140,8 @@ Sự kiện `notification.created` tới phòng `user:{userId}`, payload là `No
 
 Mỗi push có `title`, `body` giống thông báo in-app, `sound: 'default'`, `priority: 'high'`. `data` là `data` của thông báo cộng thêm `notificationId` và `type`, ví dụ `{ bookingId, status, audience, notificationId, type: 'booking.status_changed' }`. App dùng `type` và `bookingId` để mở đúng màn, dùng `notificationId` để đánh dấu đã đọc.
 
+Push lời mời nhận việc (HC-97, [technician-offer-push.md](technician-offer-push.md)) có thêm `categoryId: 'job_offer'` (hai nút Nhận/Từ chối), `channelId: 'job-offers'` và `expiration` = `expiresAt` tính bằng giây Unix; `data` = `{ bookingId, offerId, expiresAt, notificationId, type }`. Đã quá `expiresAt` thì sender không gửi, delivery `SKIPPED` với lý do "Offer expired". Các loại khác không có ba field này (`pushOptionsFor` trong `domain/notification.channels.ts`).
+
 ## 5. Dữ liệu
 
 `prisma/schema/notifications.prisma` (model `Notification` chuyển từ `technician.prisma` sang, không đổi bảng):
@@ -173,6 +176,7 @@ Không phát event mới. Tiêu thụ:
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | `identity.user_registered` | `userId`, `email`, `fullName`                                                                                                                   | `eventId` + người nhận |
 | `booking.status_changed`   | `bookingStatusChangedSchema` (HC-18): `bookingId`, `from`, `to`, `actorId`, `actorRole`, `version`, `technicianId`, `customerId`, `reasonCode?` | `eventId` + người nhận |
+| `dispatch.offer_created`   | `dispatchOfferCreatedSchema` (HC-56): `bookingId`, `version`, `offerId`, `technicianId`, `expiresAt` (`version` không lưu vào `data`)           | `eventId` + người nhận |
 
 `booking.status_changed` do `BookingTransitionService` (HC-18) phát, schema `.strict()` ở `packages/shared/src/booking.ts`; listener dùng đúng kiểu `BookingStatusChanged`.
 
@@ -197,6 +201,7 @@ Phát từ `worker` dùng `@socket.io/redis-emitter` (`RealtimeEmitter` trong mo
 - **PR 2** (Expo và SMTP đều là bản giả trong test):
   - Unit: chọn kênh theo template và tùy chọn; `NotificationSender` (chỉ gửi tới phiên còn hiệu lực, xóa token của phiên đã kết thúc và token `DeviceNotRegistered`, thử lại khi không thiết bị nào nhận, lỗi không chứa token, email bỏ qua khi không có địa chỉ); dispatcher đánh dấu `SKIPPED`, nhận email đúng bằng số kết nối của pool, mỗi kênh quét riêng (email chậm không giữ `REALTIME`), bỏ kết quả của lượt đã bị nhận lại.
   - E2E: đăng ký thì có email chào mừng tới đúng địa chỉ; phiên đã đăng xuất không nhận push và token của nó bị xóa; không có thiết bị thì `SKIPPED`; tắt `quote` thì thông báo báo giá chỉ có `REALTIME`, bật lại thì có `PUSH`; delivery bị nhận lại khi hạn giữ chỗ hết thì kết quả của lượt cũ (lỗi hay thành công) không ghi đè lượt mới.
+- **HC-97** (lời mời nhận việc): listener và template của `dispatch.offer_created`; `pushOptionsFor` (còn hạn, quá hạn, loại khác); sender thêm `categoryId`/`channelId`/`expiration` và bỏ push quá hạn; e2e: chỉ KTV được mời nhận push có nút, KTV khác nhận/từ chối bị 409, lời mời quá hạn thì push `SKIPPED`.
 
 Chạy e2e: các test tự gọi `tick()` của relay và dispatcher, không chờ timer.
 

@@ -146,6 +146,26 @@ export class LedgerRepository {
     });
   }
 
+  findIncomeRows(technicianId: string, since: Date, tx: DbClient) {
+    return tx.technicianLedgerEntry.findMany({
+      where: {
+        technicianId,
+        createdAt: { gte: since },
+        kind: { in: ['EARNING', 'CASH_SETTLEMENT', 'CANCELLATION_FEE', 'REFUND_RECOVERY'] },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        bookingId: true,
+        createdAt: true,
+        kind: true,
+        amount: true,
+        originalAmount: true,
+        status: true,
+      },
+    });
+  }
+
   findRecentEarnings(technicianId: string, tx: DbClient) {
     return tx.technicianLedgerEntry.findMany({
       where: { technicianId },

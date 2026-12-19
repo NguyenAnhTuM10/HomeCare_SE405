@@ -10,7 +10,8 @@ name: homecare
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # HC-95: Postgres 16 with pgvector, for the policy search of the support bot (RAG)
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: homecare
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homecare}

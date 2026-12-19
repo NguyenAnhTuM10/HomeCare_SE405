@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import type { BookingStatusChanged, NotificationAudience } from '@homecare/shared';
+import type {
+  BookingStatusChanged,
+  DispatchOfferCreated,
+  NotificationAudience,
+} from '@homecare/shared';
 import type { OutboxDeliveryMeta } from '../../../common/outbox/outbox.relay';
 import { notifiesOnStatus } from '../domain/notification.templates';
 import { NotificationsService } from '../service/notifications.service';
@@ -62,5 +66,19 @@ export class NotificationsListener {
         { dedupeKey: `${eventId}:${userId}` },
       );
     }
+  }
+
+  /** Payload contract: `dispatchOfferCreatedSchema` in `packages/shared/src/booking.ts`. HC-97: push with buttons. */
+  @OnEvent('dispatch.offer_created', { suppressErrors: false })
+  async onDispatchOfferCreated(
+    { bookingId, offerId, technicianId, expiresAt }: DispatchOfferCreated,
+    { eventId }: OutboxDeliveryMeta,
+  ): Promise<void> {
+    await this.notifications.send(
+      technicianId,
+      'dispatch.offer_created',
+      { bookingId, offerId, expiresAt },
+      { dedupeKey: `${eventId}:${technicianId}` },
+    );
   }
 }

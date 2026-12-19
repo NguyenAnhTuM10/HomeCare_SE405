@@ -5,6 +5,7 @@ import { Pressable, View, Text } from 'react-native';
 import { ScreenPlaceholder } from '@/components/ScreenPlaceholder';
 import { SignOutCard } from '@/components/SignOutCard';
 import { NotificationPreferencesCard } from '@/features/notifications/preferences-card';
+import { ChangePasswordCard } from '@/features/auth/change-password';
 
 /** HC-32 · Hồ sơ khách hàng, địa chỉ, thiết bị. */
 export default function CustomerProfileScreen() {
@@ -16,6 +17,7 @@ export default function CustomerProfileScreen() {
       ticket="HC-32"
     >
       <NotificationPreferencesCard />
+      <ChangePasswordCard />
       <HotlineCard />
       <View className="mt-4 rounded-2xl border border-slate-200 bg-white px-4">
         <Pressable

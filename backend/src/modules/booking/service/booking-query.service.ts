@@ -181,6 +181,10 @@ export class BookingQueryService {
     return (await this.bookings.findOwnedPaymentContext(bookingId, customerId)) !== null;
   }
 
+  findIncomeBookings(ids: string[], tx: DbClient) {
+    return this.bookings.findIncomeBookings(ids, tx);
+  }
+
   // HC-57: worker nhận payment.succeeded đã commit và đọc G qua cổng công khai của booking (quy tắc 1).
   async getEarningContext(bookingId: string, tx?: DbClient) {
     const booking = await this.bookings.findEarningContext(bookingId, tx);

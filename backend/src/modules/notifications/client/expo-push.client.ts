@@ -11,6 +11,12 @@ export interface PushMessage {
   body: string;
   /** Reaches the app with the tap, to open the right screen */
   data: Record<string, unknown>;
+  /** Category the app registered: adds its action buttons (HC-97) */
+  categoryId?: string;
+  /** Android notification channel; Expo uses "default" without it */
+  channelId?: string;
+  /** Unix seconds after which an undelivered push is dropped */
+  expiration?: number;
 }
 
 /** Expo's answer per message. `details.error` names the cause, e.g. DeviceNotRegistered. */

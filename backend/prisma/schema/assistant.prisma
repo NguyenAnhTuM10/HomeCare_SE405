@@ -37,3 +37,24 @@ model AssistantMessage {
   @@index([conversationId, createdAt, id])
   @@map("assistant_messages")
 }
+
+/// HC-95: one `## ` section of a document in docs/policies/, the knowledge of the policy search (RAG).
+/// Written only by `pnpm assistant:index` (it replaces every row), read by the `search_policies` tool.
+/// `embedding` needs the pgvector extension, so rows are written and searched with raw SQL.
+model AssistantPolicyChunk {
+  id          String                     @id @db.Uuid
+  /// File name inside docs/policies/
+  source      String
+  /// The document's title
+  title       String
+  /// The section's heading
+  section     String
+  content     String
+  /// sha256 of source, title, section and content: lets the indexer skip a run where nothing changed
+  contentHash String                     @map("content_hash")
+  /// gemini-embedding-001 reduced to 768 dimensions (EMBEDDING_DIMENSIONS)
+  embedding   Unsupported("vector(768)")
+  indexedAt   DateTime                   @default(now()) @map("indexed_at") @db.Timestamptz(3)
+
+  @@map("assistant_policy_chunks")
+}
