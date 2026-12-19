@@ -1,3 +1,4 @@
+// E2E worker thông báo, gồm phát lại sự kiện yêu cầu khách xác nhận tiền mặt HC-105.
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -183,6 +184,51 @@ describe('Notifications (e2e)', () => {
       to: user.email,
       subject: 'Chào mừng đến với HomeCare',
       text: 'Xin chào Người Dùng Test, tài khoản của bạn đã sẵn sàng.',
+    });
+  });
+
+  // AC5: phát lại cùng Outbox event phải giữ một thông báo và một lượt push cho đúng khách.
+  it('notifies the customer once when cash collection is replayed', async () => {
+    const customer = await register();
+    const other = await register();
+    const token = `ExpoPushToken[${randomUUID()}]`;
+    await call('put', '/push-token', customer.token).send({ token }).expect(204);
+    await call('put', '/preferences', customer.token)
+      .send({ visitReminder: false, quote: false, maintenanceDue: false })
+      .expect(200);
+
+    const eventData = { bookingId: randomUUID(), amount: 215_000 };
+    const paymentId = randomUUID();
+    const type = 'payment.cash_collected';
+    const { id: eventId } = await prisma.outboxEvent.create({
+      data: {
+        type,
+        aggregateType: 'payment',
+        aggregateId: paymentId,
+        payload: {
+          ...eventData,
+          paymentId,
+          customerId: customer.id,
+          autoConfirmAt: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+      },
+    });
+    await drain();
+    await prisma.outboxEvent.update({ where: { id: eventId }, data: { publishedAt: null } });
+    await drain();
+
+    const title = 'Xác nhận đã trả tiền mặt';
+    const body = 'Kỹ thuật viên báo đã thu 215.000 đ. Vui lòng xác nhận bạn đã trả tiền hay chưa.';
+    expect((await list(customer.token)).items.filter((item) => item.type === type)).toMatchObject([
+      { title, body, data: eventData },
+    ]);
+    expect((await list(other.token)).items.some((item) => item.type === type)).toBe(false);
+    expect(
+      pushes.filter((message) => message.to === token && message.title === title),
+    ).toMatchObject([{ body, data: eventData }]);
+    expect(await prisma.outboxEvent.findUnique({ where: { id: eventId } })).toMatchObject({
+      publishedAt: expect.any(Date),
+      attempts: 2,
     });
   });
 

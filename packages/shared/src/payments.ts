@@ -214,3 +214,41 @@ export const paymentCancellationFeeConfirmedSchema = z
 export const paymentCashDisputedSchema = z
   .object({ ...paymentEventIds, customerId: z.uuid(), technicianId: z.uuid() })
   .strict();
+
+/**
+ * HC-105 (phía KTV): trạng thái thu tiền của một lịch, server tính sẵn để app không tự suy luận.
+ * - NOT_READY: công việc chưa xong hoặc lịch đã hủy, chưa có gì để thu
+ * - READY: chờ thanh toán, KTV được báo đã thu tiền mặt
+ * - GATEWAY_PENDING: khách đang trả qua cổng (còn hạn 15 phút), khóa nút tiền mặt để không thu hai lần
+ * - CASH_PENDING: KTV đã báo thu, chờ khách xác nhận (tự xác nhận lúc expiresAt)
+ * - CASH_DISPUTED: khách báo chưa trả, khiếu nại đã tự mở (PAY-6)
+ * - DEBT_REPORTED: đã báo chưa thu được, khoản này là nợ của khách (PAY-3)
+ * - PAID: đã thanh toán xong
+ */
+export const TechnicianCollectionState = {
+  NOT_READY: 'NOT_READY',
+  READY: 'READY',
+  GATEWAY_PENDING: 'GATEWAY_PENDING',
+  CASH_PENDING: 'CASH_PENDING',
+  CASH_DISPUTED: 'CASH_DISPUTED',
+  DEBT_REPORTED: 'DEBT_REPORTED',
+  PAID: 'PAID',
+} as const;
+export type TechnicianCollectionState =
+  (typeof TechnicianCollectionState)[keyof typeof TechnicianCollectionState];
+
+/** `GET /payments/bookings/:bookingId/collection`, chỉ KTV đang được gán đọc được (người khác: 404). */
+export const technicianCollectionSchema = z
+  .object({
+    bookingId: z.uuid(),
+    /** T khách phải trả (VND), lấy từ booking; không phải thu nhập của KTV. */
+    total: z.number().int().nonnegative(),
+    state: z.enum(TechnicianCollectionState),
+    /** Phương thức của khoản đang xử lý hoặc đã trả; null khi chưa có khoản nào. */
+    method: z.enum(['GATEWAY', 'CASH']).nullable(),
+    /** Hạn của khoản đang chờ: cổng 15 phút, tiền mặt 24 giờ. null ở các trạng thái khác. */
+    expiresAt: z.iso.datetime().nullable(),
+    paidAt: z.iso.datetime().nullable(),
+  })
+  .strict();
+export type TechnicianCollection = z.infer<typeof technicianCollectionSchema>;

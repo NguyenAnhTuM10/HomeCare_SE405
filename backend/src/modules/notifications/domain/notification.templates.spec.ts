@@ -1,3 +1,4 @@
+// Unit mẫu thông báo, gồm cách hiển thị số tiền mặt HC-105.
 import { notifiesOnStatus, render } from './notification.templates';
 
 describe('notification templates', () => {
@@ -25,6 +26,14 @@ describe('notification templates', () => {
     ['TECHNICIAN', 'EN_ROUTE', false],
   ] as const)('notifies the %s on %s: %s', (audience, status, expected) => {
     expect(notifiesOnStatus(audience, status)).toBe(expected);
+  });
+
+  // PAY-6: giữ đúng số tiền và câu hỏi xác nhận để khách đối chiếu.
+  it('formats the cash amount in Vietnamese dong', () => {
+    expect(render('payment.cash_collected', { bookingId: 'b1', amount: 215_000 })).toEqual({
+      title: 'Xác nhận đã trả tiền mặt',
+      body: 'Kỹ thuật viên báo đã thu 215.000 đ. Vui lòng xác nhận bạn đã trả tiền hay chưa.',
+    });
   });
 
   it('shows the visit time in Vietnam time', () => {

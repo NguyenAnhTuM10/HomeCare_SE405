@@ -1,3 +1,4 @@
+// E2E kiểm kê quyền HTTP, gồm quyền đọc trạng thái thu tiền HC-105.
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { DiscoveryModule, DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
@@ -181,6 +182,13 @@ describe('Route access inventory', () => {
         `${problems.join('\n\n')}\n\nRoute access inventory:\n${formatRouteTable(rows)}`,
       );
     }
+  });
+
+  // HC-105: chỉ KTV được đọc trạng thái thu tiền từ endpoint collection.
+  it('restricts the collection route to technicians', () => {
+    expect(
+      rows.find(({ route }) => route === 'GET /payments/bookings/:bookingId/collection'),
+    ).toMatchObject({ declaration: '@Roles(TECHNICIAN)' });
   });
 
   // HC-105: kiểm kê riêng hai vai trò PAY-6 để route không vô tình mở rộng quyền truy cập.

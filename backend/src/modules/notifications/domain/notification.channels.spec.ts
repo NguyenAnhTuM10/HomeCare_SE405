@@ -1,3 +1,4 @@
+// Unit quy tắc kênh, gồm push xác nhận tiền mặt HC-105.
 import { channelsFor, preferenceFor, pushOptionsFor } from './notification.channels';
 
 describe('notification channels', () => {
@@ -7,6 +8,14 @@ describe('notification channels', () => {
     expect(channelsFor('account.welcome', null)).toEqual(['REALTIME', 'EMAIL']);
     expect(channelsFor('booking.status_changed', null)).toEqual(['REALTIME', 'PUSH']);
     expect(channelsFor('booking.quote_proposed', allOn)).toEqual(['REALTIME', 'PUSH']);
+    // PAY-6: tắt mọi công tắc vẫn nhận push xác nhận tiền mặt.
+    expect(
+      channelsFor('payment.cash_collected', {
+        visitReminder: false,
+        quote: false,
+        maintenanceDue: false,
+      }),
+    ).toEqual(['REALTIME', 'PUSH']);
   });
 
   it('keeps only the in-app entry when the kind is switched off', () => {

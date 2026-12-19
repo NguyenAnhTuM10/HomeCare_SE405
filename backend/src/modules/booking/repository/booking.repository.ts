@@ -281,6 +281,14 @@ export class BookingRepository {
     });
   }
 
+  // HC-105: lọc theo KTV đang được gán và đọc T mà không khóa hàng khi app poll.
+  findTechnicianCollectionContext(id: string, technicianId: string, tx: DbClient) {
+    return tx.booking.findUnique({
+      where: { id, technicianId },
+      select: { status: true, paymentStatus: true, total: true },
+    });
+  }
+
   // HC-57, luồng nghiệp vụ mục 3: subtotal là G đã chốt, chưa trừ voucher hoặc cộng phí sàn.
   findIncomeBookings(ids: string[], tx: DbClient) {
     return tx.booking.findMany({
