@@ -1,4 +1,13 @@
-import type { ApiErrorBody, AuthResponse, AuthUser, ErrorCode, LoginInput } from '@homecare/shared';
+import type {
+  ApiErrorBody,
+  AuthResponse,
+  AuthUser,
+  ChangePasswordInput,
+  ErrorCode,
+  ForgotPasswordInput,
+  LoginInput,
+  ResetPasswordInput,
+} from '@homecare/shared';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 
@@ -159,6 +168,26 @@ export async function signIn(
 
   await storeSession(data);
   return data.user;
+}
+
+/** HC-89: asks the server for a reset link. Always resolves the same way (202), even for unknown emails. */
+export async function requestPasswordReset(input: ForgotPasswordInput): Promise<void> {
+  const res = await send('/auth/forgot-password', { method: 'POST', body: input }, null);
+  if (!res.ok) throw await toApiError(res);
+}
+
+/** HC-89: consumes the one-time token from the email link; the server revokes every session. */
+export async function resetPasswordWithToken(input: ResetPasswordInput): Promise<void> {
+  const res = await send('/auth/reset-password', { method: 'POST', body: input }, null);
+  if (!res.ok) throw await toApiError(res);
+  // All sessions are revoked (including this device); drop the local copy as well.
+  await clearSession();
+  emitSession(null);
+}
+
+/** HC-89: changes the current user's password and keeps this device signed in. */
+export async function changePassword(input: ChangePasswordInput): Promise<void> {
+  await api<void>('/auth/change-password', { method: 'POST', body: input });
 }
 
 export async function signOut(): Promise<void> {

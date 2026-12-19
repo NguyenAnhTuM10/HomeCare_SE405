@@ -50,8 +50,19 @@ export const envSchema = z
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
     COOKIE_SECURE: bool.default(false),
 
-    /** HC-22: trang nhận `?token=...`; token đặt lại sống PASSWORD_RESET_TTL_MINUTES phút và chỉ dùng một lần. */
-    PASSWORD_RESET_URL: httpUrl.default('http://localhost:3020/reset-password'),
+    /**
+     * HC-22/HC-89: đích nhận `?token=...`; token đặt lại sống PASSWORD_RESET_TTL_MINUTES phút và chỉ dùng một lần.
+     * Mặc định là deep link mở màn đặt lại trong app Expo (`homecare://reset-password`); production có thể
+     * đặt URL HTTPS universal link nếu muốn mở bằng trình duyệt.
+     */
+    PASSWORD_RESET_URL: z
+      .string()
+      .trim()
+      .refine(
+        (value) => /^(?:https?|homecare):\/\/\S+$/.test(value),
+        'PASSWORD_RESET_URL phải là URL http(s) hoặc deep link homecare://',
+      )
+      .default('homecare://reset-password'),
     PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
 
     // ADR-0003: backend và sandbox dùng cùng mã merchant và khóa HMAC; cấu hình sai dừng lúc khởi động.
