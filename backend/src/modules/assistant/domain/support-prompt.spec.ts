@@ -10,9 +10,11 @@ describe('buildSupportSystemPrompt', () => {
     expect(buildSupportSystemPrompt(now, { bookingId: 'b-1' })).toContain('lịch hẹn có id b-1');
   });
 
-  it('forbids answering policy questions and lists every handoff reason', () => {
+  it('answers policy questions only from search_policies with the source, and lists every handoff reason', () => {
     const prompt = buildSupportSystemPrompt(now, { bookingId: null });
-    expect(prompt).toContain('Không tự trả lời về chính sách hủy lịch');
+    expect(prompt).toContain('gọi search_policies trước');
+    expect(prompt).toContain('"Nguồn: "');
+    expect(prompt).toContain('khách hỏi về hoàn tiền');
     for (const reason of ['MONEY', 'SAFETY', 'CUSTOMER_REQUEST', 'BOT_UNRESOLVED']) {
       expect(prompt).toContain(`reason ${reason}`);
     }

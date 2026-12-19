@@ -1,3 +1,4 @@
+import { ReviewCard } from './review-card';
 import { RepairQuotes } from './repair-quotes';
 import type {
   BookingDetail,
@@ -48,6 +49,7 @@ import {
 } from './schedule-api';
 import {
   allowedActions,
+  disputeWindow,
   mergeBookingPage,
   nextScheduleAttempt,
   scheduleTabs,
@@ -305,6 +307,7 @@ export default function ScheduleScreen() {
 
   // Phương thức thanh toán lấy từ API payments, cần cho điều kiện nút "Xác nhận hài lòng".
   const actions = detail ? allowedActions(detail, payment?.method) : null;
+  const complaintWindow = detail ? disputeWindow(detail) : null;
   const days = rescheduling ? getBookingDays(Date.now()) : [];
   const slots = day ? getBookingSlots(day, Date.now()) : [];
   const address = detail
@@ -440,6 +443,17 @@ export default function ScheduleScreen() {
                 {!!detail.note && <Text className="text-slate-600">Ghi chú: {detail.note}</Text>}
               </View>
             )}
+            {detail?.status === 'COMPLETED' &&
+              detail.paymentStatus === 'PAID' &&
+              detail.technician && (
+                <ReviewCard
+                  key={`review-${detail.id}`}
+                  id={detail.id}
+                  name={detail.technician.name}
+                  review={detail.review}
+                  reload={reload}
+                />
+              )}
             {detail?.service.domain === 'REPAIR' &&
               ['ARRIVED', 'IN_PROGRESS', 'WORK_DONE', 'COMPLETED'].includes(detail.status) && (
                 <RepairQuotes
@@ -452,6 +466,31 @@ export default function ScheduleScreen() {
             {detail && actions && (
               <View className="gap-3">
                 <ChatButton key={`${detail.id}:${detail.status}`} bookingId={detail.id} />
+                <ActionButton
+                  label="Cần hỗ trợ"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/customer/support-chat',
+                      params: { bookingId: detail.id },
+                    })
+                  }
+                />
+                {complaintWindow && (
+                  <ActionButton
+                    label="Khiếu nại"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/customer/new-dispute',
+                        params: {
+                          bookingId: detail.id,
+                          window: complaintWindow,
+                          domain: detail.service.domain,
+                          code: detail.code,
+                        },
+                      })
+                    }
+                  />
+                )}
                 {detail.status === 'COMPLETED' && detail.technician && (
                   <ActionButton
                     label="Đặt lại thợ này"

@@ -54,6 +54,17 @@ export interface BookingChatContext {
   endedAt: Date | null;
 }
 
+/** What the dispute flow (support module, HC-63) needs to judge a complaint: owner, status, domain and completion time. */
+export interface BookingDisputeContext {
+  bookingId: string;
+  status: BookingStatus;
+  customerId: string;
+  technicianId: string | null;
+  serviceDomain: ServiceDomain;
+  /** Lần chuyển sang COMPLETED gần nhất (booking_status_history); null nếu chưa COMPLETED hoặc thiếu dòng lịch sử. */
+  completedAt: Date | null;
+}
+
 @Injectable()
 export class BookingQueryService {
   async onsite(id: string, repair: boolean, contactAt: Date | undefined, tx: DbClient) {
@@ -168,6 +179,10 @@ export class BookingQueryService {
   // HC-36: đọc chi tiết payment chỉ cần xác minh quyền, không cần lấy giá hoặc khóa booking.
   async isOwnedByCustomer(bookingId: string, customerId: string): Promise<boolean> {
     return (await this.bookings.findOwnedPaymentContext(bookingId, customerId)) !== null;
+  }
+
+  findIncomeBookings(ids: string[], tx: DbClient) {
+    return this.bookings.findIncomeBookings(ids, tx);
   }
 
   // HC-57: worker nhận payment.succeeded đã commit và đọc G qua cổng công khai của booking (quy tắc 1).
@@ -322,6 +337,11 @@ export class BookingQueryService {
     return [...new Set(overlappingTechnicianIds)];
   }
 
+  /** HC-50: KTV có lịch đang chạy với khách hàng này hay không. */
+  hasActiveJobWithCustomer(technicianId: string, customerId: string): Promise<boolean> {
+    return this.bookings.hasActiveJobWithCustomer(technicianId, customerId);
+  }
+
   /**
    * Ngữ cảnh để module khác chuẩn bị chuyển trạng thái booking.
    * - `tx` bắt buộc: caller mở transaction, đọc ngữ cảnh, rồi gọi `transition(..., tx)` trong cùng transaction.
@@ -369,6 +389,24 @@ export class BookingQueryService {
       status: row.status,
       // Như technician.service (TEC-4): thiếu dòng lịch sử thì null, phía gọi coi là đã hết hạn (an toàn theo hướng đóng).
       endedAt: row.statusHistory[0]?.createdAt ?? null,
+    };
+  }
+
+  /**
+   * Ngữ cảnh để support xét khiếu nại (HC-63). Chỉ đọc, không khóa. Không có booking -> 404.
+   * Trả object phẳng thay vì row Prisma để support không phụ thuộc cấu trúc bảng của booking (quy tắc 1).
+   * Kiểm chủ sở hữu và cửa sổ thời gian là việc của support; booking chỉ cung cấp dữ kiện.
+   */
+  async getDisputeContext(bookingId: string, tx?: DbClient): Promise<BookingDisputeContext> {
+    const row = await this.bookings.findDisputeContext(bookingId, tx);
+    if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return {
+      bookingId: row.id,
+      status: row.status,
+      customerId: row.customerId,
+      technicianId: row.technicianId,
+      serviceDomain: row.service.domain,
+      completedAt: row.statusHistory[0]?.createdAt ?? null,
     };
   }
 }

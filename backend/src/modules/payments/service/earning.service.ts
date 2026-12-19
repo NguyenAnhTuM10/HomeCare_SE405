@@ -30,6 +30,7 @@ import {
   earningAvailableAt,
   type EarningReleaseReason,
 } from '../domain/earning';
+import { incomePeriods, buildIncome } from '../domain/income';
 import { toEarningEntry } from '../mapper/earning.mapper';
 import { LedgerRepository } from '../repository/ledger.repository';
 import { DispatchLimitService } from './dispatch-limit.service';
@@ -273,7 +274,18 @@ export class EarningService {
           totalsByStatus[status] = _sum.amount ?? 0;
         }
         const entries = await this.ledger.findRecentEarnings(technicianId, tx);
+        const periods = incomePeriods(new Date());
+        const rows = await this.ledger.findIncomeRows(
+          technicianId,
+          new Date(Math.min(periods.week, periods.month)),
+          tx,
+        );
+        const bookings = await this.bookings.findIncomeBookings(
+          rows.flatMap((row) => (row.bookingId ? [row.bookingId] : [])),
+          tx,
+        );
         return {
+          income: buildIncome(rows, bookings, periods, totalsByStatus.AVAILABLE),
           totals: {
             pending: totalsByStatus.PENDING,
             available: totalsByStatus.AVAILABLE,

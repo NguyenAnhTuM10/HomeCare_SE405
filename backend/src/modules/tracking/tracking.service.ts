@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   customerTrackingSchema,
+  maxArrivalAccuracyMeters,
   ServerEvent,
   technicianJobActionResponseSchema,
   type TechnicianJobLocation,
@@ -10,13 +11,14 @@ import Redis from 'ioredis';
 import { AppException } from '../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
 import { REDIS } from '../../infra/redis/redis.module';
-import { BookingQueryService } from '../booking';
+import { BookingQueryService, BookingTransitionService } from '../booking';
 import { RealtimeService } from '../realtime';
 
 const FRESH_MS = 120_000;
 const SAMPLE_MS = 30_000;
 const INTERVAL_MS = 5000;
 const MAX_MPS = 50;
+const ARRIVAL_RADIUS_M = 100;
 const ETA_MPS = 25 / 3.6;
 type Point = { lat: number; lng: number };
 type Fix = Point & {
@@ -26,6 +28,15 @@ type Fix = Point & {
   flagged: boolean;
 };
 type State = { last: Fix; trusted: Fix | null; sampledAt: number };
+
+function reliable(fix: Fix, now: number) {
+  return (
+    !fix.flagged &&
+    fix.accuracy !== null &&
+    fix.accuracy <= maxArrivalAccuracyMeters &&
+    fix.recordedAt >= now - FRESH_MS
+  );
+}
 
 function distance(a: Point, b: Point) {
   const rad = Math.PI / 180;
@@ -46,6 +57,7 @@ export class TrackingService {
     private readonly bookings: BookingQueryService,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly realtime: RealtimeService,
+    private readonly transitions: BookingTransitionService,
   ) {}
 
   private async load(
@@ -137,7 +149,7 @@ export class TrackingService {
           'Chỉ có thể gửi vị trí khi đang đến hoặc đang làm việc',
         );
       const { bookingId, customerId, status, version } = booking;
-      const response = technicianJobActionResponseSchema.parse({ bookingId, status, version });
+      let response = technicianJobActionResponseSchema.parse({ bookingId, status, version });
       const now = Date.now();
       const recordedAt = Date.parse(location.recordedAt);
       if (!Number.isFinite(recordedAt) || recordedAt > now || recordedAt < now - FRESH_MS)
@@ -173,21 +185,43 @@ export class TrackingService {
             receivedAt: new Date(now),
           },
         });
+      const meters = distance(location, booking);
+      if (
+        status === 'EN_ROUTE' &&
+        prev &&
+        reliable(prev.last, now) &&
+        reliable(last, now) &&
+        meters <= ARRIVAL_RADIUS_M
+      ) {
+        const updated = await this.transitions.transition(
+          bookingId,
+          'ARRIVED',
+          { kind: 'SYSTEM' },
+          { expectedVersion: version },
+          tx,
+        );
+        response = technicianJobActionResponseSchema.parse({
+          bookingId,
+          status: updated.status,
+          version: updated.version,
+        });
+      }
       const state: State = {
         last,
         trusted: flagged ? (base ?? null) : last,
         sampledAt: sample ? now : prev.sampledAt,
       };
       await this.redis.set(key(bookingId, technicianId), JSON.stringify(state), 'PX', FRESH_MS);
-      const event: TechnicianLocationEvent | null = flagged
-        ? null
-        : {
-            bookingId,
-            lat,
-            lng,
-            etaSeconds: Math.ceil(distance(location, booking) / ETA_MPS),
-            at: new Date(recordedAt).toISOString(),
-          };
+      const event: TechnicianLocationEvent | null =
+        flagged || response.status === 'ARRIVED'
+          ? null
+          : {
+              bookingId,
+              lat,
+              lng,
+              etaSeconds: Math.ceil(meters / ETA_MPS),
+              at: new Date(recordedAt).toISOString(),
+            };
       return { response, event, customerId };
     });
     if (event) this.realtime.emitToUser(customerId, ServerEvent.TECHNICIAN_LOCATION, event);

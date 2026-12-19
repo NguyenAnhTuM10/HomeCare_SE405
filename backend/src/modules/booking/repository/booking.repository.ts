@@ -12,6 +12,7 @@ import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES, type ActorKind } from '../domain
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 
 const detailRelations = {
+  review: { select: { stars: true, comment: true } },
   addOns: { orderBy: { addOnId: 'asc' } },
 } as const satisfies Prisma.BookingInclude;
 export type BookingDetailRow = Prisma.BookingGetPayload<{ include: typeof detailRelations }>;
@@ -281,6 +282,13 @@ export class BookingRepository {
   }
 
   // HC-57, luồng nghiệp vụ mục 3: subtotal là G đã chốt, chưa trừ voucher hoặc cộng phí sàn.
+  findIncomeBookings(ids: string[], tx: DbClient) {
+    return tx.booking.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, code: true, subtotal: true },
+    });
+  }
+
   findEarningContext(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).booking.findUnique({
       where: { id },
@@ -306,6 +314,32 @@ export class BookingRepository {
   // Đọc gọn các field module khác cần để chuẩn bị chuyển trạng thái (HC-35), không trả cả dòng booking
   // (địa chỉ, giá… không phải việc của họ). `service.domain` đọc qua quan hệ Prisma tới bảng services của
   // catalog: cả booking và catalog đều thuộc gói 1. TODO: đổi sang CatalogService khi #37 đã merge.
+  // HC-50: KTV chỉ được xem thiết bị của khách khi đang có job với khách đó.
+  async hasActiveJobWithCustomer(technicianId: string, customerId: string): Promise<boolean> {
+    const count = await this.prisma.booking.count({
+      where: {
+        technicianId,
+        customerId,
+        status: { in: ['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'WORK_DONE'] },
+      },
+    });
+    return count > 0;
+  }
+
+  // HC-50: gắn thiết bị vào lịch đang làm của đúng KTV được gán.
+  async linkDeviceForTechnician(
+    bookingId: string,
+    technicianId: string,
+    deviceId: string,
+    tx: DbClient,
+  ): Promise<boolean> {
+    const result = await tx.booking.updateMany({
+      where: { id: bookingId, technicianId },
+      data: { deviceId },
+    });
+    return result.count === 1;
+  }
+
   findWorkflowContext(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).booking.findUnique({
       where: { id },
@@ -334,6 +368,27 @@ export class BookingRepository {
         status: true,
         statusHistory: {
           where: { to: { in: ['COMPLETED', 'CANCELLED'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true },
+        },
+      },
+    });
+  }
+
+  // HC-63 (gói 3): support cần biết lịch của ai, nhóm dịch vụ nào và lúc nào chuyển sang COMPLETED để xét cửa sổ khiếu nại
+  // (24 giờ, hoặc 7 ngày bảo hành sửa chữa). Mốc lấy từ lịch sử chuyển trạng thái, lần COMPLETED gần nhất.
+  findDisputeContext(id: string, tx?: DbClient) {
+    return (tx ?? this.prisma).booking.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        customerId: true,
+        technicianId: true,
+        status: true,
+        service: { select: { domain: true } },
+        statusHistory: {
+          where: { to: 'COMPLETED' },
           orderBy: { createdAt: 'desc' },
           take: 1,
           select: { createdAt: true },

@@ -22,3 +22,14 @@ Một transaction ghi offer PENDING, audit và outbox `dispatch.offer_created`. 
 - Khóa booking trước khi xử lý. Từ chối và hết hạn ghi offer, audit, outbox rồi xếp hạng lại trong cùng transaction. Bỏ qua người đã từ chối/hết hạn trong phiên bản này và người từng trả việc này. Không đổi trạng thái booking khi chỉ đổi offer.
 - Worker nghe outbox, dùng BullMQ HC-86 với ID theo offer hoặc booking/version. Trả việc ASSIGNED → PENDING_DISPATCH có lý do, được tính vào lịch sử bỏ việc và kích hoạt điều phối ưu tiên 1.
 - Hết ứng viên phát dispatch.manual_required cho HC-60. Hạn nhận tối đa 10 phút (khẩn 90 giây), không vượt quá giờ hẹn trừ một giờ. Tại mốc này, nếu vẫn chờ và đúng phiên bản, SYSTEM hủy NO_TECHNICIAN qua BookingTransitionService, miễn phí, hoàn lượt voucher, báo khách qua booking.status_changed. Job cũ không được thay đổi lịch mới.
+
+## HC-60 · Điều phối tay
+
+Chỉ ADMIN truy cập /admin/dispatch. GET /admin/dispatch trả các đơn PENDING_DISPATCH chưa gán theo giờ hẹn. Bộ lọc chưa có KTV nhận gồm đơn không còn offer PENDING, kể cả khi HC-56 đã hết ứng viên. GET /admin/dispatch/:id/candidates trả tên và điểm theo HC-51. Admin có thể mời lại người từng từ chối nếu vẫn đủ điều kiện.
+
+PUT /admin/dispatch/:id nhận version, offerId (null nếu không có), technicianId và mode. Khóa hồ sơ KTV trước booking, kiểm tra lại điều kiện và hạn HC-56. Nếu phiên bản hoặc lời mời đã đổi thì trả 409. Sai vai trò trả 403.
+
+- offer thu hồi lời mời cũ, phát dispatch.offer_created và giữ nguyên trạng thái đến khi KTV nhận.
+- force yêu cầu reason từ 1 đến 500 ký tự sau khi bỏ khoảng trắng hai đầu. Thu hồi offer và chuyển ASSIGNED qua BookingTransitionService, ghi lý do trong lịch sử và audit cùng transaction với outbox. Không tính ép gán là KTV tự nhận offer.
+
+Ảnh dữ liệu mẫu gồm [màn điều phối](assets/hc60/dispatch.png) và [màn admin tham chiếu](assets/hc60/users.png).

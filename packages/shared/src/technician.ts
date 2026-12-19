@@ -116,6 +116,26 @@ export const technicianJobTransitionSchema = z
 /** Only state-machine transitions that are initiated by the technician API. */
 export type TechnicianJobTransition = z.infer<typeof technicianJobTransitionSchema>;
 
+export const maxArrivalAccuracyMeters = 100;
+
+// Offline progress never carries client clocks, offer decisions or billing actions.
+export const jobProgressSchema = z
+  .object({
+    expectedScheduledStart: z.iso.datetime(),
+    to: z.enum(['EN_ROUTE', 'ARRIVED', 'IN_PROGRESS']),
+  })
+  .strict();
+export type JobProgress = z.infer<typeof jobProgressSchema>;
+
+export const pendingProgressSchema = z
+  .object({
+    bookingId: z.uuid(),
+    key: z.uuid(),
+    body: jobProgressSchema,
+  })
+  .strict();
+export type PendingProgress = z.infer<typeof pendingProgressSchema>;
+
 /** Foreground or background GPS fix during travel or work. */
 export const technicianJobLocationSchema = z
   .object({

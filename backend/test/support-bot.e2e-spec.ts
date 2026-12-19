@@ -23,12 +23,19 @@ import { PrismaService } from '../src/common/prisma/prisma.service';
 import { getQueueToken, jobIdOf } from '../src/infra/queue';
 import { AI_PROVIDER } from '../src/modules/assistant/client/ai-provider.port';
 import {
+  EMBEDDING_DIMENSIONS,
+  EMBEDDING_PROVIDER,
+  type EmbeddingProvider,
+} from '../src/modules/assistant/client/embedding-provider.port';
+import { chunkPolicyDocument } from '../src/modules/assistant/domain/policy-document';
+import {
   ScriptedAiProvider,
   scriptedCall,
   scriptedText,
 } from '../src/modules/assistant/client/scripted-ai.provider';
 import { SUPPORT_BOT_REPLY } from '../src/modules/assistant/processor/support-bot-reply.job';
 import { SupportBotReplyProcessor } from '../src/modules/assistant/processor/support-bot-reply.processor';
+import { PolicyRepository } from '../src/modules/assistant/repository/policy.repository';
 import { TokenService } from '../src/modules/identity';
 import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
 import { SupportBotSwitch } from '../src/modules/support';
@@ -37,6 +44,24 @@ import { WorkerModule } from '../src/worker.module';
 const API = '/api/v1';
 const HOUR_MS = 60 * 60 * 1000;
 const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+/**
+ * A stand-in for the embedding model: one dimension per topic word, so "hủy" questions land on "hủy" passages.
+ * The last dimension is never zero, so no vector is all zeros (cosine distance needs a length).
+ */
+const TOPICS = ['hủy', 'bảo hành'];
+const topicVector = (text: string) => {
+  const vector = Array<number>(EMBEDDING_DIMENSIONS).fill(0);
+  TOPICS.forEach((topic, i) => {
+    if (text.toLowerCase().includes(topic)) vector[i] = 1;
+  });
+  vector[EMBEDDING_DIMENSIONS - 1] = 0.01;
+  return vector;
+};
+const embeddings: EmbeddingProvider = {
+  embedDocuments: (documents) => Promise.resolve(documents.map((doc) => topicVector(doc.text))),
+  embedQuery: (text) => Promise.resolve(topicVector(text)),
+};
 
 interface Customer {
   id: string;
@@ -65,6 +90,8 @@ describe('Support bot (e2e)', () => {
     worker = await Test.createTestingModule({ imports: [WorkerModule] })
       .overrideProvider(AI_PROVIDER)
       .useValue(provider)
+      .overrideProvider(EMBEDDING_PROVIDER)
+      .useValue(embeddings)
       .compile();
     worker.useLogger(false);
     await worker.init();
@@ -227,6 +254,44 @@ describe('Support bot (e2e)', () => {
         },
       }),
     ).toBe(2);
+  });
+
+  it('answers a policy question from the indexed docs with the source, in pgvector order', async () => {
+    const doc = chunkPolicyDocument(
+      'huy-va-doi-lich.md',
+      '# Hủy và đổi lịch hẹn\n\n## Phí hủy\nHủy trước giờ hẹn ít nhất 2 giờ thì miễn phí.\n\n## Bảo hành\nBảo hành 7 ngày.',
+    );
+    await worker.get(PolicyRepository).replaceAll(
+      await Promise.all(
+        doc.map(async (chunk) => ({
+          ...chunk,
+          embedding: (
+            await embeddings.embedDocuments([{ title: chunk.title, text: chunk.content }])
+          )[0],
+        })),
+      ),
+    );
+    const owner = await customer();
+    const ticket = await open(owner, 'Hủy lịch có mất phí không?');
+    const question = await firstMessage(owner, ticket.id);
+
+    provider.enqueue(
+      scriptedCall('search_policies', { query: 'phí hủy lịch' }, 'hit'),
+      scriptedCall('search_policies', { query: 'giá vàng hôm nay' }, 'miss'),
+      scriptedText('Hủy trước 2 giờ thì miễn phí. Nguồn: Hủy và đổi lịch hẹn, mục "Phí hủy"'),
+    );
+    await runJobFor(question.id);
+
+    const [hit, miss] = provider.requests
+      .slice(1)
+      .map((req) => JSON.stringify(req.contents.at(-1)));
+    expect(hit).toContain('Hủy và đổi lịch hẹn, mục \\"Phí hủy\\"');
+    expect(hit).not.toContain('Bảo hành 7 ngày');
+    expect(miss).toContain('"passages":[]');
+    expect((await messagesOf(owner, ticket.id)).at(-1)?.body).toContain(
+      'Nguồn: Hủy và đổi lịch hẹn',
+    );
+    expect((await ticketOf(owner, ticket.id)).status).toBe('BOT');
   });
 
   it('queues one job per message and answers it once, however often the event or the job runs', async () => {

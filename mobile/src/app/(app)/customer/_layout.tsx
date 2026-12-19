@@ -76,6 +76,9 @@ export default function CustomerLayout() {
       */}
       {/* HC-94: chat của một booking, mở từ màn chi tiết. */}
       <Tabs.Screen name="chat/[bookingId]" options={fullScreenRoute} />
+      <Tabs.Screen name="support-chat" options={fullScreenRoute} />
+      <Tabs.Screen name="new-dispute" options={fullScreenRoute} />
+      <Tabs.Screen name="disputes" options={fullScreenRoute} />
       {/* HC-58: đặt lịch bằng chat với trợ lý, mở từ màn Đặt lịch. */}
       <Tabs.Screen name="assistant" options={fullScreenRoute} />
       {/* HC-93: màn Thông báo (Chuông), mở từ nút chuông ở Tổng quan hoặc khi bấm push. */}

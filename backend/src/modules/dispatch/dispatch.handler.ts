@@ -1,3 +1,5 @@
+import type { AdminDispatch } from '@homecare/shared';
+import { BookingTransitionService } from '../booking';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
@@ -11,11 +13,16 @@ import { AuditService } from '../../common/audit/audit.service';
 import { AppException } from '../../common/http/app.exception';
 import { OutboxService } from '../../common/outbox/outbox.service';
 import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
-import { dispatchDropHistory, dispatchHistory, lockDispatchBooking } from '../booking';
+import {
+  dispatchQueue,
+  dispatchDropHistory,
+  dispatchHistory,
+  lockDispatchBooking,
+} from '../booking';
 import { dispatchDomain } from '../catalog';
 import { dispatchBlocks } from '../payments';
 import { rank, type Candidate } from '../recommendation';
-import { dispatchCandidates } from '../technician';
+import { lockDispatchProfile, dispatchCandidates } from '../technician';
 
 import { cutoffAt, expiresAt } from './policy';
 const OFFER = 'dispatch.offer_created';
@@ -35,6 +42,7 @@ export class DispatchHandler {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly transitions: BookingTransitionService,
   ) {}
 
   @OnEvent('booking.created', { suppressErrors: false })
@@ -142,6 +150,66 @@ export class DispatchHandler {
     });
   }
 
+  queue() {
+    return dispatchQueue(this.prisma);
+  }
+  candidates(id: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const booking = await lockDispatchBooking(tx, id);
+      if (!booking) throw AppException.conflict('BOOKING_VERSION_CONFLICT', 'Đơn đã thay đổi');
+      return choose(tx, booking, new Set());
+    });
+  }
+  assign(bookingId: string, actorId: string, input: AdminDispatch) {
+    return this.prisma.$transaction(async (tx) => {
+      // Same lock order as technician acceptance, including concurrent suspension.
+      await lockDispatchProfile(tx, input.technicianId);
+      const booking = await lockDispatchBooking(tx, bookingId, input.version);
+      const pending = await tx.dispatchOffer.findMany({ where: { bookingId, status: 'PENDING' } });
+      if (!booking || pending.length > 1 || (pending[0]?.id ?? null) !== input.offerId)
+        throw AppException.conflict('BOOKING_VERSION_CONFLICT', 'Đơn hoặc lời mời đã thay đổi');
+      const winner = (await choose(tx, booking, new Set())).find(
+        (c) => c.id === input.technicianId,
+      );
+      const now = new Date();
+      if (!winner || cutoffAt(booking.scheduledStart) <= now.getTime())
+        throw AppException.conflict(
+          'BOOKING_GUARD_FAILED',
+          'Đã hết hạn hoặc kỹ thuật viên không còn phù hợp',
+        );
+      if (pending[0]) {
+        if (
+          input.mode === 'offer' &&
+          pending[0].technicianId === winner.id &&
+          pending[0].expiresAt > now
+        )
+          throw AppException.conflict(
+            'BOOKING_GUARD_FAILED',
+            'Đã gửi lời mời cho kỹ thuật viên này',
+          );
+        await tx.dispatchOffer.update({
+          where: { id: pending[0].id },
+          data: { status: 'EXPIRED', respondedAt: now },
+        });
+      }
+      if (input.mode === 'force') {
+        await this.transitions.transition(
+          bookingId,
+          'ASSIGNED',
+          { kind: 'ADMIN', id: actorId },
+          {
+            expectedVersion: input.version,
+            technicianId: winner.id,
+            dispatchSuspended: false,
+            reason: input.reason,
+          },
+          tx,
+        );
+        return;
+      }
+      await this.publish(tx, bookingId, booking, winner, actorId, input.offerId);
+    });
+  }
   private async issue(
     tx: DbClient,
     bookingId: string,
@@ -164,8 +232,19 @@ export class DispatchHandler {
     const drops = await dispatchDropHistory(tx, bookingId);
     for (const drop of drops) if (drop.actorId) excluded.add(drop.actorId);
     if (droppedBy) excluded.add(droppedBy);
-    const decision = dispatchDecisionSchema.parse({ bookingId, version });
-    const winner = await choose(tx, booking, excluded);
+
+    const [winner] = await choose(tx, booking, excluded);
+    await this.publish(tx, bookingId, booking, winner);
+  }
+  private async publish(
+    tx: DbClient,
+    bookingId: string,
+    booking: NonNullable<Awaited<ReturnType<typeof lockDispatchBooking>>>,
+    winner?: { id: string; score: number },
+    actorId?: string,
+    replacedOfferId?: string | null,
+  ) {
+    const decision = dispatchDecisionSchema.parse({ bookingId, version: booking.version });
     let payload: typeof decision | ReturnType<typeof dispatchOfferCreatedSchema.parse> = decision;
     if (winner) {
       const offer = await tx.dispatchOffer.create({
@@ -192,7 +271,12 @@ export class DispatchHandler {
         action,
         entityType: 'booking',
         entityId: bookingId,
-        metadata: { ...payload, score: winner?.score ?? null },
+        ...(actorId ? { actorId, actorRole: 'ADMIN' as const } : {}),
+        metadata: {
+          ...payload,
+          ...(actorId ? { replacedOfferId: replacedOfferId ?? null } : {}),
+          score: winner?.score ?? null,
+        },
       },
       tx,
     );
@@ -211,7 +295,7 @@ async function choose(
   excluded: Set<string>,
 ) {
   const address = bookingAddressFieldsSchema.safeParse(booking.addressSnapshot);
-  if (!address.success || cutoffAt(booking.scheduledStart) <= Date.now()) return;
+  if (!address.success || cutoffAt(booking.scheduledStart) <= Date.now()) return [];
   const { ward, district, city } = address.data;
   const domain = await dispatchDomain(tx, booking.serviceId);
   const profiles = await dispatchCandidates(
@@ -219,7 +303,7 @@ async function choose(
     domain,
     [ward, district, city].filter(Boolean).join(', '),
   );
-  if (!profiles.length) return;
+  if (!profiles.length) return [];
   const ids = profiles.map((p) => p.userId);
   const blocked = await dispatchBlocks(tx, ids);
   const { jobs, drops, preferred } = await dispatchHistory(
@@ -265,5 +349,9 @@ async function choose(
     const c = row.actorId && candidates.get(row.actorId);
     if (c) c.drops = row._count;
   }
-  return rank([...candidates.values()], booking, preferred)[0];
+  const names = new Map(profiles.map((p) => [p.userId, p.name]));
+  return rank([...candidates.values()], booking, preferred).map((c) => ({
+    ...c,
+    name: names.get(c.id),
+  }));
 }

@@ -99,6 +99,7 @@ describe('booking transition matrix', () => {
       {},
       'BOOKING_GUARD_FAILED',
     ],
+    ['PENDING_DISPATCH', 'ASSIGNED', 'ADMIN', {}, { reason: ' ' }, 'BOOKING_REASON_REQUIRED'],
     ['ASSIGNED', 'PENDING_DISPATCH', 'TECHNICIAN', {}, { reason: ' ' }, 'BOOKING_REASON_REQUIRED'],
     [
       'ASSIGNED',

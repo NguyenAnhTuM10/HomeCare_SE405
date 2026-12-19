@@ -75,3 +75,21 @@ export function dispatchDropHistory(tx: DbClient, bookingId: string) {
     select: { actorId: true },
   });
 }
+
+export function dispatchQueue(tx: DbClient) {
+  return tx.booking.findMany({
+    where: { status: 'PENDING_DISPATCH', technicianId: null },
+    orderBy: [{ scheduledStart: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      code: true,
+      version: true,
+      scheduledStart: true,
+      service: { select: { title: true } },
+      offers: {
+        where: { status: 'PENDING' },
+        select: { id: true, technician: { select: { user: { select: { fullName: true } } } } },
+      },
+    },
+  });
+}

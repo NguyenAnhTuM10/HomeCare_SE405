@@ -1,6 +1,6 @@
 import type Redis from 'ioredis';
 import type { PrismaService } from '../../common/prisma/prisma.service';
-import type { BookingQueryService } from '../booking';
+import type { BookingQueryService, BookingTransitionService } from '../booking';
 import type { RealtimeService } from '../realtime';
 import { TrackingService } from './tracking.service';
 
@@ -26,6 +26,7 @@ function setup() {
     }),
   };
   const emitToUser = jest.fn();
+  const transition = jest.fn().mockResolvedValue({ status: 'ARRIVED', version: 2 });
   const service = new TrackingService(
     prisma as unknown as PrismaService,
     {
@@ -34,18 +35,58 @@ function setup() {
     } as unknown as BookingQueryService,
     redis as unknown as Redis,
     { emitToUser } as unknown as RealtimeService,
+    { transition } as unknown as BookingTransitionService,
   );
-  const send = (lat: number, mocked = false, tech = 'tech') =>
+  const send = (lat: number, mocked = false, tech = 'tech', accuracy: number | null = 10) =>
     service.record(tech, booking.bookingId, {
       lat,
       lng: 0,
-      accuracy: 10,
+      accuracy,
       mocked,
       recordedAt: new Date().toISOString(),
     });
-  return { service, booking, send, locationPing, emitToUser, redis };
+  return { transition, tx, service, booking, send, locationPing, emitToUser, redis };
 }
 describe('tracking', () => {
+  it('arrives on entry between samples via the locked transaction', async () => {
+    const { send, transition, booking, tx, emitToUser, locationPing } = setup();
+    await send(0.001);
+    expect(transition).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(5000);
+    await expect(send(0.00089)).resolves.toMatchObject({ status: 'ARRIVED', version: 2 });
+    expect(transition).toHaveBeenCalledWith(
+      booking.bookingId,
+      'ARRIVED',
+      { kind: 'SYSTEM' },
+      { expectedVersion: 1 },
+      tx,
+    );
+    booking.status = 'IN_PROGRESS';
+    await expect(send(0.00089)).resolves.toMatchObject({ status: 'IN_PROGRESS' });
+    expect(transition).toHaveBeenCalledTimes(1);
+    expect(locationPing.create).toHaveBeenCalledTimes(1);
+    expect(emitToUser).toHaveBeenCalledTimes(1);
+  });
+  it.each([null, 101])('ignores unreliable fixes with accuracy %s', async (accuracy) => {
+    const { send, transition } = setup();
+    await send(0);
+    jest.advanceTimersByTime(5000);
+    await send(0, false, 'tech', accuracy);
+    jest.advanceTimersByTime(5000);
+    await send(0);
+    jest.advanceTimersByTime(5000);
+    await send(0, true);
+    expect(transition).not.toHaveBeenCalled();
+  });
+  it('requires fresh evidence and stays outside at 101 m', async () => {
+    const { send, transition } = setup();
+    await send(0);
+    jest.advanceTimersByTime(5000);
+    await send(0.00091);
+    jest.advanceTimersByTime(120001);
+    await send(0);
+    expect(transition).not.toHaveBeenCalled();
+  });
   it.each(['ARRIVED', 'WORK_DONE', 'CANCELLED'])('rejects GPS during %s', async (status) => {
     const { booking, send, redis } = setup();
     booking.status = status;

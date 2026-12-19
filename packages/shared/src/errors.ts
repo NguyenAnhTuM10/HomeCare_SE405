@@ -48,6 +48,8 @@ export const ErrorCode = {
   // HC-23: trạng thái nhắc việc không hợp lệ (DONE là trạng thái cuối) hoặc thiếu mã lịch hẹn.
   PROFILE_REMINDER_STATUS_INVALID: 'PROFILE_REMINDER_STATUS_INVALID',
   PROFILE_REMINDER_BOOKING_REQUIRED: 'PROFILE_REMINDER_BOOKING_REQUIRED',
+  // HC-50: KTV chỉ đăng ký/sửa thiết bị khi lịch đang ARRIVED hoặc IN_PROGRESS.
+  DEVICE_BOOKING_STATE_INVALID: 'DEVICE_BOOKING_STATE_INVALID',
   // HC-53: trợ lý AI chưa có khóa (503), hoặc model lỗi, quá tải, hết quota (503); app báo "trợ lý đang bận".
   ASSISTANT_NOT_CONFIGURED: 'ASSISTANT_NOT_CONFIGURED',
   ASSISTANT_UNAVAILABLE: 'ASSISTANT_UNAVAILABLE',
@@ -60,6 +62,15 @@ export const ErrorCode = {
   // HC-57: app xử lý riêng trường hợp chưa có thu nhập và trường hợp bị giữ vì khiếu nại.
   EARNING_NOT_READY: 'EARNING_NOT_READY',
   EARNING_HELD: 'EARNING_HELD',
+  // HC-63: khiếu nại ngoài cửa sổ 24 giờ (hoặc 7 ngày bảo hành sửa chữa), lịch chưa hoàn tất,
+  // đã có khiếu nại đang mở, ảnh bằng chứng không hợp lệ hoặc chưa tải lên.
+  DISPUTE_WINDOW_CLOSED: 'DISPUTE_WINDOW_CLOSED',
+  DISPUTE_NOT_ALLOWED: 'DISPUTE_NOT_ALLOWED',
+  DISPUTE_ALREADY_OPEN: 'DISPUTE_ALREADY_OPEN',
+  DISPUTE_PHOTO_MISSING: 'DISPUTE_PHOTO_MISSING',
+  DISPUTE_INVALID_TRANSITION: 'DISPUTE_INVALID_TRANSITION',
+  // HC-63: khoản hoàn tiền của khiếu nại đã được giữ chỗ, không đổi quyết định được nữa.
+  DISPUTE_REFUND_IN_PROGRESS: 'DISPUTE_REFUND_IN_PROGRESS',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

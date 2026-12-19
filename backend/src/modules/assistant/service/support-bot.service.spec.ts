@@ -4,8 +4,11 @@ import { AppException } from '../../../common/http/app.exception';
 import type { BookingQueryService } from '../../booking';
 import type { SupportTicketService } from '../../support';
 import { ScriptedAiProvider, scriptedCall, scriptedText } from '../client/scripted-ai.provider';
+import type { EmbeddingProvider } from '../client/embedding-provider.port';
+import type { PolicyMatch, PolicyRepository } from '../repository/policy.repository';
 import { GetMyBookingsTool } from '../tools/get-my-bookings.tool';
 import { HandoffToStaffTool } from '../tools/handoff-to-staff.tool';
+import { SearchPoliciesTool } from '../tools/search-policies.tool';
 import { SupportToolRegistry } from '../tools/support-tool.registry';
 import { AgentRunner } from './agent.runner';
 import type { AssistantLimiter } from './assistant-limiter.service';
@@ -44,6 +47,7 @@ describe('SupportBotService', () => {
     handoffToStaff: jest.Mock;
   };
   let bookings: { listOwned: jest.Mock };
+  let policies: { nearest: jest.Mock };
   let limiter: { takeMessage: jest.Mock; refundMessage: jest.Mock; takeProviderCall: jest.Mock };
   let audit: { record: jest.Mock };
   let bot: SupportBotService;
@@ -71,6 +75,11 @@ describe('SupportBotService', () => {
       }),
     };
     bookings = { listOwned: jest.fn().mockResolvedValue({ items: [] }) };
+    policies = { nearest: jest.fn().mockResolvedValue([]) };
+    const embeddings: EmbeddingProvider = {
+      embedDocuments: jest.fn(),
+      embedQuery: jest.fn().mockResolvedValue([0.1, 0.2]),
+    };
     limiter = {
       takeMessage: jest.fn().mockResolvedValue({ key: 'slot' }),
       refundMessage: jest.fn().mockResolvedValue(undefined),
@@ -84,6 +93,7 @@ describe('SupportBotService', () => {
     );
     const tools = new SupportToolRegistry(
       new GetMyBookingsTool(bookings as unknown as BookingQueryService),
+      new SearchPoliciesTool(embeddings, policies as unknown as PolicyRepository),
       new HandoffToStaffTool(),
     );
     bot = new SupportBotService(
@@ -107,6 +117,7 @@ describe('SupportBotService', () => {
       expect(request.system).toContain('trợ lý hỗ trợ khách hàng của HomeCare');
       expect(request.tools.map((tool) => tool.name)).toEqual([
         'get_my_bookings',
+        'search_policies',
         'handoff_to_staff',
       ]);
       expect(request.contents).toEqual([
@@ -155,6 +166,48 @@ describe('SupportBotService', () => {
       await bot.answer(TICKET, question.id);
 
       expect(provider.requests[0].system).toContain('0193d7a4-0000-7000-8000-0000000000bb');
+    });
+  });
+
+  describe('policy questions (RAG)', () => {
+    const cancellation: PolicyMatch = {
+      source: 'huy-va-doi-lich.md',
+      title: 'Hủy và đổi lịch hẹn',
+      section: 'Phí hủy',
+      content: 'Hủy khi còn ít nhất 2 giờ trước giờ hẹn thì miễn phí.',
+      score: 0.82,
+    };
+
+    it('answers a policy question from the passages found, with their source, and keeps the ticket', async () => {
+      const question = context([message('CUSTOMER', 'Hủy lịch có mất phí không?')]);
+      policies.nearest.mockResolvedValue([cancellation]);
+      provider.enqueue(
+        scriptedCall('search_policies', { query: 'phí hủy lịch' }),
+        scriptedText(
+          'Hủy trước giờ hẹn ít nhất 2 giờ thì miễn phí. Nguồn: Hủy và đổi lịch hẹn, mục "Phí hủy"',
+        ),
+      );
+
+      await bot.answer(TICKET, question.id);
+
+      expect(JSON.stringify(provider.requests[1].contents.at(-1))).toContain(
+        'Hủy và đổi lịch hẹn, mục \\"Phí hủy\\"',
+      );
+      expect(calls).toEqual(['post']);
+    });
+
+    it('hands a refund question to staff (MONEY) after answering what the policy says', async () => {
+      const question = context([message('CUSTOMER', 'Tôi muốn được hoàn tiền đơn hôm qua')]);
+      policies.nearest.mockResolvedValue([{ ...cancellation, section: 'Hoàn tiền' }]);
+      provider.enqueue(
+        scriptedCall('search_policies', { query: 'hoàn tiền' }),
+        scriptedCall('handoff_to_staff', { reason: 'MONEY' }),
+        scriptedText('Mình đã chuyển yêu cầu hoàn tiền cho nhân viên.'),
+      );
+
+      await bot.answer(TICKET, question.id);
+
+      expect(calls).toEqual(['post', 'handoff:MONEY']);
     });
   });
 
