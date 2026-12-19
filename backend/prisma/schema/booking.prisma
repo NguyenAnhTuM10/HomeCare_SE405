@@ -95,6 +95,7 @@ model Booking {
   statusHistory BookingStatusHistory[]
   payments      Payment[]
   offers        DispatchOffer[]
+  review        BookingReview?
   report        JobReport?
 
   @@index([customerId, createdAt(sort: Desc)])
@@ -178,4 +179,18 @@ model RepairQuote {
  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
  @@index([bookingId,createdAt])
  @@map("repair_quotes")
+}
+
+model BookingReview {
+  bookingId    String   @id @map("booking_id") @db.Uuid
+  technicianId String   @map("technician_id") @db.Uuid
+  stars        Int
+  comment      String?  @db.VarChar(500)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking    Booking           @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  technician TechnicianProfile @relation(fields: [technicianId], references: [userId], onDelete: Restrict)
+
+  @@index([technicianId])
+  @@map("booking_reviews")
 }

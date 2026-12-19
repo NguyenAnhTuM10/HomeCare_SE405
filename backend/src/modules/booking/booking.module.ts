@@ -14,6 +14,7 @@ import { OWNED_DEVICE_PORT } from './client/owned-device.port';
 import { ProfileDeviceAdapter } from './client/profile-device.adapter';
 import { AdminManualArrivalController } from './controller/admin-manual-arrival.controller';
 import { BookingController } from './controller/booking.controller';
+import { BookingReviewService } from './service/booking-review.service';
 import { RepairQuoteService } from './service/repair-quote.service';
 import { BookingCommandService } from './service/booking-command.service';
 import { BookingQueryService } from './service/booking-query.service';
@@ -31,6 +32,7 @@ import { BookingRepository } from './repository/booking.repository';
   ],
   controllers: [BookingController, AdminManualArrivalController],
   providers: [
+    BookingReviewService,
     RepairQuoteService,
     BookingRepository,
     BookingTransitionService,

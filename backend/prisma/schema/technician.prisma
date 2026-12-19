@@ -15,6 +15,7 @@ model TechnicianProfile {
   updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user            User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviews         BookingReview[]
   bookings        Booking[]
   offers          DispatchOffer[]
   reports         JobReport[]

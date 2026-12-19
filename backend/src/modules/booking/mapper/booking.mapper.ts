@@ -49,6 +49,9 @@ export function toBookingDetail(
   return {
     ...summary,
     technician,
+    review: row.review
+      ? { stars: row.review.stars, comment: row.review.comment ?? undefined }
+      : null,
     // Chi tiết thêm tọa độ đã lưu và phân rã giá G, F, D cùng giá add-on (luồng mục 3).
     addressSnapshot: { ...address, lat: row.lat, lng: row.lng },
     addOns: row.addOns.map(({ addOnId, price }) => ({ addOnId, price })),
