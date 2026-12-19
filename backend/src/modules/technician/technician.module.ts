@@ -1,6 +1,6 @@
 import { UserDirectoryModule } from '../identity';
 import { RealtimeModule } from '../realtime';
-import { TrackingService, LocationGateway } from '../tracking';
+import { TrackingController, TrackingService, LocationGateway } from '../tracking';
 import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
@@ -26,7 +26,12 @@ import { StorageModule } from '../../infra/storage';
     StorageModule,
     UserDirectoryModule,
   ],
-  controllers: [TechnicianController, TechniciansController, TechnicianAvailabilityController],
+  controllers: [
+    TrackingController,
+    TechnicianController,
+    TechniciansController,
+    TechnicianAvailabilityController,
+  ],
   providers: [
     TrackingService,
     LocationGateway,

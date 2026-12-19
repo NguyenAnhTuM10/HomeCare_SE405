@@ -124,8 +124,8 @@ export class RepairQuoteService {
       return this.record(tx, booking, quote, technicianId);
     });
   }
-  decide(id: string, customerId: string, quoteId: string, approved: boolean) {
-    return this.prisma.$transaction(async (tx) => {
+  async decide(id: string, customerId: string, quoteId: string, approved: boolean) {
+    const result = await this.prisma.$transaction(async (tx) => {
       await this.bookings.lockOwnedById(id, customerId, tx);
       const booking = await this.bookings.findOwnedById(id, customerId, tx);
       if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
@@ -141,6 +141,8 @@ export class RepairQuoteService {
       const quote = await tx.repairQuote.update({ where: { id: quoteId }, data: { approved } });
       return this.record(tx, booking, quote, customerId);
     });
+    this.bookings.decisions.emit(quoteId);
+    return result;
   }
   private async record(tx: DbClient, booking: Booking, quote: RepairQuote, actorId: string) {
     const pending = quote.approved === null;

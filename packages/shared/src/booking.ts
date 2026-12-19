@@ -6,6 +6,27 @@ import { z } from 'zod';
 import { BookingPaymentStatus, BookingStatus, CancelReasonCode, type ServiceDomain } from './enums';
 import { quoteRequestSchema } from './catalog';
 
+const trackingPoint = z
+  .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
+  .strict();
+export const customerTrackingSchema = z
+  .object({
+    code: z.string(),
+    status: z.enum(BookingStatus),
+    destination: trackingPoint,
+    location: trackingPoint
+      .extend({
+        validForMs: z.number().int().nonnegative(),
+        at: z.iso.datetime(),
+        etaSeconds: z.number().int().nonnegative(),
+      })
+      .strict()
+      .nullable(),
+    history: z.array(z.object({ status: z.enum(BookingStatus), at: z.iso.datetime() }).strict()),
+  })
+  .strict();
+export type CustomerTracking = z.infer<typeof customerTrackingSchema>;
+
 // [QUAN TRỌNG] Dùng lại các lựa chọn báo giá. Schema strict chặn giá, trạng thái, chủ sở hữu
 // và phương thức thanh toán gửi thêm (CLAUDE.md quy tắc 2, 4 và ADR-0009).
 export const createBookingRequestSchema = quoteRequestSchema
@@ -134,6 +155,13 @@ export const dispatchOfferCreatedSchema = dispatchDecisionSchema
     expiresAt: z.iso.datetime(),
   })
   .strict();
+
+export const declineOfferSchema = z.object({ offerExpiresAt: z.iso.datetime() }).strict();
+export const dispatchJobSchema = z.discriminatedUnion('kind', [
+  dispatchOfferCreatedSchema.extend({ kind: z.literal('expire') }).strict(),
+  dispatchDecisionSchema.extend({ kind: z.literal('cutoff') }).strict(),
+  dispatchDecisionSchema.extend({ kind: z.literal('redispatch'), droppedBy: z.uuid() }).strict(),
+]);
 
 export const bookingStatusChangedSchema = z
   .object({

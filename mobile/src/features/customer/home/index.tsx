@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
+import { NotificationBell } from '@/features/notifications/notification-bell';
 import { api, ApiError } from '@/lib/api-client';
 
 interface Coords {
@@ -229,9 +230,12 @@ export default function CustomerHomeScreen() {
         }
       >
         <View className="overflow-hidden rounded-3xl bg-slate-950 p-5 text-white">
-          <View className="flex-row items-center gap-2 self-start rounded-full bg-white/10 px-3 py-1">
-            <Sparkles size={16} color="#bae6fd" />
-            <Text className="text-sm font-semibold text-sky-100">Tổng quan HomeCare</Text>
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="flex-row items-center gap-2 rounded-full bg-white/10 px-3 py-1">
+              <Sparkles size={16} color="#bae6fd" />
+              <Text className="text-sm font-semibold text-sky-100">Tổng quan HomeCare</Text>
+            </View>
+            <NotificationBell />
           </View>
           <Text
             accessibilityRole="header"

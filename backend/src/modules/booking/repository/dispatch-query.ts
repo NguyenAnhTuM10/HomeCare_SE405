@@ -1,11 +1,12 @@
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES } from '../domain/booking.state';
 
-export async function lockDispatchBooking(tx: DbClient, id: string, version: number) {
+export async function lockDispatchBooking(tx: DbClient, id: string, version?: number) {
   await tx.$queryRaw`SELECT id FROM bookings WHERE id=${id}::uuid FOR UPDATE`;
   return tx.booking.findFirst({
     where: { id, version, status: 'PENDING_DISPATCH', technicianId: null },
     select: {
+      version: true,
       customerId: true,
       serviceId: true,
       preferredTechnicianId: true,
@@ -58,4 +59,11 @@ export async function dispatchHistory(
     _count: true,
   });
   return { preferred: familiar ? preferred : null, jobs, drops };
+}
+
+export function dispatchDropHistory(tx: DbClient, bookingId: string) {
+  return tx.bookingStatusHistory.findMany({
+    where: { bookingId, actorRole: 'TECHNICIAN', from: 'ASSIGNED', to: 'PENDING_DISPATCH' },
+    select: { actorId: true },
+  });
 }

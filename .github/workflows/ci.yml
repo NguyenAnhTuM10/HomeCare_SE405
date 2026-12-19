@@ -46,7 +46,8 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16-alpine
+        # HC-95: Postgres 16 with pgvector (migration 20261219100000_assistant_policy_chunks)
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: homecare
           POSTGRES_PASSWORD: homecare

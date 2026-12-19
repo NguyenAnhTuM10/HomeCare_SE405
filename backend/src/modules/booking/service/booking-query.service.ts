@@ -6,6 +6,7 @@
  * HC-36/HC-105: payments đọc tổng, chính chủ và KTV được gán qua khóa dòng booking; HC-57 đọc G để ghi sổ.
  * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết).
  */
+import { hasWaitedForNoShow } from '../domain/booking-change.policy';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   ErrorCode,
@@ -55,6 +56,34 @@ export interface BookingChatContext {
 
 @Injectable()
 export class BookingQueryService {
+  async onsite(id: string, repair: boolean, contactAt: Date | undefined, tx: DbClient) {
+    const arrival = contactAt ? await this.bookings.findLatestArrival(id, tx) : null;
+    const now = new Date();
+    const quote = repair ? await this.bookings.latestQuote(id, tx) : null;
+    return {
+      repair,
+      quote: quote ? { id: quote.id, amount: quote.amount, approved: quote.approved } : null,
+      canReportNoShow: !!(
+        arrival &&
+        contactAt &&
+        (arrival.actorRole !== 'TECHNICIAN' || arrival.manualArrivalApprovedAt) &&
+        hasWaitedForNoShow(arrival.createdAt, now) &&
+        contactAt >= arrival.createdAt &&
+        contactAt <= now
+      ),
+    };
+  }
+  waitForDecision(id: string) {
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.bookings.decisions.off(id, done);
+        resolve();
+      };
+      const timer = setTimeout(done, 8000);
+      this.bookings.decisions.once(id, done);
+    });
+  }
   async technicianOverview(technicianId: string) {
     // Vietnam local midnight, independent of the server timezone.
     const day = 86400000;
@@ -83,6 +112,11 @@ export class BookingQueryService {
     private readonly users: UserDirectoryService,
   ) {}
 
+  async getCustomerTracking(id: string, customerId: string) {
+    const row = await this.bookings.findTracking(id, customerId);
+    if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return row;
+  }
   // [QUAN TRỌNG] PAY-7: lấy tổng từ booking đã chốt. Với tx của lệnh tạo, khóa dòng
   // thuộc khách đến khi commit để hai request cùng booking không cùng mở giao dịch.
   async getPaymentContext(bookingId: string, customerId: string, tx?: DbClient) {
