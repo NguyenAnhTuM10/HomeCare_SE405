@@ -29,6 +29,7 @@ import { AppConfig } from '../src/common/config/app-config';
 import { CoreModule } from '../src/common/core.module';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { WorkerHost } from '../src/infra/queue';
+import { BookingModule } from '../src/modules/booking';
 import { DispatchHandler } from '../src/modules/dispatch';
 import { TokenService } from '../src/modules/identity';
 import { PaymentsWorkerModule } from '../src/modules/payments';
@@ -121,8 +122,9 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
     config = app.get(AppConfig);
 
     // Worker-lite: chỉ DispatchHandler + PaymentsWorkerModule, không bật BullMQ worker thật.
+    // BookingModule cấp BookingTransitionService cho DispatchHandler (HC-60), nối giống WorkerModule.
     worker = await Test.createTestingModule({
-      imports: [CoreModule, PaymentsWorkerModule],
+      imports: [CoreModule, BookingModule, PaymentsWorkerModule],
       providers: [DispatchHandler],
     })
       .overrideProvider(WorkerHost)
