@@ -130,7 +130,12 @@ async function storeSession(data: AuthResponse): Promise<void> {
   if (!data.refreshToken) return;
   if (persistRefreshToken) {
     memoryRefreshToken = null;
-    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, data.refreshToken).catch(() => undefined);
+    const token = data.refreshToken;
+    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token).catch(() => {
+      // Kho khóa không dùng được (Expo web, hoặc keystore của máy lỗi): giữ token trong bộ nhớ để
+      // phiên vẫn gia hạn được sau 15 phút, tới khi đóng app. Không ghi ra nơi khác (ADR-0004).
+      memoryRefreshToken = token;
+    });
   } else {
     // "Ghi nhớ đăng nhập" off: the session ends when the app process does.
     memoryRefreshToken = data.refreshToken;

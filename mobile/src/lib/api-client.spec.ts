@@ -94,6 +94,19 @@ describe('api-client session policy', () => {
     expect(SecureStore.setItemAsync).toHaveBeenCalledWith(REFRESH_TOKEN_KEY, 'refresh-token');
   });
 
+  it('vẫn gia hạn được phiên khi kho khóa không lưu được token', async () => {
+    jest.mocked(SecureStore.setItemAsync).mockRejectedValueOnce(new Error('unavailable'));
+    const fetchMock = jest.fn().mockResolvedValue(respond(200, authResponse('CUSTOMER')));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await signIn({ identifier: 'khang@example.com', password: 'Secret123' });
+    await expect(restoreSession()).resolves.toMatchObject({ role: 'CUSTOMER' });
+
+    // Kho khóa trống, nên token gửi đi phải là token vừa được cấp và giữ trong bộ nhớ.
+    const request = fetchMock.mock.calls[1]?.[1] as { body: string };
+    expect(JSON.parse(request.body)).toEqual({ refreshToken: 'refresh-token' });
+  });
+
   it('keeps the refresh token when the API is temporarily unavailable (503)', async () => {
     jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('customer-refresh');
     globalThis.fetch = jest
