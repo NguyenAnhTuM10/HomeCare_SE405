@@ -1,4 +1,8 @@
-import { technicianJobLocationSchema, technicianJobSchema } from '@homecare/shared';
+import {
+  technicianJobLocationSchema,
+  technicianJobSchema,
+  type TechnicianBookingStatus,
+} from '@homecare/shared';
 import * as Battery from 'expo-battery';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
@@ -10,6 +14,44 @@ let enabled = true; // A headless launch has no mounted auth provider.
 let lastSent = 0;
 let current: string | undefined;
 let pending = Promise.resolve();
+let session = 0;
+
+type TrackingSnapshot = Readonly<{
+  bookingId: string | null;
+  lastSent: Readonly<{
+    bookingId: string;
+    at: number;
+    accuracy: number | null;
+    mocked: boolean;
+  }> | null;
+  lastError: Readonly<{ bookingId: string; kind: 'network' | 'other' }> | null;
+}>;
+
+const emptySnapshot: TrackingSnapshot = { bookingId: null, lastSent: null, lastError: null };
+let snapshot = emptySnapshot;
+const listeners = new Set<() => void>();
+
+export function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function getSnapshot() {
+  return snapshot;
+}
+
+// Chỉ giữ trạng thái trong tiến trình hiện tại vì tác vụ Android có thể chạy riêng khỏi màn hình.
+function publish(next: TrackingSnapshot) {
+  snapshot = next;
+  for (const listener of listeners) listener();
+}
+
+function setCurrent(id: string | undefined) {
+  current = id;
+  if (snapshot.bookingId !== (id ?? null)) publish({ ...snapshot, bookingId: id ?? null });
+}
 
 export function intervalMs(speed: number | null, battery: number) {
   if (battery >= 0 && battery <= 0.2) return 60000;
@@ -18,7 +60,7 @@ export function intervalMs(speed: number | null, battery: number) {
 }
 
 async function stop() {
-  current = undefined;
+  setCurrent(undefined);
   lastSent = 0;
   if (await Location.hasStartedLocationUpdatesAsync(task))
     await Location.stopLocationUpdatesAsync(task);
@@ -34,12 +76,19 @@ function enqueue(work: () => Promise<void>) {
   return pending;
 }
 
-async function activeJob() {
-  for (const status of ['EN_ROUTE', 'IN_PROGRESS']) {
-    const [job] = technicianJobSchema
-      .array()
-      .parse(await api<unknown>(`/technician/jobs?status=${status}&limit=1`));
-    if (job?.status === status) return job.id;
+export async function firstTrackingJob(status: TechnicianBookingStatus, signal?: AbortSignal) {
+  const path = `/technician/jobs?status=${status}&limit=1`;
+  const [job] = technicianJobSchema
+    .array()
+    .parse(await (signal ? api(path, { signal }) : api(path)));
+  return job?.status === status ? job : undefined;
+}
+
+// Dùng cùng thứ tự cho GPS và tab Vị trí để hai nơi cùng chọn một lịch.
+export async function activeTrackingJob(signal?: AbortSignal) {
+  for (const status of ['EN_ROUTE', 'IN_PROGRESS'] as const) {
+    const job = await firstTrackingJob(status, signal);
+    if (job) return job;
   }
 }
 
@@ -49,22 +98,46 @@ async function deliver(fix: Location.LocationObject) {
   const level = await Battery.getBatteryLevelAsync().catch(() => -1);
   if (Date.now() - lastSent < intervalMs(speed, level)) return;
   // Recheck assignment before disclosing GPS, including after remote cancellation.
-  const id = await activeJob();
-  if (!id || !enabled) return stop();
-  if (current && id !== current) {
-    current = id;
-    return;
+  const attemptSession = session;
+  let id: string | undefined;
+  try {
+    id = (await activeTrackingJob())?.id;
+    if (!id || !enabled) return stop();
+    if (current && id !== current) {
+      setCurrent(id);
+      return;
+    }
+    setCurrent(id);
+    const body = technicianJobLocationSchema.parse({
+      lat: latitude,
+      lng: longitude,
+      accuracy: accuracy && accuracy > 0 ? accuracy : null,
+      recordedAt: new Date(fix.timestamp).toISOString(),
+      mocked: fix.mocked ?? false,
+    });
+    await api(`/technician/jobs/${id}/location`, { method: 'POST', body });
+    lastSent = Date.now();
+    // Phản hồi đến sau đăng xuất không được khôi phục trạng thái của phiên cũ.
+    if (enabled && session === attemptSession) {
+      publish({
+        ...snapshot,
+        lastSent: {
+          bookingId: id,
+          at: lastSent,
+          accuracy: body.accuracy,
+          mocked: body.mocked ?? false,
+        },
+        lastError: null,
+      });
+    }
+  } catch (error) {
+    const bookingId = id ?? current;
+    if (bookingId && enabled && session === attemptSession) {
+      const kind = error instanceof ApiError && error.status === 0 ? 'network' : 'other';
+      publish({ ...snapshot, lastError: { bookingId, kind } });
+    }
+    throw error;
   }
-  current = id;
-  const body = technicianJobLocationSchema.parse({
-    lat: latitude,
-    lng: longitude,
-    accuracy: accuracy && accuracy > 0 ? accuracy : null,
-    recordedAt: new Date(fix.timestamp).toISOString(),
-    mocked: fix.mocked ?? false,
-  });
-  await api(`/technician/jobs/${id}/location`, { method: 'POST', body });
-  lastSent = Date.now();
 }
 
 if (Platform.OS === 'android') {
@@ -76,6 +149,30 @@ if (Platform.OS === 'android') {
 }
 
 let asked = false;
+
+export async function readLocationDeviceStatus() {
+  const [servicesEnabled, foreground, background] = await Promise.all([
+    Location.hasServicesEnabledAsync(),
+    Location.getForegroundPermissionsAsync(),
+    Location.getBackgroundPermissionsAsync(),
+  ]);
+  return { servicesEnabled, foreground, background };
+}
+
+export async function retryTracking(requestPermission = false) {
+  if (Platform.OS !== 'android' || !enabled) return;
+  const retrySession = session;
+  if (requestPermission) {
+    // Chỉ thao tác chủ động mới bỏ chặn nhắc quyền, dùng lại luồng đồng ý hiện có.
+    await enqueue(async () => {
+      if (!enabled || session !== retrySession || AppState.currentState !== 'active') return;
+      asked = false;
+      await permissions();
+    });
+  }
+  if (session === retrySession) await syncTracking();
+}
+
 async function permissions() {
   if ((await Location.getBackgroundPermissionsAsync()).granted) return true;
   if (asked) return false;
@@ -102,10 +199,10 @@ export function syncTracking(change?: { bookingId: string; status: string }) {
       if (!current || current === change.bookingId) await stop();
       return;
     }
-    const id = change?.bookingId ?? (await activeJob());
+    const id = change?.bookingId ?? (await activeTrackingJob())?.id;
     if (!id || !enabled) return stop();
     if (current !== id) lastSent = 0;
-    current = id;
+    setCurrent(id);
     if (AppState.currentState !== 'active') return;
     if (!(await permissions()) || !enabled) return stop();
     if (AppState.currentState !== 'active' || (await Location.hasStartedLocationUpdatesAsync(task)))
@@ -127,6 +224,8 @@ export function setTrackingSession(technician: boolean) {
   if (Platform.OS !== 'android') return;
   enabled = technician;
   if (!enabled) {
+    session++;
+    publish(emptySnapshot);
     asked = false;
     return enqueue(stop);
   }
