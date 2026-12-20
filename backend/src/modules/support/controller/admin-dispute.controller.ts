@@ -18,7 +18,12 @@ import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import type { Dispute, DisputeDetail, DisputeList } from '@homecare/shared';
 import { Idempotent } from '../../../common/http/idempotency';
 import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
-import { DisputeListQueryDto, RejectDisputeDto, ResolveDisputeDto } from '../dto/dispute.dto';
+import {
+  DecideCashDto,
+  DisputeListQueryDto,
+  RejectDisputeDto,
+  ResolveDisputeDto,
+} from '../dto/dispute.dto';
 import { DisputeAdminService } from '../service/dispute-admin.service';
 
 @ApiTags('admin-disputes')
@@ -58,6 +63,18 @@ export class AdminDisputeController {
     @Body() body: ResolveDisputeDto,
   ): Promise<Dispute> {
     return this.disputes.resolve(admin, id, body, idempotencyKey);
+  }
+
+  @Post(':id/cash-decision')
+  @HttpCode(HttpStatus.OK)
+  @Idempotent('dispute:cash-decision')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  decideCash(
+    @CurrentUser() admin: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: DecideCashDto,
+  ): Promise<Dispute> {
+    return this.disputes.decideCash(admin, id, body);
   }
 
   @Post(':id/reject')

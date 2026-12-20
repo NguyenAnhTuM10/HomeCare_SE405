@@ -4,4 +4,5 @@
  */
 export { PaymentsModule, PaymentsWorkerModule } from './payments.module';
 export { RefundService, type RefundInput } from './service/refund.service';
+export { CashPaymentService } from './service/cash-payment.service';
 export { dispatchBlocks } from './repository/dispatch-blocks';

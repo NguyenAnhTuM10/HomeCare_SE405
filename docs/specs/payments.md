@@ -64,7 +64,7 @@ Dùng `Payment` và `PaymentEvent` hiện có. Với cổng, `txnRef` là 24 ký
 
 ## 6. Quy tắc nghiệp vụ và chống bypass
 
-- Theo PAY-7, booking phải ở `WORK_DONE`, chưa `PAID` và có tổng dương theo hợp đồng sandbox. Lệnh tạo khóa booking của khách trước khi đọc giao dịch chờ còn hạn. Các request song song dùng chung lượt đó. Checkout trả `409 PAYMENT_NOT_ALLOWED` trong lúc tiền mặt còn `PENDING`.
+- Theo PAY-7, booking phải ở `WORK_DONE`, chưa `PAID` và có tổng dương theo hợp đồng sandbox. Lệnh tạo khóa booking của khách trước khi đọc giao dịch chờ còn hạn. Các request song song dùng chung lượt đó. Checkout trả `409 PAYMENT_NOT_ALLOWED` khi khoản tiền mặt đang chờ xác nhận hoặc kết luận.
 - IPN hợp lệ khóa booking rồi khóa payment theo cùng thứ tự với luồng tạo. Thành công cập nhật trạng thái, lịch sử booking, audit và outbox trong một transaction theo ADR-0009.
 - `VNPAY_RETURN_URL` chỉ là đích hiển thị của trình duyệt. Sau khi quay về, app đọc trạng thái qua API có kiểm tra quyền sở hữu.
 - Lượt trả hết hiệu lực đúng 15 phút sau khi tạo. Worker lấy hạn tuyệt đối từ sự kiện đã commit và đặt job Redis `payment.expire`. Job chỉ đổi `PENDING` đã tới hạn thành `EXPIRED` và ghi audit một lần. Booking tiếp tục ở `WORK_DONE` để khách mở lượt mới. IPN đến muộn bị từ chối cả khi job chưa cập nhật dòng.
@@ -112,8 +112,9 @@ GET collection chỉ đọc và không khóa hàng. UUID không hợp lệ trả
 | 3       | `DEBT_REPORTED`   | Khoản nợ dịch vụ đã được ghi và booking chưa `PAID`               | `null`                                 |                                  |
 | 4       | `CASH_PENDING`    | Khoản tiền mặt gần nhất còn `PENDING`                             | `CASH`                                 | `expiresAt` là hạn tự xác nhận   |
 | 5       | `GATEWAY_PENDING` | Có giao dịch cổng `PENDING` với `expiresAt` lớn hơn thời điểm đọc | `GATEWAY`                              | `expiresAt` là hạn của lượt cổng |
-| 6       | `CASH_DISPUTED`   | Khách phủ nhận khoản tiền mặt gần nhất (`FAILED`)                 | `CASH`                                 |                                  |
-| 7       | `READY`           | Có thể báo thu tiền mặt theo trạng thái hiện tại                  | `null`                                 |                                  |
+| 6       | `CASH_UNPAID`     | Admin kết luận khách chưa trả (`FAILED / UNPAID`)                 | `CASH`                                 |                                  |
+| 7       | `CASH_DISPUTED`   | Khách phủ nhận khoản tiền mặt gần nhất, đang chờ kết luận         | `CASH`                                 |                                  |
+| 8       | `READY`           | Có thể báo thu tiền mặt theo trạng thái hiện tại                  | `null`                                 |                                  |
 
 Các trường thời gian còn lại là `null`. Giao dịch cổng quá hạn không chặn thu tiền mặt kể cả khi còn `PENDING`. Lệnh báo thu kiểm lại điều kiện trong giao dịch ghi vì trạng thái có thể thay đổi sau khi app đọc.
 
@@ -133,20 +134,23 @@ Các trường thời gian còn lại là `null`. Giao dịch cổng quá hạn 
 
 ### Sau khi khách báo chưa trả
 
-Khoản tiền mặt bị phủ nhận giữ `FAILED`, worker mở khiếu nại `CASH_MISMATCH`. App khách xét khiếu nại của lịch qua `GET /disputes/me`:
+Khoản tiền mặt bị phủ nhận giữ `FAILED` với `cashDecision: null`. Worker mở `CASH_MISMATCH` hoặc gộp vào khiếu nại đang mở. Server trả `409 PAYMENT_NOT_ALLOWED` khi mở cổng, checkout nợ dịch vụ hoặc báo nợ nếu khoản tiền mặt mới nhất còn `PENDING` hoặc `FAILED` và chưa kết luận, kể cả trước khi worker xử lý. App đọc `cashDecision` từ `GET /payments/booking/:id`.
 
-- Còn `OPEN` hoặc `REVIEWING` (hoặc chưa kịp mở): không hiện phương thức thanh toán, để khách không trả hai lần.
-- Đã `RESOLVED` hoặc `REJECTED` mà lịch vẫn `UNPAID`: mở lại lối trả qua cổng. Tiền mặt không báo lại được.
+Theo quyết định chủ dự án ngày 20/12/2026, admin được kết luận thay khách khi có căn cứ và phải ghi lý do. Lịch phải còn `WORK_DONE / UNPAID`, không có nợ dịch vụ mở hoặc lượt cổng còn hạn.
 
-Đây là quy tắc hiển thị. `POST /payments` chỉ chặn khi tiền mặt còn `PENDING`. Việc admin xác nhận khách đã trả và chặn ở server theo khiếu nại làm ở bước xử lý tranh chấp tiếp theo.
+| Kết luận       | Khoản tiền mặt     | Lịch và cách thu                                                                                                                         |
+| -------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Khách đã trả   | `SUCCEEDED / PAID` | `COMPLETED / PAID`, ghi đúng một bút toán `CASH_SETTLEMENT = E − T`.                                                                     |
+| Khách chưa trả | `FAILED / UNPAID`  | Khách trả qua cổng. Thẻ KTV hiện `CASH_UNPAID` khi không còn phiên cổng hay nợ. KTV chỉ báo nợ sau 24 giờ và không báo thu tiền mặt lại. |
 
 ### Hợp đồng sự kiện
 
-| Sự kiện                  | Payload                                                   | Bên nhận                                                                                                |
-| ------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `payment.cash_collected` | `paymentId, bookingId, customerId, amount, autoConfirmAt` | Worker đặt job 24 giờ và gửi thông báo yêu cầu khách xác nhận (xem [spec thông báo](notifications.md)). |
-| `payment.cash_confirmed` | `paymentId, bookingId, technicianId, amount, paidAt`      | HC-77 dùng `amount` là `T` để ghi `+E − T` khả dụng ngay.                                               |
-| `payment.cash_disputed`  | `paymentId, bookingId, customerId, technicianId`          | HC-63 thuộc gói 3 dùng để mở khiếu nại.                                                                 |
+| Sự kiện                  | Payload                                                            | Bên nhận                                                                                                |
+| ------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `payment.cash_collected` | `paymentId, bookingId, customerId, amount, autoConfirmAt`          | Worker đặt job 24 giờ và gửi thông báo yêu cầu khách xác nhận (xem [spec thông báo](notifications.md)). |
+| `payment.cash_confirmed` | `paymentId, bookingId, technicianId, amount, paidAt`               | HC-77 dùng `amount` là `T` để ghi `+E − T` khả dụng ngay.                                               |
+| `payment.cash_disputed`  | `paymentId, bookingId, customerId, technicianId`                   | HC-63 thuộc gói 3 dùng để mở khiếu nại.                                                                 |
+| `payment.cash_decided`   | `paymentId, bookingId, customerId, technicianId, amount, decision` | Thông báo kết quả cho khách và KTV.                                                                     |
 
 Outbox có thể phát lại. HC-63 và HC-77 dùng `paymentId` để chống mở khiếu nại hoặc ghi sổ trùng. E2E kiểm phân quyền, xung đột phương thức, gửi lặp, rollback, job 24 giờ và cách ly với IPN/job hết hạn.
 

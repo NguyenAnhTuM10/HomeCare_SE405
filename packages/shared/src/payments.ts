@@ -3,6 +3,7 @@
  * Khai báo DTO và payload Outbox với số tiền nguyên VND theo PAY-7.
  */
 import { z } from 'zod';
+import { cashDecisionValueSchema, type CashDecision } from './disputes';
 import type { PaymentMethod, PaymentStatus } from './enums';
 
 const bookingIdSchema = z.object({ bookingId: z.uuid() }).strict();
@@ -133,6 +134,12 @@ export interface CashPaymentResponse extends PaymentDetail {
 
 export interface BookingPayment extends CashPaymentResponse {
   method: PaymentMethod;
+  /**
+   * Kết luận của admin cho khoản tiền mặt bị phủ nhận. CASH + FAILED + null nghĩa là còn chờ xử lý,
+   * app không mời khách trả lại; UNPAID thì chỉ còn lối trả qua cổng, kể cả khi khoản mới nhất là một
+   * lượt qua cổng.
+   */
+  cashDecision: CashDecision | null;
 }
 
 export interface BookingPaymentResponse {
@@ -215,6 +222,17 @@ export const paymentCashDisputedSchema = z
   .object({ ...paymentEventIds, customerId: z.uuid(), technicianId: z.uuid() })
   .strict();
 
+// Admin đã kết luận khoản lệch: dùng để báo cho cả khách và KTV, không dùng để ghi sổ (đã ghi trong transaction).
+export const paymentCashDecidedSchema = z
+  .object({
+    ...paymentEventIds,
+    customerId: z.uuid(),
+    technicianId: z.uuid(),
+    amount: cashPaymentAmount,
+    decision: cashDecisionValueSchema,
+  })
+  .strict();
+
 /**
  * HC-105 (phía KTV): trạng thái thu tiền của một lịch, server tính sẵn để app không tự suy luận.
  * - NOT_READY: công việc chưa xong hoặc lịch đã hủy, chưa có gì để thu
@@ -222,6 +240,7 @@ export const paymentCashDisputedSchema = z
  * - GATEWAY_PENDING: khách đang trả qua cổng (còn hạn 15 phút), khóa nút tiền mặt để không thu hai lần
  * - CASH_PENDING: KTV đã báo thu, chờ khách xác nhận (tự xác nhận lúc expiresAt)
  * - CASH_DISPUTED: khách báo chưa trả, khiếu nại đã tự mở (PAY-6)
+ * - CASH_UNPAID: admin kết luận khách chưa trả; khách trả qua app, KTV không báo thu tiền mặt lại
  * - DEBT_REPORTED: đã báo chưa thu được, khoản này là nợ của khách (PAY-3)
  * - PAID: đã thanh toán xong
  */
@@ -231,6 +250,7 @@ export const TechnicianCollectionState = {
   GATEWAY_PENDING: 'GATEWAY_PENDING',
   CASH_PENDING: 'CASH_PENDING',
   CASH_DISPUTED: 'CASH_DISPUTED',
+  CASH_UNPAID: 'CASH_UNPAID',
   DEBT_REPORTED: 'DEBT_REPORTED',
   PAID: 'PAID',
 } as const;

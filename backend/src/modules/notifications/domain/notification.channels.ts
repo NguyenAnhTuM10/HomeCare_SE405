@@ -24,6 +24,7 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   'booking.quote_proposed': { outbound: ['PUSH'], preference: 'quote' },
   // PAY-6: luôn gửi push vì phản hồi của khách quyết định kết quả thu tiền.
   'payment.cash_collected': { outbound: ['PUSH'] },
+  'payment.cash_decided': { outbound: ['PUSH'] },
   'device.maintenance_due': { outbound: ['PUSH'], preference: 'maintenanceDue' },
   'dispatch.offer_created': { outbound: ['PUSH'] },
 };

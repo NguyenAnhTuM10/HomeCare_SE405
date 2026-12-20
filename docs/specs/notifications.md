@@ -95,16 +95,17 @@ NotificationsService.send(userId, template, data, options?: { dedupeKey?: string
 
 ### 4.2 Danh sách thông báo
 
-| Template                 | Khi nào                                                            | Người nhận      | Kênh                            | Tắt được              |
-| ------------------------ | ------------------------------------------------------------------ | --------------- | ------------------------------- | --------------------- |
-| `account.welcome`        | `identity.user_registered`                                         | Người đăng ký   | In-app, email                   | Không                 |
-| `booking.status_changed` | `to` = `ASSIGNED`, `EN_ROUTE`, `ARRIVED`, `WORK_DONE`, `CANCELLED` | Khách           | In-app, push                    | Không                 |
-| `booking.status_changed` | `to` = `ASSIGNED`, `CANCELLED`                                     | KTV             | In-app, push                    | Không                 |
-| `booking.visit_reminder` | Chưa có nơi phát                                                   | Khách           | In-app, push                    | Có (`visitReminder`)  |
-| `payment.cash_collected` | KTV báo đã thu tiền mặt (HC-105)                                   | Khách chính chủ | In-app, push                    | Không                 |
-| `booking.quote_proposed` | Báo giá sửa chữa (HC-102)                                          | Khách           | In-app, push                    | Có (`quote`)          |
-| `device.maintenance_due` | Chưa có nơi phát                                                   | Khách           | In-app, push                    | Có (`maintenanceDue`) |
-| `dispatch.offer_created` | `dispatch.offer_created` (HC-56, HC-97)                            | KTV được mời    | In-app, push (nút Nhận/Từ chối) | Không                 |
+| Template                 | Khi nào                                                            | Người nhận            | Kênh                            | Tắt được              |
+| ------------------------ | ------------------------------------------------------------------ | --------------------- | ------------------------------- | --------------------- |
+| `account.welcome`        | `identity.user_registered`                                         | Người đăng ký         | In-app, email                   | Không                 |
+| `booking.status_changed` | `to` = `ASSIGNED`, `EN_ROUTE`, `ARRIVED`, `WORK_DONE`, `CANCELLED` | Khách                 | In-app, push                    | Không                 |
+| `booking.status_changed` | `to` = `ASSIGNED`, `CANCELLED`                                     | KTV                   | In-app, push                    | Không                 |
+| `booking.visit_reminder` | Chưa có nơi phát                                                   | Khách                 | In-app, push                    | Có (`visitReminder`)  |
+| `payment.cash_collected` | KTV báo đã thu tiền mặt (HC-105)                                   | Khách chính chủ       | In-app, push                    | Không                 |
+| `payment.cash_decided`   | Admin kết luận khoản lệch tiền mặt (PAY-6/HC-63)                   | Khách và KTV của lịch | In-app, push                    | Không                 |
+| `booking.quote_proposed` | Báo giá sửa chữa (HC-102)                                          | Khách                 | In-app, push                    | Có (`quote`)          |
+| `device.maintenance_due` | Chưa có nơi phát                                                   | Khách                 | In-app, push                    | Có (`maintenanceDue`) |
+| `dispatch.offer_created` | `dispatch.offer_created` (HC-56, HC-97)                            | KTV được mời          | In-app, push (nút Nhận/Từ chối) | Không                 |
 
 Ba tùy chọn trong Hồ sơ:
 
@@ -178,6 +179,7 @@ Không phát event mới. Tiêu thụ:
 | `identity.user_registered` | `userId`, `email`, `fullName`                                                                                                                   | `eventId` + người nhận     |
 | `booking.status_changed`   | `bookingStatusChangedSchema` (HC-18): `bookingId`, `from`, `to`, `actorId`, `actorRole`, `version`, `technicianId`, `customerId`, `reasonCode?` | `eventId` + người nhận     |
 | `payment.cash_collected`   | `paymentCashCollectedSchema` (HC-105): gửi cho `customerId`, lưu `bookingId` và `amount` vào `data`                                             | `${eventId}:${customerId}` |
+| `payment.cash_decided`     | `paymentCashDecidedSchema`: gửi cho `customerId` và `technicianId`, lưu `bookingId`, `amount`, `decision`, `recipient`                          | `${eventId}:${userId}`     |
 | `dispatch.offer_created`   | `dispatchOfferCreatedSchema` (HC-56): `bookingId`, `version`, `offerId`, `technicianId`, `expiresAt` (`version` không lưu vào `data`)           | `eventId` + người nhận     |
 
 `booking.status_changed` do `BookingTransitionService` (HC-18) phát, schema `.strict()` ở `packages/shared/src/booking.ts`; listener dùng đúng kiểu `BookingStatusChanged`.

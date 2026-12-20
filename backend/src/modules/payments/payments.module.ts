@@ -40,7 +40,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
 @Module({
   imports: [BookingModule, CatalogModule, CustomerDebtsModule],
   controllers: [PaymentsController],
-  exports: [RefundService],
+  exports: [RefundService, CashPaymentService],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,

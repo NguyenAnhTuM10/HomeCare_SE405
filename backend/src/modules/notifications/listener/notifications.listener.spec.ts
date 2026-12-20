@@ -39,6 +39,38 @@ describe('NotificationsListener', () => {
     ]);
   });
 
+  it.each(['PAID', 'UNPAID'] as const)(
+    'sends cash decision %s to both recipients',
+    async (decision) => {
+      const customerId = '00000000-0000-7000-8000-000000000002';
+      const technicianId = '00000000-0000-7000-8000-000000000003';
+      const data = { bookingId: booking.bookingId, amount: 215_000, decision };
+      const event = {
+        ...data,
+        customerId,
+        technicianId,
+        paymentId: '00000000-0000-7000-8000-000000000004',
+      };
+      await listener.onCashDecided(event, meta);
+      await listener.onCashDecided(event, meta);
+      const expected = [
+        [
+          customerId,
+          'payment.cash_decided',
+          { ...data, recipient: 'CUSTOMER' },
+          { dedupeKey: `e1:${customerId}` },
+        ],
+        [
+          technicianId,
+          'payment.cash_decided',
+          { ...data, recipient: 'TECHNICIAN' },
+          { dedupeKey: `e1:${technicianId}` },
+        ],
+      ];
+      expect(send.mock.calls).toEqual([...expected, ...expected]);
+    },
+  );
+
   it('welcomes a new user once per event', async () => {
     await listener.onUserRegistered({ userId: 'u1', fullName: 'Bảo' }, meta);
     expect(send).toHaveBeenCalledWith(

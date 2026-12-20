@@ -5,6 +5,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
+import { isCashAwaitingDecision } from '../domain/cash-decision';
 
 @Injectable()
 export class PaymentRepository {
@@ -53,20 +54,32 @@ export class PaymentRepository {
 
   // HC-106: lịch đang có khoản thu chờ xử lý (tiền mặt chờ xác nhận hoặc cổng còn hạn).
   async findBookingIdsAwaitingPayment(bookingIds: string[], now: Date): Promise<Set<string>> {
-    const rows = await this.prisma.payment.findMany({
-      where: {
-        bookingId: { in: bookingIds },
-        status: 'PENDING',
-        OR: [{ method: 'CASH' }, { method: 'GATEWAY', expiresAt: { gt: now } }],
-      },
-      select: { bookingId: true },
-    });
-    return new Set(rows.map(({ bookingId }) => bookingId));
+    const [cash, gateway] = await Promise.all([
+      // Xét trạng thái sau khi chọn khoản mới nhất để khoản cũ không chặn báo nợ.
+      this.prisma.payment.findMany({
+        where: { bookingId: { in: bookingIds }, method: 'CASH' },
+        distinct: ['bookingId'],
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { bookingId: true, status: true, cashDecision: true },
+      }),
+      this.prisma.payment.findMany({
+        where: {
+          bookingId: { in: bookingIds },
+          method: 'GATEWAY',
+          status: 'PENDING',
+          expiresAt: { gt: now },
+        },
+        select: { bookingId: true },
+      }),
+    ]);
+    return new Set(
+      [...cash.filter(isCashAwaitingDecision), ...gateway].map((row) => row.bookingId),
+    );
   }
 
   // PAY-6: giữ cả kết quả cuối để yêu cầu lặp trả lại quyết định đã lưu dù dùng key mới.
-  findLatestCash(bookingId: string, tx: DbClient) {
-    return tx.payment.findFirst({
+  findLatestCash(bookingId: string, tx?: DbClient) {
+    return (tx ?? this.prisma).payment.findFirst({
       where: { bookingId, method: 'CASH' },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });

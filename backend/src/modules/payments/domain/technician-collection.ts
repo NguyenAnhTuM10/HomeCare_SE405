@@ -2,13 +2,13 @@
  * Layer domain HC-105: xác định trạng thái thu tiền cho KTV.
  * TechnicianCollectionService gọi với dữ liệu đã đọc và mốc thời gian của lần đọc.
  */
-import type { BookingStatus, TechnicianCollection } from '@homecare/shared';
+import type { BookingStatus, CashDecision, TechnicianCollection } from '@homecare/shared';
 
 interface CollectionSnapshot {
   bookingId: string;
   booking: { status: BookingStatus; paymentStatus: 'UNPAID' | 'PAID'; total: number };
   hasServiceDebt?: boolean;
-  cash?: { status: string; expiresAt: Date } | null;
+  cash?: { status: string; expiresAt: Date; cashDecision: CashDecision | null } | null;
   gateway?: { expiresAt: Date } | null;
   settled?: { method: NonNullable<TechnicianCollection['method']>; paidAt: Date | null } | null;
 }
@@ -51,7 +51,10 @@ export function resolveTechnicianCollection(
     };
   }
 
-  // PAY-6: khi lịch chưa PAID, tiền mặt đã có kết quả thì collect chặn báo lại để chờ xử lý.
+  // PAY-6: admin kết luận chưa trả thì chỉ mở lối qua cổng, vẫn khóa báo thu tiền mặt.
+  if (cash?.status === 'FAILED' && cash.cashDecision === 'UNPAID') {
+    return { ...base, state: 'CASH_UNPAID', method: 'CASH' };
+  }
   if (cash) return { ...base, state: 'CASH_DISPUTED', method: 'CASH' };
   return { ...base, state: 'READY' };
 }

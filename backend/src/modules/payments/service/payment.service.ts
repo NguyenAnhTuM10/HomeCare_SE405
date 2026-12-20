@@ -23,6 +23,7 @@ import { CustomerDebtService } from '../../customer-debts';
 import { toPaymentDetail } from '../mapper/payment.mapper';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-provider';
 import { PaymentRepository } from '../repository/payment.repository';
+import { CashPaymentService } from './cash-payment.service';
 
 const EXPIRY_MINUTES = 15;
 const MINUTE_MS = 60_000;
@@ -38,6 +39,7 @@ export class PaymentService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly config: AppConfig,
+    private readonly cash: CashPaymentService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
 
@@ -64,12 +66,7 @@ export class PaymentService {
       if (unpaidService && (booking.status !== 'WORK_DONE' || booking.paymentStatus === 'PAID')) {
         throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt không còn chờ thanh toán');
       }
-      if (
-        unpaidService &&
-        (await this.payments.findLatestCash(debt.bookingId, tx))?.status === 'PENDING'
-      ) {
-        throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt đang chờ xác nhận tiền mặt');
-      }
+      if (unpaidService) await this.cash.assertCheckoutAllowed(debt.bookingId, tx);
       // Dùng lại phiên còn hạn (của khoản nợ, hoặc phiên trả tiền lịch mở trước khi thành nợ) để khách
       // không bị thu hai lần cho cùng một số tiền.
       const now = new Date();
@@ -110,9 +107,7 @@ export class PaymentService {
       }
 
       // PAY-6: giữ một phương thức đang xử lý dưới khóa booking, kể cả khi job 24 giờ chưa chạy.
-      if ((await this.payments.findLatestCash(bookingId, tx))?.status === 'PENDING') {
-        throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt đang chờ xác nhận tiền mặt');
-      }
+      await this.cash.assertCheckoutAllowed(bookingId, tx);
 
       // Khóa booking vẫn giữ: kể cả hai Idempotency-Key khác nhau chỉ có một lượt qua cổng còn hạn.
       const now = new Date();
@@ -207,9 +202,18 @@ export class PaymentService {
       throw AppException.notFound('Không tìm thấy lịch đặt');
     }
     const payment = await this.payments.findLatestByBooking(bookingId);
+    // Kết luận nằm ở khoản tiền mặt; vẫn phải trả về khi khoản mới nhất là một lượt cổng thất bại,
+    // nếu không app sẽ mời khách chọn lại tiền mặt mà KTV không còn báo thu được.
+    const cash =
+      payment?.method === 'GATEWAY' ? await this.payments.findLatestCash(bookingId) : payment;
     return {
       payment: payment
-        ? { paymentId: payment.id, method: payment.method, ...toPaymentDetail(payment) }
+        ? {
+            paymentId: payment.id,
+            method: payment.method,
+            cashDecision: cash?.cashDecision ?? null,
+            ...toPaymentDetail(payment),
+          }
         : null,
     };
   }

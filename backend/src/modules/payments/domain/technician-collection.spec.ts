@@ -15,8 +15,9 @@ const base = {
   paidAt: null,
 };
 const gateway = { expiresAt: future };
-const cash = { status: 'PENDING', expiresAt: past };
+const cash = { status: 'PENDING', expiresAt: past, cashDecision: null };
 const disputed = { ...cash, status: 'FAILED' };
+const unpaid = { ...disputed, cashDecision: 'UNPAID' } as const;
 type TestCase = [
   string,
   Parameters<typeof resolveTechnicianCollection>[0],
@@ -68,6 +69,16 @@ describe('resolveTechnicianCollection', () => {
       'khách phủ nhận sau khi cổng hết hạn',
       { ...snapshot, cash: disputed, gateway: { expiresAt: past } },
       { state: 'CASH_DISPUTED', method: 'CASH' },
+    ],
+    [
+      'admin kết luận chưa trả',
+      { ...snapshot, cash: unpaid },
+      { state: 'CASH_UNPAID', method: 'CASH' },
+    ],
+    [
+      'cổng còn hạn sau khi admin kết luận chưa trả',
+      { ...snapshot, cash: unpaid, gateway },
+      { state: 'GATEWAY_PENDING', method: 'GATEWAY', expiresAt: future.toISOString() },
     ],
     ['đúng mốc hết hạn của cổng', { ...snapshot, gateway: { expiresAt: now } }, { state: 'READY' }],
     ['chưa có khoản thu', snapshot, { state: 'READY' }],

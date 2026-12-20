@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
   paymentCashCollectedSchema,
+  paymentCashDecidedSchema,
   type BookingStatusChanged,
   type DispatchOfferCreated,
   type NotificationAudience,
@@ -33,6 +34,25 @@ export class NotificationsListener {
       { bookingId, amount },
       { dedupeKey: `${eventId}:${customerId}` },
     );
+  }
+
+  // PAY-6: báo cả hai bên, giữ khóa riêng mỗi người để phát lại an toàn khi một lần gửi thất bại.
+  @OnEvent('payment.cash_decided', { suppressErrors: false })
+  async onCashDecided(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { bookingId, customerId, technicianId, amount, decision } =
+      paymentCashDecidedSchema.parse(event);
+    const recipients = [
+      [customerId, 'CUSTOMER'],
+      [technicianId, 'TECHNICIAN'],
+    ] as const;
+    for (const [userId, recipient] of recipients) {
+      await this.notifications.send(
+        userId,
+        'payment.cash_decided',
+        { bookingId, amount, decision, recipient },
+        { dedupeKey: `${eventId}:${userId}` },
+      );
+    }
   }
 
   @OnEvent('booking.quote_proposed', { suppressErrors: false })

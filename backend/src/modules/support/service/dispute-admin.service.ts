@@ -7,6 +7,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   disputeResolvedSchema,
   ErrorCode,
+  type DecideCashInput,
   type Dispute,
   type DisputeDetail,
   type DisputeList,
@@ -18,10 +19,10 @@ import {
 import { AppException } from '../../../common/http/app.exception';
 import { AuditService } from '../../../common/audit/audit.service';
 import { OutboxService } from '../../../common/outbox/outbox.service';
-import { PrismaService } from '../../../common/prisma/prisma.service';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Dispute as DisputeRow } from '../../../generated/prisma/client';
 import { StorageService } from '../../../infra/storage';
-import { RefundService } from '../../payments';
+import { CashPaymentService, RefundService } from '../../payments';
 import { assertDisputeTransition } from '../domain/dispute.state';
 import { toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
 import { DisputeRepository, type DisputeTransitionData } from '../repository/dispute.repository';
@@ -41,6 +42,7 @@ export class DisputeAdminService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly storage: StorageService,
+    private readonly cash: CashPaymentService,
   ) {}
 
   async list(query: DisputeListQuery): Promise<DisputeList> {
@@ -60,7 +62,46 @@ export class DisputeAdminService {
   }
 
   async get(id: string): Promise<DisputeDetail> {
-    return toDisputeDetail(await this.find(id), this.storage);
+    const dispute = await this.find(id);
+    return toDisputeDetail(dispute, this.storage, await this.cash.getMismatch(dispute.bookingId));
+  }
+
+  async decideCash(admin: AdminActor, id: string, input: DecideCashInput): Promise<Dispute> {
+    return this.prisma.$transaction(async (tx) => {
+      const candidate = await this.find(id, tx);
+      // Đọc lại dưới khóa booking để quyết định đối nghịch thấy kết quả đã commit.
+      await this.cash.lockBooking(candidate.bookingId, tx);
+      const dispute = await this.find(id, tx);
+      const cash = await this.cash.getMismatch(dispute.bookingId, tx);
+      if (cash?.decision === input.decision && dispute.paymentId === cash.paymentId) {
+        return toDispute(dispute);
+      }
+      if (!cash || cash.decision !== null || dispute.status !== 'REVIEWING') {
+        throw AppException.conflict(
+          ErrorCode.DISPUTE_INVALID_TRANSITION,
+          'Chỉ kết luận khoản tiền mặt đang được xem xét và chưa có kết quả',
+        );
+      }
+      await this.cash.decide(dispute.bookingId, cash.paymentId, input, admin.id, tx);
+      // Gắn mã giao dịch cả khi gộp để worker phát lại không tạo thêm khiếu nại.
+      const data: DisputeTransitionData =
+        dispute.kind === 'CASH_MISMATCH'
+          ? {
+              status: 'RESOLVED',
+              outcome: input.decision === 'PAID' ? 'CASH_PAID' : 'CASH_UNPAID',
+              resolutionNote: input.note,
+              resolvedAt: new Date(),
+              paymentId: cash.paymentId,
+            }
+          : { status: 'REVIEWING', paymentId: cash.paymentId };
+      return this.applyTransition(
+        admin,
+        dispute,
+        data,
+        { action: 'dispute.cash_decided', note: input.note },
+        tx,
+      );
+    });
   }
 
   // OPEN -> REVIEWING: admin nhận xử lý. Chưa có sự kiện cho payments (thu nhập đã HELD từ lúc mở).
@@ -77,6 +118,7 @@ export class DisputeAdminService {
     idempotencyKey: string,
   ): Promise<Dispute> {
     let dispute = await this.find(id);
+    await this.requireCashDecision(dispute.bookingId);
     // Gửi lại sau khi đã xong (ví dụ mất phản hồi): cùng quyết định thì trả kết quả cũ, không làm lại.
     if (
       dispute.status === 'RESOLVED' &&
@@ -135,6 +177,7 @@ export class DisputeAdminService {
   // OPEN | REVIEWING -> REJECTED với lý do bắt buộc (schema ép ở biên API).
   async reject(admin: AdminActor, id: string, input: RejectDisputeInput): Promise<Dispute> {
     const dispute = await this.find(id);
+    await this.requireCashDecision(dispute.bookingId);
     if (dispute.status === 'REJECTED' && dispute.resolutionNote === input.note) {
       return toDispute(dispute);
     }
@@ -185,8 +228,17 @@ export class DisputeAdminService {
     );
   }
 
-  private async find(id: string): Promise<DisputeRow> {
-    const dispute = await this.disputes.findById(id);
+  private async requireCashDecision(bookingId: string, tx?: DbClient): Promise<void> {
+    if (await this.cash.hasPendingDecision(bookingId, tx)) {
+      throw AppException.conflict(
+        ErrorCode.DISPUTE_CASH_DECISION_REQUIRED,
+        'Vui lòng kết luận khoản tiền mặt trước khi đóng khiếu nại',
+      );
+    }
+  }
+
+  private async find(id: string, tx?: DbClient): Promise<DisputeRow> {
+    const dispute = await this.disputes.findById(id, tx);
     if (!dispute) throw AppException.notFound('Không tìm thấy khiếu nại');
     return dispute;
   }
@@ -201,64 +253,78 @@ export class DisputeAdminService {
     data: DisputeTransitionData,
     meta: { action?: string; note?: string } = {},
   ): Promise<Dispute> {
-    const updated = await this.prisma.$transaction(async (tx) => {
-      // updateMany kèm status + version: hai admin cùng bấm thì chỉ một bên thắng, bên kia nhận 409.
-      const count = await this.disputes.transitionIfVersion(
-        dispute.id,
-        { status: dispute.status, version: dispute.version },
-        data,
-        tx,
-      );
-      if (count === 0) {
-        throw AppException.conflict(
-          ErrorCode.DISPUTE_INVALID_TRANSITION,
-          'Khiếu nại vừa được cập nhật, vui lòng tải lại',
-        );
+    return this.prisma.$transaction(async (tx) => {
+      if (data.resolvedAt || meta.action === 'dispute.refund_started') {
+        // Kiểm lại dưới khóa booking để khách không thể phủ nhận giữa lúc xét và ghi.
+        await this.cash.lockBooking(dispute.bookingId, tx);
+        await this.requireCashDecision(dispute.bookingId, tx);
       }
-      await this.disputes.addHistory(
-        {
-          disputeId: dispute.id,
+      return this.applyTransition(admin, dispute, data, meta, tx);
+    });
+  }
+
+  private async applyTransition(
+    admin: AdminActor,
+    dispute: DisputeRow,
+    data: DisputeTransitionData,
+    meta: { action?: string; note?: string },
+    tx: DbClient,
+  ): Promise<Dispute> {
+    // updateMany kèm status + version: hai admin cùng bấm thì chỉ một bên thắng, bên kia nhận 409.
+    const count = await this.disputes.transitionIfVersion(
+      dispute.id,
+      { status: dispute.status, version: dispute.version },
+      data,
+      tx,
+    );
+    if (count === 0) {
+      throw AppException.conflict(
+        ErrorCode.DISPUTE_INVALID_TRANSITION,
+        'Khiếu nại vừa được cập nhật, vui lòng tải lại',
+      );
+    }
+    await this.disputes.addHistory(
+      {
+        disputeId: dispute.id,
+        from: dispute.status,
+        to: data.status,
+        actorId: admin.id,
+        actorRole: 'ADMIN',
+        note: meta.note ?? data.resolutionNote ?? null,
+      },
+      tx,
+    );
+    await this.audit.record(
+      {
+        action: meta.action ?? `dispute.${data.status.toLowerCase()}`,
+        entityType: 'dispute',
+        entityId: dispute.id,
+        actorId: admin.id,
+        actorRole: 'ADMIN',
+        metadata: {
+          bookingId: dispute.bookingId,
           from: dispute.status,
           to: data.status,
-          actorId: admin.id,
-          actorRole: 'ADMIN',
-          note: meta.note ?? data.resolutionNote ?? null,
+          outcome: data.outcome ?? null,
+          refundAmount: data.refundAmount ?? null,
         },
-        tx,
-      );
-      await this.audit.record(
-        {
-          action: meta.action ?? `dispute.${data.status.toLowerCase()}`,
-          entityType: 'dispute',
-          entityId: dispute.id,
-          actorId: admin.id,
-          actorRole: 'ADMIN',
-          metadata: {
-            bookingId: dispute.bookingId,
-            from: dispute.status,
-            to: data.status,
-            outcome: data.outcome ?? null,
-            refundAmount: data.refundAmount ?? null,
-          },
-        },
-        tx,
-      );
-      const row = await this.disputes.findById(dispute.id, tx);
-      if (data.resolvedAt && data.outcome) {
-        await this.outbox.enqueue(tx, {
-          type: DISPUTE_RESOLVED,
-          aggregateType: 'dispute',
-          aggregateId: dispute.id,
-          payload: disputeResolvedSchema.parse({
-            bookingId: dispute.bookingId,
-            disputeId: dispute.id,
-            occurredAt: data.resolvedAt.toISOString(),
-            outcome: data.outcome satisfies DisputeOutcome,
-          }),
-        });
-      }
-      return row!;
-    });
-    return toDispute(updated);
+      },
+      tx,
+    );
+    const row = await this.disputes.findById(dispute.id, tx);
+    if (data.resolvedAt && data.outcome) {
+      await this.outbox.enqueue(tx, {
+        type: DISPUTE_RESOLVED,
+        aggregateType: 'dispute',
+        aggregateId: dispute.id,
+        payload: disputeResolvedSchema.parse({
+          bookingId: dispute.bookingId,
+          disputeId: dispute.id,
+          occurredAt: data.resolvedAt.toISOString(),
+          outcome: data.outcome satisfies DisputeOutcome,
+        }),
+      });
+    }
+    return toDispute(row!);
   }
 }

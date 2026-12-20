@@ -80,6 +80,21 @@ const TEMPLATES: {
     title: 'Xác nhận đã trả tiền mặt',
     body: `Kỹ thuật viên báo đã thu ${amount.toLocaleString('vi-VN')} đ. Vui lòng xác nhận bạn đã trả tiền hay chưa.`,
   }),
+  // PAY-6: mỗi bên cần hướng dẫn riêng sau khi HomeCare đối soát.
+  'payment.cash_decided': ({ amount, decision, recipient }) => {
+    const total = `${amount.toLocaleString('vi-VN')} đ`;
+    const messages = {
+      CUSTOMER: {
+        PAID: `HomeCare xác nhận bạn đã trả ${total} tiền mặt. Đơn đã hoàn tất.`,
+        UNPAID: `HomeCare xác nhận bạn chưa trả ${total}. Vui lòng thanh toán qua ứng dụng.`,
+      },
+      TECHNICIAN: {
+        PAID: `HomeCare xác nhận khách đã trả ${total} tiền mặt. Sổ thu nhập đã được cập nhật.`,
+        UNPAID: `HomeCare xác nhận khách chưa trả ${total}. Khách sẽ thanh toán qua ứng dụng.`,
+      },
+    };
+    return { title: 'Kết quả đối soát tiền mặt', body: messages[recipient][decision] };
+  },
   'device.maintenance_due': ({ deviceName }) => ({
     title: 'Đến hạn bảo trì',
     body: `${deviceName} đã đến hạn bảo trì.`,

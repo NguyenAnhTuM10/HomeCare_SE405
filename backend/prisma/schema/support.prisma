@@ -55,6 +55,8 @@ enum DisputeOutcome {
   REDO
   REJECTED
   NO_ACTION
+  CASH_PAID
+  CASH_UNPAID
 }
 
 model Dispute {

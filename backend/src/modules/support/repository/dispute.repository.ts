@@ -36,6 +36,7 @@ export interface DisputeListFilter {
 
 export interface DisputeTransitionData {
   status: DisputeStatus;
+  paymentId?: string;
   assigneeId?: string;
   // null = xóa giá trị (gỡ claim hoàn tiền), undefined = giữ nguyên.
   outcome?: DisputeOutcome | null;

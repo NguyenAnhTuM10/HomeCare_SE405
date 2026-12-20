@@ -71,6 +71,8 @@ export const ErrorCode = {
   DISPUTE_INVALID_TRANSITION: 'DISPUTE_INVALID_TRANSITION',
   // HC-63: khoản hoàn tiền của khiếu nại đã được giữ chỗ, không đổi quyết định được nữa.
   DISPUTE_REFUND_IN_PROGRESS: 'DISPUTE_REFUND_IN_PROGRESS',
+  /** Lịch còn khoản tiền mặt chưa kết luận: phải chọn đã trả/chưa trả trước khi đóng khiếu nại */
+  DISPUTE_CASH_DECISION_REQUIRED: 'DISPUTE_CASH_DECISION_REQUIRED',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
