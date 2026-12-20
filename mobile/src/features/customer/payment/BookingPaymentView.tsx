@@ -23,7 +23,7 @@ const states = {
   'cash-disputed':
     'Bạn đã báo chưa trả tiền mặt. HomeCare đang xử lý khiếu nại, bạn chưa cần thanh toán lại.',
   'cash-dispute-closed':
-    'Khiếu nại đã xử lý xong. Lịch này chưa được ghi nhận thanh toán, bạn có thể trả qua app.',
+    'HomeCare đã kiểm tra và ghi nhận bạn chưa trả khoản này. Bạn có thể trả qua app.',
   'gateway-pending': 'Đang chờ cổng thanh toán xác nhận giao dịch.',
   'gateway-expired': 'Phiên thanh toán đã hết hạn. Bạn có thể mở phiên mới.',
   'gateway-cancelled': 'Phiên thanh toán đã bị hủy.',
@@ -50,9 +50,7 @@ export function BookingPaymentView({
   const { details, readError, actionError, operation, refresh, act } = useBookingPayment(bookingId);
   const [selected, setSelected] = useState<'GATEWAY' | 'CASH'>('GATEWAY');
   const [checking, setChecking] = useState(false);
-  const state = details
-    ? paymentState(details.booking, details.payment, undefined, details.disputeOpen)
-    : 'unavailable';
+  const state = details ? paymentState(details.booking, details.payment) : 'unavailable';
   const navigation = useNavigation<{ setParams: (params: { bookingId?: string }) => void }>();
   const settled = isSettledPayment(state);
   // Tab Thanh toán nhớ mã lịch của lần mở trước. Rời màn khi hóa đơn đã xong thì bỏ mã đó, để lần sau
@@ -70,9 +68,13 @@ export function BookingPaymentView({
   // AC6: cash-disputed không hiện phương thức nào, khách không có lối trả lần hai qua cổng.
   const showMethods = canChoosePaymentMethod(state);
   const gatewayPending = state === 'gateway-pending';
-  const gatewayOnly = gatewayPending || state === 'cash-dispute-closed';
-  const cashOnly = details?.booking.total === 0;
-  const effectiveMethod = effectivePaymentMethod(state, cashOnly, selected);
+  // Admin đã kết luận chưa trả thì tiền mặt đóng hẳn, kể cả sau một lượt qua cổng thất bại.
+  const cashClosed = details?.payment?.cashDecision === 'UNPAID';
+  const gatewayOnly = gatewayPending || cashClosed;
+  const cashOnly = !gatewayOnly && details?.booking.total === 0;
+  const effectiveMethod = gatewayOnly
+    ? 'GATEWAY'
+    : effectivePaymentMethod(state, cashOnly, selected);
   // Chặn bấm hai lần khi hộp xác nhận "chưa trả" đang mở (chống hai request cash-unpaid).
   const confirming = useRef(false);
 
@@ -190,7 +192,11 @@ export function BookingPaymentView({
                     </View>
                     <View className="flex-1">
                       <Text className="font-bold text-slate-950">{label}</Text>
-                      <Text className="text-sm text-slate-600">{description}</Text>
+                      <Text className="text-sm text-slate-600">
+                        {id === 'CASH' && cashClosed
+                          ? 'Khoản này chỉ có thể trả qua app.'
+                          : description}
+                      </Text>
                     </View>
                     {active && <Check size={18} color="#0e7490" />}
                   </Pressable>

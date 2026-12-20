@@ -1,7 +1,6 @@
 ﻿import type { BookingDetail, BookingPayment } from '@homecare/shared';
 import {
   canChoosePaymentMethod,
-  cashDisputeOpen,
   effectivePaymentMethod,
   isBookingId,
   paymentState,
@@ -20,6 +19,7 @@ const pending: BookingPayment = {
   paymentId: '019a6123-4567-7abc-8def-0123456789ac',
   bookingId: booking.id,
   method: 'GATEWAY',
+  cashDecision: null,
   status: 'PENDING',
   amount: 215_000,
   paidAt: null,
@@ -57,7 +57,9 @@ it('leaves cash pending through the auto-confirm deadline until the API decides'
   const cash = { ...pending, method: 'CASH' } as const;
   expect(paymentState(booking, cash, Date.parse(cash.expiresAt))).toBe('cash-pending');
   expect(paymentState(booking, { ...cash, status: 'FAILED' }, now)).toBe('cash-disputed');
-  expect(paymentState(booking, { ...cash, status: 'SUCCEEDED' }, now)).toBe('paid');
+  expect(paymentState(booking, { ...cash, status: 'SUCCEEDED', cashDecision: 'PAID' }, now)).toBe(
+    'paid',
+  );
 });
 
 describe('payment retry keys', () => {
@@ -108,31 +110,16 @@ describe('method choice', () => {
   });
 });
 
-// HC-63: khoản tiền mặt FAILED không tự hết; khiếu nại đóng thì khách phải còn lối trả.
-describe('cash dispute lifecycle', () => {
-  const denied = {
-    bookingId: booking.id,
+// PAY-6: chỉ kết luận UNPAID mở lại cổng, kể cả khi khiếu nại gộp còn mở.
+it('mở lại lựa chọn trả qua cổng sau kết luận khách chưa trả', () => {
+  const closed = paymentState(booking, {
+    ...pending,
     status: 'FAILED',
     method: 'CASH',
-  } as unknown as BookingPayment;
-  const workDone = { ...booking, status: 'WORK_DONE', paymentStatus: 'UNPAID' } as const;
-
-  it('treats the dispute as open until it is seen closed', () => {
-    expect(cashDisputeOpen([], booking.id)).toBe(true);
-    expect(cashDisputeOpen([{ bookingId: 'other', status: 'RESOLVED' }], booking.id)).toBe(true);
-    expect(cashDisputeOpen([{ bookingId: booking.id, status: 'REVIEWING' }], booking.id)).toBe(
-      true,
-    );
-    expect(cashDisputeOpen([{ bookingId: booking.id, status: 'REJECTED' }], booking.id)).toBe(
-      false,
-    );
+    cashDecision: 'UNPAID',
   });
-
-  it('reopens only the gateway after the dispute is closed', () => {
-    expect(paymentState(workDone, denied, undefined, true)).toBe('cash-disputed');
-    const closed = paymentState(workDone, denied, undefined, false);
-    expect(closed).toBe('cash-dispute-closed');
-    expect(canChoosePaymentMethod(closed)).toBe(true);
-    expect(effectivePaymentMethod(closed, false, 'CASH')).toBe('GATEWAY');
-  });
+  expect(closed).toBe('cash-dispute-closed');
+  expect(canChoosePaymentMethod(closed)).toBe(true);
+  expect(effectivePaymentMethod(closed, false, 'CASH')).toBe('GATEWAY');
+  expect(effectivePaymentMethod(closed, true, 'CASH')).toBe('GATEWAY');
 });

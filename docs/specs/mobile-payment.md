@@ -16,6 +16,12 @@ Tab Thanh toán liệt kê các lịch của khách ở WORK_DONE, chưa trả t
 - POST /api/v1/payments nhận thêm tùy chọn strict returnTo: MOBILE. Backend ký URL với đích homecare://customer/payment?bookingId=UUID cố định cho app. Sandbox cung cấp nút quay về bằng deep link sau khi gửi hoặc lên lịch gửi IPN. App chỉ dùng mã lịch để điều hướng và đọc lại API có xác thực.
 - POST /api/v1/payments/cash/confirm nhận bookingId, paid và Idempotency-Key như HC-105. Mọi lệnh nghiệp vụ dùng kiểm tra chủ sở hữu và điều kiện hiện hành phía server.
 
+### Kết luận khoản tiền mặt bị lệch (PAY-6)
+
+- App đọc `payment.cashDecision` từ GET /api/v1/payments/booking/:bookingId. Khoản CASH ở trạng thái FAILED với kết luận null khóa chọn phương thức và tự tải lại mỗi 5 giây khi màn đang mở và app hoạt động, kể cả lúc khiếu nại chưa được tạo.
+- Kết luận UNPAID mở lại phương thức qua cổng, kể cả khi khiếu nại gộp vẫn mở. Khi API ghi nhận khoản đã trả, app hiện đã thanh toán.
+- Thẻ Thu tiền của thợ tiếp tục tải lại ở trạng thái CASH_UNPAID, ẩn nút báo thu tiền mặt và hướng dẫn báo nợ ở mục Thu nhập sau 24 giờ kể từ lúc xong việc. Máy chủ kiểm tra điều kiện báo nợ.
+
 Không thay đổi dữ liệu, chuyển trạng thái, audit hoặc Outbox. IPN và lệnh xác nhận tiền mặt giữ nguyên các transaction của HC-36/HC-105.
 
 ## Kiểm thử

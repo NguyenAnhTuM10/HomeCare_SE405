@@ -4,10 +4,8 @@
   BookingPaymentResponse,
   CashPaymentResponse,
   CreatePaymentResponse,
-  DisputeList,
 } from '@homecare/shared';
 import { api } from '@/lib/api-client';
-import { cashDisputeOpen } from './payment-state';
 
 export async function listPayableBookings(cursor?: string) {
   const query = new URLSearchParams({ tab: 'active' });
@@ -26,16 +24,7 @@ export async function getPayment(bookingId: string) {
     api<BookingDetail>(`/bookings/${bookingId}`),
     api<BookingPaymentResponse>(`/payments/booking/${bookingId}`),
   ]);
-  // Chỉ hỏi khiếu nại khi khoản tiền mặt đã bị phủ nhận. Không đọc được thì giữ như đang xử lý, vì mời
-  // trả nhầm trong lúc tranh chấp nguy hiểm hơn là chờ lần tự tải sau.
-  const denied = booking.paymentStatus === 'UNPAID' && payment?.status === 'FAILED';
-  const disputeOpen =
-    denied && payment.method === 'CASH'
-      ? await api<DisputeList>('/disputes/me')
-          .then(({ items }) => cashDisputeOpen(items, bookingId))
-          .catch(() => true)
-      : false;
-  return { booking, payment, disputeOpen };
+  return { booking, payment };
 }
 
 export function startCheckout(bookingId: string, idempotencyKey: string) {

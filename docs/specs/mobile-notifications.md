@@ -85,6 +85,8 @@ sequenceDiagram
 
 Logic nằm trong `notification-target.ts`. Thêm loại mới (tin chat, khiếu nại) thì thêm một nhánh ở đây; push đã mang sẵn `type` và `data` của thông báo (notifications.md mục 4.5).
 
+`payment.cash_collected` mở màn Thanh toán của lịch cho khách. Với `payment.cash_decided`, app dùng `recipient` để hiện nhãn **Thanh toán** và mở màn thanh toán của lịch cho khách, hoặc hiện nhãn **Thu tiền** và mở chi tiết công việc cho thợ. Cả danh sách Chuông và push đều dùng `bookingId` để mở màn và chỉ điều hướng khi vai trò đang đăng nhập khớp người nhận. Tiêu đề và nội dung do máy chủ gửi.
+
 ## 5. Hành vi theo tình huống
 
 | Tình huống                                   | App làm gì                                                                                                                   |

@@ -46,6 +46,13 @@ export function collectionView(collection: TechnicianCollection): CollectionView
       };
     case 'CASH_DISPUTED':
       return { title: 'Khách báo chưa trả tiền. HomeCare đang xử lý khiếu nại.' };
+    case 'CASH_UNPAID':
+      // PAY-6: sau kết luận, khách trả qua app để tránh thu lại tiền mặt cho cùng một lịch.
+      return {
+        title: 'Khách chưa trả tiền',
+        detail:
+          'Khách sẽ thanh toán qua app. Bạn có thể báo nợ sau 24 giờ kể từ lúc xong việc trong mục Thu nhập.',
+      };
     case 'DEBT_REPORTED':
       return { title: 'Đã báo chưa thu được tiền' };
     case 'PAID':

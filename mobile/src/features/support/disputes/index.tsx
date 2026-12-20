@@ -30,6 +30,8 @@ const outcomes: Record<DisputeOutcome, string> = {
   REDO: 'Làm lại',
   REJECTED: 'Từ chối',
   NO_ACTION: 'Không xử lý thêm',
+  CASH_PAID: 'Ghi nhận bạn đã trả tiền mặt',
+  CASH_UNPAID: 'Ghi nhận bạn chưa trả tiền mặt',
 };
 
 function Summary({ item }: { item: Dispute }) {

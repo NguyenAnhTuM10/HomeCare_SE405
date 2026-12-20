@@ -63,6 +63,12 @@ export function presentNotification(item: Pick<NotificationView, 'type' | 'data'
       return { label: 'Bảo trì', tone: 'amber' };
     case NotificationTemplate.PAYMENT_CASH_COLLECTED:
       return { label: 'Thanh toán', tone: 'amber' };
+    case NotificationTemplate.PAYMENT_CASH_DECIDED:
+      // PAY-6: nhãn theo người nhận, nội dung kết luận do server gửi như các thông báo khác.
+      return {
+        label: item.data?.recipient === 'TECHNICIAN' ? 'Thu tiền' : 'Thanh toán',
+        tone: item.data?.decision === 'PAID' ? 'emerald' : 'amber',
+      };
     case NotificationTemplate.ACCOUNT_WELCOME:
       return { label: 'Tài khoản', tone: 'slate' };
     case NotificationTemplate.DISPATCH_OFFER_CREATED:

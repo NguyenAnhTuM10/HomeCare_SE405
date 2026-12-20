@@ -40,6 +40,15 @@ it('CASH_PENDING hiện giờ tự xác nhận và CASH_DISPUTED không được
   });
 });
 
+it('CASH_UNPAID chỉ hướng dẫn báo nợ và tiếp tục đọc vì khách có thể trả qua app', () => {
+  const collection = response('CASH_UNPAID');
+  expect(collectionView(collection)).toEqual({
+    title: 'Khách chưa trả tiền',
+    detail: expect.stringContaining('sau 24 giờ kể từ lúc xong việc trong mục Thu nhập'),
+  });
+  expect(shouldPollCollection(collection)).toBe(true);
+});
+
 it('NOT_READY ẩn thẻ, chỉ dừng đọc định kỳ khi đã thanh toán hoặc đã báo nợ', () => {
   expect(collectionView(response('NOT_READY'))).toBeNull();
   expect(shouldPollCollection(response('NOT_READY'))).toBe(true);

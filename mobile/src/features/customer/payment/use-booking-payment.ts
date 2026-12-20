@@ -42,8 +42,7 @@ export function useBookingPayment(bookingId: string) {
     return inFlight.current;
   }, [bookingId]);
 
-  const state =
-    details && paymentState(details.booking, details.payment, undefined, details.disputeOpen);
+  const state = details && paymentState(details.booking, details.payment);
   // HC-105: tự tải lại với mọi trạng thái chưa kết thúc (không chỉ khi đã có khoản PENDING), vì
   // khách có thể đang mở màn lúc thợ báo thu tiền mặt. `refresh` dùng chung inFlight nên không
   // chồng request; lần tải lại chỉ thay `details`, không đụng lựa chọn phương thức của view.

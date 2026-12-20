@@ -57,6 +57,12 @@ export function notificationTarget(
       return role === 'CUSTOMER' && bookingId
         ? { pathname: '/customer/payment', params: { bookingId } }
         : null;
+    case NotificationTemplate.PAYMENT_CASH_DECIDED:
+      // PAY-6: cả hai bên nhận kết luận, mỗi bên mở màn của mình cho cùng một lịch.
+      if (!bookingId || data.recipient !== role) return null;
+      return role === 'CUSTOMER'
+        ? { pathname: '/customer/payment', params: { bookingId } }
+        : { pathname: '/technician/jobs/[bookingId]', params: { bookingId } };
     case NotificationTemplate.DISPATCH_OFFER_CREATED:
       return role === 'TECHNICIAN' && bookingId
         ? { pathname: '/technician/jobs/[bookingId]', params: { bookingId } }
