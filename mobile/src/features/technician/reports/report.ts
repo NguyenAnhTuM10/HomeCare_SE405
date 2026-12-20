@@ -18,6 +18,15 @@ export function findReportJob<T extends Pick<TechnicianJob, 'id' | 'status'>>(
   return jobs.find((job) => job.id === bookingId && job.status === 'IN_PROGRESS');
 }
 
+/** Những phần báo cáo còn thiếu, để màn hình nói rõ vì sao chưa gửi được thay vì chỉ khóa nút. */
+export function missingReportParts(photos: Photos, checked: number, total: number) {
+  return [
+    !photos.before && 'ảnh trước khi làm',
+    !photos.after && 'ảnh sau khi làm',
+    checked < total && `${total - checked} mục kiểm tra`,
+  ].filter((part): part is string => !!part);
+}
+
 /** Đóng gói ảnh vừa chụp vào trường `photo`. Dùng chung cho ảnh báo cáo (HC-54) và ảnh báo giá (HC-104). */
 export async function photoForm(uri: string, name: string) {
   const body = new FormData();

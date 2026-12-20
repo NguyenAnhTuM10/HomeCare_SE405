@@ -2,7 +2,7 @@
 // Kiểm HC-54: chọn job từ liên kết và gửi ảnh báo cáo theo hợp đồng của KTV.
 import { Platform } from 'react-native';
 import { api } from '@/lib/api-client';
-import { findReportJob, submitReport } from './report';
+import { findReportJob, missingReportParts, submitReport } from './report';
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('@/lib/api-client', () => ({ api: jest.fn() }), { virtual: true });
 const call = jest.mocked(api);
@@ -97,4 +97,12 @@ it('gửi Blob JPEG thay cho đối tượng URI khi báo cáo trên web', async
   } finally {
     platform.restore();
   }
+});
+
+it('nói rõ phần báo cáo còn thiếu', () => {
+  expect(missingReportParts({ before: 'a', after: '' }, 1, 3)).toEqual([
+    'ảnh sau khi làm',
+    '2 mục kiểm tra',
+  ]);
+  expect(missingReportParts(photos, 3, 3)).toEqual([]);
 });

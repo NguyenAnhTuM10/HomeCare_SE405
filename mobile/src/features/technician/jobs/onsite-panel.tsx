@@ -11,7 +11,7 @@ import { Image, Pressable, Text, TextInput, View } from 'react-native';
 import { api } from '@/lib/api-client';
 import { Capture } from '../reports/capture';
 import { photoForm } from '../reports/report';
-import { validPrice } from './price';
+import { missingQuoteParts, validPrice } from './price';
 
 const money = (n: number) => n.toLocaleString('vi-VN') + ' đ';
 export function OnsitePanel({
@@ -154,12 +154,8 @@ function Proposal({
   const buttonText = secondary ? 'text-sky-700' : 'text-white';
   const selected = items.filter((i) => Object.hasOwn(prices, i.code));
   const lines = selected.map((i) => ({ code: i.code, price: Number(prices[i.code]) }));
-  const ready =
-    selected.length > 0 &&
-    selected.length <= 30 &&
-    selected.every((i) => validPrice(i, prices[i.code])) &&
-    !!note.trim() &&
-    !!photo;
+  const missing = missingQuoteParts(selected, prices, note, photo);
+  const ready = missing.length === 0 && selected.length <= 30;
   async function run(submit: boolean) {
     if (lock.current || disabled || (submit && !ready)) return;
     lock.current = true;
@@ -279,7 +275,13 @@ function Proposal({
       )}
       {/* Phải là !!error: chuỗi rỗng nằm trực tiếp trong <View> gây lỗi "Unexpected text node". */}
       {!!error && <Text className="text-rose-700">{error}</Text>}
+      {items.length > 0 && missing.length > 0 && (
+        <Text accessibilityLiveRegion="polite" className="text-sm text-slate-600">
+          Còn thiếu: {missing.join(', ')}.
+        </Text>
+      )}
       <Pressable
+        accessibilityRole="button"
         disabled={busy || disabled || (items.length > 0 && !ready)}
         onPress={() => void run(items.length > 0)}
         className={`items-center rounded-xl p-3 disabled:opacity-50 ${buttonTone}`}

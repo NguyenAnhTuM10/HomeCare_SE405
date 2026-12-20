@@ -6,7 +6,7 @@ import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-nativ
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, ApiError } from '@/lib/api-client';
 import { Capture } from './capture';
-import { findReportJob, submitReport, type Phase, type Photos } from './report';
+import { findReportJob, missingReportParts, submitReport, type Phase, type Photos } from './report';
 import { syncTracking } from '@/lib/location';
 
 const labels = { before: 'Trước khi làm', after: 'Sau khi làm' };
@@ -138,6 +138,7 @@ function ReportForm({
   const [error, fail] = useState('');
   const [done, finish] = useState(false);
   const sending = useRef(false);
+  const missing = missingReportParts(photos, checked.length, tasks.length);
 
   async function send() {
     // HC-54: khóa ngay để tránh tải ảnh và gửi báo cáo hai lần trước khi nút bị tắt.
@@ -284,8 +285,15 @@ function ReportForm({
       </View>
 
       {!!error && <Text className="text-red-700">{error}</Text>}
+      {/* Nút bị khóa khi còn thiếu, nên phải nói thiếu gì để thợ không bấm mãi mà không hiểu. */}
+      {missing.length > 0 && (
+        <Text accessibilityLiveRegion="polite" className="text-sm text-slate-600">
+          Còn thiếu: {missing.join(', ')}.
+        </Text>
+      )}
       <Pressable
-        disabled={busy || !photos.before || !photos.after || checked.length !== tasks.length}
+        accessibilityRole="button"
+        disabled={busy || missing.length > 0}
         onPress={send}
         className="rounded-2xl bg-slate-950 p-4 disabled:opacity-40"
       >
