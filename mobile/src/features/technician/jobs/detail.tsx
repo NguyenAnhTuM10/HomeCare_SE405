@@ -113,6 +113,43 @@ function JobDetail({ bookingId }: { bookingId: string }) {
     }, [load]),
   );
 
+  // Khi thợ vào phạm vi 100 m, server tự chuyển sang "Đã đến" (TEC-2) mà không gửi thông báo cho thợ.
+  // Vì vậy lúc đang di chuyển, màn này hỏi lại trạng thái mỗi 10 giây và chỉ tải lại khi có thay đổi.
+  const status = job?.status;
+  useFocusEffect(
+    useCallback(() => {
+      if (status !== 'EN_ROUTE') return;
+      let active = true;
+      const timer = setInterval(() => {
+        if (requestInProgress.current) return;
+        void api<unknown>(path)
+          .then((result) => {
+            const latest = technicianJobSchema.parse(result);
+            if (active && !requestInProgress.current && latest.status !== status) void load();
+          })
+          // Mất mạng thì bỏ qua, lượt sau hỏi lại.
+          .catch(() => undefined);
+      }, 10_000);
+      return () => {
+        active = false;
+        clearInterval(timer);
+      };
+    }, [load, path, status]),
+  );
+
+  // Khách vừa xác nhận trả tiền thì lịch thành "Hoàn tất". Chỉ thay dữ liệu công việc, không gọi `load`
+  // vì `load` xóa màn và dựng lại thẻ Thu tiền từ đầu.
+  const onPaid = useCallback(() => {
+    const version = readVersion.current;
+    void api<unknown>(path)
+      .then((result) => {
+        const latest = technicianJobSchema.parse(result);
+        if (focused.current && version === readVersion.current) setJob(latest);
+      })
+      // Nhãn cũ chỉ là hiển thị; thẻ Thu tiền đã cho thấy kết quả đúng.
+      .catch(() => undefined);
+  }, [path]);
+
   function backToJobs() {
     if (router.canGoBack()) router.back();
     else router.replace('/technician/jobs');
@@ -272,7 +309,15 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               Đang chờ đồng bộ. Ứng dụng sẽ tự gửi lại khi có mạng.
             </Text>
           ) : null}
-          {progress.failure?.id === bookingId ? (
+          {job?.status === 'EN_ROUTE' && progress.failure?.id !== bookingId ? (
+            <Text className="text-sm text-slate-600">
+              Hệ thống tự báo đã đến khi bạn ở trong phạm vi 100 m quanh địa chỉ. Chỉ bấm nút bên
+              dưới khi tín hiệu GPS yếu.
+            </Text>
+          ) : null}
+          {/* Lỗi báo đến thủ công hết ý nghĩa khi server đã xác nhận thợ đến nơi. */}
+          {progress.failure?.id === bookingId &&
+          !(progress.failure.to === 'ARRIVED' && job?.status !== 'EN_ROUTE') ? (
             <Text accessibilityRole="alert" className="text-rose-700">
               {progress.failure.message}
             </Text>
@@ -355,7 +400,12 @@ function JobDetail({ bookingId }: { bookingId: string }) {
             </Pressable>
           )}
           {(job?.status === 'WORK_DONE' || job?.status === 'COMPLETED') && (
-            <CollectionCard bookingId={bookingId} ownerId={user?.id} attempt={collectionAttempt} />
+            <CollectionCard
+              bookingId={bookingId}
+              ownerId={user?.id}
+              attempt={collectionAttempt}
+              onPaid={onPaid}
+            />
           )}
           {job?.status === 'OFFERED' && !expired ? (
             <OfferActions

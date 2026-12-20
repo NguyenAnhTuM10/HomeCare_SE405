@@ -14,10 +14,13 @@ export function CollectionCard({
   bookingId,
   ownerId,
   attempt,
+  onPaid,
 }: {
   bookingId: string;
   ownerId?: string;
   attempt: RefObject<JobActionAttempt>;
+  /** Gọi khi server báo đã trả đủ; phải giữ nguyên tham chiếu giữa các lần vẽ (useCallback). */
+  onPaid: () => void;
 }) {
   const [collection, setCollection] = useState<TechnicianCollection | null>(null);
   const [readError, setReadError] = useState(false);
@@ -52,6 +55,7 @@ export function CollectionCard({
         // Nếu server đổi phương thức hoặc tổng tiền, KTV phải xác nhận lại theo dữ liệu mới.
         setConfirmTotal((total) => (next.state === 'READY' && next.total === total ? total : null));
         if (next.state !== 'READY') setSubmitError('');
+        if (next.state === 'PAID') onPaid();
       } catch {
         if (controller.signal.aborted) return;
         latest.current = null;
@@ -67,7 +71,7 @@ export function CollectionCard({
         }
       }
     },
-    [bookingId, ownerId],
+    [bookingId, onPaid, ownerId],
   );
 
   useFocusEffect(

@@ -18,6 +18,20 @@ export function findReportJob<T extends Pick<TechnicianJob, 'id' | 'status'>>(
   return jobs.find((job) => job.id === bookingId && job.status === 'IN_PROGRESS');
 }
 
+/** Đóng gói ảnh vừa chụp vào trường `photo`. Dùng chung cho ảnh báo cáo (HC-54) và ảnh báo giá (HC-104). */
+export async function photoForm(uri: string, name: string) {
+  const body = new FormData();
+  // Trình duyệt cần Blob thật; đối tượng { uri } chỉ app native hiểu, trên web sẽ bị gửi thành chữ.
+  if (Platform.OS === 'web') {
+    const image = await fetch(uri);
+    if (!image.ok) throw new Error('Không thể đọc ảnh vừa chụp.');
+    body.append('photo', await image.blob(), name);
+  } else {
+    body.append('photo', { uri, name, type: 'image/jpeg' } as unknown as Blob);
+  }
+  return body;
+}
+
 export async function submitReport(id: string, photos: Photos, note: string) {
   const path = '/technician/jobs/' + id + '/report';
   async function upload(phase: Phase) {
@@ -25,19 +39,7 @@ export async function submitReport(id: string, photos: Photos, note: string) {
       await api(path + '/photos', { method: 'POST', body: { phase } }),
     );
     if (!ticket.uploadUrl.startsWith(path + '/photos/')) throw new Error('Sai đường dẫn tải ảnh');
-    const body = new FormData();
-    // HC-54: trình duyệt cần Blob thật để gửi cùng trường multipart như app native.
-    if (Platform.OS === 'web') {
-      const image = await fetch(photos[phase]);
-      if (!image.ok) throw new Error('Không thể đọc ảnh báo cáo.');
-      body.append('photo', await image.blob(), phase + '.jpg');
-    } else {
-      body.append('photo', {
-        uri: photos[phase],
-        name: phase + '.jpg',
-        type: 'image/jpeg',
-      } as unknown as Blob);
-    }
+    const body = await photoForm(photos[phase], phase + '.jpg');
     await api(ticket.uploadUrl, { method: 'PUT', body });
     return ticket.objectKey;
   }

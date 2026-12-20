@@ -1,6 +1,6 @@
 import { api, ApiError } from '@/lib/api-client';
 import * as storage from 'expo-secure-store';
-import { enqueueProgress, flushProgress } from './progress';
+import { enqueueProgress, flushProgress, progressFailure } from './progress';
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.requireActual('node:crypto').randomUUID }));
@@ -12,8 +12,12 @@ jest.mock(
   () => ({
     api: jest.fn(),
     ApiError: class extends Error {
-      constructor(readonly status: number) {
-        super();
+      constructor(
+        readonly status: number,
+        readonly code: string,
+        message: string,
+      ) {
+        super(message);
       }
     },
   }),
@@ -68,6 +72,20 @@ it('stops retrying a rejected transition', async () => {
   await flushProgress('a');
   expect(api).toHaveBeenCalledTimes(1);
   expect(disk.get('homecare.progress.a')).toBe('[]');
+});
+
+// TEC-2: bị từ chối báo đến thì phải chỉ cách làm tiếp; các bước khác giữ lời báo của server.
+it.each([
+  ['ARRIVED', 'BOOKING_TRANSITION_FORBIDDEN', /bật vị trí.*100 m/],
+  ['ARRIVED', 'BOOKING_VERSION_CONFLICT', /^Không thể đồng bộ công việc\. denied$/],
+  ['EN_ROUTE', 'BOOKING_TRANSITION_FORBIDDEN', /^Không thể đồng bộ công việc\. denied$/],
+] as const)('explains a rejected %s (%s)', async (to, code, message) => {
+  const owner = `${to}-${code}`;
+  jest.mocked(api).mockRejectedValueOnce(new ApiError(403, code, 'denied'));
+  await enqueueProgress(owner, bookingId, { expectedScheduledStart, to });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(progressFailure(owner)).toMatchObject({ id: bookingId, to });
+  expect(progressFailure(owner)?.message).toMatch(message);
 });
 
 it('saves a second job during a slow send and skips a transient failure on retry', async () => {

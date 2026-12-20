@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, Text, TextInput, View } from 'react-native';
 import { api } from '@/lib/api-client';
 import { Capture } from '../reports/capture';
+import { photoForm } from '../reports/report';
 import { validPrice } from './price';
 
 const money = (n: number) => n.toLocaleString('vi-VN') + ' đ';
@@ -174,12 +175,7 @@ function Proposal({
       const path = '/bookings/' + id;
       const draft = JSON.stringify({ lines, note, photo });
       if (retry.current?.draft !== draft) {
-        const body = new FormData();
-        body.append('photo', {
-          uri: photo,
-          name: 'condition.jpg',
-          type: 'image/jpeg',
-        } as unknown as Blob);
+        const body = await photoForm(photo, 'condition.jpg');
         const { photoId } = await api<{ photoId: string }>(path + '/quote-photos', {
           method: 'POST',
           body,
@@ -258,7 +254,7 @@ function Proposal({
             placeholder="Ghi chú tình trạng và cách sửa"
             className="min-h-20 rounded-xl border border-slate-300 p-3"
           />
-          {photo && <Image source={{ uri: photo }} className="h-40 w-full rounded-xl" />}
+          {!!photo && <Image source={{ uri: photo }} className="h-40 w-full rounded-xl" />}
           <Pressable
             onPress={() => setCamera(true)}
             className="items-center rounded-xl border border-sky-300 p-3"
@@ -281,7 +277,8 @@ function Proposal({
           </Text>
         </>
       )}
-      {error && <Text className="text-rose-700">{error}</Text>}
+      {/* Phải là !!error: chuỗi rỗng nằm trực tiếp trong <View> gây lỗi "Unexpected text node". */}
+      {!!error && <Text className="text-rose-700">{error}</Text>}
       <Pressable
         disabled={busy || disabled || (items.length > 0 && !ready)}
         onPress={() => void run(items.length > 0)}
