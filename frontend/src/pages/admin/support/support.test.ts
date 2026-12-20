@@ -15,6 +15,8 @@ describe('HC-78', () => {
   // Phân biệt lỗi thanh toán, trạng thái và dữ liệu nhập.
   it.each([
     ['DISPUTE_INVALID_TRANSITION', 'Trạng thái'],
+    ['DISPUTE_CASH_DECISION_REQUIRED', 'Cần kết luận'],
+    ['PAYMENT_NOT_ALLOWED', 'kết quả mới nhất'],
     ['REFUND_AMOUNT_EXCEEDED', 'vượt quá'],
     ['REFUND_NOT_ALLOWED', 'Không thể hoàn'],
     ['VALIDATION_FAILED', 'không hợp lệ'],
@@ -29,20 +31,62 @@ describe('HC-78', () => {
     ['RESOLVED', false, false, false],
     ['REJECTED', false, false, false],
   ] as const)('nút cho %s', (status, review, resolve, reject) => {
-    expect(actionsFor({ status, outcome: null })).toEqual({
+    expect(actionsFor({ status, outcome: null, cash: null })).toEqual({
       review,
       resolve,
       reject,
       locked: false,
+      cashDecision: false,
+      cashPending: false,
     });
   });
   // Không được từ chối khi tiền có thể đã ra khỏi cổng.
   it('khóa khoản hoàn đang xử lý', () => {
-    expect(actionsFor({ status: 'REVIEWING', outcome: 'REFUND' })).toEqual({
+    expect(actionsFor({ status: 'REVIEWING', outcome: 'REFUND', cash: null })).toEqual({
       review: false,
       resolve: true,
       reject: false,
       locked: true,
+      cashDecision: false,
+      cashPending: false,
+    });
+  });
+  // Ca gộp vẫn mở sau kết luận; khiếu nại riêng hết thao tác khi server đã đóng.
+  it('khóa đóng khiếu nại cho tới khi có kết luận tiền mặt', () => {
+    const cash = {
+      paymentId: 'p',
+      amount: 10000,
+      collectedAt: '2026-12-20T10:30:00Z',
+      decision: null,
+    };
+    expect(actionsFor({ status: 'OPEN', outcome: null, cash })).toMatchObject({
+      review: true,
+      resolve: false,
+      reject: false,
+      cashDecision: false,
+      cashPending: true,
+    });
+    expect(actionsFor({ status: 'REVIEWING', outcome: null, cash })).toMatchObject({
+      review: false,
+      resolve: false,
+      reject: false,
+      cashDecision: true,
+    });
+    expect(
+      actionsFor({ status: 'REVIEWING', outcome: null, cash: { ...cash, decision: 'UNPAID' } }),
+    ).toMatchObject({
+      resolve: true,
+      reject: true,
+      cashDecision: false,
+      cashPending: false,
+    });
+    expect(
+      actionsFor({ status: 'RESOLVED', outcome: 'CASH_PAID', cash: { ...cash, decision: 'PAID' } }),
+    ).toMatchObject({
+      resolve: false,
+      reject: false,
+      cashDecision: false,
+      cashPending: false,
     });
   });
   // Chặn số tiền sai trước khi gửi cho máy chủ.

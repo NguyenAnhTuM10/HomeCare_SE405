@@ -1,8 +1,11 @@
 /**
  * HC-78: danh sách và ảnh chi tiết từ /admin/disputes.
- * Gửi quyết định qua /review, /resolve hoặc /reject rồi đồng bộ cả hai khung.
+ * Gửi quyết định xử lý hoặc kết luận tiền mặt rồi đồng bộ cả hai khung.
  */
 import {
+  decideCashSchema,
+  type CashDecision,
+  type DecideCashInput,
   type Dispute,
   type DisputeDetail,
   type DisputeKind,
@@ -10,7 +13,7 @@ import {
   type ResolveDisputeInput,
 } from '@homecare/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, ApiError } from '../../../lib/api-client';
 import { actionsFor, errorMessage, resolution } from './support';
 import { date, Failure, field, Modal, primary, Queue, secondary } from './ui';
@@ -30,10 +33,22 @@ const kinds: Record<DisputeKind, string> = {
   OTHER: 'Khác',
 };
 const outcomes = { REFUND: 'Hoàn tiền', REDO: 'Làm lại', NO_ACTION: 'Không xử lý' };
+const cashOutcomes = { PAID: 'Khách đã trả tiền mặt', UNPAID: 'Khách chưa trả tiền mặt' };
+const outcomeLabels = {
+  ...outcomes,
+  REJECTED: 'Từ chối',
+  CASH_PAID: cashOutcomes.PAID,
+  CASH_UNPAID: cashOutcomes.UNPAID,
+};
+type DisputeDialog =
+  | { mode: 'resolve'; key: string }
+  | { mode: 'reject' }
+  | { mode: 'cashDecision'; key: string; decision: CashDecision };
 type Decision =
   | { action: 'review' }
   | { action: 'reject'; body: { note: string } }
-  | { action: 'resolve'; body: ResolveDisputeInput; key: string };
+  | { action: 'resolve'; body: ResolveDisputeInput; key: string }
+  | { action: 'cash-decision'; body: DecideCashInput; key: string };
 
 export function Disputes() {
   return (
@@ -64,25 +79,43 @@ function Detail({ id }: { id: string }) {
     staleTime: 0,
   });
   const [photo, setPhoto] = useState<string>();
-  const [dialog, setDialog] = useState<{ mode: 'resolve'; key: string } | { mode: 'reject' }>();
+  const [dialog, setDialog] = useState<DisputeDialog>();
+  // Khóa ngay trong lần bấm đầu: React vẽ lại chậm hơn cú bấm đúp, lượt thứ hai sẽ bị server từ chối và
+  // hiện báo lỗi dù quyết định đã được ghi.
+  const sending = useRef(false);
   const mutation = useMutation({
     mutationFn: (decision: Decision) =>
       api<Dispute>(url + '/' + decision.action, {
         method: 'POST',
         body: decision.action === 'review' ? undefined : decision.body,
-        headers: decision.action === 'resolve' ? { 'Idempotency-Key': decision.key } : undefined,
+        headers: 'key' in decision ? { 'Idempotency-Key': decision.key } : undefined,
       }),
-    onSuccess: (updated) => {
-      client.setQueryData<DisputeDetail>(['dispute', id], (old) => old && { ...old, ...updated });
+    onSuccess: (updated, decision) => {
+      // Phản hồi chỉ chứa Dispute. Giữ ảnh và cập nhật kết luận để khóa nút ngay khi gửi thành công.
+      client.setQueryData<DisputeDetail>(['dispute', id], (old) => {
+        if (!old) return old;
+        const cash =
+          decision.action === 'cash-decision' && old.cash
+            ? { ...old.cash, decision: decision.body.decision }
+            : old.cash;
+        return { ...old, ...updated, cash };
+      });
       setDialog(undefined);
     },
-    // Sau lỗi mạng hoặc xung đột, server có thể đã ghi nhận khoản hoàn.
-    onSettled: () =>
-      Promise.all([
+    // Tải lại cả hai khung sau xung đột để thấy kết luận do admin khác ghi nhận.
+    onSettled: () => {
+      sending.current = false;
+      return Promise.all([
         client.invalidateQueries({ queryKey: ['dispute', id] }),
         client.invalidateQueries({ queryKey: [path] }),
-      ]),
+      ]);
+    },
   });
+  const send = (decision: Decision) => {
+    if (sending.current) return;
+    sending.current = true;
+    mutation.mutate(decision);
+  };
   const d = detail.data;
   if (!d)
     return detail.isPending ? (
@@ -99,6 +132,11 @@ function Detail({ id }: { id: string }) {
     mutation.reset();
     // Tạo Idempotency-Key đúng một lần khi mở. Gửi lại sau lỗi mạng dùng cùng khóa để tránh hoàn hai lần.
     setDialog(mode === 'resolve' ? { mode, key: crypto.randomUUID() } : { mode });
+  };
+  const openCash = (decision: CashDecision) => {
+    mutation.reset();
+    // Giữ khóa theo hộp thoại để gửi lại cùng quyết định sau lỗi mạng.
+    setDialog({ mode: 'cashDecision', decision, key: crypto.randomUUID() });
   };
   return (
     <div className="space-y-4">
@@ -129,10 +167,19 @@ function Detail({ id }: { id: string }) {
           />
         </Modal>
       )}
+      {d.cash && (
+        <section className="space-y-1 rounded-lg bg-amber-50 p-4">
+          <h3 className="font-bold">Tiền mặt bị lệch</h3>
+          <p>{d.cash.amount.toLocaleString('vi-VN')} VND</p>
+          <p>Thợ báo thu lúc {date(d.cash.collectedAt)}</p>
+          <p>{d.cash.decision ? cashOutcomes[d.cash.decision] : 'Chờ kết luận tiền mặt'}</p>
+          {actions.cashPending && <p>{errorMessage('DISPUTE_CASH_DECISION_REQUIRED')}</p>}
+        </section>
+      )}
       {d.outcome && (
         <div className="space-y-1 rounded-lg bg-slate-50 p-4">
           <strong>
-            {d.outcome === 'REJECTED' ? 'Từ chối' : outcomes[d.outcome]}{' '}
+            {outcomeLabels[d.outcome]}{' '}
             {d.refundAmount && d.refundAmount.toLocaleString('vi-VN') + ' VND'}
           </strong>
           {d.resolutionNote && (
@@ -146,13 +193,19 @@ function Detail({ id }: { id: string }) {
       {!dialog && !(conflict && actions.locked) && <Failure error={mutation.error} />}
       <div className="flex flex-wrap gap-2">
         {actions.review && (
-          <button
-            className={primary}
-            disabled={blocked}
-            onClick={() => mutation.mutate({ action: 'review' })}
-          >
+          <button className={primary} disabled={blocked} onClick={() => send({ action: 'review' })}>
             Nhận xử lý
           </button>
+        )}
+        {actions.cashDecision && (
+          <>
+            <button className={primary} disabled={blocked} onClick={() => openCash('PAID')}>
+              Khách đã trả
+            </button>
+            <button className={secondary} disabled={blocked} onClick={() => openCash('UNPAID')}>
+              Khách chưa trả
+            </button>
+          </>
         )}
         {actions.resolve && (
           <button className={primary} disabled={blocked} onClick={() => open('resolve')}>
@@ -169,7 +222,18 @@ function Detail({ id }: { id: string }) {
           </button>
         )}
       </div>
-      {dialog && (
+      {dialog?.mode === 'cashDecision' && (
+        <Modal title={cashOutcomes[dialog.decision]} busy={busy} close={() => setDialog(undefined)}>
+          <CashDecisionForm
+            decision={dialog.decision}
+            disabled={blocked || !actions.cashDecision}
+            busy={busy}
+            submit={(body) => send({ action: 'cash-decision', body, key: dialog.key })}
+          />
+          <Failure error={mutation.error} />
+        </Modal>
+      )}
+      {dialog && dialog.mode !== 'cashDecision' && (
         <Modal
           title={dialog.mode === 'resolve' ? 'Giải quyết khiếu nại' : 'Từ chối khiếu nại'}
           busy={busy}
@@ -179,13 +243,60 @@ function Detail({ id }: { id: string }) {
             resolutionKey={dialog.mode === 'resolve' ? dialog.key : undefined}
             lockedAmount={actions.locked ? d.refundAmount : null}
             disabled={blocked || !actions[dialog.mode]}
-            submit={mutation.mutate}
+            submit={send}
             onEdit={mutation.reset}
           />
           <Failure error={mutation.error} />
         </Modal>
       )}
     </div>
+  );
+}
+
+function CashDecisionForm({
+  decision,
+  disabled,
+  busy,
+  submit,
+}: {
+  decision: CashDecision;
+  disabled: boolean;
+  busy: boolean;
+  submit: (body: DecideCashInput) => void;
+}) {
+  const [note, setNote] = useState('');
+  const parsed = decideCashSchema.safeParse({ decision, note });
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!disabled && parsed.success) submit(parsed.data);
+      }}
+    >
+      <p>
+        {decision === 'PAID'
+          ? 'Đơn sẽ hoàn tất, sổ thợ ghi nhận khoản thu và HomeCare không thu thêm của khách.'
+          : 'Khách có thể trả qua cổng thanh toán. Thợ có thể báo nợ sau 24 giờ kể từ lúc xong việc.'}
+      </p>
+      <fieldset className="space-y-4" disabled={disabled}>
+        <label className="block">
+          Lý do (bắt buộc, tối đa 500 ký tự)
+          <textarea
+            className={field}
+            required
+            maxLength={500}
+            rows={4}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </label>
+        <button className={primary} disabled={!parsed.success}>
+          {busy ? 'Đang gửi…' : 'Xác nhận kết luận'}
+        </button>
+      </fieldset>
+      {disabled && !busy && <p>Trạng thái đã thay đổi. Hãy đóng hộp thoại để xem dữ liệu mới.</p>}
+    </form>
   );
 }
 
