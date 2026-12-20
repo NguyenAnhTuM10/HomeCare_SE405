@@ -2,10 +2,10 @@ import type { AddressView, BookingDetail, QuoteResponse } from '@homecare/shared
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api-client';
+import { listAddresses } from '../address/address-api';
 import {
   confirmBooking,
   getBookingQuote,
-  listBookingAddresses,
   loadBookingCatalog,
   loadAvailability,
 } from './booking-api';
@@ -98,7 +98,7 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
     let active = true;
     // Sau khi tải lại, giữ địa chỉ khách đang chọn nếu vẫn còn; nếu không thì lấy địa chỉ mặc định.
     // Cờ active (cả ba effect) chặn việc cập nhật state sau khi màn đã đóng hoặc lựa chọn đã đổi.
-    void listBookingAddresses().then(
+    void listAddresses().then(
       (data) => {
         if (!active) return;
         setAddressList({ data });

@@ -2,7 +2,7 @@ import type { CustomerTracking } from '@homecare/shared';
 import { House, Wrench } from 'lucide-react-native';
 import { useState } from 'react';
 import { Image, Linking, Text, View } from 'react-native';
-import { viewport, height } from './map';
+import { viewport, height, mapTileSource } from './map';
 
 export function TrackingMap({ destination, location }: CustomerTracking) {
   const [width, setWidth] = useState(0);
@@ -19,13 +19,7 @@ export function TrackingMap({ destination, location }: CustomerTracking) {
           {view.tiles.map((tile) => (
             <Image
               key={tile.uri}
-              source={{
-                uri: tile.uri,
-                headers: {
-                  'User-Agent':
-                    'HomeCare-SE405/1.0 (https://github.com/NguyenAnhTuM10/HomeCare_SE405)',
-                },
-              }}
+              source={mapTileSource(tile.uri)}
               onError={() => setFailed(tile.uri)}
               style={{
                 position: 'absolute',
