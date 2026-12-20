@@ -71,8 +71,8 @@ export interface TransitionRule {
 }
 
 // Ba hàm lỗi dưới đây gom mã lỗi + HTTP status một chỗ: 400 thiếu điều kiện, 403 sai quyền, 400 thiếu lý do.
-const guardFailed = () => {
-  throw new AppException('BOOKING_GUARD_FAILED', 'Chưa đủ điều kiện chuyển trạng thái', 400);
+const guardFailed = (message = 'Chưa đủ điều kiện chuyển trạng thái') => {
+  throw new AppException('BOOKING_GUARD_FAILED', message, 400);
 };
 
 const forbidden = () => {
@@ -114,7 +114,9 @@ export function requireDispatchEligibleTechnician({ ctx, actor }: TransitionGuar
 // Mục 4 dòng ASSIGNED -> EN_ROUTE: chỉ được xuất phát trong vòng 3 giờ trước giờ hẹn (3 * 3600000 ms).
 export function withinDepartureWindow({ booking, now }: TransitionGuardInput): void {
   const remaining = booking.scheduledStart.getTime() - now.getTime();
-  if (!(remaining <= 3 * 3600000)) guardFailed();
+  // Nói rõ luật, vì app hiện nguyên câu này cho KTV bấm "Đang di chuyển" quá sớm.
+  if (!(remaining <= 3 * 3600000))
+    guardFailed('Chỉ có thể bắt đầu di chuyển trong vòng 3 giờ trước giờ hẹn');
 }
 
 // Mục 4 dòng ASSIGNED -> PENDING_DISPATCH: KTV bỏ việc phải có lý do (để tính tỷ lệ bỏ việc, BKG-8).

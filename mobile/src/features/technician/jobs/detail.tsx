@@ -1,5 +1,5 @@
 import { useAuth } from '@/auth/auth-context';
-import { enqueueProgress, useProgress } from './progress';
+import { activeFailure, enqueueProgress, useProgress } from './progress';
 import { jobProgressSchema } from '@homecare/shared';
 import { OnsitePanel } from './onsite-panel';
 import type { Onsite } from '@homecare/shared';
@@ -314,9 +314,8 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               dưới khi tín hiệu GPS yếu.
             </Text>
           ) : null}
-          {/* Lỗi báo đến thủ công hết ý nghĩa khi server đã xác nhận thợ đến nơi. */}
           {progress.failure?.id === bookingId &&
-          !(progress.failure.to === 'ARRIVED' && job?.status !== 'EN_ROUTE') ? (
+          activeFailure(progress.failure, job ? [job] : []) ? (
             <Text accessibilityRole="alert" className="text-rose-700">
               {progress.failure.message}
             </Text>

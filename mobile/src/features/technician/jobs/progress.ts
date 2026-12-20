@@ -3,6 +3,7 @@
   technicianJobActionResponseSchema,
   type JobProgress,
   type PendingProgress,
+  type TechnicianJob,
 } from '@homecare/shared';
 import { randomUUID } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
@@ -36,6 +37,23 @@ export function useProgress(owner?: string) {
     () => (owner ? (states.get(owner) ?? empty) : empty),
     () => empty,
   );
+}
+
+// Trạng thái mà từ đó thợ bấm sang bước kế tiếp.
+const stepFrom = { EN_ROUTE: 'ASSIGNED', ARRIVED: 'EN_ROUTE', IN_PROGRESS: 'ARRIVED' } as const;
+
+/**
+ * Lỗi của một bước chỉ còn ý nghĩa khi công việc vẫn đứng trước bước đó. Server có thể đã tự báo đến,
+ * hoặc đơn đã bị hủy hay làm xong, khi đó giữ dòng lỗi cũ sẽ khiến thợ tưởng còn việc chưa xử lý.
+ */
+export function activeFailure(
+  failure: State['failure'],
+  jobs: readonly { id: string; status: TechnicianJob['status'] }[],
+) {
+  // Lỗi lưu trên thiết bị không gắn với công việc nào nên luôn hiện.
+  if (!failure?.to) return failure;
+  const job = jobs.find(({ id }) => id === failure.id);
+  return job?.status === stepFrom[failure.to] ? failure : undefined;
 }
 
 /** Lỗi đồng bộ gần nhất của tài khoản, đọc được ngoài component (dùng trong test). */

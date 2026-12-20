@@ -5,9 +5,13 @@ import { Platform } from 'react-native';
 /** First tab the customer sees. */
 export const unstable_settings = { anchor: 'home' };
 
-const fullScreenRoute = {
+const hiddenTabRoute = {
   tabBarItemStyle: { display: 'none' },
   tabBarButton: () => null,
+} as const;
+
+const fullScreenRoute = {
+  ...hiddenTabRoute,
   tabBarStyle: { display: 'none' },
 } as const;
 
@@ -62,14 +66,13 @@ export default function CustomerLayout() {
           tabBarIcon: ({ color }) => <UserRound size={22} color={color} />,
         }}
       />
-      {/* Reachable from the service cards later; no tab button of their own. */}
-      <Tabs.Screen name="cleaning" options={{ href: null }} />
-      <Tabs.Screen name="repair" options={{ href: null }} />
-      <Tabs.Screen name="devices" options={{ href: null }} />
-      <Tabs.Screen
-        name="tracking"
-        options={{ tabBarItemStyle: { display: 'none' }, tabBarButton: () => null }}
-      />
+      {/*
+        Mở từ ô dịch vụ ở Tổng quan hoặc từ lịch hẹn: không có nút riêng nhưng vẫn giữ thanh tab.
+        Không dùng `href: null` (xem ghi chú bên dưới), nếu không bấm ô dịch vụ sẽ đứng yên.
+      */}
+      <Tabs.Screen name="cleaning" options={hiddenTabRoute} />
+      <Tabs.Screen name="repair" options={hiddenTabRoute} />
+      <Tabs.Screen name="tracking" options={hiddenTabRoute} />
       {/*
         Màn mở bằng điều hướng, không có nút trên thanh tab và ẩn thanh tab khi đang mở. Không dùng
         `href: null`: từ expo-router 58 tab có `href: null` là tab ẩn, mở tới là bị chuyển về tab đầu.

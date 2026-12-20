@@ -2,15 +2,7 @@ import { ServerEvent, type NotificationView } from '@homecare/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  BackHandler,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
 import { ApiError } from '@/lib/api-client';
@@ -32,6 +24,7 @@ import {
 } from './notification-state';
 import { goToNotificationTarget } from './open-notification';
 import type { NotificationRole } from './notification-target';
+import { useHardwareBack } from '@/lib/use-hardware-back';
 
 const DOT_CLASS: Record<NotificationTone, string> = {
   rose: 'bg-rose-500',
@@ -140,21 +133,16 @@ export default function NotificationsScreen() {
     }
   }, []);
 
+  useHardwareBack(goBack);
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
       void reload();
-      // Màn là tab ẩn: nút Back của Android theo lịch sử tab sẽ về tab đầu, nên về thẳng màn trước.
-      const back = BackHandler.addEventListener('hardwareBackPress', () => {
-        goBack();
-        return true;
-      });
       return () => {
         focused.current = false;
         version.current += 1;
-        back.remove();
       };
-    }, [reload, goBack]),
+    }, [reload]),
   );
 
   useRealtime<NotificationView>(ServerEvent.NOTIFICATION_CREATED, (notification) => {

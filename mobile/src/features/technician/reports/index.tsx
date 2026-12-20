@@ -99,7 +99,9 @@ export default function TechnicianReportsScreen() {
                 <Text className="font-bold text-sky-700">{job.code}</Text>
                 <Text className="mt-1 text-lg font-semibold">{job.serviceName}</Text>
                 <Text>
-                  {job.customer.fullName} · {job.customer.ward}
+                  {[job.customer.fullName, job.customer.ward, job.customer.district]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </Text>
               </Pressable>
             ))}

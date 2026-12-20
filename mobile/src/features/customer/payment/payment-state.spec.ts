@@ -35,6 +35,9 @@ it('uses only an individual UUID from the callback to look up a booking', () => 
 
 it('offers payment only for completed work with unpaid bills', () => {
   expect(paymentState({ ...booking, status: 'IN_PROGRESS' }, null)).toBe('unavailable');
+  // Lịch đã ghi nợ: không mở lại lựa chọn phương thức, nhưng trả xong thì vẫn báo đã thanh toán.
+  expect(paymentState({ ...booking, serviceDebt: true }, null)).toBe('debt');
+  expect(paymentState({ ...booking, serviceDebt: true, paymentStatus: 'PAID' }, null)).toBe('paid');
   expect(paymentState(booking, null)).toBe('ready');
   expect(paymentState({ ...booking, status: 'COMPLETED', paymentStatus: 'PAID' }, null)).toBe(
     'paid',
@@ -93,6 +96,7 @@ describe('auto refresh', () => {
     ['paid', false],
     ['refunded', false],
     ['unavailable', false],
+    ['debt', true],
   ] as const)('polls %s: %s', (state, poll) => {
     expect(shouldPollPayment(state)).toBe(poll);
   });
@@ -103,6 +107,7 @@ describe('method choice', () => {
     expect(canChoosePaymentMethod('paid')).toBe(false);
     expect(canChoosePaymentMethod('refunded')).toBe(false);
     expect(canChoosePaymentMethod('unavailable')).toBe(false);
+    expect(canChoosePaymentMethod('debt')).toBe(false);
     expect(canChoosePaymentMethod('ready')).toBe(true);
     expect(canChoosePaymentMethod('gateway-failed')).toBe(true);
   });

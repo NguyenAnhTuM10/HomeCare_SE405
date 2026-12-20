@@ -5,8 +5,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useCallback, useState, type ReactNode } from 'react';
-import { BackHandler, Pressable, Text, View, KeyboardAvoidingView } from 'react-native';
+import { Pressable, Text, View, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useHardwareBack } from '@/lib/use-hardware-back';
 
 export function leaveSupport(bookingId?: string) {
   if (bookingId) router.navigate({ pathname: '/customer/schedule', params: { bookingId } });
@@ -34,15 +35,7 @@ export function SupportScreen({
   back: () => void;
   children: ReactNode;
 }) {
-  useFocusEffect(
-    useCallback(() => {
-      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        back();
-        return true;
-      });
-      return () => sub.remove();
-    }, [back]),
-  );
+  useHardwareBack(back);
   return (
     <SafeAreaView className="flex-1 bg-slate-50">
       <View className="flex-row items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">

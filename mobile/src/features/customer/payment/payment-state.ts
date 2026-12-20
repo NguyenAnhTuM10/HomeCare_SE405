@@ -8,7 +8,7 @@ export const isBookingId = (value: unknown): value is string =>
   createPaymentSchema.safeParse({ bookingId: value }).success;
 
 export function paymentState(
-  booking: Pick<BookingDetail, 'id' | 'status' | 'paymentStatus'>,
+  booking: Pick<BookingDetail, 'id' | 'status' | 'paymentStatus'> & { serviceDebt?: boolean },
   latest: BookingPayment | null,
   now = Date.now(),
 ) {
@@ -17,6 +17,8 @@ export function paymentState(
   if (payment?.status === 'REFUNDED') return 'refunded';
   if (booking.paymentStatus === 'PAID' || payment?.status === 'SUCCEEDED') return 'paid';
   if (booking.status !== 'WORK_DONE') return 'unavailable';
+  // Thợ đã báo chưa thu được: không thu tiền mặt nữa, khách trả bằng nút Trả nợ.
+  if (booking.serviceDebt) return 'debt';
   // PAY-6: lượt tiền mặt cũ không khóa lựa chọn thanh toán khi lịch còn chờ trả.
   if (payment?.method !== 'GATEWAY') return 'ready';
   if (payment.status === 'PENDING') {
@@ -58,7 +60,7 @@ export function effectivePaymentMethod(
 }
 
 export function canChoosePaymentMethod(state: PaymentViewState): boolean {
-  return state !== 'unavailable' && !isSettledPayment(state);
+  return state !== 'unavailable' && state !== 'debt' && !isSettledPayment(state);
 }
 
 export const currency = new Intl.NumberFormat('vi-VN', {

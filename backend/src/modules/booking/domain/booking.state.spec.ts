@@ -231,6 +231,18 @@ describe('booking transition matrix', () => {
       ),
     ).not.toThrow();
   });
+  // KTV bấm quá sớm phải đọc được luật, không chỉ thấy "chưa đủ điều kiện".
+  it('explains the departure window when leaving too early', () => {
+    expect(() =>
+      assertTransition(
+        { ...snapshot('ASSIGNED'), scheduledStart: new Date(now.getTime() + 4 * 3600000) },
+        'EN_ROUTE',
+        { kind: 'TECHNICIAN', id: 'T1' },
+        context,
+        now,
+      ),
+    ).toThrow('trong vòng 3 giờ trước giờ hẹn');
+  });
   // Ngoại lệ hợp lệ: vệ sinh không cần báo giá (BKG-1); hệ thống báo ARRIVED không cần cờ manualArrival.
   it('allows cleaning without quote and system arrival without manual flag', () => {
     expect(() =>
