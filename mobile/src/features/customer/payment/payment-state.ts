@@ -52,13 +52,18 @@ export function paymentState(
 
 export type PaymentViewState = ReturnType<typeof paymentState>;
 
+/** Hóa đơn đã trả hoặc đã hoàn tiền: khách không còn việc gì để làm với lịch này ở tab Thanh toán. */
+export function isSettledPayment(state: PaymentViewState): boolean {
+  return state === 'paid' || state === 'refunded';
+}
+
 /**
  * HC-105: màn thanh toán tự tải lại 5 giây một lần khi lịch còn ở trạng thái chưa kết thúc, để
  * khách đang mở màn vẫn thấy lúc kỹ thuật viên bấm "Đã thu tiền mặt" (không cần kéo cập nhật).
  * Dừng khi đã trả/hoàn tiền hoặc lịch chưa tới bước thanh toán.
  */
 export function shouldPollPayment(state: PaymentViewState): boolean {
-  return state !== 'paid' && state !== 'refunded' && state !== 'unavailable';
+  return !isSettledPayment(state) && state !== 'unavailable';
 }
 
 /**

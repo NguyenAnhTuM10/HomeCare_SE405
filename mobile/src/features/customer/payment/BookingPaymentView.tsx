@@ -1,6 +1,6 @@
 import { ArrowLeft, Banknote, Check, LockKeyhole, QrCode, ShieldCheck } from 'lucide-react-native';
-import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import type { BookingDetail } from '@homecare/shared';
 import { confirmDialog } from './confirm-dialog';
@@ -9,6 +9,7 @@ import {
   currency,
   effectivePaymentMethod,
   formatPaymentTime,
+  isSettledPayment,
   paymentState,
 } from './payment-state';
 import { useBookingPayment } from './use-booking-payment';
@@ -52,6 +53,19 @@ export function BookingPaymentView({
   const state = details
     ? paymentState(details.booking, details.payment, undefined, details.disputeOpen)
     : 'unavailable';
+  const navigation = useNavigation<{ setParams: (params: { bookingId?: string }) => void }>();
+  const settled = isSettledPayment(state);
+  // Tab Thanh toán nhớ mã lịch của lần mở trước. Rời màn khi hóa đơn đã xong thì bỏ mã đó, để lần sau
+  // khách thấy danh sách hóa đơn cần trả thay vì "Đã thanh toán" của lịch cũ. Dùng navigation của chính
+  // màn này vì lúc rời đi router đã trỏ sang màn khác.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (settled) navigation.setParams({ bookingId: undefined });
+      },
+      [navigation, settled],
+    ),
+  );
   const locked = Boolean(operation || readError || checking);
   // AC6: cash-disputed không hiện phương thức nào, khách không có lối trả lần hai qua cổng.
   const showMethods = canChoosePaymentMethod(state);
