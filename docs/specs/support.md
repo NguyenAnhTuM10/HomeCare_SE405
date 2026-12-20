@@ -89,6 +89,8 @@ Bot đếm "2 lần không giải quyết được" từ các tin trong `getBotC
 - Mọi truy vấn của khách lọc theo `customer_id`. Ticket của người khác trả 404 để không dò được id.
 - Không che số điện thoại trong chat hỗ trợ (khác chat khách–thợ): khách có thể cần đưa số cho nhân viên.
 
+- PAY-6 dùng Chat hỗ trợ có bookingId khi khách cần báo thông tin thu tiền mặt sai hoặc đã trả mà bị báo nợ. Khiếu nại CASH_MISMATCH cũ giữ mã loại và payment_id để admin tiếp tục xử lý qua resolve hoặc reject.
+
 ## 7. Event (outbox)
 
 | Event                           | Payload (zod ở `packages/shared`)       | Khi nào                                      |

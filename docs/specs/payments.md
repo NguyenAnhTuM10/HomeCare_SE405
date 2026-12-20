@@ -5,11 +5,11 @@
 
 ## 1. Mục tiêu
 
-Khách trả tổng tiền đã chốt sau khi công việc hoàn thành. Hệ thống ghi nhận khoản thu một lần và hoàn tất lịch từ IPN đã xác thực hoặc kết quả xác nhận tiền mặt theo PAY-6.
+Khách trả tổng tiền đã chốt sau khi công việc hoàn thành. Hệ thống ghi nhận khoản thu một lần và hoàn tất lịch từ IPN đã xác thực hoặc khi KTV được gán xác nhận đã thu tiền mặt theo PAY-6.
 
 ## 2. Phạm vi
 
-- HC-36 gồm tạo và đọc giao dịch, xử lý IPN sandbox, hết hạn sau 15 phút và thử lại. HC-105 bổ sung xác nhận tiền mặt hai phía và tự xác nhận sau 24 giờ.
+- HC-36 gồm tạo và đọc giao dịch, xử lý IPN sandbox, hết hạn sau 15 phút và thử lại. HC-105 cho KTV chốt tiền mặt kiểu COD sau khi thu đủ.
 - Các ticket riêng phụ trách mở khiếu nại (HC-63), sổ cái và thu nhập KTV (HC-57/HC-77), hoàn tiền (HC-62), nợ khách (HC-106), màn hình thanh toán (HC-38), cổng VNPay thật và lưu thẻ.
 
 ## 3. Luồng người dùng
@@ -64,7 +64,7 @@ Dùng `Payment` và `PaymentEvent` hiện có. Với cổng, `txnRef` là 24 ký
 
 ## 6. Quy tắc nghiệp vụ và chống bypass
 
-- Theo PAY-7, booking phải ở `WORK_DONE`, chưa `PAID` và có tổng dương theo hợp đồng sandbox. Lệnh tạo khóa booking của khách trước khi đọc giao dịch chờ còn hạn. Các request song song dùng chung lượt đó. Checkout trả `409 PAYMENT_NOT_ALLOWED` trong lúc tiền mặt còn `PENDING`.
+- Theo PAY-7, booking phải ở `WORK_DONE`, chưa `PAID` và có tổng dương theo hợp đồng sandbox. Lệnh tạo khóa booking của khách trước khi đọc giao dịch chờ còn hạn. Các request song song dùng chung lượt đó. Checkout trả `409 PAYMENT_NOT_ALLOWED` sau khi tiền mặt đã ghi nhận thành công.
 - IPN hợp lệ khóa booking rồi khóa payment theo cùng thứ tự với luồng tạo. Thành công cập nhật trạng thái, lịch sử booking, audit và outbox trong một transaction theo ADR-0009.
 - `VNPAY_RETURN_URL` chỉ là đích hiển thị của trình duyệt. Sau khi quay về, app đọc trạng thái qua API có kiểm tra quyền sở hữu.
 - Lượt trả hết hiệu lực đúng 15 phút sau khi tạo. Worker lấy hạn tuyệt đối từ sự kiện đã commit và đặt job Redis `payment.expire`. Job chỉ đổi `PENDING` đã tới hạn thành `EXPIRED` và ghi audit một lần. Booking tiếp tục ở `WORK_DONE` để khách mở lượt mới. IPN đến muộn bị từ chối cả khi job chưa cập nhật dòng.
@@ -85,70 +85,49 @@ Dùng `Payment` và `PaymentEvent` hiện có. Với cổng, `txnRef` là 24 ký
 - HC-38 sẽ chọn địa chỉ returnUrl chính thức và cách app giữ `paymentId` để đọc kết quả.
 - Chốt cách xử lý booking có tổng bằng 0 qua cổng và quy trình đối soát giao dịch cổng báo thu sau mốc hết hạn trước khi triển khai cổng thật.
 
-## 10. Tiền mặt (HC-105)
+## 10. Tiền mặt kiểu COD (HC-105, PAY-6)
 
-Khi booking ở `WORK_DONE` và `UNPAID`, KTV được gán báo đã thu tổng `T` từ `Booking.total`. Lệnh này ghi một `Payment` với `method=CASH`, `provider=cash`, mã tham chiếu nội bộ duy nhất và trạng thái `PENDING`. Khách chính chủ trả lời đã trả hoặc chưa trả. Hệ thống xử lý hai phía theo ADR-0009 mục 2 và PAY-6.
+Khi lịch ở **WORK_DONE / UNPAID**, KTV được gán xác nhận đã nhận đủ tổng **T** từ Booking.total, kể cả T = 0. Hệ thống tạo Payment CASH ở trạng thái SUCCEEDED, dùng cùng mốc hiện tại cho paidAt và expiresAt. Khách nhận thông báo, còn quyền xác nhận khoản thu thuộc KTV được gán.
 
 ### API
 
-Cả hai lệnh POST yêu cầu JWT và `Idempotency-Key`, kiểm body bằng schema strict. Phản hồi gồm `paymentId, bookingId, status, amount, paidAt, expiresAt`. Số tiền tính bằng VND nguyên, thời gian là ISO 8601 UTC. `GET /api/v1/payments/:id` trả chi tiết tiền mặt cho khách chính chủ theo cùng hợp đồng ở mục 4.
+| Method | Path                                              | Quyền        | Body                  | Thành công                 |
+| ------ | ------------------------------------------------- | ------------ | --------------------- | -------------------------- |
+| POST   | `/api/v1/payments/cash/collected`                 | KTV được gán | `{ bookingId: uuid }` | `201`                      |
+| GET    | `/api/v1/payments/bookings/:bookingId/collection` | KTV được gán |                       | `200 TechnicianCollection` |
 
-| Method | Path                                              | Quyền           | Body                                 | Thành công                 |
-| ------ | ------------------------------------------------- | --------------- | ------------------------------------ | -------------------------- |
-| POST   | `/api/v1/payments/cash/collected`                 | KTV được gán    | `{ bookingId: uuid }`                | `201`                      |
-| POST   | `/api/v1/payments/cash/confirm`                   | Khách chính chủ | `{ bookingId: uuid, paid: boolean }` | `200`                      |
-| GET    | `/api/v1/payments/bookings/:bookingId/collection` | KTV được gán    |                                      | `200 TechnicianCollection` |
+POST yêu cầu JWT và Idempotency-Key, body strict. Phản hồi gồm paymentId, bookingId, status, amount, paidAt, expiresAt. Số tiền là VND nguyên, thời gian ISO 8601 UTC. Khách đọc giao dịch của lịch qua GET /api/v1/payments/booking/:bookingId hoặc đọc chi tiết qua GET /api/v1/payments/:id.
 
-Thiếu JWT trả `401 UNAUTHENTICATED`, sai vai trò trả `403 FORBIDDEN`, lịch không tồn tại hoặc không thuộc người gọi trả `404 NOT_FOUND`. Thiếu hoặc sai key trả `400 IDEMPOTENCY_KEY_REQUIRED`; sai body, gồm cả việc gửi `amount`, trả `400 VALIDATION_FAILED`. Lịch chưa đủ điều kiện, chưa có khoản tiền mặt để xác nhận hoặc đang có giao dịch cổng còn hạn trả `409 PAYMENT_NOT_ALLOWED`. Giao dịch cổng đã qua hạn cho phép báo thu tiền mặt kể cả khi job hết hạn của cổng chưa cập nhật trạng thái.
+Thiếu JWT trả 401 UNAUTHENTICATED. Sai vai trò trả 403 FORBIDDEN, KTV khác hoặc lịch không tồn tại trả 404 NOT_FOUND. Thiếu hoặc sai key trả 400 IDEMPOTENCY_KEY_REQUIRED, sai body trả 400 VALIDATION_FAILED. Lịch chưa WORK_DONE, đã trả bằng phương thức khác, đã báo nợ dịch vụ hoặc có lượt cổng còn hạn trả 409 PAYMENT_NOT_ALLOWED. Hết hạn cổng thì có thể thu ngay, kể cả khi job cổng chưa cập nhật trạng thái. Sau khi chốt tiền mặt, khách mở cổng trả 409. Route POST /api/v1/payments/cash/confirm đã gỡ và trả 404.
 
 ### Trạng thái thu tiền cho KTV
 
-GET collection chỉ đọc và không khóa hàng. UUID không hợp lệ trả `400 VALIDATION_FAILED`. KTV khác và lịch không tồn tại cùng trả `404 NOT_FOUND`. Phản hồi `TechnicianCollection` gồm `bookingId, total, state, method, expiresAt, paidAt`. `total` luôn là `Booking.total` (T tính bằng VND).
+GET collection trả bookingId, total, state, method, expiresAt, paidAt. Total luôn lấy từ lịch. Lịch của KTV khác trả 404, UUID lỗi trả 400.
 
-| Ưu tiên | Trạng thái        | Điều kiện                                                         | `method`                               | Thời gian                        |
-| ------- | ----------------- | ----------------------------------------------------------------- | -------------------------------------- | -------------------------------- |
-| 1       | `PAID`            | Booking đã `PAID`                                                 | Phương thức khoản đã thanh toán nếu có | `paidAt` nếu có                  |
-| 2       | `NOT_READY`       | Booking chưa trả tiền và khác `WORK_DONE`, gồm cả `CANCELLED`     | `null`                                 |                                  |
-| 3       | `DEBT_REPORTED`   | Khoản nợ dịch vụ đã được ghi và booking chưa `PAID`               | `null`                                 |                                  |
-| 4       | `CASH_PENDING`    | Khoản tiền mặt gần nhất còn `PENDING`                             | `CASH`                                 | `expiresAt` là hạn tự xác nhận   |
-| 5       | `GATEWAY_PENDING` | Có giao dịch cổng `PENDING` với `expiresAt` lớn hơn thời điểm đọc | `GATEWAY`                              | `expiresAt` là hạn của lượt cổng |
-| 6       | `CASH_DISPUTED`   | Khách phủ nhận khoản tiền mặt gần nhất (`FAILED`)                 | `CASH`                                 |                                  |
-| 7       | `READY`           | Có thể báo thu tiền mặt theo trạng thái hiện tại                  | `null`                                 |                                  |
+| Ưu tiên | Trạng thái        | Điều kiện                                 | Phương thức                     | Thời gian                   |
+| ------- | ----------------- | ----------------------------------------- | ------------------------------- | --------------------------- |
+| 1       | `PAID`            | Lịch đã PAID                              | Phương thức khoản đã trả nếu có | paidAt nếu có               |
+| 2       | `NOT_READY`       | Lịch chưa trả tiền và khác WORK_DONE      | null                            |                             |
+| 3       | `DEBT_REPORTED`   | Lịch chưa trả tiền và đã thành nợ dịch vụ | null                            |                             |
+| 4       | `GATEWAY_PENDING` | Lượt qua cổng chờ thanh toán còn hạn      | GATEWAY                         | expiresAt của lượt qua cổng |
+| 5       | `READY`           | Lịch có thể thu tiền mặt                  | null                            |                             |
 
-Các trường thời gian còn lại là `null`. Giao dịch cổng quá hạn không chặn thu tiền mặt kể cả khi còn `PENDING`. Lệnh báo thu kiểm lại điều kiện trong giao dịch ghi vì trạng thái có thể thay đổi sau khi app đọc.
+Các trường thời gian còn lại có giá trị null. Server kiểm lại quyền và trạng thái trong giao dịch ghi.
 
-### Trạng thái và mốc tự xác nhận
+### Giao dịch và dữ liệu cũ
 
-| Tác nhân và thao tác                  | Payment     | Booking              | Sự kiện                  |
-| ------------------------------------- | ----------- | -------------------- | ------------------------ |
-| KTV báo đã thu lần đầu                | `PENDING`   | `WORK_DONE / UNPAID` | `payment.cash_collected` |
-| Khách xác nhận `paid=true`            | `SUCCEEDED` | `COMPLETED / PAID`   | `payment.cash_confirmed` |
-| Khách phủ nhận `paid=false`           | `FAILED`    | `WORK_DONE / UNPAID` | `payment.cash_disputed`  |
-| Job đến hạn và khoản tiền mặt còn chờ | `SUCCEEDED` | `COMPLETED / PAID`   | `payment.cash_confirmed` |
-
-- Dùng `Payment.expiresAt` làm mốc tự xác nhận, đúng 24 giờ kể từ lúc KTV báo đã thu. Mốc này tính riêng với thời hạn báo chưa thu được tiền của PAY-3. Listener đọc `autoConfirmAt` từ Outbox sau commit và đặt job `payment.cash_auto_confirm` trong queue `payments-cash` với định danh theo payment.
-- Job xét `PENDING CASH` và mốc hạn dưới khóa booking → payment, cùng thứ tự với API và IPN. Khi phản hồi và job đến đồng thời, giao dịch chốt trước giữ kết quả. Audit tự xác nhận có `actorId` và `actorRole` bằng `null`, metadata chứa `reason: AUTO_CONFIRM_TIMEOUT`; lịch sử booking ghi actor `SYSTEM`.
-- Gửi lại cùng key nhận phản hồi đã lưu. Key mới khi báo thu đang `PENDING` nhận cùng payment và cùng mốc hạn. Key mới khi xác nhận nhận kết quả đã chốt. Job chạy lại, job gặp khoản đã chốt và các lần xác nhận lặp đều bỏ qua ghi audit và Outbox. Sau khi khách phủ nhận, lệnh báo thu tiền mặt mới trả `409` để giữ kết quả chờ HC-63.
-- Cả IPN lẫn job `payment.expire` chỉ xử lý `GATEWAY`. Thanh toán thành công ghi `paidAt`, booking, lịch sử, audit và Outbox trong cùng transaction.
-
-### Sau khi khách báo chưa trả
-
-Khoản tiền mặt bị phủ nhận giữ `FAILED`, worker mở khiếu nại `CASH_MISMATCH`. App khách xét khiếu nại của lịch qua `GET /disputes/me`:
-
-- Còn `OPEN` hoặc `REVIEWING` (hoặc chưa kịp mở): không hiện phương thức thanh toán, để khách không trả hai lần.
-- Đã `RESOLVED` hoặc `REJECTED` mà lịch vẫn `UNPAID`: mở lại lối trả qua cổng. Tiền mặt không báo lại được.
-
-Đây là quy tắc hiển thị. `POST /payments` chỉ chặn khi tiền mặt còn `PENDING`. Việc admin xác nhận khách đã trả và chặn ở server theo khiếu nại làm ở bước xử lý tranh chấp tiếp theo.
+- API khóa booking theo KTV được gán rồi tìm khoản CASH SUCCEEDED trước khi xét WORK_DONE. Yêu cầu lặp cùng key, key mới hoặc đến đồng thời chỉ ghi một khoản; lệnh cùng key đến khi lệnh trước chưa xong nhận `409 IDEMPOTENCY_IN_PROGRESS` và app gửi lại.
+- Cùng một transaction, API tạo khoản thu, chuyển trạng thái lịch sang COMPLETED / PAID với actor SYSTEM, ghi lịch sử, ghi đúng một bút toán CASH_SETTLEMENT = E − T và ghi audit với actor KTV cùng Outbox. Ví dụ T = 215.000 đ và E = 160.000 đ thì bút toán là −55.000 đ. Lỗi ghi sổ hoàn tác cả transaction.
+- Migration 20261220110000_void_legacy_cash chuyển CASH PENDING hoặc FAILED sang CANCELLED. Khi vẫn đủ điều kiện, KTV có thể thu lại hoặc khách có thể mở cổng. IPN và job hết hạn chỉ xử lý GATEWAY.
 
 ### Hợp đồng sự kiện
 
-| Sự kiện                  | Payload                                                   | Bên nhận                                                                                                |
-| ------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `payment.cash_collected` | `paymentId, bookingId, customerId, amount, autoConfirmAt` | Worker đặt job 24 giờ và gửi thông báo yêu cầu khách xác nhận (xem [spec thông báo](notifications.md)). |
-| `payment.cash_confirmed` | `paymentId, bookingId, technicianId, amount, paidAt`      | HC-77 dùng `amount` là `T` để ghi `+E − T` khả dụng ngay.                                               |
-| `payment.cash_disputed`  | `paymentId, bookingId, customerId, technicianId`          | HC-63 thuộc gói 3 dùng để mở khiếu nại.                                                                 |
+| Sự kiện                  | Payload                                            | Bên nhận                                                                      |
+| ------------------------ | -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `payment.cash_collected` | paymentId, bookingId, customerId, amount           | Thông báo đã thu cho khách chính chủ. Xem [spec thông báo](notifications.md). |
+| `payment.cash_confirmed` | paymentId, bookingId, technicianId, amount, paidAt | Sổ cái HC-77 dùng paymentId để chống ghi lặp khi Outbox phát lại.             |
 
-Outbox có thể phát lại. HC-63 và HC-77 dùng `paymentId` để chống mở khiếu nại hoặc ghi sổ trùng. E2E kiểm phân quyền, xung đột phương thức, gửi lặp, rollback, job 24 giờ và cách ly với IPN/job hết hạn.
+E2E kiểm quyền, giao dịch đồng thời, gửi lại cùng key và key mới, rollback khi ghi sổ lỗi, xung đột với cổng, lịch tổng 0 đ và khả năng thanh toán sau khi chuyển dữ liệu cũ.
 
 ## 11. Sổ cái thu nhập KTV (HC-57)
 
@@ -194,7 +173,7 @@ Gói 3 phát các sự kiện khiếu nại ở HC-63. `outcome` là chuỗi k�
 | Loại bút toán      | Khi ghi                                                                         | Số tiền và trạng thái                                                                       |
 | ------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `EARNING`          | Thu thành công qua cổng                                                         | `+E`, chờ giải ngân theo mục 11                                                             |
-| `CASH_SETTLEMENT`  | Khách xác nhận đã trả tiền mặt hoặc job tự xác nhận sau 24 giờ                  | `E − T`, khả dụng ngay. Sàn có thể nợ KTV nếu voucher làm `T < E`.                          |
+| `CASH_SETTLEMENT`  | KTV được gán xác nhận đã thu đủ tiền mặt                                        | `E − T`, khả dụng ngay. Sàn có thể nợ KTV nếu voucher làm `T < E`.                          |
 | `CANCELLATION_FEE` | Nhận `payment.cancellation_fee_confirmed` sau khi khách thanh toán phí hủy muộn | `round(phí × 80%)`, khả dụng ngay                                                           |
 | `REFUND_RECOVERY`  | Hoàn thành khoản hoàn thuộc phần chịu của KTV                                   | Âm theo tỷ lệ hoàn tích lũy trên `E`. Đi theo trạng thái của thu nhập gốc tới lúc khả dụng. |
 | `PAYOUT`           | Admin xác nhận đã chuyển tiền cho KTV trong đợt hiện tại                        | Trừ số dư khả dụng dương, ghi khả dụng ngay                                                 |
@@ -226,4 +205,4 @@ Tổng số dư khả dụng là tổng các dòng `AVAILABLE`. Thu nhập `PEND
 
 ### Kiểm thử
 
-Unit kiểm công thức từng khoản, làm tròn, chia từng phần hoàn và mốc đầu tuần. E2E kiểm giao dịch có voucher, xác nhận hoặc tự xác nhận tiền mặt, phí hủy đã thu, thu hồi trước và sau giải ngân, số dư tổng hợp sau chi trả và sau khoản hoàn. E2E kiểm phân quyền, body strict, số dư đã thay đổi, cùng tuần gửi đồng thời và rollback khi Outbox lỗi.
+Unit kiểm công thức từng khoản, làm tròn, chia từng phần hoàn và mốc đầu tuần. E2E kiểm giao dịch có voucher, KTV xác nhận thu tiền mặt, phí hủy đã thu, thu hồi trước và sau giải ngân, số dư tổng hợp sau chi trả và sau khoản hoàn. E2E kiểm phân quyền, body strict, số dư đã thay đổi, cùng tuần gửi đồng thời và rollback khi Outbox lỗi.

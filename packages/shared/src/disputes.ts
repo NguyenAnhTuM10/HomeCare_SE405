@@ -86,7 +86,7 @@ export type DisputePhotoUpload = z.infer<typeof disputePhotoUploadSchema>;
 export const createDisputeSchema = z
   .object({
     bookingId: z.uuid(),
-    // CASH_MISMATCH chỉ do hệ thống tự mở (PAY-6), khách không được tự chọn.
+    // CASH_MISMATCH dành cho hồ sơ cũ, tránh tạo thêm khiếu nại từ luồng tiền mặt đã gỡ.
     kind: z.enum(['SERVICE_QUALITY', 'DAMAGE', 'WARRANTY_REDO', 'OTHER']),
     description: z.string().trim().min(DISPUTE_DESCRIPTION_MIN).max(DISPUTE_DESCRIPTION_MAX),
     // Mỗi khóa ảnh chỉ được dùng một lần trong cùng khiếu nại.

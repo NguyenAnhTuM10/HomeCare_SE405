@@ -75,10 +75,10 @@ const TEMPLATES: {
     title: 'Có báo giá mới',
     body: 'Đơn của bạn đã có báo giá sau khi kiểm tra, vui lòng xem và xác nhận.',
   }),
-  // PAY-6: hiện số tiền KTV báo thu để khách đối chiếu trước khi xác nhận.
+  // PAY-6: hiện số tiền đã ghi nhận để khách biết kết quả và cách liên hệ hỗ trợ.
   'payment.cash_collected': ({ amount }) => ({
-    title: 'Xác nhận đã trả tiền mặt',
-    body: `Kỹ thuật viên báo đã thu ${amount.toLocaleString('vi-VN')} đ. Vui lòng xác nhận bạn đã trả tiền hay chưa.`,
+    title: 'Đã ghi nhận tiền mặt',
+    body: `Kỹ thuật viên đã ghi nhận thu ${amount.toLocaleString('vi-VN')} đ tiền mặt. Nếu chưa đúng, hãy nhắn HomeCare trong mục Chat hỗ trợ.`,
   }),
   'device.maintenance_due': ({ deviceName }) => ({
     title: 'Đến hạn bảo trì',

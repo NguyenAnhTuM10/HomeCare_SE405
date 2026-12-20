@@ -8,8 +8,8 @@ function response(state: TechnicianCollection['state']) {
     bookingId: '04fdb045-0be5-4bb0-a50f-b166440f6152',
     total: 253_500,
     state,
-    method: state === 'GATEWAY_PENDING' ? 'GATEWAY' : state.startsWith('CASH') ? 'CASH' : null,
-    expiresAt: state.endsWith('PENDING') ? time : null,
+    method: state === 'GATEWAY_PENDING' ? 'GATEWAY' : state === 'PAID' ? 'CASH' : null,
+    expiresAt: state === 'GATEWAY_PENDING' ? time : null,
     paidAt: state === 'PAID' ? time : null,
   });
 }
@@ -30,20 +30,9 @@ it('GATEWAY_PENDING có hạn theo giờ Việt Nam và không có thao tác thu
   expect(view).not.toHaveProperty('action');
 });
 
-it('CASH_PENDING hiện giờ tự xác nhận và CASH_DISPUTED không được thu lại', () => {
-  expect(collectionView(response('CASH_PENDING'))).toEqual({
-    title: 'Chờ khách xác nhận',
-    detail: expect.stringContaining('17:30'),
-  });
-  expect(collectionView(response('CASH_DISPUTED'))).toEqual({
-    title: 'Khách báo chưa trả tiền. HomeCare đang xử lý khiếu nại.',
-  });
-});
-
 it('NOT_READY ẩn thẻ, chỉ dừng đọc định kỳ khi đã thanh toán hoặc đã báo nợ', () => {
   expect(collectionView(response('NOT_READY'))).toBeNull();
   expect(shouldPollCollection(response('NOT_READY'))).toBe(true);
-  expect(shouldPollCollection(response('CASH_DISPUTED'))).toBe(true);
   expect(shouldPollCollection(response('DEBT_REPORTED'))).toBe(false);
   expect(shouldPollCollection(response('PAID'))).toBe(false);
   expect(collectionView(response('DEBT_REPORTED'))).toEqual({ title: 'Đã báo chưa thu được tiền' });

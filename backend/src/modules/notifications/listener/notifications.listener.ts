@@ -23,9 +23,11 @@ interface UserRegisteredPayload {
 export class NotificationsListener {
   constructor(private readonly notifications: NotificationsService) {}
 
-  // PAY-6: khách cần xác nhận khoản đã thu. Cùng eventId chỉ lưu một thông báo khi Outbox phát lại.
+  // PAY-6: khách nhận kết quả khoản đã thu. Cùng eventId chỉ lưu một thông báo khi Outbox phát lại.
   @OnEvent('payment.cash_collected', { suppressErrors: false })
   async onCashCollected(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    // Sự kiện còn trong Outbox của luồng cũ chỉ báo khoản chờ, tránh gửi nhầm thông báo đã thu.
+    if (typeof event === 'object' && event !== null && 'autoConfirmAt' in event) return;
     const { bookingId, customerId, amount } = paymentCashCollectedSchema.parse(event);
     await this.notifications.send(
       customerId,

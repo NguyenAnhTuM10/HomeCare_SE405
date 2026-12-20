@@ -1,6 +1,7 @@
 import { CalendarDays, Clock3, MapPin, UserRoundCheck } from 'lucide-react-native';
+import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { BookingAddressForm } from './booking-address-form';
+import { AddressForm } from '../address/address-form';
 import {
   BookingButton,
   BookingChip,
@@ -105,6 +106,8 @@ function BookingAddresses({
   onAdding: (adding: boolean) => void;
 }) {
   const { data: addresses, error } = flow.addressList;
+  // Giữ thông báo sau khi đóng form vì địa chỉ mới đã được chọn cho lịch này.
+  const [savedAddressId, setSavedAddressId] = useState<string>();
 
   return (
     <View className="gap-3">
@@ -137,13 +140,17 @@ function BookingAddresses({
       {addresses?.length === 0 && (
         <Text className="text-sm text-slate-600">Bạn chưa có địa chỉ đã lưu.</Text>
       )}
+      {!!savedAddressId && savedAddressId === flow.address?.id && !adding && (
+        <BookingNotice message="Đã lưu và chọn địa chỉ cho lịch này." />
+      )}
       {!!addresses &&
         (adding ? (
-          <BookingAddressForm
+          <AddressForm
             disabled={locked}
             onCancel={() => onAdding(false)}
             onSaved={(address) => {
               flow.actions.addAddress(address);
+              setSavedAddressId(address.id);
               onAdding(false);
             }}
           />

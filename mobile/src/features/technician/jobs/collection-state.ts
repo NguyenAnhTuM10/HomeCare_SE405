@@ -22,7 +22,7 @@ type CollectionView = {
 };
 
 export function collectionView(collection: TechnicianCollection): CollectionView | null {
-  // PAY-6 và mục 10: chỉ READY cho báo thu. Giao dịch đang chờ hoặc bị khiếu nại giữ nguyên.
+  // PAY-6 và mục 10: chỉ READY cho báo thu. Lượt cổng còn hạn giữ quyền thanh toán để tránh thu hai lần.
   const expiresAt = collection.expiresAt && vietnamTime.format(new Date(collection.expiresAt));
   const paidAt = collection.paidAt && vietnamTime.format(new Date(collection.paidAt));
   switch (collection.state) {
@@ -31,7 +31,7 @@ export function collectionView(collection: TechnicianCollection): CollectionView
     case 'READY':
       return {
         title: 'Khách cần trả',
-        detail: 'Khách cũng có thể thanh toán qua ứng dụng.',
+        detail: collection.total > 0 ? 'Khách cũng có thể thanh toán qua ứng dụng.' : undefined,
         action: 'cash',
       };
     case 'GATEWAY_PENDING':
@@ -39,13 +39,6 @@ export function collectionView(collection: TechnicianCollection): CollectionView
         title: 'Khách đang thanh toán qua app',
         detail: expiresAt ? 'Hạn thanh toán: ' + expiresAt : undefined,
       };
-    case 'CASH_PENDING':
-      return {
-        title: 'Chờ khách xác nhận',
-        detail: expiresAt ? 'Tự xác nhận lúc ' + expiresAt : undefined,
-      };
-    case 'CASH_DISPUTED':
-      return { title: 'Khách báo chưa trả tiền. HomeCare đang xử lý khiếu nại.' };
     case 'DEBT_REPORTED':
       return { title: 'Đã báo chưa thu được tiền' };
     case 'PAID':

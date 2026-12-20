@@ -24,7 +24,6 @@ import { UserDirectoryService } from '../../identity';
 import { toBookingDetail, toBookingListItem } from '../mapper/booking.mapper';
 import {
   BookingRepository,
-  type BookingCashPaymentActor,
   type BookingCashPaymentContext,
 } from '../repository/booking.repository';
 
@@ -164,14 +163,13 @@ export class BookingQueryService {
       }));
   }
 
-  // [QUAN TRỌNG] CLAUDE.md quy tắc 1 và 3: API chỉ thấy lịch thuộc người gọi;
-  // worker dùng SYSTEM cho giao dịch đã nhận từ Outbox, luôn khóa trước khi xét payment.
+  // HC-105: khóa lịch của đúng KTV để phân xử thu tiền cùng với các lượt mở cổng.
   async getCashPaymentContext(
     bookingId: string,
-    actor: BookingCashPaymentActor,
+    technicianId: string,
     tx: DbClient,
   ): Promise<BookingCashPaymentContext> {
-    const booking = await this.bookings.lockCashPaymentContext(bookingId, actor, tx);
+    const booking = await this.bookings.lockCashPaymentContext(bookingId, technicianId, tx);
     if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
     return booking;
   }

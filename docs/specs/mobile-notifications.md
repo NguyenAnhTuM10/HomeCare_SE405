@@ -76,14 +76,15 @@ sequenceDiagram
 
 ## 4. Bấm vào thông báo mở màn nào
 
-| Loại (`type`)                                                                | Khách                                    | KTV                                                                                  |
-| ---------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| `booking.status_changed`, `booking.visit_reminder`, `booking.quote_proposed` | Lịch của tôi, chi tiết đơn (`bookingId`) | Chi tiết công việc (`/technician/jobs/[bookingId]`); đơn đã hủy: danh sách công việc |
-| `device.maintenance_due`                                                     | Thiết bị (`/devices`)                    | Không mở                                                                             |
-| `dispatch.offer_created`                                                     | Không mở                                 | Chi tiết công việc (`/technician/jobs/[bookingId]`)                                  |
-| `account.welcome`, loại app chưa biết, thiếu `bookingId`                     | Không mở (push: mở màn Thông báo)        | Như khách                                                                            |
+| Loại (`type`)                                                                | Khách                                                | KTV                                                                                  |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `booking.status_changed`, `booking.visit_reminder`, `booking.quote_proposed` | Lịch của tôi, chi tiết đơn (`bookingId`)             | Chi tiết công việc (`/technician/jobs/[bookingId]`); đơn đã hủy: danh sách công việc |
+| `payment.cash_collected`                                                     | Màn Thanh toán (`/customer/payment` với `bookingId`) | Không mở                                                                             |
+| `device.maintenance_due`                                                     | Thiết bị (`/devices`)                                | Không mở                                                                             |
+| `dispatch.offer_created`                                                     | Không mở                                             | Chi tiết công việc (`/technician/jobs/[bookingId]`)                                  |
+| `account.welcome`, loại app chưa biết, thiếu `bookingId`                     | Không mở (push: mở màn Thông báo)                    | Như khách                                                                            |
 
-Logic nằm trong `notification-target.ts`. Thêm loại mới (tin chat, khiếu nại) thì thêm một nhánh ở đây; push đã mang sẵn `type` và `data` của thông báo (notifications.md mục 4.5).
+Thông báo “Đã ghi nhận tiền mặt” mở hóa đơn để khách xem kết quả và báo sai thông tin qua Chat hỗ trợ nếu cần. Logic nằm trong `notification-target.ts`. Thêm loại mới (tin chat, khiếu nại) thì thêm một nhánh ở đây; push đã mang sẵn `type` và `data` của thông báo (notifications.md mục 4.5).
 
 ## 5. Hành vi theo tình huống
 

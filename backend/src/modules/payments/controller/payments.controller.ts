@@ -20,7 +20,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Idempotent } from '../../../common/http/idempotency';
 import { Public } from '../../../common/http/public.decorator';
 import { CurrentUser, Roles, type AuthenticatedUser } from '../../identity';
-import { CollectCashPaymentDto, ConfirmCashPaymentDto } from '../dto/cash-payment.dto';
+import { CollectCashPaymentDto } from '../dto/cash-payment.dto';
 import { CreatePaymentDto } from '../dto/create-payment.dto';
 import { CreateDebtCheckoutDto, ReportUncollectedDto } from '../dto/customer-debt.dto';
 import { CreateTopUpDto } from '../dto/create-top-up.dto';
@@ -157,23 +157,14 @@ export class PaymentsController {
     return this.collection.get(bookingId, user.id);
   }
 
-  // PAY-6: KTV chỉ báo đã thu. Service kiểm đúng phân công trước khi tạo khoản chờ xác nhận.
+  // PAY-6: KTV xác nhận đã thu. Service kiểm đúng phân công trước khi chốt lịch.
   @Post('cash/collected')
   @Roles('TECHNICIAN')
   @ApiBearerAuth()
-  @Idempotent('payment:cash-collected')
+  // PAY-6: dùng phạm vi mới để tránh phát lại phản hồi PENDING từ luồng cũ.
+  @Idempotent('payment:cash-settlement')
   collectCash(@CurrentUser() user: AuthenticatedUser, @Body() dto: CollectCashPaymentDto) {
     return this.cash.collect(dto.bookingId, user.id);
-  }
-
-  // PAY-6: khách chính chủ chọn đã trả hay chưa trả. Key giữ phản hồi khi app gửi lại (quy tắc 5).
-  @Post('cash/confirm')
-  @HttpCode(HttpStatus.OK)
-  @Roles('CUSTOMER')
-  @ApiBearerAuth()
-  @Idempotent('payment:cash-confirm')
-  confirmCash(@CurrentUser() user: AuthenticatedUser, @Body() dto: ConfirmCashPaymentDto) {
-    return this.cash.confirm(dto.bookingId, user.id, dto.paid);
   }
 
   // PAY-2: khách chính chủ xác nhận sau khi hoàn tất; key để gửi lại lệnh an toàn (quy tắc 5).

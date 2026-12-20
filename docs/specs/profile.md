@@ -108,6 +108,12 @@ Audit action tương ứng: `profile.updated`, `profile.address_created`, `profi
 ## 9. Câu hỏi mở
 
 1. Khi có xác minh email/SĐT, `PUT /profile` có nhận đổi email qua OTP không? (hiện 409)
-2. HC-32 dựng màn địa chỉ trên app: dùng bản đồ nào để lấy `lat/lng` và có cần ghim vị trí thủ công không?
-3. Có cần lưu `note`/`phone người nhận` cho từng địa chỉ không? (mock chưa có, schema chưa có)
-4. Xoá địa chỉ đang được booking `PENDING_DISPATCH` dùng: hiện cho phép vì booking đã có snapshot — có cần chặn?
+2. Có cần lưu `note`/`phone người nhận` cho từng địa chỉ không? (mock chưa có, schema chưa có)
+3. Xoá địa chỉ đang được booking `PENDING_DISPATCH` dùng: hiện cho phép vì booking đã có snapshot — có cần chặn?
+
+## HC-32 Hồ sơ khách trên app
+
+- Thông tin cá nhân dùng `GET /profile` và `PUT /profile`. Khách sửa họ tên hoặc số điện thoại, email chỉ đọc. App gửi số điện thoại khi thay đổi và luôn gửi họ tên theo hợp đồng. Với `PROFILE_PHONE_TAKEN`, câu lỗi của máy chủ hiện cạnh ô số điện thoại. Lỗi kết nối giữ nội dung đang nhập để khách thử lưu lại.
+- Sổ địa chỉ tải danh sách qua `GET /addresses`. Khách thêm hoặc sửa bằng biểu mẫu địa chỉ dùng chung với Đặt lịch, chọn đặt mặc định hoặc xác nhận trước khi xóa. Sau mỗi thao tác thành công, app tải lại danh sách để lấy địa chỉ mặc định từ máy chủ.
+- Biểu mẫu địa chỉ dùng ghim trên bản đồ theo hợp đồng đợt 2. Tab Hồ sơ gọi lại `GET /profile` khi quay về để cập nhật tên và địa chỉ mặc định.
+- Nghiệm thu gồm đổi họ tên và số điện thoại, lỗi số trùng, giữ bản nhập khi lỗi mạng, thêm/sửa/xóa/đặt mặc định, quay lại trên Android và mở các mục Hồ sơ sẵn có.

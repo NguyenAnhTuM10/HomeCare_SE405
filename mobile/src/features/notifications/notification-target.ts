@@ -53,7 +53,7 @@ export function notificationTarget(
     case NotificationTemplate.DEVICE_MAINTENANCE_DUE:
       return role === 'CUSTOMER' ? { pathname: '/devices' } : null;
     case NotificationTemplate.PAYMENT_CASH_COLLECTED:
-      // HC-105: thợ báo đã thu tiền mặt, khách mở thẳng màn thanh toán của lịch đó để xác nhận.
+      // HC-105: khách mở thẳng màn thanh toán để xem khoản tiền mặt đã ghi nhận.
       return role === 'CUSTOMER' && bookingId
         ? { pathname: '/customer/payment', params: { bookingId } }
         : null;

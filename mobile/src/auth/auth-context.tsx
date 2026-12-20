@@ -25,6 +25,8 @@ interface AuthContextValue {
   signIn(input: LoginInput, options?: { persist?: boolean }): Promise<AuthUser>;
   register(input: RegisterInput, options?: { persist?: boolean }): Promise<AuthUser>;
   signOut(): Promise<void>;
+  /** HC-32: đổi tên xong thì lời chào và các màn khác hiện tên mới ngay, không chờ phiên gia hạn. */
+  updateName(fullName: string): void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -82,9 +84,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('anonymous');
   }, []);
 
+  const updateName = useCallback((fullName: string) => {
+    setUser((current) => current && { ...current, fullName });
+  }, []);
+
   const value = useMemo(
-    () => ({ status, user, signIn, register, signOut }),
-    [status, user, signIn, register, signOut],
+    () => ({ status, user, signIn, register, signOut, updateName }),
+    [status, user, signIn, register, signOut, updateName],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -29,8 +29,9 @@ describe('NotificationsListener', () => {
       ...data,
       customerId,
       paymentId: '00000000-0000-7000-8000-000000000003',
-      autoConfirmAt: '2026-12-21T08:00:00.000Z',
     };
+    await listener.onCashCollected({ ...event, autoConfirmAt: '2026-12-21T08:00:00.000Z' }, meta);
+    expect(send).not.toHaveBeenCalled();
     await listener.onCashCollected(event, meta);
     await listener.onCashCollected(event, meta);
     expect(send.mock.calls).toEqual([

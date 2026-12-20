@@ -15,7 +15,6 @@ export interface NewDispute {
   kind: DisputeKind;
   description: string;
   photoKeys: string[];
-  paymentId?: string;
 }
 
 export interface DisputeHistoryEntry {
@@ -63,10 +62,6 @@ export class DisputeRepository {
   // Khách chỉ thấy khiếu nại của chính mình: sai chủ -> null -> service trả 404, không lộ sự tồn tại.
   findOwned(id: string, customerId: string): Promise<Dispute | null> {
     return this.prisma.dispute.findFirst({ where: { id, customerId } });
-  }
-
-  findByPaymentId(paymentId: string, tx?: DbClient): Promise<Dispute | null> {
-    return (tx ?? this.prisma).dispute.findUnique({ where: { paymentId } });
   }
 
   findActiveByBooking(bookingId: string, tx?: DbClient): Promise<Dispute | null> {

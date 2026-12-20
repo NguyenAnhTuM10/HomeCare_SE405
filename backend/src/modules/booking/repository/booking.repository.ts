@@ -20,14 +20,8 @@ export type BookingDetailRow = Prisma.BookingGetPayload<{ include: typeof detail
 // HC-105: ngữ cảnh thanh toán chỉ gồm giá đã chốt, trạng thái và hai bên của lịch.
 export type BookingCashPaymentContext = Pick<
   Booking,
-  'status' | 'paymentStatus' | 'total' | 'customerId' | 'technicianId'
+  'status' | 'paymentStatus' | 'total' | 'customerId'
 >;
-export type BookingCashPaymentActor =
-  { kind: 'CUSTOMER' | 'TECHNICIAN'; id: string } | { kind: 'SYSTEM' };
-const cashPaymentOwnerColumn = {
-  CUSTOMER: Prisma.sql`"customer_id"`,
-  TECHNICIAN: Prisma.sql`"technician_id"`,
-};
 const manualArrivalHistory = { from: 'EN_ROUTE', to: 'ARRIVED', actorRole: 'TECHNICIAN' } as const;
 
 // Repository chỉ chọn trường cho thẻ lịch và serviceId để service tra tên qua catalog.
@@ -304,17 +298,13 @@ export class BookingRepository {
     });
   }
 
-  // [QUAN TRỌNG] HC-105, CLAUDE.md quy tắc 3: lọc đúng khách/KTV ngay khi khóa.
+  // [QUAN TRỌNG] HC-105, CLAUDE.md quy tắc 3: lọc đúng KTV được gán ngay khi khóa.
   // Đọc và khóa trong cùng câu lệnh để không dùng một phân công vừa đổi mà chưa khóa.
-  async lockCashPaymentContext(id: string, actor: BookingCashPaymentActor, tx: DbClient) {
-    const filter =
-      actor.kind === 'SYSTEM'
-        ? Prisma.empty
-        : Prisma.sql`AND ${cashPaymentOwnerColumn[actor.kind]} = ${actor.id}::uuid`;
+  async lockCashPaymentContext(id: string, technicianId: string, tx: DbClient) {
     const [booking] = await tx.$queryRaw<BookingCashPaymentContext[]>`
       SELECT "status", "payment_status" AS "paymentStatus", "total",
-             "customer_id" AS "customerId", "technician_id" AS "technicianId"
-      FROM "bookings" WHERE "id" = ${id}::uuid ${filter}
+             "customer_id" AS "customerId"
+      FROM "bookings" WHERE "id" = ${id}::uuid AND "technician_id" = ${technicianId}::uuid
       FOR UPDATE`;
     return booking ?? null;
   }

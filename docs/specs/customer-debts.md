@@ -11,7 +11,7 @@ Khoản nợ được ghi bằng VND nguyên và chỉ được tất toán khi 
 | GET         | `/api/v1/payments/debts/me`           | Khách chính chủ | Không                                        | `{ debts: [...] }`, chỉ có nợ `OPEN`                         |
 | POST        | `/api/v1/payments/debts/:id/checkout` | Khách chính chủ | `Idempotency-Key`, `{ returnTo?: "MOBILE" }` | `201` `{ paymentId, status, amount, expiresAt, paymentUrl }` |
 
-Body dùng schema strict. KTV khác và khách khác nhận `404 NOT_FOUND`; sai vai trò nhận `403 FORBIDDEN`. Khoản nợ đã trả hoặc lịch đang xử lý tiền mặt/cổng trả `409 PAYMENT_NOT_ALLOWED` khi tạo lượt thanh toán mới.
+Body dùng schema strict. KTV khác và khách khác nhận `404 NOT_FOUND`; sai vai trò nhận `403 FORBIDDEN`. Khoản nợ đã trả hoặc lịch không còn đủ điều kiện thanh toán trả `409 PAYMENT_NOT_ALLOWED` khi tạo lượt thanh toán mới.
 
 ## Quy tắc chống đi vòng
 

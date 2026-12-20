@@ -36,7 +36,7 @@ Theo mục "Sản phẩm khi hoàn thành" trong [README](../README.md#sản-ph�
 | 2. Đặt lịch     | Đặt bằng cách bấm, báo giá ở server, Lịch của tôi                                     | 1   | HC-37, HC-33, HC-29, HC-91                      |
 |                 | Chatbot đặt lịch, màn chat có thẻ và nút Xác nhận, MCP, giọng nói _(nếu kịp)_         | 3   | HC-53, HC-58, HC-75, HC-96                      |
 |                 | Tự chọn thợ, offer có hạn, đặt lại thợ quen                                           | 2   | HC-51, HC-56, HC-103                            |
-| 3. Thanh toán   | Cổng giả lập, giao dịch + IPN, màn thanh toán, tiền mặt hai bên xác nhận              | 1   | HC-19, HC-36, HC-38, HC-105                     |
+| 3. Thanh toán   | Cổng giả lập, giao dịch + IPN, màn thanh toán, tiền mặt do thợ ghi nhận               | 1   | HC-19, HC-36, HC-38, HC-105                     |
 |                 | Thu nhập chờ → khả dụng, sổ cái, nợ hoa hồng, nạp tiền, nợ của khách, hoàn tiền       | 1   | HC-57, HC-77, HC-107, HC-106, HC-62             |
 |                 | Lưu thẻ, VietQR _(nếu kịp)_                                                           | 1   | HC-74, HC-80                                    |
 | 4. Theo dõi thợ | Vị trí realtime, ETA, GPS giả, GPS chạy nền, bản đồ, geofence                         | 2   | HC-47, HC-92, HC-49, HC-52                      |

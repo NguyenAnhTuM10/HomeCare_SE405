@@ -8,13 +8,12 @@ interface CollectionSnapshot {
   bookingId: string;
   booking: { status: BookingStatus; paymentStatus: 'UNPAID' | 'PAID'; total: number };
   hasServiceDebt?: boolean;
-  cash?: { status: string; expiresAt: Date } | null;
   gateway?: { expiresAt: Date } | null;
   settled?: { method: NonNullable<TechnicianCollection['method']>; paidAt: Date | null } | null;
 }
 
 export function resolveTechnicianCollection(
-  { bookingId, booking, hasServiceDebt, cash, gateway, settled }: CollectionSnapshot,
+  { bookingId, booking, hasServiceDebt, gateway, settled }: CollectionSnapshot,
   now: Date,
 ): TechnicianCollection {
   const base = { bookingId, total: booking.total, method: null, expiresAt: null, paidAt: null };
@@ -32,16 +31,8 @@ export function resolveTechnicianCollection(
 
   // PAY-3: nợ dịch vụ phải trả qua cổng của khoản nợ nên ưu tiên trước các lượt thu của lịch.
   if (hasServiceDebt) return { ...base, state: 'DEBT_REPORTED' };
-  if (cash?.status === 'PENDING') {
-    return {
-      ...base,
-      state: 'CASH_PENDING',
-      method: 'CASH',
-      expiresAt: cash.expiresAt.toISOString(),
-    };
-  }
 
-  // ADR-0009: cổng chiếm lượt thu đến đúng hạn; tiền mặt chờ đến khi có kết quả xác nhận.
+  // ADR-0009: cổng giữ lượt thu đến đúng hạn để tránh thu hai lần.
   if (gateway && gateway.expiresAt > now) {
     return {
       ...base,
@@ -51,7 +42,5 @@ export function resolveTechnicianCollection(
     };
   }
 
-  // PAY-6: khi lịch chưa PAID, tiền mặt đã có kết quả thì collect chặn báo lại để chờ xử lý.
-  if (cash) return { ...base, state: 'CASH_DISPUTED', method: 'CASH' };
   return { ...base, state: 'READY' };
 }

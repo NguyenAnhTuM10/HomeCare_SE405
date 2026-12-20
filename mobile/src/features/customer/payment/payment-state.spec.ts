@@ -1,7 +1,6 @@
 ﻿import type { BookingDetail, BookingPayment } from '@homecare/shared';
 import {
   canChoosePaymentMethod,
-  cashDisputeOpen,
   effectivePaymentMethod,
   isBookingId,
   paymentState,
@@ -53,12 +52,23 @@ it('waits for a matching payment status from the API', () => {
   expect(paymentState(booking, pending, Date.parse(pending.expiresAt))).toBe('gateway-expired');
 });
 
-it('leaves cash pending through the auto-confirm deadline until the API decides', () => {
-  const cash = { ...pending, method: 'CASH' } as const;
-  expect(paymentState(booking, cash, Date.parse(cash.expiresAt))).toBe('cash-pending');
-  expect(paymentState(booking, { ...cash, status: 'FAILED' }, now)).toBe('cash-disputed');
-  expect(paymentState(booking, { ...cash, status: 'SUCCEEDED' }, now)).toBe('paid');
+// PAY-6: màn đang mở thấy khoản COD đã chốt ngay lần tải lại kế tiếp.
+it('polls an unpaid bill until the server returns a successful cash collection', () => {
+  const cash = { ...pending, method: 'CASH', status: 'SUCCEEDED' } as const;
+  expect(shouldPollPayment(paymentState(booking, null, now))).toBe(true);
+  const next = paymentState(booking, cash, now);
+  expect(next).toBe('paid');
+  expect(shouldPollPayment(next)).toBe(false);
 });
+
+it.each(['PENDING', 'FAILED', 'CANCELLED'] as const)(
+  'allows payment after legacy CASH %s',
+  (status) => {
+    const state = paymentState(booking, { ...pending, method: 'CASH', status }, now);
+    expect(state).toBe('ready');
+    expect(canChoosePaymentMethod(state)).toBe(true);
+  },
+);
 
 describe('payment retry keys', () => {
   it.each([
@@ -76,13 +86,10 @@ describe('payment retry keys', () => {
 describe('auto refresh', () => {
   it.each([
     ['ready', true],
-    ['cash-pending', true],
     ['gateway-pending', true],
     ['gateway-expired', true],
     ['gateway-failed', true],
     ['gateway-cancelled', true],
-    ['cash-disputed', true],
-    ['cash-dispute-closed', true],
     ['paid', false],
     ['refunded', false],
     ['unavailable', false],
@@ -91,11 +98,11 @@ describe('auto refresh', () => {
   });
 });
 
-// HC-105 AC6: đã phủ nhận thì không còn phương thức thanh toán nào để chọn.
 describe('method choice', () => {
-  it('offers no method while a cash dispute is open', () => {
-    expect(canChoosePaymentMethod('cash-disputed')).toBe(false);
-    expect(canChoosePaymentMethod('cash-pending')).toBe(false);
+  it('offers payment methods only for bills the customer can still pay', () => {
+    expect(canChoosePaymentMethod('paid')).toBe(false);
+    expect(canChoosePaymentMethod('refunded')).toBe(false);
+    expect(canChoosePaymentMethod('unavailable')).toBe(false);
     expect(canChoosePaymentMethod('ready')).toBe(true);
     expect(canChoosePaymentMethod('gateway-failed')).toBe(true);
   });
@@ -105,34 +112,5 @@ describe('method choice', () => {
     for (const state of states) expect(effectivePaymentMethod(state, false, 'CASH')).toBe('CASH');
     expect(effectivePaymentMethod('gateway-pending', false, 'CASH')).toBe('GATEWAY');
     expect(effectivePaymentMethod('ready', true, 'GATEWAY')).toBe('CASH');
-  });
-});
-
-// HC-63: khoản tiền mặt FAILED không tự hết; khiếu nại đóng thì khách phải còn lối trả.
-describe('cash dispute lifecycle', () => {
-  const denied = {
-    bookingId: booking.id,
-    status: 'FAILED',
-    method: 'CASH',
-  } as unknown as BookingPayment;
-  const workDone = { ...booking, status: 'WORK_DONE', paymentStatus: 'UNPAID' } as const;
-
-  it('treats the dispute as open until it is seen closed', () => {
-    expect(cashDisputeOpen([], booking.id)).toBe(true);
-    expect(cashDisputeOpen([{ bookingId: 'other', status: 'RESOLVED' }], booking.id)).toBe(true);
-    expect(cashDisputeOpen([{ bookingId: booking.id, status: 'REVIEWING' }], booking.id)).toBe(
-      true,
-    );
-    expect(cashDisputeOpen([{ bookingId: booking.id, status: 'REJECTED' }], booking.id)).toBe(
-      false,
-    );
-  });
-
-  it('reopens only the gateway after the dispute is closed', () => {
-    expect(paymentState(workDone, denied, undefined, true)).toBe('cash-disputed');
-    const closed = paymentState(workDone, denied, undefined, false);
-    expect(closed).toBe('cash-dispute-closed');
-    expect(canChoosePaymentMethod(closed)).toBe(true);
-    expect(effectivePaymentMethod(closed, false, 'CASH')).toBe('GATEWAY');
   });
 });

@@ -10,7 +10,7 @@ import {
   type ResolveDisputeInput,
 } from '@homecare/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, ApiError } from '../../../lib/api-client';
 import { actionsFor, errorMessage, resolution } from './support';
 import { date, Failure, field, Modal, primary, Queue, secondary } from './ui';
@@ -65,6 +65,9 @@ function Detail({ id }: { id: string }) {
   });
   const [photo, setPhoto] = useState<string>();
   const [dialog, setDialog] = useState<{ mode: 'resolve'; key: string } | { mode: 'reject' }>();
+  // Khóa ngay trong lần bấm đầu: React vẽ lại chậm hơn cú bấm đúp, lượt thứ hai sẽ bị server từ chối và
+  // hiện báo lỗi dù quyết định đã được ghi.
+  const sending = useRef(false);
   const mutation = useMutation({
     mutationFn: (decision: Decision) =>
       api<Dispute>(url + '/' + decision.action, {
@@ -77,12 +80,19 @@ function Detail({ id }: { id: string }) {
       setDialog(undefined);
     },
     // Sau lỗi mạng hoặc xung đột, server có thể đã ghi nhận khoản hoàn.
-    onSettled: () =>
-      Promise.all([
+    onSettled: () => {
+      sending.current = false;
+      return Promise.all([
         client.invalidateQueries({ queryKey: ['dispute', id] }),
         client.invalidateQueries({ queryKey: [path] }),
-      ]),
+      ]);
+    },
   });
+  const send = (decision: Decision) => {
+    if (sending.current) return;
+    sending.current = true;
+    mutation.mutate(decision);
+  };
   const d = detail.data;
   if (!d)
     return detail.isPending ? (
@@ -146,11 +156,7 @@ function Detail({ id }: { id: string }) {
       {!dialog && !(conflict && actions.locked) && <Failure error={mutation.error} />}
       <div className="flex flex-wrap gap-2">
         {actions.review && (
-          <button
-            className={primary}
-            disabled={blocked}
-            onClick={() => mutation.mutate({ action: 'review' })}
-          >
+          <button className={primary} disabled={blocked} onClick={() => send({ action: 'review' })}>
             Nhận xử lý
           </button>
         )}
@@ -179,7 +185,7 @@ function Detail({ id }: { id: string }) {
             resolutionKey={dialog.mode === 'resolve' ? dialog.key : undefined}
             lockedAmount={actions.locked ? d.refundAmount : null}
             disabled={blocked || !actions[dialog.mode]}
-            submit={mutation.mutate}
+            submit={send}
             onEdit={mutation.reset}
           />
           <Failure error={mutation.error} />

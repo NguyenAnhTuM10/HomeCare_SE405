@@ -1,6 +1,4 @@
 import type {
-  AddressInput,
-  AddressView,
   BookingDetail,
   BookingOptionsResponse,
   CreateBookingRequest,
@@ -21,14 +19,6 @@ export async function loadBookingCatalog() {
   ]);
 
   return { services, options, repair };
-}
-
-export function listBookingAddresses() {
-  return api<AddressView[]>('/addresses');
-}
-
-export function saveBookingAddress(body: AddressInput) {
-  return api<AddressView>('/addresses', { method: 'POST', body });
 }
 
 export function loadAvailability(query: TechnicianAvailabilityQuery) {

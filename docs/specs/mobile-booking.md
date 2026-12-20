@@ -11,7 +11,7 @@ Khách dùng một biểu mẫu khi vào từ tab Đặt lịch, Vệ sinh hoặ
 
 1. Chọn nhóm và dịch vụ từ danh mục. Vệ sinh cho phép chọn dịch vụ thêm. Sửa chữa yêu cầu mức độ khẩn.
 2. Chọn ngày và khung giờ theo giờ Việt Nam. Giờ bắt đầu cách hiện tại ít nhất 2 giờ và tối đa 30 ngày.
-3. Chọn địa chỉ đã lưu hoặc thêm địa chỉ phục vụ.
+3. Chọn địa chỉ đã lưu hoặc thêm địa chỉ phục vụ bằng ghim trên bản đồ.
 4. Xem tình trạng khung giờ. Khách có thể ưu tiên một kỹ thuật viên phù hợp hoặc để HomeCare gán. Việc ưu tiên còn phụ thuộc vào điều phối.
 5. Xem bảng giá do máy chủ trả về, có thể áp dụng voucher. Khi sửa chữa, hiển thị ghi chú giá cuối do thợ báo tại nhà.
 6. Bấm xác nhận, xem mã lịch và tổng tiền do API trả về. Nếu mạng gián đoạn khi tạo lịch, gửi lại cùng yêu cầu bằng cùng khóa.
@@ -32,6 +32,9 @@ Dùng schema HTTP hiện có. Không thêm bảng hay migration. `booking.create
 
 - Chỉ gửi mã định danh của lựa chọn, mã voucher, thời gian và ghi chú. Mọi giá, chủ sở hữu và trạng thái do máy chủ quyết định.
 - Chỉ xác nhận sau khi báo giá thành công cho lựa chọn hiện tại. Đổi ngày, giờ hoặc địa chỉ buộc chọn lại kỹ thuật viên. Lỗi mạng khi tạo giữ nguyên dữ liệu và khóa để thử lại.
+- Form địa chỉ dùng chung cho Đặt lịch và Hồ sơ. Khi thêm, bản đồ mở ở địa chỉ mặc định nếu có, nếu chưa có thì mở ở trung tâm TP.HCM. Khi sửa, bản đồ mở ở ghim đã lưu.
+- Khách kéo bản đồ hoặc chạm một điểm để đặt ghim, kể cả khi từ chối quyền vị trí. Quyền GPS chỉ được hỏi khi khách bấm **Dùng vị trí hiện tại**. Tọa độ được chọn trên bản đồ OpenStreetMap, không tra địa chỉ qua dịch vụ geocode.
+- Khách xác nhận ghim tại cổng hoặc lối vào trước khi lưu. Dời ghim, lấy vị trí GPS hoặc sửa phần địa chỉ cần xác nhận lại. Đổi tên gợi nhớ giữ xác nhận hiện tại.
 - Quyền khách hàng, sở hữu địa chỉ và khóa chống tạo trùng được xử lý ở Booking API. Năng lực khung giờ được cung cấp ở mức tổng hợp. Danh sách ưu tiên lấy từ danh bạ công khai và không tiết lộ lịch riêng từng người.
 
 ## 5. Kiểm thử

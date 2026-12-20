@@ -29,7 +29,6 @@ import { EARNING_RELEASE } from '../src/modules/payments/processor/earning-relea
 import { MockVnpayProvider } from '../src/modules/payments/provider/mock-vnpay.provider';
 import { GatewayRefundRejectedError } from '../src/modules/payments/provider/payment-provider';
 import { PaymentsWorkerModule } from '../src/modules/payments';
-import { SupportWorkerModule } from '../src/modules/support';
 import { DisputeRepository } from '../src/modules/support/repository/dispute.repository';
 
 const API = '/api/v1';
@@ -67,9 +66,9 @@ describe('Disputes (e2e)', () => {
         Promise.resolve(uploaded.has(key) ? { size: 1024, contentType: 'image/jpeg' } : null),
       );
 
-    // Worker thử nghiệm: giữ listener thật của payments (thu nhập) và support (tiền mặt lệch), bỏ WorkerHost.
+    // Worker thử nghiệm: giữ listener thật của payments (thu nhập), bỏ WorkerHost.
     worker = await Test.createTestingModule({
-      imports: [CoreModule, PaymentsWorkerModule, SupportWorkerModule],
+      imports: [CoreModule, PaymentsWorkerModule],
     })
       .overrideProvider(WorkerHost)
       .useValue({})
@@ -704,42 +703,46 @@ describe('Disputes (e2e)', () => {
     });
   });
 
-  // AC8: tiền mặt lệch tự mở khiếu nại CASH_MISMATCH, phát lại không tạo bản thứ hai.
-  it('opens one CASH_MISMATCH dispute per replayed payment.cash_disputed', async () => {
-    const s = await scenario({ status: 'WORK_DONE' });
-    const payload = {
-      paymentId: randomUUID(),
-      bookingId: s.bookingId,
-      customerId: s.customer.id,
-      technicianId: s.technician.id,
-    };
-    const emitter = worker.get(EventEmitter2);
-    await emitter.emitAsync('payment.cash_disputed', payload);
-    await emitter.emitAsync('payment.cash_disputed', payload);
-    await Promise.all([
-      emitter.emitAsync('payment.cash_disputed', payload),
-      emitter.emitAsync('payment.cash_disputed', payload),
-    ]);
-    const rows = await prisma.dispute.findMany({ where: { bookingId: s.bookingId } });
-    expect(rows).toMatchObject([
-      {
-        kind: 'CASH_MISMATCH',
-        status: 'OPEN',
-        paymentId: payload.paymentId,
+  // AC4/AC5: sự kiện cũ không mở thêm khiếu nại, dữ liệu đã mở vẫn xử lý theo luồng chung.
+  it.each(['resolve', 'reject'] as const)(
+    'allows admin to %s a legacy cash mismatch',
+    async (action) => {
+      const s = await scenario({ status: 'WORK_DONE' });
+      const payload = {
+        paymentId: randomUUID(),
+        bookingId: s.bookingId,
         customerId: s.customer.id,
         technicianId: s.technician.id,
-        photoKeys: [],
-      },
-    ]);
-    // Khiếu nại lệch tiền do hệ thống mở không có ảnh bằng chứng.
-    const detail = await admin_(`/${rows[0].id}`).expect(200);
-    expect(disputeDetailSchema.parse(detail.body).photos).toEqual([]);
-    expect(await events(rows[0].id, 'dispute.opened')).toHaveLength(1);
-    expect(await prisma.disputeHistory.count({ where: { disputeId: rows[0].id } })).toBe(1);
-    expect(
-      await prisma.auditLog.count({ where: { entityId: rows[0].id, action: 'dispute.opened' } }),
-    ).toBe(1);
-  });
+      };
+      await worker.get(EventEmitter2).emitAsync('payment.cash_disputed', payload);
+      expect(await prisma.dispute.count({ where: { bookingId: s.bookingId } })).toBe(0);
+      const legacy = await prisma.dispute.create({
+        data: {
+          ...payload,
+          kind: 'CASH_MISMATCH',
+          description: 'Dữ liệu tiền mặt cũ',
+          photoKeys: [],
+        },
+      });
+      const detail = await admin_('/' + legacy.id).expect(200);
+      expect(disputeDetailSchema.parse(detail.body)).toMatchObject({
+        kind: 'CASH_MISMATCH',
+        photos: [],
+      });
+      if (action === 'resolve') {
+        await admin_('/' + legacy.id + '/review', 'post').expect(200);
+        await resolve(legacy.id, { outcome: 'NO_ACTION', note: 'Đã liên hệ khách' }).expect(200);
+      } else {
+        await admin_('/' + legacy.id + '/reject', 'post')
+          .send({ note: 'Đã liên hệ khách' })
+          .expect(200);
+      }
+      expect(await prisma.dispute.findUniqueOrThrow({ where: { id: legacy.id } })).toMatchObject({
+        status: action === 'resolve' ? 'RESOLVED' : 'REJECTED',
+        paymentId: payload.paymentId,
+      });
+    },
+  );
 
   // AC9: thu nhập KTV bị giữ khi mở khiếu nại và hết giữ khi giải quyết (Outbox giao cho worker thử nghiệm).
   it('holds the technician earning while a dispute is open and frees it after resolution', async () => {
