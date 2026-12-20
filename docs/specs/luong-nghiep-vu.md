@@ -40,7 +40,7 @@ stateDiagram-v2
     EN_ROUTE --> ARRIVED: Geofence 100 m (server)
     ARRIVED --> IN_PROGRESS: Bắt đầu làm (sửa chữa: báo giá đã được duyệt hoặc bị từ chối)
     IN_PROGRESS --> WORK_DONE: KTV báo xong, đủ ảnh trước/sau
-    WORK_DONE --> COMPLETED: Đã thanh toán (IPN thành công / tiền mặt hai bên xác nhận)
+    WORK_DONE --> COMPLETED: Đã thanh toán (IPN thành công / KTV xác nhận đã thu tiền mặt)
     PENDING_DISPATCH --> CANCELLED: Khách hủy / không có KTV
     ASSIGNED --> CANCELLED: Khách hủy / admin
     EN_ROUTE --> CANCELLED: Khách hủy (có phí)
@@ -58,7 +58,7 @@ stateDiagram-v2
 | `EN_ROUTE`         | `ARRIVED`          | Hệ thống                    | Server thấy vị trí trong bán kính 100 m; báo tay chỉ khi GPS yếu và bị gắn cờ (TEC-2) |
 | `ARRIVED`          | `IN_PROGRESS`      | KTV                         | Vệ sinh: ngay. Sửa chữa: báo giá ở trạng thái đã duyệt hoặc đã bị từ chối (BKG-1)     |
 | `IN_PROGRESS`      | `WORK_DONE`        | KTV                         | Đủ ảnh trước/sau chụp trong app, tải lên trong khung giờ job (TEC-1)                  |
-| `WORK_DONE`        | `COMPLETED`        | Hệ thống                    | Payment `SUCCEEDED` qua IPN, hoặc tiền mặt được **cả hai bên** xác nhận (PAY-6)       |
+| `WORK_DONE`        | `COMPLETED`        | Hệ thống                    | Payment `SUCCEEDED` qua IPN, hoặc KTV được gán xác nhận đã thu tiền mặt (PAY-6)       |
 | nhiều trạng thái   | `CANCELLED`        | Khách, KTV, admin, hệ thống | Theo chính sách hủy ở mục 6.5; lưu mã lý do                                           |
 
 Mọi lần chuyển: cập nhật trạng thái + ghi lịch sử + `AuditService.record` + `OutboxService.enqueue` trong một transaction, khóa lạc quan bằng `version`.
@@ -103,7 +103,7 @@ Trợ lý dùng **đúng các service** của luồng 5.1 (xem mục 9). Khác b
 1. KTV báo xong (`WORK_DONE`) → khách thấy tổng `T` cuối cùng.
 2. Khách chọn:
    - **Trả qua app:** server tạo payment từ `T` (khách không gửi số tiền), mở cổng giả lập; chỉ IPN hợp lệ mới chuyển payment sang `SUCCEEDED` → booking `COMPLETED`.
-   - **Tiền mặt cho KTV:** KTV ghi "đã thu `T`" → khách bấm xác nhận "đã trả" → `COMPLETED`. Hai bên khai lệch thì tự mở khiếu nại (PAY-6).
+   - **Tiền mặt cho KTV (PAY-6, duyệt 20/12/2026).** KTV được gán xác nhận đã nhận đủ T. Hệ thống chuyển lịch ngay sang COMPLETED / PAID, ghi một bút toán CASH_SETTLEMENT = E − T và thông báo cho khách. Chỉ KTV xác nhận khoản thu. Lượt cổng còn hạn chặn thu tiền mặt. Nếu thông tin sai hoặc đã đưa tiền mà bị báo nợ, khách nhắn HomeCare trong Chat hỗ trợ.
 3. Sau `COMPLETED`: khách đánh giá (một lần, chỉ booking đã thanh toán), có thể bấm **Xác nhận hài lòng** để giải ngân sớm.
 4. 24 giờ sau `WORK_DONE` mà chưa thanh toán: KTV được bấm "chưa thu được"; khoản `T` thành **nợ của khách**, khách không đặt được lịch mới cho đến khi trả (PAY-3).
 
@@ -141,7 +141,7 @@ Lúc đặt khách chưa trả gì nên phí hủy muộn được ghi thành **
 3. **Nhận việc:** offer hiện khu vực (quận/phường), khoảng cách, giờ, dịch vụ, thu nhập dự kiến; **không** hiện tên, số nhà khách. Nhận từ push hoặc trong app.
 4. **Đi và đến:** bấm bắt đầu đi; app gửi vị trí chạy nền; server tính ETA và geofence.
 5. **Làm việc:** (sửa chữa) báo giá tại chỗ → chờ khách duyệt; chụp ảnh trước/sau bằng camera trong app; báo xong.
-6. **Thu tiền:** nếu khách trả tiền mặt, ghi "đã thu".
+6. **Thu tiền:** sau khi nhận đủ tiền mặt, xác nhận đã thu để hoàn tất lịch.
 7. **Thu nhập:** xem từng job (`G`, hoa hồng, `E`), số dư chờ / khả dụng / nợ; nạp tiền trả nợ qua cổng giả lập.
 
 **Dữ liệu khách KTV được xem (TEC-4):**
@@ -221,7 +221,8 @@ Một agent, hai điểm vào: màn **Đặt lịch bằng chat** và màn **H�
 | `dispatch.offer_created` / `_expired`        | dispatch | notifications (push có nút), realtime      |
 | `booking.quote_proposed` / `_decided`        | booking  | notifications, realtime                    |
 | `payment.succeeded` / `payment.failed`       | payments | booking (→ `COMPLETED`), notifications     |
-| `payment.cash_confirmed`                     | payments | booking (→ `COMPLETED`)                    |
+| `payment.cash_collected`                     | payments | notifications (báo khách đã thu tiền mặt)  |
+| `payment.cash_confirmed`                     | payments | payments (sổ cái KTV)                      |
 | `ledger.earning_released`                    | payments | notifications                              |
 | `technician.dispatch_suspended` / `_resumed` | payments | technician, dispatch, notifications        |
 | `dispute.opened` / `dispute.resolved`        | support  | payments (giữ / thả thu nhập, hoàn tiền)   |
@@ -232,12 +233,12 @@ Mọi handler idempotent (giao ít nhất một lần).
 
 ## 12. Ảnh hưởng tới các ticket
 
-| Gói (cách chia 23/11) | Ticket đã bổ sung quy tắc (23/11)                                                                                                                                                                                                                                                      | Ticket mới (tạo 23/11)                                                            |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| A                     | HC-18 (trạng thái mới), HC-29 (phí kiểm tra, voucher do sàn chịu, bỏ phụ phí), HC-31 (năng lực theo khung giờ), HC-33 (không chọn phương thức trả lúc đặt), HC-51 (điều phối ngay khi tạo, bộ lọc), HC-56 (hạn offer, không có KTV), HC-71 (chính sách hủy), HC-48 (dời đợt 3), HC-101 | HC-102 báo giá tại chỗ; HC-103 đặt lại thợ quen                                   |
-| B                     | HC-30 (dữ liệu khách theo giai đoạn, tạm ngưng nhận việc), HC-35, HC-45 (lọc SĐT), HC-52 (geofence ở server), HC-54/HC-72 (ảnh trong khung giờ job), HC-81                                                                                                                             | HC-104 app thợ: báo giá tại chỗ, báo khách vắng                                   |
-| C                     | HC-62, HC-63 (thời hạn, giới hạn hoàn), HC-50 (KTV đăng ký thiết bị khi có job), HC-23 (sức khỏe thiết bị do server tính), HC-42 (không trùng email/SĐT với khách)                                                                                                                     | —                                                                                 |
-| Lead                  | HC-36 (tạo payment khi `WORK_DONE`), HC-38, HC-57 (thu nhập chờ → khả dụng), HC-77 (sổ cái đầy đủ), HC-74 (hạ xuống nếu kịp), HC-53 + HC-95 (một agent, RAG), HC-61, HC-62                                                                                                             | HC-105 tiền mặt hai bên xác nhận; HC-106 nợ của khách; HC-107 KTV nạp tiền trả nợ |
+| Gói (cách chia 23/11) | Ticket đã bổ sung quy tắc (23/11)                                                                                                                                                                                                                                                      | Ticket mới (tạo 23/11)                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A                     | HC-18 (trạng thái mới), HC-29 (phí kiểm tra, voucher do sàn chịu, bỏ phụ phí), HC-31 (năng lực theo khung giờ), HC-33 (không chọn phương thức trả lúc đặt), HC-51 (điều phối ngay khi tạo, bộ lọc), HC-56 (hạn offer, không có KTV), HC-71 (chính sách hủy), HC-48 (dời đợt 3), HC-101 | HC-102 báo giá tại chỗ; HC-103 đặt lại thợ quen                                            |
+| B                     | HC-30 (dữ liệu khách theo giai đoạn, tạm ngưng nhận việc), HC-35, HC-45 (lọc SĐT), HC-52 (geofence ở server), HC-54/HC-72 (ảnh trong khung giờ job), HC-81                                                                                                                             | HC-104 app thợ: báo giá tại chỗ, báo khách vắng                                            |
+| C                     | HC-62, HC-63 (thời hạn, giới hạn hoàn), HC-50 (KTV đăng ký thiết bị khi có job), HC-23 (sức khỏe thiết bị do server tính), HC-42 (không trùng email/SĐT với khách)                                                                                                                     | —                                                                                          |
+| Lead                  | HC-36 (tạo payment khi `WORK_DONE`), HC-38, HC-57 (thu nhập chờ → khả dụng), HC-77 (sổ cái đầy đủ), HC-74 (hạ xuống nếu kịp), HC-53 + HC-95 (một agent, RAG), HC-61, HC-62                                                                                                             | HC-105 KTV xác nhận thu tiền mặt kiểu COD; HC-106 nợ của khách; HC-107 KTV nạp tiền trả nợ |
 
 ## 13. Câu hỏi mở (chốt trong buổi họp 24/11)
 

@@ -1,8 +1,7 @@
 /**
  * Module wiring của support (owner: gói 3): chat khách–thợ theo booking (HC-45), ticket hỗ trợ (HC-59)
  * và khiếu nại (HC-63). Chỉ chạy ở role `api`. Module khác dùng ChatService, SupportTicketService qua
- * index.ts, không đụng bảng của support. Listener tiền mặt lệch của HC-63 nằm ở SupportWorkerModule vì
- * sự kiện Outbox chỉ phát ở tiến trình worker.
+ * index.ts theo ranh giới module của dự án.
  */
 import { Module, OnModuleInit } from '@nestjs/common';
 import { StorageModule } from '../../infra/storage';

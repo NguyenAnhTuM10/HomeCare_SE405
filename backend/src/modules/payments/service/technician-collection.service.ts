@@ -39,12 +39,8 @@ export class TechnicianCollectionService {
         // PAY-3/PAY-6: dùng cùng truy vấn nợ và payment với collect để READY khớp điều kiện báo thu.
         const debt = await this.debts.findUnpaidService(bookingId, tx);
         if (debt) return resolveTechnicianCollection({ ...snapshot, hasServiceDebt: true }, now);
-        const cash = await this.payments.findLatestCash(bookingId, tx);
-        const gateway =
-          cash?.status === 'PENDING'
-            ? null
-            : await this.payments.findActiveGateway(bookingId, now, tx);
-        return resolveTechnicianCollection({ ...snapshot, cash, gateway }, new Date());
+        const gateway = await this.payments.findActiveGateway(bookingId, now, tx);
+        return resolveTechnicianCollection({ ...snapshot, gateway }, new Date());
       },
       { isolationLevel: 'RepeatableRead' },
     );

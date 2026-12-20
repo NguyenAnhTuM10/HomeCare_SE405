@@ -107,25 +107,3 @@ describe('fromPushData', () => {
     });
   });
 });
-// PAY-6: kết luận mở đúng màn dù đến từ push hay danh sách Chuông.
-it('mở kết luận tiền mặt theo đúng người nhận', () => {
-  const bookingId = '019a6123-4567-7abc-8def-0123456789ab';
-  const customer = {
-    type: 'payment.cash_decided',
-    data: { bookingId, amount: 215000, decision: 'PAID', recipient: 'CUSTOMER' },
-  };
-  const technician = { ...customer, data: { ...customer.data, recipient: 'TECHNICIAN' } };
-  expect(notificationTarget('CUSTOMER', customer)).toEqual({
-    pathname: '/customer/payment',
-    params: { bookingId },
-  });
-  expect(notificationTarget('TECHNICIAN', technician)).toEqual({
-    pathname: '/technician/jobs/[bookingId]',
-    params: { bookingId },
-  });
-  expect(notificationTarget('CUSTOMER', technician)).toBeNull();
-  expect(notificationTarget('TECHNICIAN', customer)).toBeNull();
-  expect(
-    notificationTarget('CUSTOMER', { ...customer, data: { recipient: 'CUSTOMER' } }),
-  ).toBeNull();
-});

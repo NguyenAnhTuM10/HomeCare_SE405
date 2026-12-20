@@ -53,16 +53,10 @@ export function notificationTarget(
     case NotificationTemplate.DEVICE_MAINTENANCE_DUE:
       return role === 'CUSTOMER' ? { pathname: '/devices' } : null;
     case NotificationTemplate.PAYMENT_CASH_COLLECTED:
-      // HC-105: thợ báo đã thu tiền mặt, khách mở thẳng màn thanh toán của lịch đó để xác nhận.
+      // HC-105: khách mở thẳng màn thanh toán để xem khoản tiền mặt đã ghi nhận.
       return role === 'CUSTOMER' && bookingId
         ? { pathname: '/customer/payment', params: { bookingId } }
         : null;
-    case NotificationTemplate.PAYMENT_CASH_DECIDED:
-      // PAY-6: cả hai bên nhận kết luận, mỗi bên mở màn của mình cho cùng một lịch.
-      if (!bookingId || data.recipient !== role) return null;
-      return role === 'CUSTOMER'
-        ? { pathname: '/customer/payment', params: { bookingId } }
-        : { pathname: '/technician/jobs/[bookingId]', params: { bookingId } };
     case NotificationTemplate.DISPATCH_OFFER_CREATED:
       return role === 'TECHNICIAN' && bookingId
         ? { pathname: '/technician/jobs/[bookingId]', params: { bookingId } }

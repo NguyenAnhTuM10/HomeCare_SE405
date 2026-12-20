@@ -29,7 +29,6 @@ import { EARNING_RELEASE } from '../src/modules/payments/processor/earning-relea
 import { MockVnpayProvider } from '../src/modules/payments/provider/mock-vnpay.provider';
 import { GatewayRefundRejectedError } from '../src/modules/payments/provider/payment-provider';
 import { PaymentsWorkerModule } from '../src/modules/payments';
-import { SupportWorkerModule } from '../src/modules/support';
 import { DisputeRepository } from '../src/modules/support/repository/dispute.repository';
 
 const API = '/api/v1';
@@ -67,9 +66,9 @@ describe('Disputes (e2e)', () => {
         Promise.resolve(uploaded.has(key) ? { size: 1024, contentType: 'image/jpeg' } : null),
       );
 
-    // Worker thử nghiệm: giữ listener thật của payments (thu nhập) và support (tiền mặt lệch), bỏ WorkerHost.
+    // Worker thử nghiệm: giữ listener thật của payments (thu nhập), bỏ WorkerHost.
     worker = await Test.createTestingModule({
-      imports: [CoreModule, PaymentsWorkerModule, SupportWorkerModule],
+      imports: [CoreModule, PaymentsWorkerModule],
     })
       .overrideProvider(WorkerHost)
       .useValue({})
@@ -224,277 +223,6 @@ describe('Disputes (e2e)', () => {
 
   const events = (aggregateId: string, type: string) =>
     prisma.outboxEvent.findMany({ where: { aggregateId, type } });
-
-  const money = (who: Actor, path: string, payload: object) =>
-    http_()
-      .post(`${API}/payments${path}`)
-      .set('Authorization', `Bearer ${who.token}`)
-      .set('Idempotency-Key', randomUUID())
-      .send(payload);
-
-  const decide = (id: string, decision: 'PAID' | 'UNPAID', who: Actor = admin) =>
-    admin_(`/${id}/cash-decision`, 'post', who)
-      .set('Idempotency-Key', randomUUID())
-      .send({ decision, note: 'Đã đối chiếu bằng chứng' });
-
-  const markWorkDoneAt = (bookingId: string, hoursAgo: number) =>
-    prisma.bookingStatusHistory.create({
-      data: {
-        bookingId,
-        from: 'IN_PROGRESS',
-        to: 'WORK_DONE',
-        actorRole: 'SYSTEM',
-        createdAt: new Date(Date.now() - hoursAgo * HOUR_MS),
-      },
-    });
-
-  // Dùng API thu thật rồi giữ sự kiện để kiểm riêng trước và sau khi worker xử lý.
-  const denyCash = async (s: Awaited<ReturnType<typeof scenario>>) => {
-    const { bookingId, technician, customer } = s;
-    const collected = await money(technician, '/cash/collected', { bookingId }).expect(201);
-    const { paymentId } = collected.body as { paymentId: string };
-    await money(customer, '/cash/confirm', { bookingId, paid: false }).expect(200);
-    const [event] = await events(paymentId, 'payment.cash_disputed');
-    return {
-      paymentId,
-      deliver: () => worker.get(EventEmitter2).emitAsync(event.type, event.payload),
-    };
-  };
-
-  const reviewCash = async () => {
-    const s = await scenario({ status: 'WORK_DONE' });
-    const cash = await denyCash(s);
-    await cash.deliver();
-    const dispute = await prisma.dispute.findUniqueOrThrow({
-      where: { paymentId: cash.paymentId },
-    });
-    await admin_(`/${dispute.id}/review`, 'post').expect(200);
-    return { ...s, ...cash, dispute };
-  };
-
-  const settlements = (paymentId: string) =>
-    prisma.technicianLedgerEntry.findMany({ where: { paymentId, kind: 'CASH_SETTLEMENT' } });
-
-  it('blocks checkout and debt reporting before and after the cash dispute opens', async () => {
-    const s = await scenario({ status: 'WORK_DONE' });
-    const { bookingId, technician, customer } = s;
-    await markWorkDoneAt(bookingId, 25);
-    const cash = await denyCash(s);
-    expect(await prisma.dispute.count({ where: { bookingId } })).toBe(0);
-    const assertBlocked = async () => {
-      const checkout = await money(customer, '', { bookingId }).expect(409);
-      const report = await money(technician, '/debts/uncollected', { bookingId }).expect(409);
-      expect(checkout.body).toMatchObject({ code: 'PAYMENT_NOT_ALLOWED' });
-      expect(report.body).toMatchObject({ code: 'PAYMENT_NOT_ALLOWED' });
-      const reportable = await http_()
-        .get(`${API}/payments/debts/reportable`)
-        .set('Authorization', `Bearer ${technician.token}`)
-        .expect(200);
-      expect(reportable.body).toEqual({ bookings: [] });
-    };
-    await assertBlocked();
-    await cash.deliver();
-    await assertBlocked();
-  });
-
-  it('settles cash once, closes the dispute and records the admin and events', async () => {
-    const { bookingId, paymentId, dispute, customer, technician } = await reviewCash();
-    await decide(dispute.id, 'PAID', customer).expect(403);
-    await decide(dispute.id, 'PAID', technician).expect(403);
-    await admin_(`/${dispute.id}/cash-decision`, 'post')
-      .send({ decision: 'PAID', note: 'Đã đối chiếu' })
-      .expect(400);
-    const first = await decide(dispute.id, 'PAID').expect(200);
-    expect(first.body).toMatchObject({ status: 'RESOLVED', outcome: 'CASH_PAID' });
-    expect((await decide(dispute.id, 'PAID').expect(200)).body).toEqual(first.body);
-    const opposite = await decide(dispute.id, 'UNPAID').expect(409);
-    expect(opposite.body).toMatchObject({ code: 'DISPUTE_INVALID_TRANSITION' });
-    expect(await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } })).toMatchObject({
-      status: 'COMPLETED',
-      paymentStatus: 'PAID',
-    });
-    expect(await settlements(paymentId)).toMatchObject([{ amount: 160_000 - PAID }]);
-    expect(await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).toMatchObject({
-      status: 'SUCCEEDED',
-      cashDecision: 'PAID',
-      paidAt: expect.any(Date),
-    });
-    const [confirmed] = await events(paymentId, 'payment.cash_confirmed');
-    expect(confirmed).toBeDefined();
-    const [decided] = await events(paymentId, 'payment.cash_decided');
-    expect(decided.payload).toMatchObject({
-      bookingId,
-      paymentId,
-      amount: PAID,
-      decision: 'PAID',
-      customerId: customer.id,
-      technicianId: technician.id,
-    });
-    expect(await events(dispute.id, 'dispute.resolved')).toHaveLength(1);
-    expect(
-      await prisma.auditLog.findFirstOrThrow({
-        where: { entityId: paymentId, action: 'payment.cash_confirmed' },
-      }),
-    ).toMatchObject({ actorId: admin.id, actorRole: 'ADMIN' });
-    await money(technician, '/cash/collected', { bookingId }).expect(409);
-  });
-
-  it('reopens gateway checkout after UNPAID and preserves the 24-hour debt rule', async () => {
-    const { bookingId, paymentId, dispute, customer, technician } = await reviewCash();
-    const work = await markWorkDoneAt(bookingId, 1);
-    const response = await decide(dispute.id, 'UNPAID').expect(200);
-    expect(response.body).toMatchObject({ status: 'RESOLVED', outcome: 'CASH_UNPAID' });
-    const payment = await http_()
-      .get(`${API}/payments/booking/${bookingId}`)
-      .set('Authorization', `Bearer ${customer.token}`)
-      .expect(200);
-    expect(payment.body).toMatchObject({ payment: { paymentId, cashDecision: 'UNPAID' } });
-    await money(technician, '/cash/collected', { bookingId }).expect(409);
-    await money(technician, '/debts/uncollected', { bookingId }).expect(409);
-    const checkout = await money(customer, '', { bookingId }).expect(201);
-    const { paymentId: gatewayId } = checkout.body as { paymentId: string };
-    // Phiên cổng phải hết hạn trước khi báo nợ để kiểm được riêng mốc 24 giờ.
-    await prisma.payment.update({
-      where: { id: gatewayId },
-      data: { expiresAt: new Date(Date.now() - 1000), status: 'FAILED' },
-    });
-    // Lượt cổng thất bại thành khoản mới nhất, kết luận vẫn phải còn để app không mời lại tiền mặt.
-    const afterGateway = await http_()
-      .get(`${API}/payments/booking/${bookingId}`)
-      .set('Authorization', `Bearer ${customer.token}`)
-      .expect(200);
-    expect(afterGateway.body).toMatchObject({
-      payment: { paymentId: gatewayId, method: 'GATEWAY', cashDecision: 'UNPAID' },
-    });
-    await prisma.bookingStatusHistory.update({
-      where: { id: work.id },
-      data: { createdAt: new Date(Date.now() - 25 * HOUR_MS) },
-    });
-    await money(technician, '/debts/uncollected', { bookingId }).expect(201);
-    expect(await settlements(paymentId)).toHaveLength(0);
-  });
-
-  it('lets only one admin commit when opposite decisions race', async () => {
-    const { dispute, paymentId } = await reviewCash();
-    const other = await actor('ADMIN');
-    const results = await Promise.all([
-      decide(dispute.id, 'PAID'),
-      decide(dispute.id, 'UNPAID', other),
-    ]);
-    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
-    expect(results.find((result) => result.status === 409)?.body).toMatchObject({
-      code: 'DISPUTE_INVALID_TRANSITION',
-    });
-    expect(await events(paymentId, 'payment.cash_decided')).toHaveLength(1);
-    expect((await settlements(paymentId)).length).toBeLessThanOrEqual(1);
-  });
-
-  it('blocks debt checkout and a cash decision when a legacy open service debt overlaps', async () => {
-    const { dispute, customer, technician, bookingId, paymentId } = await reviewCash();
-    // Dữ liệu cũ có thể đã sinh nợ trước khi server chặn khoản tiền mặt lệch.
-    const debt = await prisma.customerDebt.create({
-      data: {
-        bookingId,
-        customerId: customer.id,
-        technicianId: technician.id,
-        amount: PAID,
-        kind: 'UNPAID_SERVICE',
-      },
-    });
-    const checkout = await money(customer, `/debts/${debt.id}/checkout`, {}).expect(409);
-    expect(checkout.body).toMatchObject({ code: 'PAYMENT_NOT_ALLOWED' });
-    await decide(dispute.id, 'PAID').expect(409);
-    expect(await events(paymentId, 'payment.cash_decided')).toHaveLength(0);
-  });
-
-  it('preserves a pre-existing live gateway attempt when cash decision is blocked', async () => {
-    const { dispute, bookingId, paymentId } = await reviewCash();
-    // Giả lập phiên cổng được tạo trước bản vá để kiểm tra API không hủy phiên âm thầm.
-    const gateway = await prisma.payment.create({
-      data: {
-        bookingId,
-        amount: PAID,
-        method: 'GATEWAY',
-        provider: 'mock-vnpay',
-        txnRef: randomUUID(),
-        expiresAt: new Date(Date.now() + 15 * 60_000),
-      },
-    });
-    await decide(dispute.id, 'UNPAID').expect(409);
-    expect(await events(paymentId, 'payment.cash_decided')).toHaveLength(0);
-    expect(await prisma.payment.findUniqueOrThrow({ where: { id: gateway.id } })).toMatchObject({
-      status: 'PENDING',
-      expiresAt: gateway.expiresAt,
-    });
-  });
-
-  it('shows and settles a merged mismatch before resolving the original complaint', async () => {
-    const s = await opened();
-    // Giả lập dữ liệu gộp: khiếu nại dịch vụ đã mở trước khi phát sinh khoản tiền mặt lệch.
-    await prisma.booking.update({
-      where: { id: s.bookingId },
-      data: { status: 'WORK_DONE', paymentStatus: 'UNPAID' },
-    });
-    const cash = await denyCash(s);
-    const { id } = s.dispute;
-    const detail = await admin_(`/${id}`).expect(200);
-    expect(disputeDetailSchema.parse(detail.body)).toMatchObject({
-      kind: 'SERVICE_QUALITY',
-      cash: { paymentId: cash.paymentId, amount: PAID, decision: null },
-    });
-    await cash.deliver();
-    await admin_(`/${id}/review`, 'post').expect(200);
-    const close = { outcome: 'NO_ACTION', note: 'Đã giải thích cho khách' };
-    expect((await resolve(id, close).expect(409)).body).toMatchObject({
-      code: 'DISPUTE_CASH_DECISION_REQUIRED',
-    });
-    const reject = await admin_(`/${id}/reject`, 'post').send({ note: 'Đã xem xét' }).expect(409);
-    expect(reject.body).toMatchObject({ code: 'DISPUTE_CASH_DECISION_REQUIRED' });
-    const decision = await decide(id, 'UNPAID').expect(200);
-    expect(decision.body).toMatchObject({ status: 'REVIEWING', outcome: null });
-    expect(await events(id, 'dispute.resolved')).toHaveLength(0);
-    await resolve(id, close).expect(200);
-    await cash.deliver();
-    expect(await prisma.dispute.count({ where: { bookingId: s.bookingId } })).toBe(1);
-  });
-
-  it('does not hold an unrelated complaint while cash is still waiting for the customer', async () => {
-    const s = await opened();
-    await prisma.booking.update({
-      where: { id: s.bookingId },
-      data: { status: 'WORK_DONE', paymentStatus: 'UNPAID' },
-    });
-    await money(s.technician, '/cash/collected', { bookingId: s.bookingId }).expect(201);
-    await admin_(`/${s.dispute.id}/review`, 'post').expect(200);
-    await resolve(s.dispute.id, { outcome: 'NO_ACTION', note: 'Đã giải thích' }).expect(200);
-  });
-
-  it('rolls back both payment and dispute if writing history fails', async () => {
-    const { bookingId, paymentId, dispute } = await reviewCash();
-    jest
-      .spyOn(app.get(DisputeRepository), 'addHistory')
-      .mockRejectedValueOnce(new Error('history'));
-    await decide(dispute.id, 'PAID').expect(500);
-    expect(await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } })).toMatchObject({
-      status: 'WORK_DONE',
-      paymentStatus: 'UNPAID',
-    });
-    expect(await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } })).toMatchObject({
-      status: 'FAILED',
-      cashDecision: null,
-      paidAt: null,
-    });
-    expect(await prisma.dispute.findUniqueOrThrow({ where: { id: dispute.id } })).toMatchObject({
-      status: 'REVIEWING',
-      outcome: null,
-      version: dispute.version + 1,
-    });
-    expect(await settlements(paymentId)).toHaveLength(0);
-    expect(await events(paymentId, 'payment.cash_confirmed')).toHaveLength(0);
-    expect(await events(paymentId, 'payment.cash_decided')).toHaveLength(0);
-    expect(await events(dispute.id, 'dispute.resolved')).toHaveLength(0);
-    await decide(dispute.id, 'PAID').expect(200);
-  });
 
   // AC1: mở khiếu nại trong 24 giờ, mọi dữ liệu ghi cùng transaction.
   it('opens a dispute within 24 hours with history, audit and outbox', async () => {
@@ -975,42 +703,46 @@ describe('Disputes (e2e)', () => {
     });
   });
 
-  // AC8: tiền mặt lệch tự mở khiếu nại CASH_MISMATCH, phát lại không tạo bản thứ hai.
-  it('opens one CASH_MISMATCH dispute per replayed payment.cash_disputed', async () => {
-    const s = await scenario({ status: 'WORK_DONE' });
-    const payload = {
-      paymentId: randomUUID(),
-      bookingId: s.bookingId,
-      customerId: s.customer.id,
-      technicianId: s.technician.id,
-    };
-    const emitter = worker.get(EventEmitter2);
-    await emitter.emitAsync('payment.cash_disputed', payload);
-    await emitter.emitAsync('payment.cash_disputed', payload);
-    await Promise.all([
-      emitter.emitAsync('payment.cash_disputed', payload),
-      emitter.emitAsync('payment.cash_disputed', payload),
-    ]);
-    const rows = await prisma.dispute.findMany({ where: { bookingId: s.bookingId } });
-    expect(rows).toMatchObject([
-      {
-        kind: 'CASH_MISMATCH',
-        status: 'OPEN',
-        paymentId: payload.paymentId,
+  // AC4/AC5: sự kiện cũ không mở thêm khiếu nại, dữ liệu đã mở vẫn xử lý theo luồng chung.
+  it.each(['resolve', 'reject'] as const)(
+    'allows admin to %s a legacy cash mismatch',
+    async (action) => {
+      const s = await scenario({ status: 'WORK_DONE' });
+      const payload = {
+        paymentId: randomUUID(),
+        bookingId: s.bookingId,
         customerId: s.customer.id,
         technicianId: s.technician.id,
-        photoKeys: [],
-      },
-    ]);
-    // Khiếu nại lệch tiền do hệ thống mở không có ảnh bằng chứng.
-    const detail = await admin_(`/${rows[0].id}`).expect(200);
-    expect(disputeDetailSchema.parse(detail.body).photos).toEqual([]);
-    expect(await events(rows[0].id, 'dispute.opened')).toHaveLength(1);
-    expect(await prisma.disputeHistory.count({ where: { disputeId: rows[0].id } })).toBe(1);
-    expect(
-      await prisma.auditLog.count({ where: { entityId: rows[0].id, action: 'dispute.opened' } }),
-    ).toBe(1);
-  });
+      };
+      await worker.get(EventEmitter2).emitAsync('payment.cash_disputed', payload);
+      expect(await prisma.dispute.count({ where: { bookingId: s.bookingId } })).toBe(0);
+      const legacy = await prisma.dispute.create({
+        data: {
+          ...payload,
+          kind: 'CASH_MISMATCH',
+          description: 'Dữ liệu tiền mặt cũ',
+          photoKeys: [],
+        },
+      });
+      const detail = await admin_('/' + legacy.id).expect(200);
+      expect(disputeDetailSchema.parse(detail.body)).toMatchObject({
+        kind: 'CASH_MISMATCH',
+        photos: [],
+      });
+      if (action === 'resolve') {
+        await admin_('/' + legacy.id + '/review', 'post').expect(200);
+        await resolve(legacy.id, { outcome: 'NO_ACTION', note: 'Đã liên hệ khách' }).expect(200);
+      } else {
+        await admin_('/' + legacy.id + '/reject', 'post')
+          .send({ note: 'Đã liên hệ khách' })
+          .expect(200);
+      }
+      expect(await prisma.dispute.findUniqueOrThrow({ where: { id: legacy.id } })).toMatchObject({
+        status: action === 'resolve' ? 'RESOLVED' : 'REJECTED',
+        paymentId: payload.paymentId,
+      });
+    },
+  );
 
   // AC9: thu nhập KTV bị giữ khi mở khiếu nại và hết giữ khi giải quyết (Outbox giao cho worker thử nghiệm).
   it('holds the technician earning while a dispute is open and frees it after resolution', async () => {

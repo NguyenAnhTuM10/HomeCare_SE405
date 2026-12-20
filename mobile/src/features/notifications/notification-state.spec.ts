@@ -131,19 +131,3 @@ describe('badgeText', () => {
     expect(badgeText(10)).toBe('9+');
   });
 });
-// PAY-6: nhãn phân biệt vai trò và màu phản ánh kết luận mà server gửi.
-it('hiển thị thông báo kết luận tiền mặt theo người nhận', () => {
-  const data = { bookingId: 'b', amount: 215000 };
-  expect(
-    presentNotification({
-      type: 'payment.cash_decided',
-      data: { ...data, recipient: 'CUSTOMER', decision: 'PAID' },
-    }),
-  ).toEqual({ label: 'Thanh toán', tone: 'emerald' });
-  expect(
-    presentNotification({
-      type: 'payment.cash_decided',
-      data: { ...data, recipient: 'TECHNICIAN', decision: 'UNPAID' },
-    }),
-  ).toEqual({ label: 'Thu tiền', tone: 'amber' });
-});

@@ -95,17 +95,16 @@ NotificationsService.send(userId, template, data, options?: { dedupeKey?: string
 
 ### 4.2 Danh sách thông báo
 
-| Template                 | Khi nào                                                            | Người nhận            | Kênh                            | Tắt được              |
-| ------------------------ | ------------------------------------------------------------------ | --------------------- | ------------------------------- | --------------------- |
-| `account.welcome`        | `identity.user_registered`                                         | Người đăng ký         | In-app, email                   | Không                 |
-| `booking.status_changed` | `to` = `ASSIGNED`, `EN_ROUTE`, `ARRIVED`, `WORK_DONE`, `CANCELLED` | Khách                 | In-app, push                    | Không                 |
-| `booking.status_changed` | `to` = `ASSIGNED`, `CANCELLED`                                     | KTV                   | In-app, push                    | Không                 |
-| `booking.visit_reminder` | Chưa có nơi phát                                                   | Khách                 | In-app, push                    | Có (`visitReminder`)  |
-| `payment.cash_collected` | KTV báo đã thu tiền mặt (HC-105)                                   | Khách chính chủ       | In-app, push                    | Không                 |
-| `payment.cash_decided`   | Admin kết luận khoản lệch tiền mặt (PAY-6/HC-63)                   | Khách và KTV của lịch | In-app, push                    | Không                 |
-| `booking.quote_proposed` | Báo giá sửa chữa (HC-102)                                          | Khách                 | In-app, push                    | Có (`quote`)          |
-| `device.maintenance_due` | Chưa có nơi phát                                                   | Khách                 | In-app, push                    | Có (`maintenanceDue`) |
-| `dispatch.offer_created` | `dispatch.offer_created` (HC-56, HC-97)                            | KTV được mời          | In-app, push (nút Nhận/Từ chối) | Không                 |
+| Template                 | Khi nào                                                            | Người nhận      | Kênh                            | Tắt được              |
+| ------------------------ | ------------------------------------------------------------------ | --------------- | ------------------------------- | --------------------- |
+| `account.welcome`        | `identity.user_registered`                                         | Người đăng ký   | In-app, email                   | Không                 |
+| `booking.status_changed` | `to` = `ASSIGNED`, `EN_ROUTE`, `ARRIVED`, `WORK_DONE`, `CANCELLED` | Khách           | In-app, push                    | Không                 |
+| `booking.status_changed` | `to` = `ASSIGNED`, `CANCELLED`                                     | KTV             | In-app, push                    | Không                 |
+| `booking.visit_reminder` | Chưa có nơi phát                                                   | Khách           | In-app, push                    | Có (`visitReminder`)  |
+| `payment.cash_collected` | KTV ghi nhận đã thu tiền mặt (HC-105)                              | Khách chính chủ | In-app, push                    | Không                 |
+| `booking.quote_proposed` | Báo giá sửa chữa (HC-102)                                          | Khách           | In-app, push                    | Có (`quote`)          |
+| `device.maintenance_due` | Chưa có nơi phát                                                   | Khách           | In-app, push                    | Có (`maintenanceDue`) |
+| `dispatch.offer_created` | `dispatch.offer_created` (HC-56, HC-97)                            | KTV được mời    | In-app, push (nút Nhận/Từ chối) | Không                 |
 
 Ba tùy chọn trong Hồ sơ:
 
@@ -179,7 +178,6 @@ Không phát event mới. Tiêu thụ:
 | `identity.user_registered` | `userId`, `email`, `fullName`                                                                                                                   | `eventId` + người nhận     |
 | `booking.status_changed`   | `bookingStatusChangedSchema` (HC-18): `bookingId`, `from`, `to`, `actorId`, `actorRole`, `version`, `technicianId`, `customerId`, `reasonCode?` | `eventId` + người nhận     |
 | `payment.cash_collected`   | `paymentCashCollectedSchema` (HC-105): gửi cho `customerId`, lưu `bookingId` và `amount` vào `data`                                             | `${eventId}:${customerId}` |
-| `payment.cash_decided`     | `paymentCashDecidedSchema`: gửi cho `customerId` và `technicianId`, lưu `bookingId`, `amount`, `decision`, `recipient`                          | `${eventId}:${userId}`     |
 | `dispatch.offer_created`   | `dispatchOfferCreatedSchema` (HC-56): `bookingId`, `version`, `offerId`, `technicianId`, `expiresAt` (`version` không lưu vào `data`)           | `eventId` + người nhận     |
 
 `booking.status_changed` do `BookingTransitionService` (HC-18) phát, schema `.strict()` ở `packages/shared/src/booking.ts`; listener dùng đúng kiểu `BookingStatusChanged`.
@@ -205,7 +203,7 @@ Phát từ `worker` dùng `@socket.io/redis-emitter` (`RealtimeEmitter` trong mo
 - **PR 2** (Expo và SMTP đều là bản giả trong test):
   - Unit: chọn kênh theo template và tùy chọn; `NotificationSender` (chỉ gửi tới phiên còn hiệu lực, xóa token của phiên đã kết thúc và token `DeviceNotRegistered`, thử lại khi không thiết bị nào nhận, lỗi không chứa token, email bỏ qua khi không có địa chỉ); dispatcher đánh dấu `SKIPPED`, nhận email đúng bằng số kết nối của pool, mỗi kênh quét riêng (email chậm không giữ `REALTIME`), bỏ kết quả của lượt đã bị nhận lại.
   - E2E: đăng ký thì có email chào mừng tới đúng địa chỉ; phiên đã đăng xuất không nhận push và token của nó bị xóa; không có thiết bị thì `SKIPPED`; tắt `quote` thì thông báo báo giá chỉ có `REALTIME`, bật lại thì có `PUSH`; delivery bị nhận lại khi hạn giữ chỗ hết thì kết quả của lượt cũ (lỗi hay thành công) không ghi đè lượt mới.
-- **HC-105** (thu tiền mặt): `payment.cash_collected` gửi tiêu đề “Xác nhận đã trả tiền mặt” và nội dung “Kỹ thuật viên báo đã thu <số tiền định dạng vi-VN> đ. Vui lòng xác nhận bạn đã trả tiền hay chưa.” Push luôn bật vì cần phản hồi của khách theo PAY-6. E2E kiểm cùng sự kiện được phát lại vẫn chỉ có một thông báo và một lượt push.
+- **HC-105 (thu tiền mặt).** Sự kiện payment.cash_collected gửi tiêu đề “Đã ghi nhận tiền mặt” và nội dung “Kỹ thuật viên đã ghi nhận thu {T} đ tiền mặt. Nếu chưa đúng, hãy nhắn HomeCare trong mục Chat hỗ trợ.” T định dạng vi-VN. Push luôn bật và mở màn thanh toán của lịch. E2E kiểm mỗi sự kiện phát lại vẫn chỉ có một thông báo và một lượt push.
 - **HC-97** (lời mời nhận việc): listener và template của `dispatch.offer_created`; `pushOptionsFor` (còn hạn, quá hạn, loại khác); sender thêm `categoryId`/`channelId`/`expiration` và bỏ push quá hạn; e2e: chỉ KTV được mời nhận push có nút, KTV khác nhận/từ chối bị 409, lời mời quá hạn thì push `SKIPPED`.
 
 Chạy e2e: các test tự gọi `tick()` của relay và dispatcher, không chờ timer.

@@ -21,7 +21,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, type TestingModule } from '@nestjs/testing';
-import type { Job, Queue } from 'bullmq';
+import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
@@ -33,8 +33,7 @@ import type { OutboxEvent } from '../src/generated/prisma/client';
 import { getQueueToken, jobIdOf, WorkerHost } from '../src/infra/queue';
 import { TokenService } from '../src/modules/identity';
 import { PaymentsWorkerModule, RefundService } from '../src/modules/payments';
-import { CASH_AUTO_CONFIRM } from '../src/modules/payments/processor/cash-auto-confirm.job';
-import { CashAutoConfirmProcessor } from '../src/modules/payments/processor/cash-auto-confirm.processor';
+import { EarningService } from '../src/modules/payments/service/earning.service';
 import { EARNING_RELEASE } from '../src/modules/payments/processor/earning-release.job';
 import { EarningReleaseProcessor } from '../src/modules/payments/processor/earning-release.processor';
 import { PAYMENT_EXPIRY } from '../src/modules/payments/processor/payment-expiry.job';
@@ -45,7 +44,6 @@ import { GatewayRefundRejectedError } from '../src/modules/payments/provider/pay
 const PAYMENTS_PATH = '/api/v1/payments';
 const TOTAL = 215_000;
 const EXPIRY_MS = 15 * 60_000;
-const CASH_AUTO_CONFIRM_MS = 24 * 60 * 60_000;
 const EARNING_HOLD_MS = 24 * 60 * 60_000;
 const payDateFormat = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -1042,7 +1040,6 @@ describe('Payments API (e2e)', () => {
       for (const actor of [technician, debtor]) {
         const { id: bookingId } = await seedBooking('WORK_DONE', 'UNPAID', actor.id);
         await postCash('collected', { bookingId }, { token: actor.token }).expect(201);
-        await postCash('confirm', { bookingId, paid: true }).expect(200);
       }
 
       await request(http).get(path).expect(401);
@@ -1196,8 +1193,6 @@ describe('Payments API (e2e)', () => {
 
     const collect = async (bookingId: string): Promise<CashPaymentResponse> =>
       (await postCash('collected', { bookingId }).expect(201)).body as CashPaymentResponse;
-    const confirm = (bookingId: string, paid: boolean) =>
-      postCash('confirm', { bookingId, paid }).expect(200);
 
     const getCollection = (bookingId: string, token = technicianToken) =>
       request(http)
@@ -1250,26 +1245,10 @@ describe('Payments API (e2e)', () => {
       await postCash('collected', { bookingId }).expect(409);
     });
 
-    // PAY-6: phản hồi của khách quyết định khoản đã trả hay cần chuyển sang khiếu nại.
-    it.each([true, false])('reflects the customer confirmation paid=%s', async (paid) => {
-      const { id: bookingId } = await seedCashBooking();
-      await collect(bookingId);
-      const confirmation = await confirm(bookingId, paid);
-      expect((await getCollection(bookingId).expect(200)).body).toEqual({
-        bookingId,
-        total: TOTAL,
-        state: paid ? 'PAID' : 'CASH_DISPUTED',
-        method: 'CASH',
-        expiresAt: null,
-        paidAt: confirmation.body.paidAt,
-      });
-    });
-
     it('issues one cash refund voucher and records one recovery across retries', async () => {
       const admin = await seedActor('ADMIN');
       const { id: bookingId } = await seedCashBooking();
       const { paymentId } = await collect(bookingId);
-      await confirm(bookingId, true);
       const refund = (token: string, key: string, amount: number) =>
         request(http)
           .post(PAYMENTS_PATH + '/refunds')
@@ -1319,60 +1298,119 @@ describe('Payments API (e2e)', () => {
       expect(await prisma.payment.count({ where: { bookingId } })).toBe(0);
     });
 
-    // AC2: hai key song song cùng thấy một khoản tiền chờ. Một mình KTV không thể kết thúc lịch.
-    it('stores the server amount once and keeps WORK_DONE after concurrent collection', async () => {
-      const booking = await seedCashBooking();
-      const [first, second] = await Promise.all([collect(booking.id), collect(booking.id)]);
-      expect(first).toEqual(second);
-      // AC4: đọc lại sau hai key mới vẫn thấy cùng khoản đang chờ và cùng hạn xác nhận.
-      expect((await getCollection(booking.id).expect(200)).body).toEqual({
-        bookingId: booking.id,
-        total: TOTAL,
-        state: 'CASH_PENDING',
-        method: 'CASH',
-        expiresAt: first.expiresAt,
-        paidAt: null,
-      });
-      const payment = await prisma.payment.findUniqueOrThrow({ where: { id: first.paymentId } });
-      expect(payment).toMatchObject({
-        method: 'CASH',
-        provider: 'cash',
-        amount: TOTAL,
-        status: 'PENDING',
-      });
-      expect(payment.expiresAt.getTime() - payment.createdAt.getTime()).toBe(CASH_AUTO_CONFIRM_MS);
-      expect(await prisma.booking.findUnique({ where: { id: booking.id } })).toMatchObject({
-        status: 'WORK_DONE',
-        paymentStatus: 'UNPAID',
-        version: 0,
-      });
-      expect(await prisma.payment.count({ where: { bookingId: booking.id } })).toBe(1);
-      expect(await prisma.auditLog.findMany({ where: { entityId: payment.id } })).toMatchObject([
-        { action: 'payment.cash_collected', actorId: technicianId, actorRole: 'TECHNICIAN' },
+    // AC1/AC2: tiền, lịch, sổ, audit và Outbox có một kết quả chung dù request lặp hay đến đồng thời.
+    it.each([false, true])(
+      'settles cash once under concurrent collection (same key: %s)',
+      async (sameKey) => {
+        const { id: bookingId } = await seedCashBooking();
+        const key = randomUUID();
+        const body = { bookingId };
+        const answers = await Promise.all([
+          postCash('collected', body, { key }),
+          postCash('collected', body, { key: sameKey ? key : randomUUID() }),
+        ]);
+        // Bấm đúp cùng key: lệnh đến sau có thể nhận "đang xử lý" và app gửi lại, không được thu lần hai.
+        for (const { status, body: answer } of answers) {
+          if (status !== 201) {
+            expect(sameKey).toBe(true);
+            expect(status).toBe(409);
+            expect(answer).toMatchObject({ code: 'IDEMPOTENCY_IN_PROGRESS' });
+          }
+        }
+        const first = await postCash('collected', body, { key }).expect(201);
+        for (const { status, body: answer } of answers) {
+          if (status === 201) expect(answer).toEqual(first.body);
+        }
+        expect(await collect(bookingId)).toEqual(first.body);
+        await postCash('collected', body, { token: otherTechnicianToken, key }).expect(404);
+
+        const { paymentId } = first.body as CashPaymentResponse;
+        const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+        expect(payment).toMatchObject({
+          method: 'CASH',
+          provider: 'cash',
+          amount: TOTAL,
+          status: 'SUCCEEDED',
+          paidAt: expect.any(Date),
+        });
+        expect(payment.expiresAt).toEqual(payment.paidAt);
+        expect(payment.createdAt).toEqual(payment.paidAt);
+        expect(await prisma.payment.count({ where: { bookingId } })).toBe(1);
+        expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
+          status: 'COMPLETED',
+          paymentStatus: 'PAID',
+          version: 1,
+        });
+        expect(await prisma.bookingStatusHistory.findMany({ where: { bookingId } })).toMatchObject([
+          { from: 'WORK_DONE', to: 'COMPLETED', actorRole: 'SYSTEM' },
+        ]);
+        expect(await prisma.technicianLedgerEntry.findMany({ where: { bookingId } })).toMatchObject(
+          [
+            {
+              paymentId,
+              technicianId,
+              kind: 'CASH_SETTLEMENT',
+              amount: -55_000,
+              originalAmount: 160_000,
+              status: 'AVAILABLE',
+            },
+          ],
+        );
+        expect(
+          await prisma.auditLog.findMany({
+            where: { entityId: paymentId },
+            orderBy: { action: 'asc' },
+          }),
+        ).toMatchObject([
+          { action: 'payment.cash_collected', actorId: technicianId, actorRole: 'TECHNICIAN' },
+          { action: 'payment.cash_confirmed', actorId: technicianId, actorRole: 'TECHNICIAN' },
+        ]);
+        expect(
+          await prisma.outboxEvent.findMany({
+            where: { aggregateId: paymentId },
+            orderBy: { type: 'asc' },
+          }),
+        ).toEqual([
+          expect.objectContaining({
+            type: 'payment.cash_collected',
+            payload: { paymentId, bookingId, customerId: ownerId, amount: TOTAL },
+          }),
+          expect.objectContaining({
+            type: 'payment.cash_confirmed',
+            payload: {
+              paymentId,
+              bookingId,
+              technicianId,
+              amount: TOTAL,
+              paidAt: payment.paidAt?.toISOString(),
+            },
+          }),
+        ]);
+        expect((await getCollection(bookingId).expect(200)).body).toEqual({
+          bookingId,
+          total: TOTAL,
+          state: 'PAID',
+          method: 'CASH',
+          expiresAt: null,
+          paidAt: first.body.paidAt,
+        });
+        expect((await get(paymentId).expect(200)).body.status).toBe('SUCCEEDED');
+        await get(paymentId, otherToken).expect(404);
+        const customerRead = await request(http)
+          .get(PAYMENTS_PATH + '/booking/' + bookingId)
+          .auth(ownerToken, { type: 'bearer' })
+          .expect(200);
+        expect(customerRead.body.payment).toEqual({ ...first.body, method: 'CASH' });
+        expect((await post(bookingId).expect(409)).body.code).toBe('PAYMENT_NOT_ALLOWED');
+      },
+    );
+
+    it('settles a booking with a zero total', async () => {
+      const { id: bookingId } = await seedBooking('WORK_DONE', 'UNPAID', technicianId, TOTAL);
+      expect(await collect(bookingId)).toMatchObject({ amount: 0, status: 'SUCCEEDED' });
+      expect(await prisma.technicianLedgerEntry.findMany({ where: { bookingId } })).toMatchObject([
+        { kind: 'CASH_SETTLEMENT', amount: 160_000 },
       ]);
-      expect(
-        await prisma.outboxEvent.findMany({ where: { aggregateId: payment.id } }),
-      ).toMatchObject([
-        {
-          type: 'payment.cash_collected',
-          payload: {
-            paymentId: payment.id,
-            bookingId: booking.id,
-            customerId: ownerId,
-            amount: TOTAL,
-            autoConfirmAt: first.expiresAt,
-          },
-        },
-      ]);
-      const read = await get(payment.id).expect(200);
-      expect(read.body).toEqual({
-        bookingId: booking.id,
-        status: 'PENDING',
-        amount: TOTAL,
-        paidAt: null,
-        expiresAt: first.expiresAt,
-      });
-      await get(payment.id, otherToken).expect(404);
     });
 
     // Một booking chỉ dùng một phương thức đang chờ, kể cả khi hai request cạnh tranh dưới khóa.
@@ -1408,273 +1446,108 @@ describe('Payments API (e2e)', () => {
       await post(gatewayFirst.id).expect(409);
     });
 
-    // AC3: không ai xác nhận thay chính chủ. Câu trả lời chỉ được nhận sau khi KTV báo đã thu.
-    it('rejects unauthorized confirmation, invalid input and confirmation before collection', async () => {
+    // AC4: route xác nhận cũ trả 404 cho mọi vai trò, admin không dùng được lệnh thu của KTV.
+    it('exposes cash collection only to technicians and removes the old confirmation route', async () => {
       const { id: bookingId } = await seedCashBooking();
-      const body = { bookingId, paid: true };
-      const missing = await postCash('confirm', body).expect(409);
-      expect(missing.body.code).toBe('PAYMENT_NOT_ALLOWED');
-      await collect(bookingId);
-      await postCash('confirm', body, { token: null }).expect(401);
-      await postCash('confirm', body, { token: technicianToken }).expect(403);
-      await postCash('confirm', body, { token: otherToken }).expect(404);
-      const noKey = await postCash('confirm', body, { key: null }).expect(400);
-      expect(noKey.body.code).toBe('IDEMPOTENCY_KEY_REQUIRED');
-      for (const invalidBody of [
-        { ...body, amount: 1 },
-        { ...body, paid: 'true' },
-      ]) {
-        const invalid = await postCash('confirm', invalidBody).expect(400);
-        expect(invalid.body.code).toBe('VALIDATION_FAILED');
+      const admin = await seedActor('ADMIN');
+      await postCash('collected', { bookingId }, { token: admin.token }).expect(403);
+      for (const token of [ownerToken, technicianToken, admin.token]) {
+        await postCash('confirm', { bookingId, paid: true }, { token }).expect(404);
       }
-      expect(await prisma.payment.findFirst({ where: { bookingId } })).toMatchObject({
-        status: 'PENDING',
-      });
     });
 
-    // [QUAN TRỌNG] AC3: hai xác nhận đồng thời và bấm lại chỉ tạo một sự kiện cho HC-77.
-    it('completes and marks the booking paid once across concurrent and repeated confirmations', async () => {
-      const { id: bookingId } = await seedCashBooking();
-      const { paymentId } = await collect(bookingId);
-      const [first, second] = await Promise.all([
-        confirm(bookingId, true),
-        confirm(bookingId, true),
-      ]);
-      expect(first.body).toEqual(second.body);
-      expect((await confirm(bookingId, false)).body).toEqual(first.body);
-      const saved = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
-      expect(saved).toMatchObject({ status: 'SUCCEEDED', paidAt: expect.any(Date) });
-      expect(first.body).toMatchObject({
-        paymentId,
-        status: 'SUCCEEDED',
-        paidAt: saved.paidAt?.toISOString(),
-      });
-      expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
-        status: 'COMPLETED',
-        paymentStatus: 'PAID',
-        version: 1,
-      });
-      expect(await prisma.bookingStatusHistory.findMany({ where: { bookingId } })).toMatchObject([
-        { from: 'WORK_DONE', to: 'COMPLETED', actorRole: 'SYSTEM' },
-      ]);
-      const where = { entityId: paymentId, action: 'payment.cash_confirmed' };
-      expect(await prisma.auditLog.findMany({ where })).toMatchObject([
-        { actorId: ownerId, actorRole: 'CUSTOMER' },
-      ]);
-      expect(
-        await prisma.auditLog.count({
-          where: { entityId: bookingId, action: 'booking.status_changed' },
-        }),
-      ).toBe(1);
-      expect(
-        await prisma.outboxEvent.findMany({
-          where: { aggregateId: paymentId, type: 'payment.cash_confirmed' },
-        }),
-      ).toMatchObject([
-        {
-          payload: {
-            paymentId,
-            bookingId,
-            technicianId,
+    // AC5: áp dụng kết quả chuyển dữ liệu theo phạm vi fixture, để không đổi dữ liệu lịch của test khác.
+    it.each(['PENDING', 'FAILED'] as const)(
+      'allows CASH and gateway after legacy CASH %s is cancelled',
+      async (status) => {
+        const cashBooking = await seedCashBooking();
+        const gatewayBooking = await seedCashBooking();
+        const legacy = await prisma.payment.createManyAndReturn({
+          data: [cashBooking, gatewayBooking].map(({ id }) => ({
+            bookingId: id,
             amount: TOTAL,
-            paidAt: saved.paidAt?.toISOString(),
-          },
-        },
-      ]);
-    });
+            method: 'CASH',
+            provider: 'cash',
+            status,
+            txnRef: randomUUID(),
+            expiresAt: new Date(Date.now() + 86_400_000),
+          })),
+        });
+        expect((await getCollection(cashBooking.id).expect(200)).body.state).toBe('READY');
+        await prisma.payment.updateMany({
+          where: { id: { in: legacy.map(({ id }) => id) } },
+          data: { status: 'CANCELLED' },
+        });
+        expect((await getCollection(cashBooking.id).expect(200)).body.state).toBe('READY');
+        const cash = await collect(cashBooking.id);
+        const gateway = await create(gatewayBooking.id);
+        expect(cash.status).toBe('SUCCEEDED');
+        expect(gateway.status).toBe('PENDING');
+        expect(legacy.map(({ id }) => id)).not.toContain(cash.paymentId);
+        expect(legacy.map(({ id }) => id)).not.toContain(gateway.paymentId);
+      },
+    );
 
-    // AC4: phủ nhận giữ lịch WORK_DONE và phát đúng một yêu cầu giao HC-63.
-    it('records one cash dispute across repeated answers and blocks another cash collection', async () => {
+    // AC1: lỗi sau khi ghi sổ phải hoàn tác cả dữ liệu vừa ghi, rồi thử lại được bằng cùng key.
+    it('rolls back settlement when recording the ledger fails', async () => {
       const { id: bookingId } = await seedCashBooking();
-      const { paymentId } = await collect(bookingId);
-      const first = await confirm(bookingId, false);
-      expect(first.body).toMatchObject({ paymentId, status: 'FAILED', paidAt: null });
-      expect((await confirm(bookingId, true)).body).toEqual(first.body);
-      await postCash('collected', { bookingId }).expect(409);
-      expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
-        status: 'WORK_DONE',
-        paymentStatus: 'UNPAID',
-        version: 0,
-      });
-      expect(await prisma.bookingStatusHistory.count({ where: { bookingId } })).toBe(0);
-      expect(
-        await prisma.auditLog.findMany({
-          where: { entityId: paymentId, action: 'payment.cash_disputed' },
-        }),
-      ).toMatchObject([{ actorId: ownerId, actorRole: 'CUSTOMER' }]);
-      expect(
-        await prisma.outboxEvent.findMany({
-          where: { aggregateId: paymentId, type: { not: 'payment.cash_collected' } },
-        }),
-      ).toMatchObject([
-        {
-          type: 'payment.cash_disputed',
-          payload: { paymentId, bookingId, customerId: ownerId, technicianId },
-        },
-      ]);
-    });
-
-    // AC3: lỗi Outbox sau khi đã ghi booking phải rollback cả khoản thu, lịch sử và audit.
-    it('rolls back confirmation on outbox failure and allows retrying with the same key', async () => {
-      const { id: bookingId } = await seedCashBooking();
-      const { paymentId } = await collect(bookingId);
-      const outbox = app.get(OutboxService);
-      const enqueue = outbox.enqueue.bind(outbox);
-      const failure = jest.spyOn(outbox, 'enqueue').mockImplementation((tx, event) => {
-        if (event.type === 'payment.cash_confirmed')
-          return Promise.reject(new Error('outbox unavailable'));
-        return enqueue(tx, event);
-      });
-      const body = { bookingId, paid: true };
+      const earnings = app.get(EarningService);
+      const recordCash = earnings.recordCash.bind(earnings);
+      const failure = jest
+        .spyOn(earnings, 'recordCash')
+        .mockImplementationOnce(async (event, tx) => {
+          await recordCash(event, tx);
+          throw new Error('Không thể ghi sổ');
+        });
       const key = randomUUID();
       try {
-        await postCash('confirm', body, { key }).expect(500);
+        await postCash('collected', { bookingId }, { key }).expect(500);
       } finally {
         failure.mockRestore();
       }
-      expect((await get(paymentId).expect(200)).body).toMatchObject({
-        status: 'PENDING',
-        paidAt: null,
-      });
       expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
         status: 'WORK_DONE',
         paymentStatus: 'UNPAID',
         version: 0,
       });
+      expect(await prisma.payment.count({ where: { bookingId } })).toBe(0);
       expect(await prisma.bookingStatusHistory.count({ where: { bookingId } })).toBe(0);
-      expect(await prisma.technicianLedgerEntry.count({ where: { paymentId } })).toBe(0);
-      expect(
-        await prisma.auditLog.count({
-          where: {
-            entityId: { in: [bookingId, paymentId] },
-            action: { not: 'payment.cash_collected' },
-          },
-        }),
-      ).toBe(0);
-      expect(
-        await prisma.outboxEvent.count({
-          where: {
-            aggregateId: { in: [bookingId, paymentId] },
-            type: { not: 'payment.cash_collected' },
-          },
-        }),
-      ).toBe(0);
-      await postCash('confirm', body, { key }).expect(200);
+      expect(await prisma.technicianLedgerEntry.count({ where: { bookingId } })).toBe(0);
+      expect(await prisma.auditLog.count({ where: { entityId: bookingId } })).toBe(0);
+      expect(await prisma.outboxEvent.count({ where: { aggregateId: bookingId } })).toBe(0);
+      await postCash('collected', { bookingId }, { key }).expect(201);
     });
 
-    describe('auto-confirm worker', () => {
+    describe('cash isolation from gateway jobs', () => {
       let worker: TestingModule;
-      let queue: Queue;
 
       beforeAll(async () => {
-        // Giữ listener và queue thật; gọi processor trực tiếp để kiểm các mốc giờ xác định.
         worker = await Test.createTestingModule({ imports: [CoreModule, PaymentsWorkerModule] })
           .overrideProvider(WorkerHost)
           .useValue({})
           .compile();
         await worker.init();
-        queue = worker.get<Queue>(getQueueToken(CASH_AUTO_CONFIRM.queueName));
       });
 
       afterAll(async () => {
         await worker?.close();
       });
 
-      const withCashJob = async (paymentId: string, run: (job: Job) => Promise<void>) => {
-        const event = await prisma.outboxEvent.findFirstOrThrow({
-          where: { aggregateId: paymentId, type: 'payment.cash_collected' },
-        });
-        const jobId = jobIdOf(CASH_AUTO_CONFIRM.name, paymentId);
-        try {
-          const events = worker.get(EventEmitter2);
-          await events.emitAsync(event.type, event.payload);
-          await events.emitAsync(event.type, event.payload);
-          const job = await queue.getJob(jobId);
-          if (!job) throw new Error('Không tìm thấy job xác nhận tiền mặt');
-          await run(job);
-        } finally {
-          await queue.remove(jobId);
-        }
-      };
-
-      // AC5: relay gửi lặp giữ một job, trước hạn không chốt và đến hạn chỉ SYSTEM xác nhận một lần.
-      it('auto-confirms a pending cash payment once after its absolute deadline', async () => {
-        const { id: bookingId } = await seedCashBooking();
-        const payment = await collect(bookingId);
-        await withCashJob(payment.paymentId, async (job) => {
-          expect(await job.getState()).toBe('delayed');
-          expect(Math.abs(job.timestamp + job.delay - Date.parse(payment.expiresAt))).toBeLessThan(
-            1000,
-          );
-          const processor = worker.get(CashAutoConfirmProcessor);
-          await processor.process(job);
-          expect((await get(payment.paymentId).expect(200)).body.status).toBe('PENDING');
-          await prisma.payment.update({
-            where: { id: payment.paymentId },
-            data: { expiresAt: new Date() },
-          });
-          await Promise.all([processor.process(job), processor.process(job)]);
-          const confirmed = await prisma.outboxEvent.findFirstOrThrow({
-            where: { aggregateId: payment.paymentId, type: 'payment.cash_confirmed' },
-          });
-          await worker.get(EventEmitter2).emitAsync(confirmed.type, confirmed.payload);
-          expect(
-            await prisma.technicianLedgerEntry.findMany({
-              where: { paymentId: payment.paymentId },
-            }),
-          ).toMatchObject([
-            { kind: 'CASH_SETTLEMENT', amount: 160_000 - TOTAL, status: 'AVAILABLE' },
-          ]);
-          expect((await confirm(bookingId, false)).body.status).toBe('SUCCEEDED');
-          expect(await prisma.booking.findUnique({ where: { id: bookingId } })).toMatchObject({
-            status: 'COMPLETED',
-            paymentStatus: 'PAID',
-            version: 1,
-          });
-          expect(
-            await prisma.auditLog.findMany({
-              where: { entityId: payment.paymentId, action: 'payment.cash_confirmed' },
-            }),
-          ).toMatchObject([
-            { actorId: null, actorRole: null, metadata: { reason: 'AUTO_CONFIRM_TIMEOUT' } },
-          ]);
-          expect(
-            await prisma.outboxEvent.count({
-              where: { aggregateId: payment.paymentId, type: 'payment.cash_confirmed' },
-            }),
-          ).toBe(1);
-        });
-      });
-
-      // AC5: job đến hạn không thay câu trả lời đã commit của khách dù là đồng ý hay phủ nhận.
-      it.each([
-        [true, 'SUCCEEDED'],
-        [false, 'FAILED'],
-      ] as const)('leaves the recorded answer %s in state %s', async (paid, status) => {
-        const { id: bookingId } = await seedCashBooking();
-        const { paymentId } = await collect(bookingId);
-        await confirm(bookingId, paid);
-        await withCashJob(paymentId, async (job) => {
-          await prisma.payment.update({
-            where: { id: paymentId },
-            data: { expiresAt: new Date() },
-          });
-          await worker.get(CashAutoConfirmProcessor).process(job);
-          expect((await get(paymentId).expect(200)).body.status).toBe(status);
-          expect(await prisma.outboxEvent.count({ where: { aggregateId: paymentId } })).toBe(2);
-          expect(await prisma.auditLog.count({ where: { entityId: paymentId } })).toBe(2);
-        });
-      });
-
-      // AC5: thử cả job hết hạn và IPN ký đúng khi dữ liệu cũ có hình dạng tham chiếu cổng.
       it('isolates cash from gateway callbacks and expiry even with a gateway-shaped reference', async () => {
         const { id: bookingId } = await seedCashBooking();
-        const { paymentId } = await collect(bookingId);
         const gateway = await create((await seedBooking()).id);
         const txnRef = randomUUID().replaceAll('-', '').slice(0, 24);
-        await prisma.payment.update({
-          where: { id: paymentId },
-          data: { txnRef, provider: 'mock-vnpay', expiresAt: new Date() },
+        // Khoản chờ cũ vẫn không thuộc cổng dù mã tham chiếu giống một giao dịch cổng.
+        const { id: paymentId } = await prisma.payment.create({
+          data: {
+            bookingId,
+            amount: TOTAL,
+            method: 'CASH',
+            status: 'PENDING',
+            txnRef,
+            provider: 'mock-vnpay',
+            expiresAt: new Date(),
+          },
         });
         const response = await ipn(callbackFor(gateway.paymentUrl, { vnp_TxnRef: txnRef }));
         expect(response.body.RspCode).toBe('01');

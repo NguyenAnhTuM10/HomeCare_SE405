@@ -35,15 +35,7 @@ export const DISPUTE_STATUSES = ['OPEN', 'REVIEWING', 'RESOLVED', 'REJECTED'] as
 export const disputeStatusSchema = z.enum(DISPUTE_STATUSES);
 export type DisputeStatus = z.infer<typeof disputeStatusSchema>;
 
-// CASH_PAID và CASH_UNPAID chỉ sinh ra từ lệnh kết luận tiền mặt, admin không chọn được ở `resolve`.
-export const DISPUTE_OUTCOMES = [
-  'REFUND',
-  'REDO',
-  'REJECTED',
-  'NO_ACTION',
-  'CASH_PAID',
-  'CASH_UNPAID',
-] as const;
+export const DISPUTE_OUTCOMES = ['REFUND', 'REDO', 'REJECTED', 'NO_ACTION'] as const;
 export const disputeOutcomeSchema = z.enum(DISPUTE_OUTCOMES);
 export type DisputeOutcome = z.infer<typeof disputeOutcomeSchema>;
 
@@ -72,36 +64,10 @@ export const disputeSchema = z
   .strict();
 export type Dispute = z.infer<typeof disputeSchema>;
 
-/**
- * PAY-6: admin kết luận khoản tiền mặt hai bên khai lệch. PAID là khách đã trả, UNPAID là chưa trả.
- * Tách khỏi `outcome` của khiếu nại vì khoản lệch có thể bị gộp vào một khiếu nại khác đang mở.
- */
-export const CASH_DECISIONS = ['PAID', 'UNPAID'] as const;
-export const cashDecisionValueSchema = z.enum(CASH_DECISIONS);
-export type CashDecision = z.infer<typeof cashDecisionValueSchema>;
-
-/** Body `POST /admin/disputes/:id/cash-decision`. Server tự tìm khoản tiền, admin không gửi số tiền. */
-export const decideCashSchema = z
-  .object({ decision: cashDecisionValueSchema, note: z.string().trim().min(1).max(500) })
-  .strict();
-export type DecideCashInput = z.infer<typeof decideCashSchema>;
-
 // Chỉ chi tiết có URL đọc ảnh tạm thời để tránh lưu URL hết hạn trong phản hồi tạo và xử lý.
 export const disputeDetailSchema = disputeSchema
   .extend({
     photos: z.array(z.object({ key: z.string(), url: z.url() }).strict()),
-    /** Khoản tiền mặt bị khách phủ nhận của lịch này; null khi lịch không có khoản lệch nào. */
-    cash: z
-      .object({
-        paymentId: z.uuid(),
-        amount: z.number().int().nonnegative(),
-        /** Lúc KTV báo đã thu. */
-        collectedAt: z.iso.datetime(),
-        /** null nghĩa là còn chờ admin kết luận. */
-        decision: cashDecisionValueSchema.nullable(),
-      })
-      .strict()
-      .nullable(),
   })
   .strict();
 export type DisputeDetail = z.infer<typeof disputeDetailSchema>;
@@ -120,7 +86,7 @@ export type DisputePhotoUpload = z.infer<typeof disputePhotoUploadSchema>;
 export const createDisputeSchema = z
   .object({
     bookingId: z.uuid(),
-    // CASH_MISMATCH chỉ do hệ thống tự mở (PAY-6), khách không được tự chọn.
+    // CASH_MISMATCH dành cho hồ sơ cũ, tránh tạo thêm khiếu nại từ luồng tiền mặt đã gỡ.
     kind: z.enum(['SERVICE_QUALITY', 'DAMAGE', 'WARRANTY_REDO', 'OTHER']),
     description: z.string().trim().min(DISPUTE_DESCRIPTION_MIN).max(DISPUTE_DESCRIPTION_MAX),
     // Mỗi khóa ảnh chỉ được dùng một lần trong cùng khiếu nại.

@@ -10,11 +10,6 @@ enum PaymentStatus {
   REFUNDED
 }
 
-enum CashDecision {
-  PAID
-  UNPAID
-}
-
 model Payment {
   id             String        @id @default(uuid(7)) @db.Uuid
   bookingId      String        @map("booking_id") @db.Uuid
@@ -26,8 +21,6 @@ model Payment {
   /// e.g. "mock-vnpay", "vnpay", "cash"
   provider       String
   status         PaymentStatus @default(PENDING)
-  // PAY-6: kết luận của admin sau khi khách phủ nhận khoản tiền mặt.
-  cashDecision   CashDecision? @map("cash_decision")
   /// Mã tham chiếu duy nhất. GATEWAY dùng vnp_TxnRef, CASH giữ mã nội bộ HC-105.
   txnRef         String        @unique @map("txn_ref")
   /// Gateway transaction number from the IPN (vnp_TransactionNo)

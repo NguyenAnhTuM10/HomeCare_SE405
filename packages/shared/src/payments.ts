@@ -3,7 +3,6 @@
  * Khai báo DTO và payload Outbox với số tiền nguyên VND theo PAY-7.
  */
 import { z } from 'zod';
-import { cashDecisionValueSchema, type CashDecision } from './disputes';
 import type { PaymentMethod, PaymentStatus } from './enums';
 
 const bookingIdSchema = z.object({ bookingId: z.uuid() }).strict();
@@ -38,9 +37,8 @@ export function isMobilePaymentReturnUrl(url: URL): boolean {
   );
 }
 
-// PAY-6: KTV và khách chỉ gửi mã lịch, khách gửi thêm câu trả lời. Server lấy tổng tiền đã chốt.
+// PAY-6: KTV chỉ gửi mã lịch để server lấy tổng tiền đã chốt.
 export const collectCashPaymentSchema = bookingIdSchema;
-export const confirmCashPaymentSchema = collectCashPaymentSchema.extend({ paid: z.boolean() });
 
 export const reportUncollectedSchema = bookingIdSchema;
 export const createDebtCheckoutSchema = z
@@ -134,12 +132,6 @@ export interface CashPaymentResponse extends PaymentDetail {
 
 export interface BookingPayment extends CashPaymentResponse {
   method: PaymentMethod;
-  /**
-   * Kết luận của admin cho khoản tiền mặt bị phủ nhận. CASH + FAILED + null nghĩa là còn chờ xử lý,
-   * app không mời khách trả lại; UNPAID thì chỉ còn lối trả qua cổng, kể cả khi khoản mới nhất là một
-   * lượt qua cổng.
-   */
-  cashDecision: CashDecision | null;
 }
 
 export interface BookingPaymentResponse {
@@ -187,13 +179,12 @@ export const paymentSucceededSchema = z
 // ADR-0009 mục 2: số tiền là T nguyên VND; tiền mặt vẫn ghi nhận T = 0 nếu lịch đã chốt giá đó.
 const cashPaymentAmount = z.number().int().nonnegative();
 
-// Thông báo và job dùng cùng hạn tuyệt đối, tính từ lúc KTV báo đã thu.
+// PAY-6: thông báo cho khách sau khi ghi nhận thu tiền mặt.
 export const paymentCashCollectedSchema = z
   .object({
     ...paymentEventIds,
     customerId: z.uuid(),
     amount: cashPaymentAmount,
-    autoConfirmAt: z.iso.datetime(),
   })
   .strict();
 
@@ -217,30 +208,11 @@ export const paymentCancellationFeeConfirmedSchema = z
   })
   .strict();
 
-// HC-63 nhận đủ hai bên và định danh giao dịch để mở khiếu nại một lần.
-export const paymentCashDisputedSchema = z
-  .object({ ...paymentEventIds, customerId: z.uuid(), technicianId: z.uuid() })
-  .strict();
-
-// Admin đã kết luận khoản lệch: dùng để báo cho cả khách và KTV, không dùng để ghi sổ (đã ghi trong transaction).
-export const paymentCashDecidedSchema = z
-  .object({
-    ...paymentEventIds,
-    customerId: z.uuid(),
-    technicianId: z.uuid(),
-    amount: cashPaymentAmount,
-    decision: cashDecisionValueSchema,
-  })
-  .strict();
-
 /**
  * HC-105 (phía KTV): trạng thái thu tiền của một lịch, server tính sẵn để app không tự suy luận.
  * - NOT_READY: công việc chưa xong hoặc lịch đã hủy, chưa có gì để thu
  * - READY: chờ thanh toán, KTV được báo đã thu tiền mặt
  * - GATEWAY_PENDING: khách đang trả qua cổng (còn hạn 15 phút), khóa nút tiền mặt để không thu hai lần
- * - CASH_PENDING: KTV đã báo thu, chờ khách xác nhận (tự xác nhận lúc expiresAt)
- * - CASH_DISPUTED: khách báo chưa trả, khiếu nại đã tự mở (PAY-6)
- * - CASH_UNPAID: admin kết luận khách chưa trả; khách trả qua app, KTV không báo thu tiền mặt lại
  * - DEBT_REPORTED: đã báo chưa thu được, khoản này là nợ của khách (PAY-3)
  * - PAID: đã thanh toán xong
  */
@@ -248,9 +220,6 @@ export const TechnicianCollectionState = {
   NOT_READY: 'NOT_READY',
   READY: 'READY',
   GATEWAY_PENDING: 'GATEWAY_PENDING',
-  CASH_PENDING: 'CASH_PENDING',
-  CASH_DISPUTED: 'CASH_DISPUTED',
-  CASH_UNPAID: 'CASH_UNPAID',
   DEBT_REPORTED: 'DEBT_REPORTED',
   PAID: 'PAID',
 } as const;
@@ -266,7 +235,7 @@ export const technicianCollectionSchema = z
     state: z.enum(TechnicianCollectionState),
     /** Phương thức của khoản đang xử lý hoặc đã trả; null khi chưa có khoản nào. */
     method: z.enum(['GATEWAY', 'CASH']).nullable(),
-    /** Hạn của khoản đang chờ: cổng 15 phút, tiền mặt 24 giờ. null ở các trạng thái khác. */
+    /** Hạn của khoản đang chờ: cổng 15 phút. null ở các trạng thái khác. */
     expiresAt: z.iso.datetime().nullable(),
     paidAt: z.iso.datetime().nullable(),
   })

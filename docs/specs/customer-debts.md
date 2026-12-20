@@ -11,12 +11,11 @@ Khoản nợ được ghi bằng VND nguyên và chỉ được tất toán khi 
 | GET         | `/api/v1/payments/debts/me`           | Khách chính chủ | Không                                        | `{ debts: [...] }`, chỉ có nợ `OPEN`                         |
 | POST        | `/api/v1/payments/debts/:id/checkout` | Khách chính chủ | `Idempotency-Key`, `{ returnTo?: "MOBILE" }` | `201` `{ paymentId, status, amount, expiresAt, paymentUrl }` |
 
-Body dùng schema strict. KTV khác và khách khác nhận `404 NOT_FOUND`; sai vai trò nhận `403 FORBIDDEN`. Khoản nợ đã trả hoặc lịch đang xử lý tiền mặt/cổng trả `409 PAYMENT_NOT_ALLOWED` khi tạo lượt thanh toán mới.
+Body dùng schema strict. KTV khác và khách khác nhận `404 NOT_FOUND`; sai vai trò nhận `403 FORBIDDEN`. Khoản nợ đã trả hoặc lịch không còn đủ điều kiện thanh toán trả `409 PAYMENT_NOT_ALLOWED` khi tạo lượt thanh toán mới.
 
 ## Quy tắc chống đi vòng
 
 - Chỉ KTV đang được gán mới báo “Chưa thu được”, sau ít nhất 24 giờ kể từ lịch sử chuyển sang `WORK_DONE`, khi lịch còn `UNPAID`. Một lịch có tối đa một khoản `UNPAID_SERVICE`.
-- Trong lúc chờ xác nhận hoặc kết luận tiền mặt, lịch được ẩn khỏi danh sách có thể báo nợ. Báo nợ và checkout nợ dịch vụ trả `409 PAYMENT_NOT_ALLOWED`, kể cả trước khi worker mở khiếu nại. Sau kết luận `UNPAID`, mốc 24 giờ vẫn tính từ `WORK_DONE`.
 - Phí hủy muộn và khách vắng được chốt từ luật hủy của booking. Khi phí dương, khoản `LATE_CANCELLATION` được ghi trong cùng transaction với lịch sử, audit và outbox. Không lấy số tiền hoặc KTV từ client.
 - Mỗi lịch và loại nợ có ràng buộc duy nhất. Khi nợ còn `OPEN`, khóa theo khách bảo vệ kiểm tra ở `POST /bookings` trước thay đổi đồng thời.
 - Checkout lấy số tiền từ khoản nợ. Một khoản chỉ có một lượt qua cổng còn hạn; các lần thử sau khi giao dịch kết thúc tạo lượt mới. URL quay về mobile cố định với `debtId`.

@@ -17,7 +17,6 @@ import { BookingQueryService } from '../../booking';
 import { CustomerDebtService } from '../../customer-debts';
 import { toCustomerDebtDetail } from '../mapper/customer-debt.mapper';
 import { PaymentRepository } from '../repository/payment.repository';
-import { CashPaymentService } from './cash-payment.service';
 
 const REPORT_DELAY_MS = 24 * 60 * 60_000;
 
@@ -29,7 +28,6 @@ export class DebtCollectionService {
     private readonly bookings: BookingQueryService,
     private readonly payments: PaymentRepository,
     private readonly outbox: OutboxService,
-    private readonly cash: CashPaymentService,
   ) {}
 
   async listMine(customerId: string): Promise<CustomerDebtListResponse> {
@@ -57,7 +55,6 @@ export class DebtCollectionService {
       // Khóa booking trước (thứ tự booking → payment → khách) rồi mới xét các khoản đang chờ,
       // để KTV không báo nợ đúng lúc khách đang trả tiền.
       const booking = await this.bookings.getUncollectedContext(bookingId, technicianId, tx);
-      await this.cash.assertCheckoutAllowed(bookingId, tx);
       const now = new Date();
       if (!booking.workDoneAt || booking.workDoneAt.getTime() + REPORT_DELAY_MS > now.getTime()) {
         throw AppException.conflict(

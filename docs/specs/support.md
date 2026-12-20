@@ -89,6 +89,8 @@ Bot đếm "2 lần không giải quyết được" từ các tin trong `getBotC
 - Mọi truy vấn của khách lọc theo `customer_id`. Ticket của người khác trả 404 để không dò được id.
 - Không che số điện thoại trong chat hỗ trợ (khác chat khách–thợ): khách có thể cần đưa số cho nhân viên.
 
+- PAY-6 dùng Chat hỗ trợ có bookingId khi khách cần báo thông tin thu tiền mặt sai hoặc đã trả mà bị báo nợ. Khiếu nại CASH_MISMATCH cũ giữ mã loại và payment_id để admin tiếp tục xử lý qua resolve hoặc reject.
+
 ## 7. Event (outbox)
 
 | Event                           | Payload (zod ở `packages/shared`)       | Khi nào                                      |
@@ -114,15 +116,3 @@ Bot chỉ xử lý tin `senderKind = CUSTOMER` khi `ticketStatus = BOT`. Handler
 3. Trạng thái đã đọc và số tin chưa đọc cho nút mở chat hỗ trợ (HC-99).
 4. Ghi chú nội bộ của nhân viên (HC-78): thêm loại tin chỉ ADMIN thấy.
 5. Giới hạn số ticket đang mở của một khách: hiện không giới hạn, chỉ có rate limit chung.
-
-## 10. Kết luận khoản tiền mặt lệch (HC-63/PAY-6)
-
-Chủ dự án duyệt ngày 20/12/2026 cho admin kết luận thay khách khi có căn cứ. Lý do là bắt buộc. Xem [luồng thanh toán](payments.md#sau-khi-khách-báo-chưa-trả) để biết điều kiện về trạng thái lịch, nợ dịch vụ và phiên cổng.
-
-| API admin                                       | Điều kiện và kết quả                                                                                                                                                                                       |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /admin/disputes/:id`                       | Trả `cash: { paymentId, amount, collectedAt, decision }\|null`, kể cả khi khoản lệch gộp vào khiếu nại loại khác. `decision: null` nghĩa là còn chờ.                                                       |
-| `POST /admin/disputes/:id/cash-decision`        | Yêu cầu `Idempotency-Key` và body `{ decision: 'PAID'\|'UNPAID', note }`. Khiếu nại phải ở `REVIEWING`. Gửi lại cùng quyết định trả kết quả đã lưu, quyết định ngược trả `409 DISPUTE_INVALID_TRANSITION`. |
-| `POST /admin/disputes/:id/resolve` và `/reject` | Trả `409 DISPUTE_CASH_DECISION_REQUIRED` nếu lịch còn khoản tiền mặt chờ xử lý.                                                                                                                            |
-
-Với `CASH_MISMATCH`, lệnh kết luận đóng khiếu nại với `CASH_PAID` hoặc `CASH_UNPAID` và phát `dispute.resolved`. Khi khoản lệch được gộp, khiếu nại gốc giữ `REVIEWING`, tăng phiên bản và ghi lịch sử. Thay đổi tiền, khiếu nại, lịch sử, audit và outbox nằm trong cùng transaction.

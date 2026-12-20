@@ -9,7 +9,6 @@ import type { StorageService } from '../../../infra/storage';
 export async function toDisputeDetail(
   row: Dispute,
   storage: Pick<StorageService, 'presignGet'>,
-  cash: DisputeDetail['cash'] = null,
 ): Promise<DisputeDetail> {
   // Chỉ ký khóa đã lưu trên khiếu nại được phép xem để không lộ ảnh của vụ khác.
   // Khiếu nại lệch tiền do hệ thống mở không có ảnh của khách.
@@ -17,7 +16,7 @@ export async function toDisputeDetail(
   const photos = await Promise.all(
     keys.map(async (key) => ({ key, url: await storage.presignGet(key) })),
   );
-  return { ...toDispute(row), photos, cash };
+  return { ...toDispute(row), photos };
 }
 
 export function toDispute(row: Dispute): DisputeDto {

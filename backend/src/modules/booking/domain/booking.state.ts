@@ -143,7 +143,7 @@ export function requirePhotos({ ctx }: TransitionGuardInput): void {
   if (ctx.photosComplete !== true) guardFailed();
 }
 
-// Mục 4 dòng WORK_DONE -> COMPLETED (PAY-6, ADR-0009 mục 2): chỉ khi IPN thành công hoặc hai bên xác nhận tiền mặt.
+// Mục 4 dòng WORK_DONE -> COMPLETED (PAY-6, ADR-0009 mục 2): khi IPN thành công hoặc KTV được gán xác nhận đã thu tiền mặt.
 export function requirePaymentConfirmed({ ctx }: TransitionGuardInput): void {
   if (ctx.paymentConfirmed !== true) guardFailed();
 }
@@ -225,7 +225,7 @@ export const transitionRules: readonly TransitionRule[] = [
     guards: [requireOwnership, requirePhotos],
   },
 
-  // Chỉ SYSTEM được hoàn tất, sau khi thanh toán xác nhận (IPN hoặc tiền mặt hai bên, PAY-6). Khách/KTV không tự đóng booking.
+  // SYSTEM hoàn tất lịch sau khi cổng báo thành công hoặc KTV được gán xác nhận đã thu (PAY-6).
   {
     from: 'WORK_DONE',
     to: 'COMPLETED',

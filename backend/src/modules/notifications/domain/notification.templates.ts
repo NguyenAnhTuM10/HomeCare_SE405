@@ -75,26 +75,11 @@ const TEMPLATES: {
     title: 'Có báo giá mới',
     body: 'Đơn của bạn đã có báo giá sau khi kiểm tra, vui lòng xem và xác nhận.',
   }),
-  // PAY-6: hiện số tiền KTV báo thu để khách đối chiếu trước khi xác nhận.
+  // PAY-6: hiện số tiền đã ghi nhận để khách biết kết quả và cách liên hệ hỗ trợ.
   'payment.cash_collected': ({ amount }) => ({
-    title: 'Xác nhận đã trả tiền mặt',
-    body: `Kỹ thuật viên báo đã thu ${amount.toLocaleString('vi-VN')} đ. Vui lòng xác nhận bạn đã trả tiền hay chưa.`,
+    title: 'Đã ghi nhận tiền mặt',
+    body: `Kỹ thuật viên đã ghi nhận thu ${amount.toLocaleString('vi-VN')} đ tiền mặt. Nếu chưa đúng, hãy nhắn HomeCare trong mục Chat hỗ trợ.`,
   }),
-  // PAY-6: mỗi bên cần hướng dẫn riêng sau khi HomeCare đối soát.
-  'payment.cash_decided': ({ amount, decision, recipient }) => {
-    const total = `${amount.toLocaleString('vi-VN')} đ`;
-    const messages = {
-      CUSTOMER: {
-        PAID: `HomeCare xác nhận bạn đã trả ${total} tiền mặt. Đơn đã hoàn tất.`,
-        UNPAID: `HomeCare xác nhận bạn chưa trả ${total}. Vui lòng thanh toán qua ứng dụng.`,
-      },
-      TECHNICIAN: {
-        PAID: `HomeCare xác nhận khách đã trả ${total} tiền mặt. Sổ thu nhập đã được cập nhật.`,
-        UNPAID: `HomeCare xác nhận khách chưa trả ${total}. Khách sẽ thanh toán qua ứng dụng.`,
-      },
-    };
-    return { title: 'Kết quả đối soát tiền mặt', body: messages[recipient][decision] };
-  },
   'device.maintenance_due': ({ deviceName }) => ({
     title: 'Đến hạn bảo trì',
     body: `${deviceName} đã đến hạn bảo trì.`,

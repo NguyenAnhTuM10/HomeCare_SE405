@@ -8,7 +8,7 @@ describe('notification channels', () => {
     expect(channelsFor('account.welcome', null)).toEqual(['REALTIME', 'EMAIL']);
     expect(channelsFor('booking.status_changed', null)).toEqual(['REALTIME', 'PUSH']);
     expect(channelsFor('booking.quote_proposed', allOn)).toEqual(['REALTIME', 'PUSH']);
-    // PAY-6: tắt mọi công tắc vẫn nhận push xác nhận tiền mặt.
+    // PAY-6: tắt mọi công tắc vẫn nhận push ghi nhận tiền mặt.
     expect(
       channelsFor('payment.cash_collected', {
         visitReminder: false,

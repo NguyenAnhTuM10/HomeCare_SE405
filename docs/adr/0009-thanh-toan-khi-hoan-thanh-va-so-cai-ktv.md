@@ -38,3 +38,11 @@ Các sàn thật giải quyết vấn đề này bằng **ví/sổ cái của đ
 - (−) Khách có thể không trả sau khi nhận dịch vụ: xử lý bằng nợ của khách và chặn đặt lịch mới (PAY-3).
 - (−) Bảng trạng thái booking phải đổi trước khi gói 1 code HC-18 (thêm `PENDING_DISPATCH`, `ARRIVED`, `WORK_DONE`; bỏ `PENDING_PAYMENT`, `CONFIRMED_CASH`, `PAID`, `EXPIRED`), bằng một migration mới.
 - (−) Thêm bảng sổ cái và job chuyển thu nhập chờ → khả dụng (dùng hàng đợi HC-86).
+
+## Sửa đổi 20/12/2026
+
+Chủ dự án duyệt thay nhánh tiền mặt tại điểm 2 bằng luồng COD. KTV được gán chịu trách nhiệm thu đủ T và xác nhận trên app. Hệ thống ghi Payment CASH SUCCEEDED, chuyển lịch sang COMPLETED / PAID và ghi một bút toán CASH_SETTLEMENT = E − T trong cùng giao dịch. Khách nhận thông báo. Quyền xác nhận khoản thu thuộc KTV được gán.
+
+Nền tảng ghi E − T ngay lúc báo thu. Khi KTV báo thu khống, sổ cái vẫn trừ T vào số dư của KTV, làm tăng khoản KTV phải trả cho nền tảng. Lượt qua cổng còn hạn giữ quyền thanh toán đến khi hết hạn để tránh thu hai lần.
+
+Rủi ro còn lại là khách đã đưa tiền mà KTV chưa ghi nhận rồi báo nợ. Khách nhắn HomeCare trong Chat hỗ trợ và gắn lịch hẹn để được xử lý.

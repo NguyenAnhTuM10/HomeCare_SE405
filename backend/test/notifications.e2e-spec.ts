@@ -1,4 +1,4 @@
-// E2E worker thông báo, gồm phát lại sự kiện yêu cầu khách xác nhận tiền mặt HC-105.
+// E2E worker thông báo, gồm phát lại sự kiện ghi nhận tiền mặt HC-105.
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -209,7 +209,6 @@ describe('Notifications (e2e)', () => {
           ...eventData,
           paymentId,
           customerId: customer.id,
-          autoConfirmAt: new Date(Date.now() + 86_400_000).toISOString(),
         },
       },
     });
@@ -217,8 +216,9 @@ describe('Notifications (e2e)', () => {
     await prisma.outboxEvent.update({ where: { id: eventId }, data: { publishedAt: null } });
     await drain();
 
-    const title = 'Xác nhận đã trả tiền mặt';
-    const body = 'Kỹ thuật viên báo đã thu 215.000 đ. Vui lòng xác nhận bạn đã trả tiền hay chưa.';
+    const title = 'Đã ghi nhận tiền mặt';
+    const body =
+      'Kỹ thuật viên đã ghi nhận thu 215.000 đ tiền mặt. Nếu chưa đúng, hãy nhắn HomeCare trong mục Chat hỗ trợ.';
     expect((await list(customer.token)).items.filter((item) => item.type === type)).toMatchObject([
       { title, body, data: eventData },
     ]);

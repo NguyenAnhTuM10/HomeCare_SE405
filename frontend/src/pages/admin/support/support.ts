@@ -4,15 +4,13 @@
  */
 import {
   resolveDisputeSchema,
-  type DisputeDetail,
+  type Dispute,
   type ResolveDisputeInput,
   type SupportMessage,
 } from '@homecare/shared';
 
 const errors: Record<string, string> = {
   DISPUTE_INVALID_TRANSITION: 'Trạng thái khiếu nại đã thay đổi. Vui lòng kiểm tra lại.',
-  DISPUTE_CASH_DECISION_REQUIRED: 'Cần kết luận khoản tiền mặt trước khi đóng khiếu nại.',
-  PAYMENT_NOT_ALLOWED: 'Không thể kết luận khoản tiền mặt này. Vui lòng kiểm tra kết quả mới nhất.',
   DISPUTE_REFUND_IN_PROGRESS:
     'Khoản hoàn đang được xử lý — chỉ có thể gửi lại đúng số tiền đã chọn',
   REFUND_AMOUNT_EXCEEDED: 'Số tiền hoàn vượt quá số tiền còn có thể hoàn.',
@@ -29,21 +27,13 @@ export function errorMessage(code?: string) {
     : 'Không thể hoàn tất yêu cầu. Vui lòng thử lại.';
 }
 
-export function actionsFor({
-  status,
-  outcome,
-  cash,
-}: Pick<DisputeDetail, 'status' | 'outcome' | 'cash'>) {
+export function actionsFor({ status, outcome }: Pick<Dispute, 'status' | 'outcome'>) {
   // Khi server giữ chỗ khoản hoàn, từ chối hay đổi quyết định sẽ gây 409 DISPUTE_REFUND_IN_PROGRESS.
   const locked = status === 'REVIEWING' && outcome === 'REFUND';
-  // PAY-6: khoản lệch có thể nằm trong khiếu nại khác loại, nên khóa theo kết luận tiền.
-  const cashPending = cash?.decision === null;
   return {
     review: status === 'OPEN',
-    resolve: !cashPending && status === 'REVIEWING',
-    reject: !cashPending && (status === 'OPEN' || (status === 'REVIEWING' && !locked)),
-    cashDecision: cashPending && status === 'REVIEWING',
-    cashPending,
+    resolve: status === 'REVIEWING',
+    reject: status === 'OPEN' || (status === 'REVIEWING' && !locked),
     locked,
   };
 }

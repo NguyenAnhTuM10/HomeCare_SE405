@@ -1,6 +1,5 @@
 /**
- * Layer service (HC-63): bước ghi chung khi một khiếu nại được mở, dù khách mở (DisputeService) hay hệ thống tự mở
- * vì tiền mặt lệch (CashDisputeService). Việc duy nhất: ghi dispute + history + audit + Outbox `dispute.opened`.
+ * Layer service HC-63: ghi khiếu nại khách mở cùng lịch sử, audit và Outbox dispute.opened.
  * Phải gọi trong `prisma.$transaction` của caller (CLAUDE.md quy tắc 5) để bốn thứ cùng commit hoặc cùng rollback.
  */
 import { Injectable } from '@nestjs/common';
@@ -13,10 +12,9 @@ import { DisputeRepository, type NewDispute } from '../repository/dispute.reposi
 
 export const DISPUTE_OPENED = 'dispute.opened';
 
-/** Người mở: khách, hoặc hệ thống (id và role đều null) khi tự mở từ sự kiện tiền mặt. */
 export interface DisputeActor {
-  id: string | null;
-  role: UserRole | null;
+  id: string;
+  role: UserRole;
 }
 
 @Injectable()

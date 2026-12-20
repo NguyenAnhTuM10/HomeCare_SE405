@@ -17,17 +17,14 @@ export function paymentState(
   if (payment?.status === 'REFUNDED') return 'refunded';
   if (booking.paymentStatus === 'PAID' || payment?.status === 'SUCCEEDED') return 'paid';
   if (booking.status !== 'WORK_DONE') return 'unavailable';
-  if (payment?.status === 'PENDING') {
-    if (payment.method === 'CASH') return 'cash-pending';
+  // PAY-6: lượt tiền mặt cũ không khóa lựa chọn thanh toán khi lịch còn chờ trả.
+  if (payment?.method !== 'GATEWAY') return 'ready';
+  if (payment.status === 'PENDING') {
     return Date.parse(payment.expiresAt) > now ? 'gateway-pending' : 'gateway-expired';
   }
-  if (payment?.status === 'FAILED') {
-    if (payment.method !== 'CASH') return 'gateway-failed';
-    // PAY-6: kết luận đi cùng khoản tiền nên app vẫn khóa cổng khi worker chưa tạo khiếu nại.
-    return payment.cashDecision === 'UNPAID' ? 'cash-dispute-closed' : 'cash-disputed';
-  }
-  if (payment?.status === 'CANCELLED') return 'gateway-cancelled';
-  if (payment?.status === 'EXPIRED') return 'gateway-expired';
+  if (payment.status === 'FAILED') return 'gateway-failed';
+  if (payment.status === 'CANCELLED') return 'gateway-cancelled';
+  if (payment.status === 'EXPIRED') return 'gateway-expired';
   return 'ready';
 }
 
@@ -56,17 +53,12 @@ export function effectivePaymentMethod(
   cashOnly: boolean,
   selected: 'GATEWAY' | 'CASH',
 ): 'GATEWAY' | 'CASH' {
-  // Server không nhận báo thu tiền mặt lần hai cho lịch đã bị phủ nhận, nên chỉ còn lối trả qua cổng.
-  if (state === 'gateway-pending' || state === 'cash-dispute-closed') return 'GATEWAY';
-  return cashOnly ? 'CASH' : selected;
+  if (cashOnly) return 'CASH';
+  return state === 'gateway-pending' ? 'GATEWAY' : selected;
 }
 
-/**
- * HC-105 (AC6): khi khách đã báo chưa trả tiền mặt, không còn lối trả qua cổng trong lúc HomeCare
- * xử lý, tránh khách trả hai lần. Chỉ mở lại lối trả sau khi admin kết luận khách chưa trả.
- */
 export function canChoosePaymentMethod(state: PaymentViewState): boolean {
-  return !['unavailable', 'paid', 'refunded', 'cash-pending', 'cash-disputed'].includes(state);
+  return state !== 'unavailable' && !isSettledPayment(state);
 }
 
 export const currency = new Intl.NumberFormat('vi-VN', {

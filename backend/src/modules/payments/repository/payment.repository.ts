@@ -5,7 +5,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
-import { isCashAwaitingDecision } from '../domain/cash-decision';
 
 @Injectable()
 export class PaymentRepository {
@@ -52,35 +51,24 @@ export class PaymentRepository {
     });
   }
 
-  // HC-106: lịch đang có khoản thu chờ xử lý (tiền mặt chờ xác nhận hoặc cổng còn hạn).
+  // HC-106: lịch có lượt qua cổng còn hạn chưa thể báo nợ.
   async findBookingIdsAwaitingPayment(bookingIds: string[], now: Date): Promise<Set<string>> {
-    const [cash, gateway] = await Promise.all([
-      // Xét trạng thái sau khi chọn khoản mới nhất để khoản cũ không chặn báo nợ.
-      this.prisma.payment.findMany({
-        where: { bookingId: { in: bookingIds }, method: 'CASH' },
-        distinct: ['bookingId'],
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { bookingId: true, status: true, cashDecision: true },
-      }),
-      this.prisma.payment.findMany({
-        where: {
-          bookingId: { in: bookingIds },
-          method: 'GATEWAY',
-          status: 'PENDING',
-          expiresAt: { gt: now },
-        },
-        select: { bookingId: true },
-      }),
-    ]);
-    return new Set(
-      [...cash.filter(isCashAwaitingDecision), ...gateway].map((row) => row.bookingId),
-    );
+    const rows = await this.prisma.payment.findMany({
+      where: {
+        bookingId: { in: bookingIds },
+        status: 'PENDING',
+        method: 'GATEWAY',
+        expiresAt: { gt: now },
+      },
+      select: { bookingId: true },
+    });
+    return new Set(rows.map(({ bookingId }) => bookingId));
   }
 
-  // PAY-6: giữ cả kết quả cuối để yêu cầu lặp trả lại quyết định đã lưu dù dùng key mới.
-  findLatestCash(bookingId: string, tx?: DbClient) {
-    return (tx ?? this.prisma).payment.findFirst({
-      where: { bookingId, method: 'CASH' },
+  // PAY-6: chỉ dùng khoản đã thu để trả lại kết quả khi KTV gửi lại bằng key mới.
+  findSucceededCash(bookingId: string, tx: DbClient) {
+    return tx.payment.findFirst({
+      where: { bookingId, method: 'CASH', status: 'SUCCEEDED' },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
   }
@@ -89,7 +77,7 @@ export class PaymentRepository {
     return (tx ?? this.prisma).payment.create({ data });
   }
 
-  // ADR-0003/PAY-6: đọc lại dưới row lock để IPN và xác nhận tiền mặt chỉ xét trạng thái mới nhất.
+  // ADR-0003: đọc lại dưới row lock để IPN chỉ xét trạng thái mới nhất.
   async lockById(id: string, tx: DbClient) {
     await tx.$queryRaw`SELECT 1 FROM "payments" WHERE "id" = ${id}::uuid FOR UPDATE`;
     return this.findById(id, tx);
@@ -99,7 +87,7 @@ export class PaymentRepository {
     return (tx ?? this.prisma).payment.update({ where: { id }, data });
   }
 
-  // HC-105: expiresAt của CASH là hạn tự xác nhận. Chỉ GATEWAY được hết hạn qua UPDATE này.
+  // HC-105: chỉ lượt qua cổng đang chờ mới được đánh dấu hết hạn.
   expireGatewayIfDue(id: string, now: Date, tx: DbClient) {
     return tx.payment.updateMany({
       where: { id, method: 'GATEWAY', status: 'PENDING', expiresAt: { lte: now } },

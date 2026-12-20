@@ -116,11 +116,7 @@ export function CollectionCard({
         reload,
       );
     } catch (failure) {
-      if (
-        focused.current &&
-        latest.current?.state !== 'CASH_PENDING' &&
-        latest.current?.state !== 'PAID'
-      ) {
+      if (focused.current && latest.current?.state !== 'PAID') {
         setSubmitError(
           failure instanceof ApiError
             ? failure.message
@@ -166,12 +162,17 @@ export function CollectionCard({
                 </Text>
               ) : null}
               {confirmTotal !== null && (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  className="text-sm font-semibold text-slate-900"
-                >
-                  Bạn đã nhận đủ {collectionAmount(collection)} từ khách?
-                </Text>
+                <View className="gap-1">
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    className="text-sm font-semibold text-slate-900"
+                  >
+                    Bạn đã nhận đủ {collectionAmount(collection)} từ khách?
+                  </Text>
+                  <Text className="text-sm text-slate-600">
+                    Sau khi xác nhận, đơn hoàn tất và không sửa lại được.
+                  </Text>
+                </View>
               )}
               <Pressable
                 accessibilityRole="button"

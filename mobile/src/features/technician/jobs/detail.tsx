@@ -137,8 +137,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
     }, [load, path, status]),
   );
 
-  // Khách vừa xác nhận trả tiền thì lịch thành "Hoàn tất". Chỉ thay dữ liệu công việc, không gọi `load`
-  // vì `load` xóa màn và dựng lại thẻ Thu tiền từ đầu.
+  // Khi API báo đã thanh toán, lấy trạng thái mới để hiện "Hoàn thành" mà vẫn giữ thẻ Thu tiền.
   const onPaid = useCallback(() => {
     const version = readVersion.current;
     void api<unknown>(path)

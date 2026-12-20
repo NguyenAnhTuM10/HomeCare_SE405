@@ -33,7 +33,7 @@ model ChatMessage {
 // đọc ngữ cảnh qua BookingQueryService. Ràng buộc "một khiếu nại đang mở mỗi booking" nằm ở partial
 // unique index trong migration (Prisma schema không biểu diễn được WHERE).
 
-/// Loại khiếu nại khách chọn. CASH_MISMATCH chỉ do hệ thống tạo khi hai bên khai lệch tiền mặt (PAY-6)
+/// Loại khiếu nại. CASH_MISMATCH giữ để đọc hồ sơ theo luồng tiền mặt cũ (PAY-6).
 enum DisputeKind {
   SERVICE_QUALITY
   DAMAGE
@@ -55,8 +55,6 @@ enum DisputeOutcome {
   REDO
   REJECTED
   NO_ACTION
-  CASH_PAID
-  CASH_UNPAID
 }
 
 model Dispute {
@@ -74,7 +72,7 @@ model Dispute {
   /// Số tiền hoàn (VND), chỉ có khi outcome = REFUND
   refundAmount   Int?            @map("refund_amount")
   resolutionNote String?         @map("resolution_note")
-  /// Khóa duy nhất cho khiếu nại tự mở từ tiền mặt lệch: phát lại sự kiện không tạo bản thứ hai
+  /// Mã giao dịch của khiếu nại tiền mặt lệch đã tạo theo luồng cũ.
   paymentId      String?         @unique @map("payment_id") @db.Uuid
   /// Admin đang xử lý
   assigneeId     String?         @map("assignee_id") @db.Uuid

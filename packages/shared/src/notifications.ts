@@ -12,7 +12,6 @@ export const NotificationTemplate = {
   BOOKING_VISIT_REMINDER: 'booking.visit_reminder',
   BOOKING_QUOTE_PROPOSED: 'booking.quote_proposed',
   PAYMENT_CASH_COLLECTED: 'payment.cash_collected',
-  PAYMENT_CASH_DECIDED: 'payment.cash_decided',
   DEVICE_MAINTENANCE_DUE: 'device.maintenance_due',
   DISPATCH_OFFER_CREATED: 'dispatch.offer_created',
 } as const;
@@ -36,13 +35,6 @@ export type NotificationData = {
   'booking.quote_proposed': { bookingId: string };
   /** HC-105: KTV báo đã thu tiền mặt, khách cần vào xác nhận đã trả hay chưa */
   'payment.cash_collected': { bookingId: string; amount: number };
-  /** Gửi cho cả khách và KTV; `recipient` để chọn câu chữ và màn mở ra khi chạm. */
-  'payment.cash_decided': {
-    bookingId: string;
-    amount: number;
-    decision: 'PAID' | 'UNPAID';
-    recipient: 'CUSTOMER' | 'TECHNICIAN';
-  };
   'device.maintenance_due': { deviceId: string; deviceName: string };
   /** HC-97: an offer for the technician; the push has Nhận / Từ chối buttons */
   'dispatch.offer_created': { bookingId: string; offerId: string; expiresAt: string };

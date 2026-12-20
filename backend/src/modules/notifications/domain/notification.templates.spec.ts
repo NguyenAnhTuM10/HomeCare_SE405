@@ -28,11 +28,11 @@ describe('notification templates', () => {
     expect(notifiesOnStatus(audience, status)).toBe(expected);
   });
 
-  // PAY-6: giữ đúng số tiền và câu hỏi xác nhận để khách đối chiếu.
+  // PAY-6: giữ đúng số tiền và chỉ dẫn để khách đối chiếu.
   it('formats the cash amount in Vietnamese dong', () => {
     expect(render('payment.cash_collected', { bookingId: 'b1', amount: 215_000 })).toEqual({
-      title: 'Xác nhận đã trả tiền mặt',
-      body: 'Kỹ thuật viên báo đã thu 215.000 đ. Vui lòng xác nhận bạn đã trả tiền hay chưa.',
+      title: 'Đã ghi nhận tiền mặt',
+      body: 'Kỹ thuật viên đã ghi nhận thu 215.000 đ tiền mặt. Nếu chưa đúng, hãy nhắn HomeCare trong mục Chat hỗ trợ.',
     });
   });
 
