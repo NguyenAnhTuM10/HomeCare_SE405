@@ -2,11 +2,12 @@
  * Bố cục màn con của Hồ sơ (HC-32), dùng cho thông tin cá nhân và sổ địa chỉ.
  * Nút trên tiêu đề và nút Back Android gọi cùng một hành động.
  */
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
-import { useCallback, type ReactNode } from 'react';
-import { BackHandler, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { type ReactNode } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useHardwareBack } from '@/lib/use-hardware-back';
 
 function backToProfile() {
   router.navigate('/customer/profile');
@@ -21,17 +22,7 @@ export function ProfileScreen({
   onBack?: () => void;
   children: ReactNode;
 }) {
-  useFocusEffect(
-    useCallback(() => {
-      if (Platform.OS !== 'android') return;
-      // Chỉ nhận Back khi màn đang mở để các tab khác vẫn dùng điều hướng sẵn có.
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        onBack();
-        return true;
-      });
-      return () => subscription.remove();
-    }, [onBack]),
-  );
+  useHardwareBack(onBack);
 
   return (
     <SafeAreaView className="flex-1 bg-slate-50">

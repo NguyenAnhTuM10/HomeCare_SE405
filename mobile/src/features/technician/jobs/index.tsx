@@ -1,4 +1,4 @@
-import { useProgress } from './progress';
+import { activeFailure, useProgress } from './progress';
 import {
   ServerEvent,
   technicianJobSchema,
@@ -27,6 +27,7 @@ export default function TechnicianJobs() {
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
   const request = useRef(0);
+  const failure = activeFailure(progress.failure, jobs);
 
   // `quiet`: tải ngầm khi có thông báo, giữ danh sách cũ trên màn hình tới khi có dữ liệu mới.
   const load = useCallback(async (cursor?: string, quiet = false) => {
@@ -117,9 +118,9 @@ export default function TechnicianJobs() {
           {progress.jobs.length} cập nhật đang chờ đồng bộ
         </Text>
       ) : null}
-      {progress.failure ? (
+      {failure ? (
         <Text accessibilityRole="alert" className="p-3 text-rose-700">
-          {progress.failure.message}
+          {failure.message}
         </Text>
       ) : null}
       <FlatList

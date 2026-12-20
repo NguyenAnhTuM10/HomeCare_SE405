@@ -16,6 +16,7 @@ import { useBookingPayment } from './use-booking-payment';
 const states = {
   ready: '',
   unavailable: 'Lịch chỉ có thể thanh toán sau khi kỹ thuật viên hoàn thành công việc.',
+  debt: 'Lịch này đã được ghi nợ. Vui lòng bấm Trả nợ ở mục Khoản cần thanh toán phía trên.',
   paid: 'Đã thanh toán',
   refunded: 'Đã hoàn tiền',
   'gateway-pending': 'Đang chờ cổng thanh toán xác nhận giao dịch.',

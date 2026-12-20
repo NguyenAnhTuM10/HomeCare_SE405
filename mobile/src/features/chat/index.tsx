@@ -10,7 +10,6 @@ import { ArrowLeft, MessageCircle, ShieldCheck } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  BackHandler,
   FlatList,
   KeyboardAvoidingView,
   Pressable,
@@ -25,6 +24,7 @@ import { useRealtime, useRealtimeReconnect, useRealtimeServedBy } from '@/lib/re
 import { getChat, listChatMessages, markChatRead, sendChatMessage } from './chat-api';
 import { chatRoleOf, leaveChat } from './chat-navigation';
 import { applyRead, mergeMessages, unreadUpTo } from './chat-state';
+import { useHardwareBack } from '@/lib/use-hardware-back';
 
 type LoadState = 'loading' | 'ready' | 'gone' | 'error';
 
@@ -94,20 +94,16 @@ function BookingChat({ bookingId, role }: { bookingId: string; role: ChatPartici
     }
   }, [bookingId]);
 
+  useHardwareBack(goBack);
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
       void reload();
-      const back = BackHandler.addEventListener('hardwareBackPress', () => {
-        goBack();
-        return true;
-      });
       return () => {
         focused.current = false;
         version.current += 1;
-        back.remove();
       };
-    }, [reload, goBack]),
+    }, [reload]),
   );
 
   useRealtime<ChatMessage>(ServerEvent.CHAT_MESSAGE_CREATED, (message) => {

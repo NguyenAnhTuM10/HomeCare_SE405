@@ -8,6 +8,7 @@ import { api, ApiError } from '@/lib/api-client';
 import { statusLabels } from '../schedule/schedule-state';
 import { expireFix } from './expiry';
 import { TrackingMap } from './TrackingMap';
+import { useHardwareBack } from '@/lib/use-hardware-back';
 
 function time(at: string) {
   return new Date(at).toLocaleTimeString('vi-VN', {
@@ -18,16 +19,18 @@ function time(at: string) {
 }
 export default function TrackingScreen() {
   const { bookingId } = useLocalSearchParams<{ bookingId?: string }>();
+  // Trong Tabs, router.back() luôn về tab đầu (Tổng quan). Khách mở màn này từ chi tiết lịch
+  // nên nút trên đầu màn và phím quay lại của Android đều phải trả về đúng lịch đó.
+  const goBack = useCallback(
+    () =>
+      router.navigate({ pathname: '/customer/schedule', params: bookingId ? { bookingId } : {} }),
+    [bookingId],
+  );
+  useHardwareBack(goBack);
   return (
     <SafeAreaView className="flex-1 bg-slate-50">
       <View className="flex-row items-center gap-4 px-5 py-4">
-        <Pressable
-          accessibilityLabel="Quay lại"
-          hitSlop={12}
-          onPress={() =>
-            router.canGoBack() ? router.back() : router.replace('/customer/schedule')
-          }
-        >
+        <Pressable accessibilityLabel="Quay lại" hitSlop={12} onPress={goBack}>
           <ArrowLeft size={22} color="#0f172a" />
         </Pressable>
         <Text className="text-xl font-bold text-slate-900">Theo dõi kỹ thuật viên</Text>

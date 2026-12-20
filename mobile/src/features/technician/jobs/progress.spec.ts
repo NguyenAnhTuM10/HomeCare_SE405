@@ -1,6 +1,6 @@
 import { api, ApiError } from '@/lib/api-client';
 import * as storage from 'expo-secure-store';
-import { enqueueProgress, flushProgress, progressFailure } from './progress';
+import { activeFailure, enqueueProgress, flushProgress, progressFailure } from './progress';
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.requireActual('node:crypto').randomUUID }));
@@ -86,6 +86,24 @@ it.each([
   await new Promise<void>((resolve) => setImmediate(resolve));
   expect(progressFailure(owner)).toMatchObject({ id: bookingId, to });
   expect(progressFailure(owner)?.message).toMatch(message);
+});
+
+// Dòng lỗi phải tự mất khi công việc đã qua bước đó, kể cả khi server tự báo đến hoặc đơn bị hủy.
+it.each([
+  ['EN_ROUTE', 'ASSIGNED', true],
+  ['EN_ROUTE', 'COMPLETED', false],
+  ['ARRIVED', 'EN_ROUTE', true],
+  ['ARRIVED', 'ARRIVED', false],
+  ['IN_PROGRESS', 'ARRIVED', true],
+  ['IN_PROGRESS', 'CANCELLED', false],
+] as const)('keeps a rejected %s while the job is %s: %s', (to, status, kept) => {
+  const failure = { id: bookingId, message: 'denied', to };
+  expect(activeFailure(failure, [{ id: bookingId, status }])).toBe(kept ? failure : undefined);
+});
+it('drops the failure of a job that left the list but keeps device errors', () => {
+  expect(activeFailure({ id: bookingId, message: 'denied', to: 'EN_ROUTE' }, [])).toBeUndefined();
+  const device = { id: '', message: 'disk' };
+  expect(activeFailure(device, [])).toBe(device);
 });
 
 it('saves a second job during a slow send and skips a transient failure on retry', async () => {
