@@ -427,6 +427,33 @@ describe('Technician jobs (e2e)', () => {
     });
   });
 
+  it('opens a completed job for its own technician and keeps the 24 hour privacy rule', async () => {
+    const technician = await createTechnician();
+    const other = await createTechnician();
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+    const recent = await createBooking({
+      technicianId: technician.id,
+      status: 'COMPLETED',
+      completedAt: hoursAgo(1),
+    });
+    const old = await createBooking({
+      technicianId: technician.id,
+      status: 'COMPLETED',
+      completedAt: hoursAgo(25),
+    });
+
+    // Vừa thu tiền xong, thợ vẫn mở lại được việc kèm tên khách.
+    const opened = await jobs(technician.token, `/${recent.id}`).expect(200);
+    expect(opened.body).toMatchObject({ id: recent.id, status: 'COMPLETED' });
+    expect(opened.body.customer.fullName).not.toBeNull();
+    // Quá 24 giờ thì ẩn tên và số nhà, đúng như khi lọc danh sách.
+    const hidden = await jobs(technician.token, `/${old.id}`).expect(200);
+    expect(hidden.body.customer).toMatchObject({ fullName: null, address: null });
+    // Thợ khác không mở được, và danh sách mặc định vẫn chỉ có việc đang làm.
+    await jobs(other.token, `/${recent.id}`).expect(404);
+    expect((await jobs(technician.token).expect(200)).body).toEqual([]);
+  });
+
   it('paginates by the last booking id and respects the requested limit', async () => {
     const technician = await createTechnician();
     const first = await createBooking({

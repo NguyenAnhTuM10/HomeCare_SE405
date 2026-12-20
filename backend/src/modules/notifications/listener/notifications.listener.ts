@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import type {
-  BookingStatusChanged,
-  DispatchOfferCreated,
-  NotificationAudience,
+import {
+  paymentCashCollectedSchema,
+  type BookingStatusChanged,
+  type DispatchOfferCreated,
+  type NotificationAudience,
 } from '@homecare/shared';
 import type { OutboxDeliveryMeta } from '../../../common/outbox/outbox.relay';
 import { notifiesOnStatus } from '../domain/notification.templates';
@@ -21,6 +22,18 @@ interface UserRegisteredPayload {
 @Injectable()
 export class NotificationsListener {
   constructor(private readonly notifications: NotificationsService) {}
+
+  // PAY-6: khách cần xác nhận khoản đã thu. Cùng eventId chỉ lưu một thông báo khi Outbox phát lại.
+  @OnEvent('payment.cash_collected', { suppressErrors: false })
+  async onCashCollected(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { bookingId, customerId, amount } = paymentCashCollectedSchema.parse(event);
+    await this.notifications.send(
+      customerId,
+      'payment.cash_collected',
+      { bookingId, amount },
+      { dedupeKey: `${eventId}:${customerId}` },
+    );
+  }
 
   @OnEvent('booking.quote_proposed', { suppressErrors: false })
   async onQuoteProposed(

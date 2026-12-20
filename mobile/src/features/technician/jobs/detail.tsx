@@ -28,6 +28,8 @@ import { ApiError, api } from '@/lib/api-client';
 import { OfferActions } from './offer-actions';
 import { JobSummary } from './job-summary';
 import { syncTracking } from '@/lib/location';
+import { CollectionCard } from './collection-card';
+import { canFinishInspection, runJobAction, type JobActionAttempt } from './job-action';
 
 const nextSteps = {
   OFFERED: { to: 'ASSIGNED', label: 'Nhận công việc' },
@@ -59,10 +61,13 @@ function JobDetail({ bookingId }: { bookingId: string }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [returning, setReturning] = useState(false);
+  const [confirmingInspection, setConfirmingInspection] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const requestInProgress = useRef(false);
+  const inspectionAttempt = useRef<JobActionAttempt>({ busy: false });
+  const collectionAttempt = useRef<JobActionAttempt>({ busy: false });
   const readVersion = useRef(0);
   const focused = useRef(false);
 
@@ -76,6 +81,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
     try {
       const result = technicianJobSchema.parse(await api<unknown>(path));
       if (version === readVersion.current) setJob(result);
+      return result;
     } catch (failure) {
       if (version === readVersion.current) {
         setError(failure instanceof Error ? failure.message : 'Không thể tải công việc.');
@@ -101,10 +107,48 @@ function JobDetail({ bookingId }: { bookingId: string }) {
         readVersion.current += 1;
         setJob(null);
         setReturning(false);
+        setConfirmingInspection(false);
         setReason('');
       };
     }, [load]),
   );
+
+  // Khi thợ vào phạm vi 100 m, server tự chuyển sang "Đã đến" (TEC-2) mà không gửi thông báo cho thợ.
+  // Vì vậy lúc đang di chuyển, màn này hỏi lại trạng thái mỗi 10 giây và chỉ tải lại khi có thay đổi.
+  const status = job?.status;
+  useFocusEffect(
+    useCallback(() => {
+      if (status !== 'EN_ROUTE') return;
+      let active = true;
+      const timer = setInterval(() => {
+        if (requestInProgress.current) return;
+        void api<unknown>(path)
+          .then((result) => {
+            const latest = technicianJobSchema.parse(result);
+            if (active && !requestInProgress.current && latest.status !== status) void load();
+          })
+          // Mất mạng thì bỏ qua, lượt sau hỏi lại.
+          .catch(() => undefined);
+      }, 10_000);
+      return () => {
+        active = false;
+        clearInterval(timer);
+      };
+    }, [load, path, status]),
+  );
+
+  // Khách vừa xác nhận trả tiền thì lịch thành "Hoàn tất". Chỉ thay dữ liệu công việc, không gọi `load`
+  // vì `load` xóa màn và dựng lại thẻ Thu tiền từ đầu.
+  const onPaid = useCallback(() => {
+    const version = readVersion.current;
+    void api<unknown>(path)
+      .then((result) => {
+        const latest = technicianJobSchema.parse(result);
+        if (focused.current && version === readVersion.current) setJob(latest);
+      })
+      // Nhãn cũ chỉ là hiển thị; thẻ Thu tiền đã cho thấy kết quả đúng.
+      .catch(() => undefined);
+  }, [path]);
 
   function backToJobs() {
     if (router.canGoBack()) router.back();
@@ -180,6 +224,51 @@ function JobDetail({ bookingId }: { bookingId: string }) {
     }
   }
 
+  async function finishInspection() {
+    if (!job || !canFinishInspection(job.status, onsite) || requestInProgress.current || pending)
+      return;
+
+    requestInProgress.current = true;
+    setSaving(true);
+    setConfirmingInspection(false);
+    setError('');
+    let finished = false;
+    try {
+      // HC-102 chuyển thẳng sang WORK_DONE. Dừng theo dõi như khi gửi báo cáo HC-54.
+      await runJobAction(
+        inspectionAttempt.current,
+        async (idempotencyKey) => {
+          await api(`/bookings/${encodeURIComponent(bookingId)}/finish-inspection`, {
+            method: 'POST',
+            idempotencyKey,
+            ownerId: user?.id,
+          });
+          void syncTracking({ bookingId, status: 'WORK_DONE' });
+        },
+        async () => {
+          const updated = await load();
+          // Nếu mất phản hồi POST, kết quả đọc lại có thể xác nhận đã kết thúc kiểm tra.
+          finished = updated?.status === 'WORK_DONE' || updated?.status === 'COMPLETED';
+          if (finished && inspectionAttempt.current.key) {
+            inspectionAttempt.current.key = undefined;
+            void syncTracking({ bookingId, status: 'WORK_DONE' });
+          }
+        },
+      );
+    } catch (failure) {
+      if (focused.current && !finished) {
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : 'Không thể kết thúc kiểm tra. Vui lòng thử lại.',
+        );
+      }
+    } finally {
+      requestInProgress.current = false;
+      setSaving(false);
+    }
+  }
+
   const next = job && nextSteps[job.status];
   const expired = job?.offerExpiresAt ? Date.parse(job.offerExpiresAt) <= Date.now() : false;
 
@@ -220,7 +309,15 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               Đang chờ đồng bộ. Ứng dụng sẽ tự gửi lại khi có mạng.
             </Text>
           ) : null}
-          {progress.failure?.id === bookingId ? (
+          {job?.status === 'EN_ROUTE' && progress.failure?.id !== bookingId ? (
+            <Text className="text-sm text-slate-600">
+              Hệ thống tự báo đã đến khi bạn ở trong phạm vi 100 m quanh địa chỉ. Chỉ bấm nút bên
+              dưới khi tín hiệu GPS yếu.
+            </Text>
+          ) : null}
+          {/* Lỗi báo đến thủ công hết ý nghĩa khi server đã xác nhận thợ đến nơi. */}
+          {progress.failure?.id === bookingId &&
+          !(progress.failure.to === 'ARRIVED' && job?.status !== 'EN_ROUTE') ? (
             <Text accessibilityRole="alert" className="text-rose-700">
               {progress.failure.message}
             </Text>
@@ -255,6 +352,59 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               state={onsite}
               update={setOnsite}
               disabled={saving || pending}
+            />
+          )}
+          {job && canFinishInspection(job.status, onsite) && (
+            <View className="gap-3">
+              <Text className="text-sm text-slate-700">
+                Khách đã từ chối báo giá. Chỉ thu phí kiểm tra.
+              </Text>
+              {confirmingInspection && (
+                <Text accessibilityLiveRegion="polite" className="text-sm text-slate-700">
+                  Bạn muốn kết thúc kiểm tra và chuyển sang bước thu tiền?
+                </Text>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                disabled={saving || pending}
+                onPress={() =>
+                  confirmingInspection ? void finishInspection() : setConfirmingInspection(true)
+                }
+                className="min-h-11 items-center justify-center rounded-xl bg-sky-600 disabled:opacity-50"
+              >
+                <Text className="font-bold text-white">
+                  {confirmingInspection ? 'Xác nhận kết thúc kiểm tra' : 'Kết thúc kiểm tra'}
+                </Text>
+              </Pressable>
+              {confirmingInspection && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setConfirmingInspection(false)}
+                  className="min-h-11 items-center justify-center"
+                >
+                  <Text className="font-semibold text-slate-600">Quay lại</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+          {job?.status === 'IN_PROGRESS' && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving || pending}
+              onPress={() =>
+                router.navigate({ pathname: '/technician/reports', params: { bookingId } })
+              }
+              className="min-h-11 items-center justify-center rounded-xl bg-sky-600 disabled:opacity-50"
+            >
+              <Text className="font-bold text-white">Chụp ảnh và gửi báo cáo</Text>
+            </Pressable>
+          )}
+          {(job?.status === 'WORK_DONE' || job?.status === 'COMPLETED') && (
+            <CollectionCard
+              bookingId={bookingId}
+              ownerId={user?.id}
+              attempt={collectionAttempt}
+              onPaid={onPaid}
             />
           )}
           {job?.status === 'OFFERED' && !expired ? (

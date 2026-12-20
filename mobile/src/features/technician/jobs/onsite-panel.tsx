@@ -10,7 +10,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, Text, TextInput, View } from 'react-native';
 import { api } from '@/lib/api-client';
 import { Capture } from '../reports/capture';
-import { validPrice } from './price';
+import { photoForm } from '../reports/report';
+import { missingQuoteParts, validPrice } from './price';
 
 const money = (n: number) => n.toLocaleString('vi-VN') + ' đ';
 export function OnsitePanel({
@@ -117,6 +118,7 @@ export function OnsitePanel({
       {current?.repair && (!quote || (!arrived && quote.approved !== null)) && (
         <Proposal
           id={bookingId}
+          secondary={!arrived}
           disabled={disabled || offline}
           sent={() => {
             update(null);
@@ -127,7 +129,17 @@ export function OnsitePanel({
     </View>
   );
 }
-function Proposal({ id, disabled, sent }: { id: string; disabled: boolean; sent: () => void }) {
+function Proposal({
+  id,
+  secondary,
+  disabled,
+  sent,
+}: {
+  id: string;
+  secondary: boolean;
+  disabled: boolean;
+  sent: () => void;
+}) {
   const [items, setItems] = useState<RepairItem[]>([]);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
@@ -137,14 +149,13 @@ function Proposal({ id, disabled, sent }: { id: string; disabled: boolean; sent:
   const [error, setError] = useState('');
   const retry = useRef<{ draft: string; key: string; photoId: string } | null>(null);
   const lock = useRef(false);
+  // HC-54 ưu tiên gửi báo cáo khi đang làm. Báo giá bổ sung HC-102 là thao tác phụ.
+  const buttonTone = secondary ? 'border border-sky-300' : 'bg-sky-600';
+  const buttonText = secondary ? 'text-sky-700' : 'text-white';
   const selected = items.filter((i) => Object.hasOwn(prices, i.code));
   const lines = selected.map((i) => ({ code: i.code, price: Number(prices[i.code]) }));
-  const ready =
-    selected.length > 0 &&
-    selected.length <= 30 &&
-    selected.every((i) => validPrice(i, prices[i.code])) &&
-    !!note.trim() &&
-    !!photo;
+  const missing = missingQuoteParts(selected, prices, note, photo);
+  const ready = missing.length === 0 && selected.length <= 30;
   async function run(submit: boolean) {
     if (lock.current || disabled || (submit && !ready)) return;
     lock.current = true;
@@ -160,12 +171,7 @@ function Proposal({ id, disabled, sent }: { id: string; disabled: boolean; sent:
       const path = '/bookings/' + id;
       const draft = JSON.stringify({ lines, note, photo });
       if (retry.current?.draft !== draft) {
-        const body = new FormData();
-        body.append('photo', {
-          uri: photo,
-          name: 'condition.jpg',
-          type: 'image/jpeg',
-        } as unknown as Blob);
+        const body = await photoForm(photo, 'condition.jpg');
         const { photoId } = await api<{ photoId: string }>(path + '/quote-photos', {
           method: 'POST',
           body,
@@ -244,7 +250,7 @@ function Proposal({ id, disabled, sent }: { id: string; disabled: boolean; sent:
             placeholder="Ghi chú tình trạng và cách sửa"
             className="min-h-20 rounded-xl border border-slate-300 p-3"
           />
-          {photo && <Image source={{ uri: photo }} className="h-40 w-full rounded-xl" />}
+          {!!photo && <Image source={{ uri: photo }} className="h-40 w-full rounded-xl" />}
           <Pressable
             onPress={() => setCamera(true)}
             className="items-center rounded-xl border border-sky-300 p-3"
@@ -267,13 +273,20 @@ function Proposal({ id, disabled, sent }: { id: string; disabled: boolean; sent:
           </Text>
         </>
       )}
-      {error && <Text className="text-rose-700">{error}</Text>}
+      {/* Phải là !!error: chuỗi rỗng nằm trực tiếp trong <View> gây lỗi "Unexpected text node". */}
+      {!!error && <Text className="text-rose-700">{error}</Text>}
+      {items.length > 0 && missing.length > 0 && (
+        <Text accessibilityLiveRegion="polite" className="text-sm text-slate-600">
+          Còn thiếu: {missing.join(', ')}.
+        </Text>
+      )}
       <Pressable
+        accessibilityRole="button"
         disabled={busy || disabled || (items.length > 0 && !ready)}
         onPress={() => void run(items.length > 0)}
-        className="items-center rounded-xl bg-sky-600 p-3 disabled:opacity-50"
+        className={`items-center rounded-xl p-3 disabled:opacity-50 ${buttonTone}`}
       >
-        <Text className="font-bold text-white">
+        <Text className={`font-bold ${buttonText}`}>
           {busy ? 'Đang xử lý…' : items.length ? 'Gửi khách duyệt' : 'Đề xuất báo giá tại chỗ'}
         </Text>
       </Pressable>

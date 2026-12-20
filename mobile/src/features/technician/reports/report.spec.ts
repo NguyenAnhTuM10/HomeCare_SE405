@@ -1,6 +1,9 @@
 /// <reference types="jest" />
+// Kiểm HC-54: chọn job từ liên kết và gửi ảnh báo cáo theo hợp đồng của KTV.
+import { Platform } from 'react-native';
 import { api } from '@/lib/api-client';
-import { submitReport } from './report';
+import { findReportJob, missingReportParts, submitReport } from './report';
+jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('@/lib/api-client', () => ({ api: jest.fn() }), { virtual: true });
 const call = jest.mocked(api);
 const id = '04fdb045-0be5-4bb0-a50f-b166440f6152';
@@ -46,4 +49,60 @@ it('submits both uploaded keys and trimmed note', async () => {
     body: expect.any(FormData),
   });
   expect(call).toHaveBeenLastCalledWith(path, { method: 'POST', body });
+});
+
+it('chọn đúng job đang thực hiện hoặc trả về danh sách nếu thiếu job', () => {
+  const jobs = [
+    { id: 'other', status: 'IN_PROGRESS' },
+    { id, status: 'IN_PROGRESS' },
+    { id: 'done', status: 'WORK_DONE' },
+  ] as const;
+  // HC-54: liên kết cũ trỏ tới job đã xong không được mở biểu mẫu.
+  expect(findReportJob([...jobs], id)).toBe(jobs[1]);
+  expect(findReportJob([...jobs], 'missing')).toBeUndefined();
+  expect(findReportJob([...jobs], 'done')).toBeUndefined();
+});
+
+it('gửi Blob JPEG thay cho đối tượng URI khi báo cáo trên web', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'web');
+  const uri = 'data:image/jpeg;base64,/9g=';
+  call
+    .mockResolvedValueOnce(ticket('before'))
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(ticket('after'))
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce({
+      bookingId: id,
+      status: 'WORK_DONE',
+      version: 1,
+      beforePhotoKey: 'before',
+      afterPhotoKey: 'after',
+      note: null,
+      createdAt: new Date().toISOString(),
+    });
+  try {
+    await submitReport(id, { before: uri, after: uri }, '');
+    // Expo web cần dữ liệu nhị phân để máy chủ nhận được trường ảnh multipart.
+    for (const [index, phase] of [
+      [1, 'before'],
+      [3, 'after'],
+    ] as const) {
+      const body = call.mock.calls[index][1]?.body as FormData;
+      expect(body.get('photo')).toMatchObject({
+        name: phase + '.jpg',
+        type: 'image/jpeg',
+        size: 2,
+      });
+    }
+  } finally {
+    platform.restore();
+  }
+});
+
+it('nói rõ phần báo cáo còn thiếu', () => {
+  expect(missingReportParts({ before: 'a', after: '' }, 1, 3)).toEqual([
+    'ảnh sau khi làm',
+    '2 mục kiểm tra',
+  ]);
+  expect(missingReportParts(photos, 3, 3)).toEqual([]);
 });

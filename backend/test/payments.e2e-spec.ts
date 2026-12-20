@@ -7,6 +7,7 @@ import type { Server } from 'node:http';
 import {
   mobilePaymentReturnUrl,
   paymentSucceededSchema,
+  technicianCollectionSchema,
   signVnpParams,
   verifyVnpSignature,
   type BookingPaymentStatus,
@@ -1198,6 +1199,72 @@ describe('Payments API (e2e)', () => {
     const confirm = (bookingId: string, paid: boolean) =>
       postCash('confirm', { bookingId, paid }).expect(200);
 
+    const getCollection = (bookingId: string, token = technicianToken) =>
+      request(http)
+        .get(`${PAYMENTS_PATH}/bookings/${bookingId}/collection`)
+        .auth(token, { type: 'bearer' });
+
+    // AC3/AC7: chỉ KTV được gán thấy T sau giảm giá; 404 tránh lộ lịch có tồn tại hay không.
+    it('returns the saved booking total and guards access to collection', async () => {
+      const { id: bookingId, total } = await seedBooking(
+        'WORK_DONE',
+        'UNPAID',
+        technicianId,
+        25_000,
+      );
+      const ready = await getCollection(bookingId).expect(200);
+      expect(technicianCollectionSchema.parse(ready.body)).toEqual({
+        bookingId,
+        total,
+        state: 'READY',
+        method: null,
+        expiresAt: null,
+        paidAt: null,
+      });
+      await getCollection(bookingId, ownerToken).expect(403);
+      const unrelated = await getCollection(bookingId, otherTechnicianToken).expect(404);
+      const missing = await getCollection(randomUUID()).expect(404);
+      expect(unrelated.body).toMatchObject({ code: 'NOT_FOUND', message: missing.body.message });
+      await getCollection('bad-id').expect(400);
+      expect(await collect(bookingId)).toMatchObject({ amount: total });
+    });
+
+    // HC-105/PAY-3: lịch chưa xong, đã hủy và đã báo nợ đều không mở khoản tiền mặt.
+    it('reports NOT_READY and DEBT_REPORTED', async () => {
+      for (const status of ['IN_PROGRESS', 'CANCELLED'] as const) {
+        const booking = await seedCashBooking(status);
+        expect((await getCollection(booking.id).expect(200)).body.state).toBe('NOT_READY');
+      }
+
+      const { id: bookingId } = await seedCashBooking();
+      await prisma.customerDebt.create({
+        data: {
+          bookingId,
+          customerId: ownerId,
+          technicianId,
+          kind: 'UNPAID_SERVICE',
+          amount: TOTAL,
+        },
+      });
+      expect((await getCollection(bookingId).expect(200)).body.state).toBe('DEBT_REPORTED');
+      await postCash('collected', { bookingId }).expect(409);
+    });
+
+    // PAY-6: phản hồi của khách quyết định khoản đã trả hay cần chuyển sang khiếu nại.
+    it.each([true, false])('reflects the customer confirmation paid=%s', async (paid) => {
+      const { id: bookingId } = await seedCashBooking();
+      await collect(bookingId);
+      const confirmation = await confirm(bookingId, paid);
+      expect((await getCollection(bookingId).expect(200)).body).toEqual({
+        bookingId,
+        total: TOTAL,
+        state: paid ? 'PAID' : 'CASH_DISPUTED',
+        method: 'CASH',
+        expiresAt: null,
+        paidAt: confirmation.body.paidAt,
+      });
+    });
+
     it('issues one cash refund voucher and records one recovery across retries', async () => {
       const admin = await seedActor('ADMIN');
       const { id: bookingId } = await seedCashBooking();
@@ -1257,6 +1324,15 @@ describe('Payments API (e2e)', () => {
       const booking = await seedCashBooking();
       const [first, second] = await Promise.all([collect(booking.id), collect(booking.id)]);
       expect(first).toEqual(second);
+      // AC4: đọc lại sau hai key mới vẫn thấy cùng khoản đang chờ và cùng hạn xác nhận.
+      expect((await getCollection(booking.id).expect(200)).body).toEqual({
+        bookingId: booking.id,
+        total: TOTAL,
+        state: 'CASH_PENDING',
+        method: 'CASH',
+        expiresAt: first.expiresAt,
+        paidAt: null,
+      });
       const payment = await prisma.payment.findUniqueOrThrow({ where: { id: first.paymentId } });
       expect(payment).toMatchObject({
         method: 'CASH',
@@ -1312,11 +1388,22 @@ describe('Payments API (e2e)', () => {
 
       const gatewayFirst = await seedCashBooking();
       const payment = await create(gatewayFirst.id);
-      await postCash('collected', { bookingId: gatewayFirst.id }).expect(409);
+      // AC7: cổng còn hạn ngăn báo thu; cổng đã qua hạn cho thu ngay dù job chưa chạy.
+      expect((await getCollection(gatewayFirst.id).expect(200)).body).toEqual({
+        bookingId: gatewayFirst.id,
+        total: TOTAL,
+        state: 'GATEWAY_PENDING',
+        method: 'GATEWAY',
+        expiresAt: payment.expiresAt,
+        paidAt: null,
+      });
+      const blocked = await postCash('collected', { bookingId: gatewayFirst.id }).expect(409);
+      expect(blocked.body.code).toBe('PAYMENT_NOT_ALLOWED');
       await prisma.payment.update({
         where: { id: payment.paymentId },
         data: { expiresAt: new Date() },
       });
+      expect((await getCollection(gatewayFirst.id).expect(200)).body.state).toBe('READY');
       await collect(gatewayFirst.id);
       await post(gatewayFirst.id).expect(409);
     });

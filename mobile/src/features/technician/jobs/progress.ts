@@ -12,7 +12,11 @@ import { useAuth } from '@/auth/auth-context';
 import { api, ApiError } from '@/lib/api-client';
 import { syncTracking } from '@/lib/location';
 
-type State = { jobs: string[]; revision: number; failure?: { id: string; message: string } };
+type State = {
+  jobs: string[];
+  revision: number;
+  failure?: { id: string; message: string; to?: JobProgress['to'] };
+};
 const empty: State = { jobs: [], revision: 0 };
 const states = new Map<string, State>();
 const listeners = new Set<() => void>();
@@ -33,6 +37,9 @@ export function useProgress(owner?: string) {
     () => empty,
   );
 }
+
+/** Lỗi đồng bộ gần nhất của tài khoản, đọc được ngoài component (dùng trong test). */
+export const progressFailure = (owner: string) => states.get(owner)?.failure;
 
 // Serialize storage mutations, including the acknowledgement after a lost response.
 let tail = Promise.resolve();
@@ -70,6 +77,14 @@ export async function enqueueProgress(owner: string, bookingId: string, body: Jo
   void flushProgress(owner);
 }
 
+// TEC-2: "đã đến" do server tự xác nhận từ GPS (trong 100 m); báo tay chỉ được nhận khi GPS yếu. Câu
+// gốc "không có quyền" khiến thợ tưởng bị khóa, nên ở đây nói rõ thợ cần làm gì tiếp.
+function rejectionMessage(to: JobProgress['to'], error: ApiError) {
+  if (to === 'ARRIVED' && error.code === 'BOOKING_TRANSITION_FORBIDDEN')
+    return 'Chưa xác nhận được bạn đang ở địa chỉ của khách. Hãy bật vị trí và giữ app mở, hệ thống sẽ tự báo đã đến khi bạn ở trong phạm vi 100 m.';
+  return 'Không thể đồng bộ công việc. ' + error.message;
+}
+
 const running = new Set<string>();
 export async function flushProgress(owner: string) {
   if (running.has(owner)) return;
@@ -105,7 +120,7 @@ export async function flushProgress(owner: string) {
           error.code === 'IDEMPOTENCY_IN_PROGRESS'
         )
           continue;
-        rejected = error.message;
+        rejected = rejectionMessage(item.body.to, error);
       } finally {
         clearTimeout(timer);
       }
@@ -121,7 +136,7 @@ export async function flushProgress(owner: string) {
             failure:
               rejected === undefined
                 ? state.failure
-                : { id: item.bookingId, message: 'Không thể đồng bộ công việc. ' + rejected },
+                : { id: item.bookingId, message: rejected, to: item.body.to },
           },
         );
       });

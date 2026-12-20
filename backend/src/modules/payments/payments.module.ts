@@ -25,6 +25,7 @@ import { PaymentRepository } from './repository/payment.repository';
 import { DebtCollectionService } from './service/debt-collection.service';
 import { RefundRepository } from './repository/refund.repository';
 import { CashPaymentService } from './service/cash-payment.service';
+import { TechnicianCollectionService } from './service/technician-collection.service';
 import { EarningService } from './service/earning.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
@@ -55,6 +56,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     RefundRepository,
     PaymentIpnService,
     CashPaymentService,
+    TechnicianCollectionService,
     MockVnpayProvider,
     {
       provide: PAYMENT_PROVIDER,

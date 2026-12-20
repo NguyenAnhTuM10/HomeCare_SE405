@@ -60,6 +60,18 @@ describe('notificationTarget', () => {
     expect(notificationTarget('TECHNICIAN', due)).toBeNull();
   });
 
+  it('opens the payment screen of the booking for cash collected, customers only (HC-105)', () => {
+    const cash = { type: 'payment.cash_collected', data: { bookingId: BOOKING, amount: 215000 } };
+    expect(notificationTarget('CUSTOMER', cash)).toEqual({
+      pathname: '/customer/payment',
+      params: { bookingId: BOOKING },
+    });
+    expect(notificationTarget('TECHNICIAN', cash)).toBeNull();
+    expect(
+      notificationTarget('CUSTOMER', { type: 'payment.cash_collected', data: { amount: 1 } }),
+    ).toBeNull();
+  });
+
   it('opens nothing without a usable booking id, for welcome or unknown types', () => {
     expect(notificationTarget('CUSTOMER', { type: 'booking.status_changed', data: {} })).toBeNull();
     expect(

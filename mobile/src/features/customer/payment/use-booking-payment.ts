@@ -6,7 +6,7 @@ import { useCallback, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { ApiError } from '@/lib/api-client';
 import { confirmCashPayment, getPayment, startCheckout } from './payment-api';
-import { paymentState, shouldDiscardPaymentKey } from './payment-state';
+import { paymentState, shouldDiscardPaymentKey, shouldPollPayment } from './payment-state';
 
 const ERROR_MESSAGE = 'Không thể cập nhật thanh toán. Vui lòng thử lại.';
 const REFRESH_INTERVAL_MS = 5000;
@@ -42,8 +42,12 @@ export function useBookingPayment(bookingId: string) {
     return inFlight.current;
   }, [bookingId]);
 
-  const state = details && paymentState(details.booking, details.payment);
-  const pending = state === 'cash-pending' || state === 'gateway-pending';
+  const state =
+    details && paymentState(details.booking, details.payment, undefined, details.disputeOpen);
+  // HC-105: tự tải lại với mọi trạng thái chưa kết thúc (không chỉ khi đã có khoản PENDING), vì
+  // khách có thể đang mở màn lúc thợ báo thu tiền mặt. `refresh` dùng chung inFlight nên không
+  // chồng request; lần tải lại chỉ thay `details`, không đụng lựa chọn phương thức của view.
+  const pending = Boolean(state && shouldPollPayment(state));
   useFocusEffect(
     useCallback(() => {
       void refresh();

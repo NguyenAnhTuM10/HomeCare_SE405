@@ -1,5 +1,14 @@
 ﻿import type { BookingDetail, BookingPayment } from '@homecare/shared';
-import { isBookingId, paymentState, shouldDiscardPaymentKey } from './payment-state';
+import {
+  canChoosePaymentMethod,
+  cashDisputeOpen,
+  effectivePaymentMethod,
+  isBookingId,
+  paymentState,
+  shouldDiscardPaymentKey,
+  shouldPollPayment,
+  type PaymentViewState,
+} from './payment-state';
 
 const booking: Pick<BookingDetail, 'id' | 'status' | 'paymentStatus'> = {
   id: '019a6123-4567-7abc-8def-0123456789ab',
@@ -60,5 +69,70 @@ describe('payment retry keys', () => {
     [0, 'INTERNAL', false],
   ] as const)('discards the key for %s %s: %s', (status, code, discard) => {
     expect(shouldDiscardPaymentKey(status, code)).toBe(discard);
+  });
+});
+
+// HC-105 AC5: màn đang mở tự tải lại cho đến khi trạng thái kết thúc.
+describe('auto refresh', () => {
+  it.each([
+    ['ready', true],
+    ['cash-pending', true],
+    ['gateway-pending', true],
+    ['gateway-expired', true],
+    ['gateway-failed', true],
+    ['gateway-cancelled', true],
+    ['cash-disputed', true],
+    ['cash-dispute-closed', true],
+    ['paid', false],
+    ['refunded', false],
+    ['unavailable', false],
+  ] as const)('polls %s: %s', (state, poll) => {
+    expect(shouldPollPayment(state)).toBe(poll);
+  });
+});
+
+// HC-105 AC6: đã phủ nhận thì không còn phương thức thanh toán nào để chọn.
+describe('method choice', () => {
+  it('offers no method while a cash dispute is open', () => {
+    expect(canChoosePaymentMethod('cash-disputed')).toBe(false);
+    expect(canChoosePaymentMethod('cash-pending')).toBe(false);
+    expect(canChoosePaymentMethod('ready')).toBe(true);
+    expect(canChoosePaymentMethod('gateway-failed')).toBe(true);
+  });
+
+  it('keeps the customer choice across refreshes, forcing only gateway-pending and zero totals', () => {
+    const states: PaymentViewState[] = ['ready', 'gateway-expired', 'gateway-failed'];
+    for (const state of states) expect(effectivePaymentMethod(state, false, 'CASH')).toBe('CASH');
+    expect(effectivePaymentMethod('gateway-pending', false, 'CASH')).toBe('GATEWAY');
+    expect(effectivePaymentMethod('ready', true, 'GATEWAY')).toBe('CASH');
+  });
+});
+
+// HC-63: khoản tiền mặt FAILED không tự hết; khiếu nại đóng thì khách phải còn lối trả.
+describe('cash dispute lifecycle', () => {
+  const denied = {
+    bookingId: booking.id,
+    status: 'FAILED',
+    method: 'CASH',
+  } as unknown as BookingPayment;
+  const workDone = { ...booking, status: 'WORK_DONE', paymentStatus: 'UNPAID' } as const;
+
+  it('treats the dispute as open until it is seen closed', () => {
+    expect(cashDisputeOpen([], booking.id)).toBe(true);
+    expect(cashDisputeOpen([{ bookingId: 'other', status: 'RESOLVED' }], booking.id)).toBe(true);
+    expect(cashDisputeOpen([{ bookingId: booking.id, status: 'REVIEWING' }], booking.id)).toBe(
+      true,
+    );
+    expect(cashDisputeOpen([{ bookingId: booking.id, status: 'REJECTED' }], booking.id)).toBe(
+      false,
+    );
+  });
+
+  it('reopens only the gateway after the dispute is closed', () => {
+    expect(paymentState(workDone, denied, undefined, true)).toBe('cash-disputed');
+    const closed = paymentState(workDone, denied, undefined, false);
+    expect(closed).toBe('cash-dispute-closed');
+    expect(canChoosePaymentMethod(closed)).toBe(true);
+    expect(effectivePaymentMethod(closed, false, 'CASH')).toBe('GATEWAY');
   });
 });

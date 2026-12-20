@@ -35,6 +35,7 @@ import { PayoutService } from '../service/payout.service';
 import { RefundService } from '../service/refund.service';
 import { DebtCollectionService } from '../service/debt-collection.service';
 import { TopUpService } from '../service/top-up.service';
+import { TechnicianCollectionService } from '../service/technician-collection.service';
 
 @ApiTags('payments')
 @Controller('payments')
@@ -48,6 +49,7 @@ export class PaymentsController {
     private readonly payouts: PayoutService,
     private readonly debts: DebtCollectionService,
     private readonly topUps: TopUpService,
+    private readonly collection: TechnicianCollectionService,
   ) {}
 
   @Get('debts/reportable')
@@ -142,6 +144,17 @@ export class PaymentsController {
     @Body() dto: MarkPayoutTransferredDto,
   ) {
     return this.payouts.markTransferred(technicianId, dto, actor.id);
+  }
+
+  // HC-105: lấy KTV từ token để app chỉ cập nhật nút thu tiền trên lịch được giao.
+  @Get('bookings/:bookingId/collection')
+  @Roles('TECHNICIAN')
+  @ApiBearerAuth()
+  getCollection(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+  ) {
+    return this.collection.get(bookingId, user.id);
   }
 
   // PAY-6: KTV chỉ báo đã thu. Service kiểm đúng phân công trước khi tạo khoản chờ xác nhận.

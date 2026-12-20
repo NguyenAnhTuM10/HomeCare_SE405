@@ -176,6 +176,17 @@ export class BookingQueryService {
     return booking;
   }
 
+  // HC-105: trả cùng 404 cho lịch không tồn tại và lịch của KTV khác để tránh lộ IDOR.
+  async getTechnicianCollectionContext(bookingId: string, technicianId: string, tx: DbClient) {
+    const booking = await this.bookings.findTechnicianCollectionContext(
+      bookingId,
+      technicianId,
+      tx,
+    );
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
+    return booking;
+  }
+
   // HC-36: đọc chi tiết payment chỉ cần xác minh quyền, không cần lấy giá hoặc khóa booking.
   async isOwnedByCustomer(bookingId: string, customerId: string): Promise<boolean> {
     return (await this.bookings.findOwnedPaymentContext(bookingId, customerId)) !== null;

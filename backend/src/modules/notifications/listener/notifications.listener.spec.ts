@@ -1,3 +1,4 @@
+// Unit listener thông báo, gồm người nhận và khóa chống gửi lặp của HC-105.
 import type { BookingStatusChanged, DispatchOfferCreated } from '@homecare/shared';
 import type { NotificationsService } from '../service/notifications.service';
 import { NotificationsListener } from './notifications.listener';
@@ -19,6 +20,24 @@ describe('NotificationsListener', () => {
   };
 
   beforeEach(() => send.mockReset());
+
+  // PAY-6: Outbox phát lại giữ cùng khóa và chỉ chuyển số tiền cùng ID lịch cho khách.
+  it('sends cash collection to the customer with a stable deduplication key', async () => {
+    const customerId = '00000000-0000-7000-8000-000000000002';
+    const data = { bookingId: booking.bookingId, amount: 215_000 };
+    const event = {
+      ...data,
+      customerId,
+      paymentId: '00000000-0000-7000-8000-000000000003',
+      autoConfirmAt: '2026-12-21T08:00:00.000Z',
+    };
+    await listener.onCashCollected(event, meta);
+    await listener.onCashCollected(event, meta);
+    expect(send.mock.calls).toEqual([
+      [customerId, 'payment.cash_collected', data, { dedupeKey: `e1:${customerId}` }],
+      [customerId, 'payment.cash_collected', data, { dedupeKey: `e1:${customerId}` }],
+    ]);
+  });
 
   it('welcomes a new user once per event', async () => {
     await listener.onUserRegistered({ userId: 'u1', fullName: 'Bảo' }, meta);

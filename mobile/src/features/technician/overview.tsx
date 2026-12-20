@@ -95,7 +95,8 @@ export function Overview({
               </View>
               <Switch
                 accessibilityLabel="Nhận việc"
-                trackColor={{ true: '#0284c7' }}
+                // Khai cả màu lúc tắt: để trống thì nền nút gạt chìm vào thẻ trắng, chỉ còn thấy chấm tròn.
+                trackColor={{ false: '#cbd5e1', true: '#0284c7' }}
                 disabled={saving}
                 value={data.isOnline}
                 onValueChange={(value) => void toggle(value)}

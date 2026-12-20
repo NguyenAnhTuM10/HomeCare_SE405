@@ -1,10 +1,11 @@
 import { ReviewCard } from './review-card';
 import { RepairQuotes } from './repair-quotes';
-import type {
-  BookingDetail,
-  BookingListItem,
-  BookingListResponse,
-  BookingPayment,
+import {
+  ServerEvent,
+  type BookingDetail,
+  type BookingListItem,
+  type BookingListResponse,
+  type BookingPayment,
 } from '@homecare/shared';
 import { randomUUID } from 'expo-crypto';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -38,6 +39,7 @@ import {
 } from '@/features/customer/booking/booking-draft';
 import { ChatButton } from '@/features/chat/chat-button';
 import { ApiError } from '@/lib/api-client';
+import { useRealtime, useRealtimeReconnect } from '@/lib/realtime';
 import { isBookingId } from '@/features/customer/payment/payment-state';
 import {
   cancelMyBooking,
@@ -49,6 +51,7 @@ import {
 } from './schedule-api';
 import {
   allowedActions,
+  paymentButton,
   disputeWindow,
   mergeBookingPage,
   nextScheduleAttempt,
@@ -172,47 +175,80 @@ export default function ScheduleScreen() {
   // Giữ lần thử hành động gần nhất (kèm Idempotency-Key) để bấm lại sau lỗi vẫn gửi cùng key.
   const attempt = useRef<ScheduleAttempt | null>(null);
 
-  const reload = useCallback(async () => {
-    const version = ++requestVersion.current;
-    setLoading(true);
-    setLoadingMore(false);
-    setError(null);
-    try {
-      if (id) {
-        const booking = await getMyBooking(id);
-        if (version !== requestVersion.current) return;
-        setLoadedDetail(booking);
-        setPayment(null);
-        setPaymentError(null);
-        try {
-          const result = await getBookingPayment(id);
-          if (version === requestVersion.current) setPayment(result.payment);
-        } catch {
-          if (version === requestVersion.current)
-            setPaymentError('Chưa thể tải thông tin phương thức thanh toán.');
+  // `quiet`: tải ngầm khi có thông báo, giữ nguyên dữ liệu đang xem (không hiện vòng quay, không xóa
+  // màn nếu lỗi mạng) vì khách không chủ động bấm tải lại.
+  const reload = useCallback(
+    async (quiet = false) => {
+      const version = ++requestVersion.current;
+      if (!quiet) setLoading(true);
+      setLoadingMore(false);
+      if (!quiet) setError(null);
+      try {
+        if (id) {
+          const booking = await getMyBooking(id);
+          if (version !== requestVersion.current) return;
+          setLoadedDetail(booking);
+          if (!quiet) {
+            setPayment(null);
+            setPaymentError(null);
+          }
+          try {
+            const result = await getBookingPayment(id);
+            if (version === requestVersion.current) {
+              setPayment(result.payment);
+              setPaymentError(null);
+            }
+          } catch {
+            if (version === requestVersion.current && !quiet)
+              setPaymentError('Chưa thể tải thông tin phương thức thanh toán.');
+          }
+        } else {
+          const result = await listMyBookings(tab);
+          if (version !== requestVersion.current) return;
+          setPage(result);
         }
-      } else {
-        const result = await listMyBookings(tab);
-        if (version !== requestVersion.current) return;
-        setPage(result);
+      } catch (cause) {
+        if (version !== requestVersion.current || quiet) return;
+        if (id) setLoadedDetail(null);
+        else setPage(emptyPage);
+        setError(errorMessage(cause));
+      } finally {
+        if (version === requestVersion.current) setLoading(false);
       }
-    } catch (cause) {
-      if (version !== requestVersion.current) return;
-      if (id) setLoadedDetail(null);
-      else setPage(emptyPage);
-      setError(errorMessage(cause));
-    } finally {
-      if (version === requestVersion.current) setLoading(false);
-    }
-  }, [id, tab]);
+    },
+    [id, tab],
+  );
 
+  const focused = useRef(false);
   useFocusEffect(
     useCallback(() => {
+      focused.current = true;
       void reload();
       return () => {
+        focused.current = false;
         ++requestVersion.current;
       };
     }, [reload]),
+  );
+
+  // Mỗi lần lịch đổi trạng thái (thợ nhận, đang đến, làm xong…) server đều gửi thông báo cho khách,
+  // nên dùng luôn tín hiệu này để màn đang mở tự cập nhật. Chỉ tải khi màn đang hiện và khách không
+  // đang gửi lệnh (lệnh xong tự tải lại). Đang tải dở thì tải lại bình thường để vẫn báo lỗi nếu có.
+  const refreshOpenScreen = () => {
+    if (focused.current && !busy) void reload(!loading);
+  };
+  useRealtime(ServerEvent.NOTIFICATION_CREATED, refreshOpenScreen);
+  // Sự kiện gửi lúc mất kết nối (kể cả khi app ở nền) không được phát lại, nên nối lại thì đọc lại.
+  useRealtimeReconnect(refreshOpenScreen);
+  // Riêng lúc thợ bắt đầu làm (ARRIVED → IN_PROGRESS) server không gửi thông báo để tránh làm phiền,
+  // nên khi thợ đã đến, màn chi tiết tự hỏi lại mỗi 15 giây cho tới khi trạng thái đổi.
+  const waitingForStart = detail?.status === 'ARRIVED' && !busy;
+  useFocusEffect(
+    useCallback(() => {
+      if (!waitingForStart) return;
+      const timer = setInterval(() => void reload(true), 15_000);
+      return () => clearInterval(timer);
+    }, [reload, waitingForStart]),
   );
 
   async function loadMore() {
@@ -422,7 +458,9 @@ export default function ScheduleScreen() {
                 </View>
                 <DetailLine label="Giá dịch vụ" value={formatBookingAmount(detail.serviceAmount)} />
                 <DetailLine label="Phí nền tảng" value={formatBookingAmount(detail.platformFee)} />
-                <DetailLine label="Giảm giá" value={`−${formatBookingAmount(detail.discount)}`} />
+                {detail.discount > 0 && (
+                  <DetailLine label="Giảm giá" value={`−${formatBookingAmount(detail.discount)}`} />
+                )}
                 <DetailLine label="Tổng tiền" value={formatBookingAmount(detail.total)} />
                 {paymentError && (
                   <Text accessibilityRole="alert" className="text-amber-700">
@@ -515,7 +553,7 @@ export default function ScheduleScreen() {
                 )}
                 {actions.payment && (
                   <ActionButton
-                    label="Thanh toán"
+                    label={paymentButton(payment).label}
                     onPress={() =>
                       router.push({
                         pathname: '/customer/payment',
