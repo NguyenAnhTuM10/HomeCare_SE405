@@ -14,6 +14,7 @@ import type {
  * Layer repository của catalog (HC-17, PR #37, Repository pattern): chỗ DUY NHẤT trong module nói chuyện với Prisma
  * (quy tắc module-layout), nên đổi cách lưu dữ liệu chỉ sửa ở đây, service/controller không biết ORM.
  * CatalogService gọi để đọc dữ liệu báo giá (HC-29), tóm tắt dịch vụ và giữ lượt voucher (HC-33).
+ * HC-121: chọn phiên bản checklist mới nhất khi đặt lịch và đọc lại đúng phiên bản đã lưu.
  * Repository trả dữ liệu thô hoặc số dòng cập nhật để service xử lý nghiệp vụ.
  */
 
@@ -61,6 +62,29 @@ export class CatalogRepository {
     return (tx ?? this.prisma).service.findMany({
       where: { id: { in: ids } },
       select: serviceSummarySelect,
+    });
+  }
+
+  // Số phiên bản quyết định mẫu mới nhất của dịch vụ; booking chỉ cần ID để lưu.
+  findLatestChecklistTemplate(serviceId: string, tx: DbClient) {
+    return tx.checklistTemplate.findFirst({
+      where: { serviceId },
+      orderBy: { version: 'desc' },
+      select: { id: true },
+    });
+  }
+
+  // Khóa ngoại booking giữ mẫu còn tồn tại; dùng mã mục để ổn định thứ tự nếu trùng sortOrder.
+  getChecklistTemplate(id: string) {
+    return this.prisma.checklistTemplate.findUniqueOrThrow({
+      where: { id },
+      select: {
+        version: true,
+        items: {
+          select: { code: true, label: true, required: true, sortOrder: true },
+          orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+        },
+      },
     });
   }
 

@@ -1,12 +1,12 @@
 import { EventEmitter } from 'node:events';
 /**
- * Layer repository (HC-18, HC-33): REPOSITORY pattern, nơi duy nhất của module booking chạm Prisma.
+ * Layer repository (HC-18, HC-33, HC-121): REPOSITORY pattern, nơi duy nhất của module booking chạm Prisma.
  * BookingCommandService (tạo), BookingQueryService (danh sách, chi tiết, lịch bận HC-31, thanh toán HC-36/HC-105) và
  * BookingTransitionService gọi vào đây. Có tx thì chạy trong transaction của caller để ghi đồng bộ với
  * lịch sử, audit và outbox; không có tx thì dùng client thường.
  */
 import { Injectable } from '@nestjs/common';
-import type { BookingStatus } from '@homecare/shared';
+import type { BookingStatus, UserRole } from '@homecare/shared';
 import { Prisma, type Booking } from '../../../generated/prisma/client';
 import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES, type ActorKind } from '../domain/booking.state';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
@@ -101,6 +101,18 @@ export class BookingRepository {
       where: { id, customerId },
       include: detailRelations,
     });
+  }
+
+  // Lọc quyền trong WHERE để chỉ đọc ID mẫu của lịch do khách sở hữu hoặc đã giao cho KTV.
+  // Mặc định chặn: chỉ ADMIN được bỏ lọc chủ sở hữu; vai khác (kể cả vai thêm sau này) chỉ thấy lịch của mình.
+  findChecklistForViewer(id: string, userId: string, role: UserRole) {
+    const where: Prisma.BookingWhereUniqueInput =
+      role === 'ADMIN'
+        ? { id }
+        : role === 'TECHNICIAN'
+          ? { id, technicianId: userId }
+          : { id, customerId: userId };
+    return this.prisma.booking.findUnique({ where, select: { checklistTemplateId: true } });
   }
 
   async findOwnedPage(

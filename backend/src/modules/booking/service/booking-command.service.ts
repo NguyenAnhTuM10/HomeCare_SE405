@@ -1,6 +1,7 @@
 /**
  * Layer service (HC-33): BookingController gọi để xác nhận đặt lịch.
  * Điều phối CatalogService, Policy khung giờ, port địa chỉ, Repository, audit và outbox trong một giao dịch.
+ * HC-121: chốt phiên bản checklist mới nhất của dịch vụ ngay trong giao dịch tạo lịch.
  */
 import { randomBytes } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
@@ -84,6 +85,9 @@ export class BookingCommandService {
         await this.catalog.reserveVoucher(quote.voucherCode, now, tx, customerId);
       }
 
+      // HC-121: chốt ID phiên bản mới nhất trong giao dịch tạo lịch để bản mới chỉ áp dụng cho lần đặt sau.
+      const checklistTemplateId = await this.catalog.getLatestChecklistTemplateId(service.id, tx);
+
       // Mục 4 và ADR-0009: tạo lịch chờ điều phối, chưa thanh toán. Chốt snapshot để sửa hồ sơ hoặc giá
       // catalog về sau không thay đổi địa chỉ và số tiền của lần đặt này.
       const booking = await this.bookings.create(
@@ -91,6 +95,7 @@ export class BookingCommandService {
           code: generateBookingCode(now),
           customerId,
           serviceId: service.id,
+          checklistTemplateId,
           ...schedule,
           addressSnapshot: address,
           lat: address.lat,

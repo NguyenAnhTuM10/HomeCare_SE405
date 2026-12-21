@@ -1,5 +1,5 @@
 /**
- * Hợp đồng booking dùng chung cho app, HTTP API và worker (HC-18, HC-33).
+ * Hợp đồng booking dùng chung cho app, HTTP API và worker (HC-18, HC-33, HC-121).
  * DTO dùng schema tạo và lọc lịch, app dùng kiểu trả về, worker dùng schema sự kiện outbox.
  */
 import { z } from 'zod';
@@ -26,6 +26,25 @@ export const customerTrackingSchema = z
   })
   .strict();
 export type CustomerTracking = z.infer<typeof customerTrackingSchema>;
+
+// HC-121: chỉ trả dữ liệu của phiên bản đã chốt, với mã mục để client tham chiếu.
+export const bookingChecklistResponseSchema = z
+  .object({
+    templateId: z.uuid().nullable(),
+    version: z.number().int().positive().nullable(),
+    items: z.array(
+      z
+        .object({
+          code: z.string().min(1),
+          label: z.string().min(1),
+          required: z.boolean(),
+          sortOrder: z.number().int(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type BookingChecklistResponse = z.infer<typeof bookingChecklistResponseSchema>;
 
 // [QUAN TRỌNG] Dùng lại các lựa chọn báo giá. Schema strict chặn giá, trạng thái, chủ sở hữu
 // và phương thức thanh toán gửi thêm (CLAUDE.md quy tắc 2, 4 và ADR-0009).
