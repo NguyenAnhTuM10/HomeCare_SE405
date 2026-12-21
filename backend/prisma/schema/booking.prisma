@@ -185,6 +185,7 @@ model BookingReview {
   bookingId    String   @id @map("booking_id") @db.Uuid
   technicianId String   @map("technician_id") @db.Uuid
   stars        Int
+  details      Json?
   comment      String?  @db.VarChar(500)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 

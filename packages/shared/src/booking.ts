@@ -83,9 +83,27 @@ export type BookingAddressSnapshot = z.infer<typeof bookingAddressFieldsSchema> 
   lng: number;
 };
 
+// Giữ cố định các mã nghiệm thu đã lưu, kể cả khi quy trình của thợ thay đổi.
+export const customerReviewChecklist = [
+  { id: 'scope', label: 'Thợ đã thực hiện đủ hạng mục' },
+  { id: 'result', label: 'Thợ đã kiểm tra kết quả' },
+  { id: 'cleanup', label: 'Thợ đã dọn sạch khu vực làm việc' },
+] as const;
+
+const reviewScore = z.number().int().min(1).max(5);
+export const reviewDetailsSchema = z
+  .object({
+    checklist: z.record(z.enum(customerReviewChecklist.map((item) => item.id)), z.boolean()),
+    punctuality: reviewScore,
+    quality: reviewScore,
+    attitude: reviewScore,
+  })
+  .strict();
+
 export const bookingReviewSchema = z
   .object({
-    stars: z.number().int().min(1).max(5),
+    stars: reviewScore,
+    details: reviewDetailsSchema.optional(),
     comment: z
       .string()
       .trim()
