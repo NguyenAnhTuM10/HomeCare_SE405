@@ -13,6 +13,7 @@ import { configureApp } from '../src/bootstrap';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { PasswordService } from '../src/modules/identity/password.service';
 
+import { simulateRoute } from '../scripts/simulate-route';
 const API = '/api/v1';
 const PASSWORD = 'Secret123';
 const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -668,6 +669,33 @@ describe('Technician jobs (e2e)', () => {
       }),
     ).toBe(1);
   });
+  it('rejects demo routes from customers and unrelated technicians, then tracks the owner to arrival', async () => {
+    const owner = await createTechnician();
+    const other = await createTechnician();
+    const job = await createBooking({ technicianId: owner.id, status: 'EN_ROUTE' });
+    const address = http.address();
+    if (!address || typeof address === 'string') throw new Error('Missing test port');
+    const run = (token: string) =>
+      simulateRoute(
+        {
+          bookingId: job.id,
+          points: [
+            { lat: 10.7711, lng: 106.7 },
+            { lat: 10.77, lng: 106.7 },
+          ],
+        },
+        token,
+        address.port,
+      );
+    await expect(run(customerToken)).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    await expect(run(other.token)).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(await prisma.locationPing.count({ where: { bookingId: job.id } })).toBe(0);
+    await expect(run(owner.token)).resolves.toBe('ARRIVED');
+    expect(
+      await prisma.bookingStatusHistory.count({ where: { bookingId: job.id, to: 'ARRIVED' } }),
+    ).toBe(1);
+  });
+
   it('records a GPS fix at the booking coordinates without changing the booking status', async () => {
     const technician = await createTechnician();
     const otherTechnician = await createTechnician();

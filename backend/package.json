@@ -4,6 +4,7 @@
   "private": true,
   "description": "HomeCare API - NestJS modular monolith (HTTP + realtime + worker roles)",
   "scripts": {
+    "demo:route": "tsx scripts/demo-route.ts",
     "dev": "nest start --watch",
     "build": "nest build",
     "start": "node dist/main.js",
