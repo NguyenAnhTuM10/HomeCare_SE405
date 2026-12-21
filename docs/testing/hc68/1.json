@@ -2,9 +2,7 @@
   "from": 1797862076572,
   "to": 1797862168865,
   "dashboard": "http://127.0.0.1:3001/d/hc68/hc68-get-auth-me?from=1797862076572&to=1797862168865&timezone=utc&kiosk",
-  "ids": [
-    "8dc4b058cba0"
-  ],
+  "ids": ["8dc4b058cba0"],
   "metrics": {
     "me_errors": {
       "type": "rate",

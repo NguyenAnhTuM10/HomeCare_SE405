@@ -2,11 +2,7 @@
   "from": 1797862193060,
   "to": 1797862285095,
   "dashboard": "http://127.0.0.1:3001/d/hc68/hc68-get-auth-me?from=1797862193060&to=1797862285095&timezone=utc&kiosk",
-  "ids": [
-    "8dc4b058cba0",
-    "061753fc679c",
-    "907bf913f527"
-  ],
+  "ids": ["8dc4b058cba0", "061753fc679c", "907bf913f527"],
   "metrics": {
     "served{replica:8dc4b058cba0}": {
       "type": "counter",
