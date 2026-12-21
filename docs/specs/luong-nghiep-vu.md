@@ -124,6 +124,7 @@ Lúc đặt khách chưa trả gì nên phí hủy muộn được ghi thành **
 
 - **Trong 24 giờ** sau `COMPLETED`: khiếu nại có thể dẫn đến hoàn tiền; thu nhập của KTV cho job đó đứng ở trạng thái chờ đến khi xử lý xong.
 - **Bảo hành sửa chữa 7 ngày:** chỉ "làm lại" miễn phí, không hoàn tiền (trừ khi admin quyết định khác).
+- Ca làm lại bảo hành miễn phí tự chuyển sang `COMPLETED` khi KTV báo xong, không tạo thanh toán hoặc thu nhập cho KTV; khách vẫn có thể đánh giá.
 - Bắt buộc mô tả và ít nhất một ảnh. Tổng tiền hoàn ≤ số đã trả (ACC-2, ACC-3).
 - Cách xử lý: hoàn tiền (một phần hoặc toàn bộ), làm lại, voucher, trừ điểm KTV. Nếu KTV đã được chi trả thì thu hồi qua sổ cái (PAY-5).
 - Chỉ job hoàn thành **trong app** mới được bảo hành và khiếu nại. Đây là lý do chính để khách không giao dịch riêng.

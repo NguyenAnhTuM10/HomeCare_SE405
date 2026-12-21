@@ -128,6 +128,8 @@ describe('Technician jobs (e2e)', () => {
         | 'CANCELLED';
       scheduledStart?: Date;
       completedAt?: Date;
+      parentBookingId?: string;
+      total?: number;
     } = {},
   ) => {
     const scheduledStart = options.scheduledStart ?? new Date(Date.now() + 60 * 60 * 1000);
@@ -152,8 +154,9 @@ describe('Technician jobs (e2e)', () => {
         scheduledEnd: new Date(scheduledStart.getTime() + 60 * 60 * 1000),
         status: options.status ?? 'ASSIGNED',
         paymentMethod: 'CASH',
-        subtotal: 100_000,
-        total: 100_000,
+        parentBookingId: options.parentBookingId,
+        subtotal: options.total ?? 100_000,
+        total: options.total ?? 100_000,
       },
     });
     if (options.completedAt) {
@@ -325,7 +328,8 @@ describe('Technician jobs (e2e)', () => {
     const other = await jobs(otherTech.token).expect(200);
     expect(other.body.map((job: { id: string }) => job.id)).not.toContain(own.id);
     const response = await jobs(assignedTech.token).expect(200);
-    expect(response.body.map((job: { id: string }) => job.id)).toContain(own.id);
+    // HC-118: danh sách trả cờ bảo hành là false cho việc thường.
+    expect(response.body).toEqual([expect.objectContaining({ id: own.id, warrantyRedo: false })]);
     expect(response.body).toHaveLength(1);
     expect(JSON.stringify(response.body)).not.toContain('0900000000');
     expect(JSON.stringify(response.body)).not.toContain('customer@example.com');
@@ -354,7 +358,8 @@ describe('Technician jobs (e2e)', () => {
     await detail(owner.token)
       .expect(200)
       .expect(({ body }) => {
-        expect(body).toMatchObject({ id: booking.id, status: 'ASSIGNED' });
+        // HC-118: chi tiết việc thường vẫn có cờ bảo hành bắt buộc.
+        expect(body).toMatchObject({ id: booking.id, status: 'ASSIGNED', warrantyRedo: false });
       });
   });
 
@@ -788,6 +793,45 @@ describe('Technician jobs (e2e)', () => {
       expect.arrayContaining([expect.objectContaining({ id: history.id })]),
     );
     await transition(technician.token, booking.id, noShow).expect(200);
+  });
+
+  it('cancels a free warranty redo for customer no-show without assessing a fee', async () => {
+    const technician = await createTechnician();
+    const parent = await createBooking({ technicianId: technician.id, status: 'COMPLETED' });
+    const redo = await createBooking({
+      technicianId: technician.id,
+      status: 'ARRIVED',
+      parentBookingId: parent.id,
+      total: 0,
+    });
+    await prisma.bookingStatusHistory.create({
+      data: {
+        bookingId: redo.id,
+        from: 'EN_ROUTE',
+        to: 'ARRIVED',
+        actorRole: 'SYSTEM',
+        createdAt: new Date(Date.now() - 16 * 60_000),
+      },
+    });
+    await request(http)
+      .post(`${API}/chats/${redo.id}/messages`)
+      .set('Authorization', `Bearer ${technician.token}`)
+      .send({ body: 'Tôi đã đến và đang chờ.' })
+      .expect(201);
+
+    await transition(technician.token, redo.id, {
+      to: 'CANCELLED',
+      cancelReasonCode: 'CUSTOMER_NO_SHOW',
+    })
+      .expect(200)
+      .expect(({ body }) => expect(body.status).toBe('CANCELLED'));
+
+    expect(await prisma.customerDebt.count({ where: { bookingId: redo.id } })).toBe(0);
+    const action = 'booking.cancellation_fee_assessed';
+    expect(await prisma.outboxEvent.count({ where: { aggregateId: redo.id, type: action } })).toBe(
+      0,
+    );
+    expect(await prisma.auditLog.count({ where: { entityId: redo.id, action } })).toBe(0);
   });
 
   it('limits successful manual arrivals per technician across concurrent bookings', async () => {

@@ -1,3 +1,8 @@
+/**
+ * Layer hợp đồng chung: Zod xác thực dữ liệu thao tác KTV giữa API và client.
+ * HC-118: phản hồi báo cáo hỗ trợ ca bảo hành hoàn tất ngay.
+ * HC-118: dữ liệu công việc của KTV đánh dấu ca bảo hành làm lại.
+ */
 import { z } from 'zod';
 
 export const technicianOnlineSchema = z.object({ isOnline: z.boolean() }).strict();
@@ -57,6 +62,7 @@ export const technicianJobSchema = z
     scheduledStart: z.iso.datetime(),
     scheduledEnd: z.iso.datetime(),
     serviceName: z.string(),
+    warrantyRedo: z.boolean(),
     distanceM: z.number().nonnegative().nullable(),
     offerExpiresAt: z.iso.datetime().nullable(),
     customer: z
@@ -224,7 +230,8 @@ export type TechnicianJobActionResponse = z.infer<typeof technicianJobActionResp
 export const technicianJobReportResponseSchema = z
   .object({
     bookingId: z.uuid(),
-    status: z.literal('WORK_DONE'),
+    // HC-118, mục 5.8: ca bảo hành hoàn tất ngay trong giao dịch gửi báo cáo.
+    status: z.enum(['WORK_DONE', 'COMPLETED']),
     version: z.number().int(),
     beforePhotoKey: z.string(),
     afterPhotoKey: z.string(),

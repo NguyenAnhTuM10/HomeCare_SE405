@@ -14,19 +14,31 @@ import { photoForm } from '../reports/report';
 import { missingQuoteParts, validPrice } from './price';
 
 const money = (n: number) => n.toLocaleString('vi-VN') + ' đ';
-export function OnsitePanel({
-  bookingId,
-  arrived,
-  state,
-  update,
-  disabled,
-}: {
+type OnsitePanelProps = {
   bookingId: string;
   arrived: boolean;
   state: Onsite | null;
   update: (value: Onsite | null) => void;
   disabled: boolean;
-}) {
+};
+
+export function OnsitePanel(props: OnsitePanelProps) {
+  return <OnsiteVisit {...props} allowQuotes />;
+}
+
+// HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: ca miễn phí vẫn cần nhắn và báo khách vắng.
+export function ArrivalContactPanel(props: Omit<OnsitePanelProps, 'arrived'>) {
+  return <OnsiteVisit {...props} arrived allowQuotes={false} />;
+}
+
+function OnsiteVisit({
+  bookingId,
+  arrived,
+  state,
+  update,
+  disabled,
+  allowQuotes,
+}: OnsitePanelProps & { allowQuotes: boolean }) {
   const [revision, refresh] = useState(0);
   const [cached, setCached] = useState<Onsite | null>(null);
   const [message, setMessage] = useState('');
@@ -59,7 +71,8 @@ export function OnsitePanel({
         setCached(result);
         update(result);
         setOffline(false);
-        const pending = result.quote?.approved === null ? result.quote.id : undefined;
+        const pending =
+          allowQuotes && result.quote?.approved === null ? result.quote.id : undefined;
         if (pending || arrived || result.repair)
           timer = setTimeout(() => void read(pending), pending ? 300 : 10000);
       } catch {
@@ -75,9 +88,9 @@ export function OnsitePanel({
       active = false;
       clearTimeout(timer);
     };
-  }, [bookingId, arrived, revision, update]);
+  }, [bookingId, arrived, revision, update, allowQuotes]);
   const current = state ?? (offline ? cached : null);
-  const quote = current?.quote;
+  const quote = allowQuotes ? current?.quote : null;
   return (
     <View className="gap-3">
       {offline && (
@@ -115,7 +128,7 @@ export function OnsitePanel({
           · {money(quote.amount)}
         </Text>
       )}
-      {current?.repair && (!quote || (!arrived && quote.approved !== null)) && (
+      {allowQuotes && current?.repair && (!quote || (!arrived && quote.approved !== null)) && (
         <Proposal
           id={bookingId}
           secondary={!arrived}

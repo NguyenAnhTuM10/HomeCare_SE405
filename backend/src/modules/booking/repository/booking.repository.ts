@@ -4,9 +4,11 @@ import { EventEmitter } from 'node:events';
  * BookingCommandService (tạo), BookingQueryService (danh sách, chi tiết, lịch bận HC-31, thanh toán HC-36/HC-105) và
  * BookingTransitionService gọi vào đây. Có tx thì chạy trong transaction của caller để ghi đồng bộ với
  * lịch sử, audit và outbox; không có tx thì dùng client thường.
+ * HC-118: BookingWarrantyService dùng khóa duy nhất của khiếu nại để ghi ca làm lại.
+ * HC-118: truy vấn công việc của KTV đọc mã ca gốc trong module Booking.
  */
 import { Injectable } from '@nestjs/common';
-import type { BookingStatus } from '@homecare/shared';
+import type { BookingStatus, TechnicianJobsQuery } from '@homecare/shared';
 import { Prisma, type Booking } from '../../../generated/prisma/client';
 import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES, type ActorKind } from '../domain/booking.state';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
@@ -38,6 +40,19 @@ export type BookingListRow = Pick<
   | 'total'
   | 'createdAt'
 >;
+
+// HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: cả offer và việc đã gán cần biết ca gốc.
+const technicianJobFields = {
+  id: true,
+  code: true,
+  status: true,
+  scheduledStart: true,
+  scheduledEnd: true,
+  service: { select: { title: true } },
+  addressSnapshot: true,
+  parentBookingId: true,
+  total: true,
+} satisfies Prisma.BookingSelect;
 
 type BookingPageCriteria = {
   statuses: readonly BookingStatus[];
@@ -90,9 +105,134 @@ export class BookingRepository {
     );
   }
 
+  // Đọc nhãn trạng thái từ DB để KTV lọc theo các giá trị đã được triển khai qua migration.
+  technicianJobStatusLabels() {
+    return this.prisma.$queryRaw<{ status: string }[]>`
+      SELECT e.enumlabel AS status
+      FROM pg_type t
+      JOIN pg_enum e ON e.enumtypid = t.oid
+      WHERE t.typname = 'BookingStatus'
+    `;
+  }
+
+  // HC-118: giữ cùng phạm vi hiển thị cho danh sách, chi tiết và vị trí phân trang.
+  async findTechnicianJobs(
+    technicianId: string,
+    query: TechnicianJobsQuery,
+    bookingStatuses: BookingStatus[],
+    includeOffers: boolean,
+    bookingId?: string,
+  ) {
+    const cursorDate = query.cursor
+      ? await this.findTechnicianJobCursor(
+          technicianId,
+          query.cursor,
+          query.status,
+          bookingStatuses,
+        )
+      : null;
+    if (query.cursor && !cursorDate) return null;
+    const afterCursor = cursorDate
+      ? {
+          OR: [
+            { scheduledStart: { gt: cursorDate.scheduledStart } },
+            { scheduledStart: cursorDate.scheduledStart, id: { gt: query.cursor! } },
+          ],
+        }
+      : {};
+    const take = query.limit + 1;
+    const now = new Date();
+
+    const [offers, bookings] = await Promise.all([
+      includeOffers
+        ? this.prisma.dispatchOffer.findMany({
+            where: {
+              technicianId,
+              bookingId,
+              status: 'PENDING',
+              expiresAt: { gt: now },
+              booking: {
+                status: 'PENDING_DISPATCH',
+                ...(cursorDate ? afterCursor : {}),
+              },
+            },
+            include: {
+              booking: { select: technicianJobFields },
+            },
+            orderBy: [{ booking: { scheduledStart: 'asc' } }, { bookingId: 'asc' }],
+            take,
+          })
+        : Promise.resolve([]),
+      bookingStatuses.length
+        ? this.prisma.booking.findMany({
+            where: { id: bookingId, technicianId, status: { in: bookingStatuses }, ...afterCursor },
+            select: {
+              ...technicianJobFields,
+              customer: { select: { fullName: true } },
+              // Mốc hoàn tất quyết định còn được xem tên và địa chỉ khách hay không (24 giờ).
+              ...(query.status === 'COMPLETED' || bookingId
+                ? {
+                    statusHistory: {
+                      where: { to: 'COMPLETED' },
+                      orderBy: { createdAt: 'desc' },
+                      take: 1,
+                      select: { createdAt: true },
+                    },
+                  }
+                : {}),
+            },
+            orderBy: [{ scheduledStart: 'asc' }, { id: 'asc' }],
+            take,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    return { offers, bookings };
+  }
+
+  private findTechnicianJobCursor(
+    technicianId: string,
+    cursor: string,
+    status: TechnicianJobsQuery['status'],
+    bookingStatuses: BookingStatus[],
+  ): Promise<{ scheduledStart: Date } | null> {
+    const pendingOffer = {
+      offers: {
+        some: {
+          technicianId,
+          status: 'PENDING' as const,
+          expiresAt: { gt: new Date() },
+          booking: { status: 'PENDING_DISPATCH' as const },
+        },
+      },
+    };
+    const visibleToFilter =
+      status === 'OFFERED'
+        ? pendingOffer
+        : status
+          ? { technicianId, status: { in: bookingStatuses } }
+          : { OR: [{ technicianId, status: { in: bookingStatuses } }, pendingOffer] };
+    return this.prisma.booking.findFirst({
+      where: { id: cursor, ...visibleToFilter },
+      select: { scheduledStart: true },
+    });
+  }
+
   // Lưu giá add-on ngay khi đặt (mục 3, 5.1) để chi tiết vẫn đúng khi catalog đổi giá.
   create(data: Prisma.BookingUncheckedCreateInput, tx?: DbClient): Promise<BookingDetailRow> {
     return (tx ?? this.prisma).booking.create({ data, include: detailRelations });
+  }
+
+  // Tìm ca theo khiếu nại để trả lại cùng một ca khi xử lý lại quyết định REDO.
+  findRedoByDispute(sourceDisputeId: string, tx: DbClient) {
+    return tx.booking.findUnique({ where: { sourceDisputeId } });
+  }
+
+  // HC-118: ON CONFLICT DO NOTHING giữ transaction còn dùng được khi hai caller tranh khóa UNIQUE.
+  // Caller đọc lại ca đã thắng để chỉ lần tạo thành công mới ghi lịch sử, audit và outbox.
+  async insertRedo(data: Prisma.BookingCreateManyInput, tx: DbClient) {
+    const [inserted] = await tx.booking.createManyAndReturn({ data, skipDuplicates: true });
+    return inserted;
   }
 
   // Lọc id và chủ sở hữu ngay trong WHERE để hai trường hợp thiếu và không sở hữu đều trả 404 (chống IDOR).

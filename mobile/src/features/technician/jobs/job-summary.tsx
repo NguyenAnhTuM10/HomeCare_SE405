@@ -31,6 +31,7 @@ export function JobSummary({ job, detail = false }: { job: TechnicianJob; detail
     .filter(Boolean)
     .join(', ');
 
+  // HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: nhận diện ca làm lại ngay trên thẻ việc.
   return (
     <View className="gap-2">
       <Text className="text-xs font-bold uppercase tracking-wide text-slate-500">{job.code}</Text>
@@ -41,11 +42,16 @@ export function JobSummary({ job, detail = false }: { job: TechnicianJob; detail
       >
         {job.serviceName}
       </Text>
-      <Text
-        className={`self-start overflow-hidden rounded-full px-3 py-1 text-sm font-semibold ${tone}`}
-      >
-        {status}
-      </Text>
+      <View className="flex-row flex-wrap items-center gap-2">
+        <Text className={`overflow-hidden rounded-full px-3 py-1 text-sm font-semibold ${tone}`}>
+          {status}
+        </Text>
+        {job.warrantyRedo && (
+          <Text className="overflow-hidden rounded-full bg-sky-50 px-3 py-1 text-sm font-semibold text-sky-700">
+            Bảo hành
+          </Text>
+        )}
+      </View>
       {fullName && (
         <View className="flex-row items-center gap-2">
           <UserRound size={16} color="#64748b" />

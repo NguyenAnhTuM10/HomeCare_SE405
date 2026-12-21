@@ -6,6 +6,8 @@
  * DispatchHandler và PaymentsWorkerModule để chạy listener khi một event đã commit được phát.
  * Luồng tiền theo ADR-0009: khách trả khi việc xong; thu nhập KTV vào sổ ở trạng thái PENDING
  * (giữ) rồi chuyển AVAILABLE khi khách xác nhận hài lòng (hoặc hết 24 giờ).
+ * HC-118: kiểm tra thêm luồng bảo hành miễn phí từ ca gốc đã hoàn tất.
+ * HC-118: kiểm tra cờ ca làm lại trong offer, danh sách và chi tiết của KTV.
  */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
@@ -13,6 +15,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
+  bookingDetailSchema,
   signVnpParams,
   type BookingDetail,
   type CreatePaymentResponse,
@@ -29,7 +32,7 @@ import { AppConfig } from '../src/common/config/app-config';
 import { CoreModule } from '../src/common/core.module';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { WorkerHost } from '../src/infra/queue';
-import { BookingModule } from '../src/modules/booking';
+import { BookingModule, BookingWarrantyService } from '../src/modules/booking';
 import { DispatchHandler } from '../src/modules/dispatch';
 import { TokenService } from '../src/modules/identity';
 import { PaymentsWorkerModule } from '../src/modules/payments';
@@ -64,6 +67,9 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
   let technician: { id: string; token: string };
   let serviceId: string;
   let addressId: string;
+  // HC-118: tách vùng điều phối của dữ liệu test để chạy lại trên DB giữ nguyên dữ liệu.
+  const district = `HC76-${randomUUID()}`;
+  const city = 'HC76';
 
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -93,6 +99,43 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
     });
     await worker.get(EventEmitter2).emitAsync(event.type, event.payload);
     return event;
+  };
+
+  const submitReport = async (
+    bookingId: string,
+    status: TechnicianJobReportResponse['status'],
+    token = technician.token,
+  ) => {
+    const png = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: 'white' },
+    })
+      .png()
+      .toBuffer();
+    const issue = (phase: 'before' | 'after') =>
+      request(http)
+        .post(`${API}/technician/jobs/${bookingId}/report/photos`)
+        .set(auth(token))
+        .send({ phase })
+        .expect(201);
+    const before = (await issue('before')).body as { objectKey: string; uploadUrl: string };
+    const after = (await issue('after')).body as { objectKey: string; uploadUrl: string };
+    for (const photo of [before, after]) {
+      await request(http)
+        .put(`${API}${photo.uploadUrl}`)
+        .set(auth(token))
+        .attach('photo', png, { filename: 'test.png', contentType: 'image/png' })
+        .expect(204);
+    }
+    const report = await request(http)
+      .post(`${API}/technician/jobs/${bookingId}/report`)
+      .set(auth(token))
+      .send({
+        beforePhotoKey: before.objectKey,
+        afterPhotoKey: after.objectKey,
+        note: 'Đã vệ sinh xong.',
+      })
+      .expect(201);
+    expect(report.body as TechnicianJobReportResponse).toMatchObject({ status });
   };
 
   const callbackFor = (paymentUrl: string) => {
@@ -138,7 +181,7 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
         create: {
           isOnline: true,
           skills: ['CLEANING'],
-          serviceAreas: ['Quận 1'],
+          serviceAreas: [district],
           rating: 4.8,
           experienceYears: 3,
         },
@@ -150,9 +193,8 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
         userId: customer.id,
         label: 'Nhà',
         line1: '12 Nguyễn Du',
-        ward: 'Phường 1',
-        district: 'Quận 1',
-        city: 'TP.HCM',
+        district,
+        city,
         lat: 10.7769,
         lng: 106.7009,
       },
@@ -280,36 +322,7 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
         }),
       );
 
-    const png = await sharp({
-      create: { width: 2, height: 2, channels: 3, background: 'white' },
-    })
-      .png()
-      .toBuffer();
-    const issue = (phase: 'before' | 'after') =>
-      request(http)
-        .post(`${API}/technician/jobs/${booking.id}/report/photos`)
-        .set(auth(technician.token))
-        .send({ phase })
-        .expect(201);
-    const before = (await issue('before')).body as { objectKey: string; uploadUrl: string };
-    const after = (await issue('after')).body as { objectKey: string; uploadUrl: string };
-    for (const photo of [before, after]) {
-      await request(http)
-        .put(`${API}${photo.uploadUrl}`)
-        .set(auth(technician.token))
-        .attach('photo', png, { filename: 'test.png', contentType: 'image/png' })
-        .expect(204);
-    }
-    const report = await request(http)
-      .post(`${API}/technician/jobs/${booking.id}/report`)
-      .set(auth(technician.token))
-      .send({
-        beforePhotoKey: before.objectKey,
-        afterPhotoKey: after.objectKey,
-        note: 'Đã vệ sinh xong.',
-      })
-      .expect(201);
-    expect(report.body as TechnicianJobReportResponse).toMatchObject({ status: 'WORK_DONE' });
+    await submitReport(booking.id, 'WORK_DONE');
 
     // 6) Khách thanh toán sau khi xong (ADR-0009): tạo payment → IPN hợp lệ → booking COMPLETED + PAID.
     const paymentRes = await request(http)
@@ -408,6 +421,207 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
         where: { bookingId: booking.id, technicianId: technician.id },
       }),
     ).toBe(1);
+  });
+
+  // HC-118, mục 5.8: kiểm tra ca miễn phí qua dispatch, báo cáo KTV và outbox đã commit.
+  it('creates one repair redo per dispute and allows a review after free completion', async () => {
+    const repair = await prisma.service.create({
+      data: {
+        code: `hc118-${unique()}`,
+        domain: 'REPAIR',
+        title: 'Sửa chữa bảo hành HC-118',
+        description: 'Ca làm lại miễn phí',
+        basePrice: SERVICE_PRICE,
+        durationMin: 60,
+      },
+    });
+    const redoTechnician = await seedActor('TECHNICIAN', {
+      technicianProfile: {
+        create: { isOnline: true, skills: ['REPAIR'], serviceAreas: [district] },
+      },
+    });
+    const parentStart = new Date(Date.now() - 2 * HOUR_MS);
+    const parent = await prisma.booking.create({
+      data: {
+        code: `hc118-parent-${unique()}`,
+        customerId: customer.id,
+        technicianId: redoTechnician.id,
+        serviceId: repair.id,
+        addressSnapshot: {
+          line1: '12 Nguyễn Du',
+          district,
+          city,
+        },
+        lat: 10.7769,
+        lng: 106.7009,
+        scheduledStart: parentStart,
+        scheduledEnd: new Date(parentStart.getTime() + HOUR_MS),
+        status: 'COMPLETED',
+        paymentStatus: 'PAID',
+        subtotal: SERVICE_PRICE,
+        total: TOTAL,
+      },
+    });
+    const disputeId = randomUUID();
+    const warranty = app.get(BookingWarrantyService);
+    const createRedo = () =>
+      prisma.$transaction((tx) =>
+        warranty.createRedo({ disputeId, parentBookingId: parent.id }, tx),
+      );
+    const earliestStart = () =>
+      Math.ceil((Date.now() + 2 * HOUR_MS) / (HOUR_MS / 2)) * (HOUR_MS / 2);
+
+    // Hai giao dịch đồng thời và một lần phát lại đều trả về cùng ca và một sự kiện tạo.
+    const startBefore = earliestStart();
+    const [redo, concurrent] = await Promise.all([createRedo(), createRedo()]);
+    expect([startBefore, earliestStart()]).toContain(redo.scheduledStart.getTime());
+    expect(concurrent.id).toBe(redo.id);
+    expect((await createRedo()).id).toBe(redo.id);
+    expect(await prisma.booking.count({ where: { sourceDisputeId: disputeId } })).toBe(1);
+    expect(redo).toMatchObject({
+      status: 'PENDING_DISPATCH',
+      paymentStatus: 'UNPAID',
+      parentBookingId: parent.id,
+      sourceDisputeId: disputeId,
+      preferredTechnicianId: redoTechnician.id,
+      customerId: customer.id,
+      serviceId: repair.id,
+      addressSnapshot: parent.addressSnapshot,
+      lat: parent.lat,
+      lng: parent.lng,
+      deviceId: parent.deviceId,
+      subtotal: 0,
+      addOnTotal: 0,
+      discount: 0,
+      platformFee: 0,
+      total: 0,
+      voucherCode: null,
+    });
+    expect(redo.scheduledEnd.getTime() - redo.scheduledStart.getTime()).toBe(HOUR_MS);
+    expect(await prisma.bookingAddOn.count({ where: { bookingId: redo.id } })).toBe(0);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { aggregateId: redo.id, type: 'booking.created' },
+      }),
+    ).toBe(1);
+    await deliverOutbox(redo.id, 'booking.created');
+
+    const jobPath = `${API}/technician/jobs`;
+    const redoAuth = auth(redoTechnician.token);
+    const jobDetail = () => request(http).get(`${jobPath}/${redo.id}`).set(redoAuth).expect(200);
+    // HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: KTV nhận diện được ca làm lại ngay từ offer.
+    await jobDetail().expect(({ body }) =>
+      expect(body).toMatchObject({ id: redo.id, status: 'OFFERED', warrantyRedo: true }),
+    );
+
+    const transition = (to: string) =>
+      request(http)
+        .put(`${API}/technician/jobs/${redo.id}/status`)
+        .set(auth(redoTechnician.token))
+        .send({ to })
+        .expect(200)
+        .expect(({ body }) => expect(body).toMatchObject({ status: to }));
+    await transition('ASSIGNED');
+    await transition('EN_ROUTE');
+    await request(http)
+      .post(`${API}/technician/jobs/${redo.id}/location`)
+      .set(auth(redoTechnician.token))
+      .send({ lat: redo.lat, lng: redo.lng, accuracy: 150, recordedAt: new Date().toISOString() })
+      .expect(201);
+    await transition('ARRIVED');
+
+    // HC-118: danh sách và chi tiết vẫn đánh dấu ca làm lại trước khi KTV bắt đầu.
+    const arrivedRedo = { id: redo.id, status: 'ARRIVED', warrantyRedo: true };
+    await request(http)
+      .get(jobPath)
+      .set(redoAuth)
+      .expect(200)
+      .expect(({ body }) => expect(body).toContainEqual(expect.objectContaining(arrivedRedo)));
+    await jobDetail().expect(({ body }) => expect(body).toMatchObject(arrivedRedo));
+
+    // BKG-1: ca sửa chữa bảo hành từ chối báo giá nhưng vẫn cho KTV bắt đầu công việc.
+    await request(http)
+      .post(`${API}/bookings/${redo.id}/quotes`)
+      .set(auth(redoTechnician.token))
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        note: 'Thay linh kiện',
+        lines: [{ code: 'part', price: 1000 }],
+        photos: [randomUUID()],
+      })
+      .expect(409)
+      .expect(({ body }) => expect(body.code).toBe('BOOKING_REDO_QUOTE_NOT_ALLOWED'));
+    await transition('IN_PROGRESS');
+    await submitReport(redo.id, 'COMPLETED', redoTechnician.token);
+    // HC-118: màn báo cáo có thể quay về chi tiết ca đã hoàn tất ngay.
+    await jobDetail().expect(({ body }) =>
+      expect(body).toMatchObject({ status: 'COMPLETED', warrantyRedo: true }),
+    );
+
+    const history = await prisma.bookingStatusHistory.findMany({ where: { bookingId: redo.id } });
+    expect(history).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          from: null,
+          to: 'PENDING_DISPATCH',
+          actorRole: 'SYSTEM',
+          metadata: { disputeId, parentBookingId: parent.id },
+        }),
+        expect.objectContaining({ from: 'IN_PROGRESS', to: 'WORK_DONE', actorRole: 'TECHNICIAN' }),
+        expect.objectContaining({ from: 'WORK_DONE', to: 'COMPLETED', actorRole: 'SYSTEM' }),
+      ]),
+    );
+    expect(await prisma.booking.findUniqueOrThrow({ where: { id: redo.id } })).toMatchObject({
+      status: 'COMPLETED',
+      paymentStatus: 'UNPAID',
+      total: 0,
+    });
+    const completed = await prisma.outboxEvent.findFirstOrThrow({
+      where: {
+        aggregateId: redo.id,
+        type: 'booking.status_changed',
+        payload: { path: ['to'], equals: 'COMPLETED' },
+      },
+    });
+    expect(completed.payload).toMatchObject({ from: 'WORK_DONE', actorRole: 'SYSTEM' });
+    await worker.get(EventEmitter2).emitAsync(completed.type, completed.payload);
+    expect(
+      await prisma.auditLog.count({
+        where: {
+          entityId: redo.id,
+          action: 'booking.status_changed',
+          metadata: { path: ['to'], equals: 'COMPLETED' },
+        },
+      }),
+    ).toBe(1);
+    expect(await prisma.payment.count({ where: { bookingId: redo.id } })).toBe(0);
+    expect(await prisma.technicianLedgerEntry.count({ where: { bookingId: redo.id } })).toBe(0);
+
+    const detailPath = `${API}/bookings/${redo.id}`;
+    const customerAuth = auth(customer.token);
+    const review = { stars: 5, comment: 'Kỹ thuật viên sửa tốt' };
+    await request(http)
+      .get(detailPath)
+      .set(customerAuth)
+      .expect(200)
+      .expect(({ body }) =>
+        expect(bookingDetailSchema.parse(body)).toMatchObject({
+          status: 'COMPLETED',
+          paymentStatus: 'UNPAID',
+          warrantyRedo: true,
+        }),
+      );
+    await request(http)
+      .post(`${detailPath}/review`)
+      .set(customerAuth)
+      .set('Idempotency-Key', randomUUID())
+      .send(review)
+      .expect(201);
+    await request(http)
+      .get(detailPath)
+      .set(customerAuth)
+      .expect(200)
+      .expect(({ body }) => expect(body.review).toEqual(review));
   });
 
   it('blocks another customer from confirming satisfaction and any wrong role from payout actions', async () => {

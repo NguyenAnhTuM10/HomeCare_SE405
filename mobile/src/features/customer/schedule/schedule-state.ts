@@ -109,6 +109,17 @@ export function nextScheduleAttempt(
     : { bookingId, action, body, key: createKey() };
 }
 
+export function bookingDetailDisplay(
+  booking: Pick<BookingDetail, 'status' | 'paymentStatus' | 'warrantyRedo' | 'technician'>,
+) {
+  const paid = booking.paymentStatus === 'PAID';
+  const { warrantyRedo, technician } = booking;
+  return {
+    paymentLabel: warrantyRedo ? 'Miễn phí (bảo hành)' : paid ? 'Đã thanh toán' : 'Chưa thanh toán',
+    reviewTechnician: booking.status === 'COMPLETED' && (paid || warrantyRedo) ? technician : null,
+  };
+}
+
 export const statusLabels: Record<BookingDetail['status'], string> = {
   PENDING_DISPATCH: 'Đang điều phối',
   ASSIGNED: 'Đã có kỹ thuật viên',
