@@ -22,6 +22,9 @@ import {
 import { AssistantCards } from './assistant-cards';
 import { ASSISTANT_SUGGESTIONS, mergeAssistantMessages, sendFailureKind } from './assistant-state';
 import { useDraftActions } from './use-draft-actions';
+import { useVoiceInput } from './use-voice-input';
+import { VoiceInputButton } from './voice-input-button';
+import { VoiceInputSheet } from './voice-input-sheet';
 import { useHardwareBack } from '@/lib/use-hardware-back';
 
 type LoadState = 'loading' | 'ready' | 'error';
@@ -63,6 +66,9 @@ function leaveAssistant() {
  */
 export default function AssistantScreen() {
   const drafts = useDraftActions();
+  // HC-96: nút mic trong thanh soạn + panel ghi âm, nhận dạng giọng nói tiếng Việt trên máy. Chữ nhận được
+  // chưa nối vào ô soạn (bước 4 của claude/HC-96-plan.md truyền `onTranscript`).
+  const voice = useVoiceInput();
   const [conversation, setConversationState] = useState<ConversationRef>({
     id: null,
     resolved: false,
@@ -402,9 +408,25 @@ export default function AssistantScreen() {
             tone="indigo"
             placeholder="Nhắn cho trợ lý"
             maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}
+            accessory={
+              voice.available ? (
+                <VoiceInputButton
+                  disabled={asking || drafts.confirming || voice.state.phase !== 'idle'}
+                  onPress={voice.press}
+                />
+              ) : undefined
+            }
           />
         ) : null}
       </KeyboardAvoidingView>
+
+      <VoiceInputSheet
+        state={voice.state}
+        onStop={voice.stop}
+        onRetry={voice.press}
+        onCancel={voice.cancel}
+        onOpenSettings={voice.openSettings}
+      />
     </SafeAreaView>
   );
 }
