@@ -1,33 +1,42 @@
-﻿import {
+import { activeFailure, useProgress } from './progress';
+import {
+  ServerEvent,
   technicianJobSchema,
   technicianJobsQuerySchema,
   type TechnicianJob,
 } from '@homecare/shared';
 import { Link, useFocusEffect } from 'expo-router';
 import { ChevronRight, ClipboardList, LogOut } from 'lucide-react-native';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
+import { NotificationBell } from '@/features/notifications/notification-bell';
 import { api } from '@/lib/api-client';
+import { useRealtime, useRealtimeReconnect } from '@/lib/realtime';
 import { JobSummary } from './job-summary';
 
 const limit = 25;
 
 export default function TechnicianJobs() {
   const { user, signOut } = useAuth();
+  const progress = useProgress(user?.id);
   const [jobs, setJobs] = useState<TechnicianJob[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
   const request = useRef(0);
+  const failure = activeFailure(progress.failure, jobs);
 
-  const load = useCallback(async (cursor?: string) => {
+  // `quiet`: tải ngầm khi có thông báo, giữ danh sách cũ trên màn hình tới khi có dữ liệu mới.
+  const load = useCallback(async (cursor?: string, quiet = false) => {
     const id = ++request.current;
-    setLoading(true);
-    setError('');
-    if (!cursor) {
+    if (!quiet) {
+      setLoading(true);
+      setError('');
+    }
+    if (!cursor && !quiet) {
       setJobs([]);
       setHasMore(false);
     }
@@ -44,7 +53,7 @@ export default function TechnicianJobs() {
       );
       setHasMore(page.length === limit);
     } catch (failure) {
-      if (id === request.current) {
+      if (id === request.current && !quiet) {
         setError(failure instanceof Error ? failure.message : 'Không thể tải danh sách công việc.');
       }
     } finally {
@@ -52,14 +61,29 @@ export default function TechnicianJobs() {
     }
   }, []);
 
+  useEffect(() => {
+    if (progress.revision > 0) void load();
+  }, [load, progress.revision]);
+
+  const focused = useRef(false);
   useFocusEffect(
     useCallback(() => {
+      focused.current = true;
       void load();
       return () => {
+        focused.current = false;
         request.current += 1;
       };
     }, [load]),
   );
+
+  // Lời mời nhận việc có hạn, nên danh sách đang mở phải tự hiện việc mới khi có thông báo, thợ không
+  // cần kéo để tải lại. Sự kiện lúc mất mạng không được phát lại nên nối lại thì cũng đọc lại.
+  const refreshOpenList = () => {
+    if (focused.current) void load(undefined, !loading);
+  };
+  useRealtime(ServerEvent.NOTIFICATION_CREATED, refreshOpenList);
+  useRealtimeReconnect(refreshOpenList);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-100">
@@ -73,6 +97,7 @@ export default function TechnicianJobs() {
               Xin chào, {user?.fullName}
             </Text>
           </View>
+          <NotificationBell />
           <Pressable
             accessibilityRole="button"
             disabled={signingOut}
@@ -88,6 +113,16 @@ export default function TechnicianJobs() {
         </View>
       </View>
 
+      {progress.jobs.length ? (
+        <Text className="bg-amber-50 p-3 text-amber-800">
+          {progress.jobs.length} cập nhật đang chờ đồng bộ
+        </Text>
+      ) : null}
+      {failure ? (
+        <Text accessibilityRole="alert" className="p-3 text-rose-700">
+          {failure.message}
+        </Text>
+      ) : null}
       <FlatList
         className="mx-4 mt-6 rounded-3xl border border-slate-200 bg-white"
         contentContainerClassName="gap-4 p-5"

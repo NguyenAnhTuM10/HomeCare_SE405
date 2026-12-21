@@ -4,7 +4,6 @@ import { ArrowLeft, Bot, Info, SquarePen } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  BackHandler,
   FlatList,
   KeyboardAvoidingView,
   Pressable,
@@ -23,6 +22,7 @@ import {
 import { AssistantCards } from './assistant-cards';
 import { ASSISTANT_SUGGESTIONS, mergeAssistantMessages, sendFailureKind } from './assistant-state';
 import { useDraftActions } from './use-draft-actions';
+import { useHardwareBack } from '@/lib/use-hardware-back';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -132,17 +132,13 @@ export default function AssistantScreen() {
     }
   }, [setConversation]);
 
+  useHardwareBack(leaveAssistant);
   useFocusEffect(
     useCallback(() => {
       setNow(Date.now());
       void reload();
-      const back = BackHandler.addEventListener('hardwareBackPress', () => {
-        leaveAssistant();
-        return true;
-      });
       return () => {
         version.current += 1;
-        back.remove();
       };
     }, [reload]),
   );

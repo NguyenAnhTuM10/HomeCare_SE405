@@ -34,6 +34,8 @@ export const createBookingRequestSchema = quoteRequestSchema
     addressId: z.uuid(),
     scheduledStart: z.iso.datetime({ offset: true }),
     preferredTechnicianId: z.uuid().optional(),
+    // HC-50: gắn lịch với thiết bị của chính khách (kiểm sở hữu ở server).
+    deviceId: z.uuid().optional(),
     note: z.string().trim().max(500).optional(),
   })
   .strict();
@@ -81,7 +83,21 @@ export type BookingAddressSnapshot = z.infer<typeof bookingAddressFieldsSchema> 
   lng: number;
 };
 
+export const bookingReviewSchema = z
+  .object({
+    stars: z.number().int().min(1).max(5),
+    comment: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((value) => !value.includes('\0'))
+      .optional(),
+  })
+  .strict();
+export type BookingReview = z.infer<typeof bookingReviewSchema>;
+
 export interface BookingDetail {
+  review?: BookingReview | null;
   id: string;
   code: string;
   status: BookingStatus;
@@ -98,6 +114,7 @@ export interface BookingDetail {
   discount: number;
   total: number;
   voucherCode: string | null;
+  deviceId: string | null;
   note: string | null;
   createdAt: string;
 }
@@ -152,7 +169,20 @@ export const dispatchOfferCreatedSchema = dispatchDecisionSchema
     expiresAt: z.iso.datetime(),
   })
   .strict();
+export type DispatchOfferCreated = z.infer<typeof dispatchOfferCreatedSchema>;
 
+const assignment = {
+  version: z.number().int().nonnegative(),
+  offerId: z.uuid().nullable(),
+  technicianId: z.uuid(),
+};
+export const adminDispatchSchema = z.discriminatedUnion('mode', [
+  z.object({ ...assignment, mode: z.literal('offer') }).strict(),
+  z
+    .object({ ...assignment, mode: z.literal('force'), reason: z.string().trim().min(1).max(500) })
+    .strict(),
+]);
+export type AdminDispatch = z.infer<typeof adminDispatchSchema>;
 export const declineOfferSchema = z.object({ offerExpiresAt: z.iso.datetime() }).strict();
 export const dispatchJobSchema = z.discriminatedUnion('kind', [
   dispatchOfferCreatedSchema.extend({ kind: z.literal('expire') }).strict(),

@@ -1,13 +1,7 @@
-import {
-  CalendarDays,
-  Clock3,
-  MapPin,
-  Star,
-  UserRoundCheck,
-  UsersRound,
-} from 'lucide-react-native';
+import { CalendarDays, Clock3, MapPin, UserRoundCheck } from 'lucide-react-native';
+import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { BookingAddressForm } from './booking-address-form';
+import { AddressForm } from '../address/address-form';
 import {
   BookingButton,
   BookingChip,
@@ -112,6 +106,8 @@ function BookingAddresses({
   onAdding: (adding: boolean) => void;
 }) {
   const { data: addresses, error } = flow.addressList;
+  // Giữ thông báo sau khi đóng form vì địa chỉ mới đã được chọn cho lịch này.
+  const [savedAddressId, setSavedAddressId] = useState<string>();
 
   return (
     <View className="gap-3">
@@ -144,13 +140,17 @@ function BookingAddresses({
       {addresses?.length === 0 && (
         <Text className="text-sm text-slate-600">Bạn chưa có địa chỉ đã lưu.</Text>
       )}
+      {!!savedAddressId && savedAddressId === flow.address?.id && !adding && (
+        <BookingNotice message="Đã lưu và chọn địa chỉ cho lịch này." />
+      )}
       {!!addresses &&
         (adding ? (
-          <BookingAddressForm
+          <AddressForm
             disabled={locked}
             onCancel={() => onAdding(false)}
             onSaved={(address) => {
               flow.actions.addAddress(address);
+              setSavedAddressId(address.id);
               onAdding(false);
             }}
           />
@@ -170,10 +170,10 @@ export function BookingTechnicians({ flow, locked }: { flow: BookingFlow; locked
   const options = flow.technicianOptions;
 
   return (
-    <BookingPanel title="Kỹ thuật viên phù hợp" icon={UserRoundCheck}>
+    <BookingPanel title="Khung giờ phục vụ" icon={UserRoundCheck}>
       {!flow.technicianQueryKey && (
         <Text className="text-sm text-slate-600">
-          Chọn khung giờ và địa chỉ để xem kỹ thuật viên.
+          Chọn khung giờ và địa chỉ để kiểm tra giờ phục vụ.
         </Text>
       )}
       {!!flow.technicianQueryKey && !options && <BookingLoading label="Đang kiểm tra khung giờ…" />}
@@ -188,7 +188,7 @@ export function BookingTechnicians({ flow, locked }: { flow: BookingFlow; locked
           />
         </>
       )}
-      {options?.data && !options.data.availability.available && (
+      {options?.data && !options.data.available && (
         <>
           <BookingNotice message="Không còn kỹ thuật viên phù hợp trong khung giờ này. Vui lòng chọn giờ hoặc địa chỉ khác." />
           <BookingButton
@@ -199,31 +199,8 @@ export function BookingTechnicians({ flow, locked }: { flow: BookingFlow; locked
           />
         </>
       )}
-      {options?.data?.availability.available && (
-        <>
-          <BookingChoice
-            title="Để HomeCare gán kỹ thuật viên"
-            detail="HomeCare sẽ tìm người phù hợp với dịch vụ và khung giờ."
-            icon={UsersRound}
-            selected={!flow.technician}
-            disabled={locked}
-            onPress={() => flow.actions.changeTechnician()}
-          />
-          <Text className="text-sm leading-5 text-slate-600">
-            Bạn có thể ưu tiên một kỹ thuật viên. HomeCare sẽ xác nhận sau khi điều phối.
-          </Text>
-          {options.data.technicians.map((technician) => (
-            <BookingChoice
-              key={technician.id}
-              title={technician.name}
-              detail={`${technician.specialty} · ${technician.rating.toLocaleString('vi-VN')} / 5 · ${technician.area}`}
-              icon={Star}
-              selected={technician.id === flow.technician?.id}
-              disabled={locked}
-              onPress={() => flow.actions.changeTechnician(technician.id)}
-            />
-          ))}
-        </>
+      {options?.data?.available && (
+        <BookingNotice message="Có kỹ thuật viên phù hợp trong khung giờ này." />
       )}
     </BookingPanel>
   );

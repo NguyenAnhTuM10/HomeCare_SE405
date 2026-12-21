@@ -26,6 +26,10 @@ export class ApiError extends Error {
 type Listener = (user: AuthUser | null) => void;
 
 let accessToken: string | null = null;
+// HC-78: đọc lại token trong bộ nhớ mỗi khi socket kết nối sau khi phiên được làm mới.
+export function getAccessToken() {
+  return accessToken;
+}
 /** Who is signed in — lets the mock API (src/mocks) answer with that user's sample data. */
 let currentUser: AuthUser | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;

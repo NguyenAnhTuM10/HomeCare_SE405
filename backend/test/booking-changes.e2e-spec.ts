@@ -100,6 +100,51 @@ describe('Booking changes (HC-71)', () => {
     return token ? call.set('Authorization', `Bearer ${token}`) : call;
   };
 
+  it('HC-101 rejects IDOR, wrong role, unpaid, unfinished and duplicate reviews', async () => {
+    const tech = await actor('TECHNICIAN');
+    const a = await booking('COMPLETED', later(-6), tech.id);
+    const b = await booking('WORK_DONE', later(-3), tech.id);
+    const review = (id: string, token = customerToken, stars = 3) =>
+      post(`bookings/${id}/review`, token).send({ stars, comment: '  Tốt  ' });
+    await post(`bookings/${a.id}/review`).send({ stars: 3 }).expect(401);
+    const invalid = await post(`bookings/${a.id}/review`, customerToken)
+      .send({ stars: 4, technicianId: tech.id })
+      .expect(400);
+    expect(invalid.body.code).toBe('VALIDATION_FAILED');
+    expect((await review(a.id, otherCustomerToken).expect(404)).body.code).toBe('NOT_FOUND');
+    await review(a.id, tech.token).expect(403);
+    await review(a.id).expect(409);
+    await db.booking.updateMany({
+      where: { id: { in: [a.id, b.id] } },
+      data: { paymentStatus: 'PAID' },
+    });
+    await review(b.id).expect(409);
+    await db.booking.update({ where: { id: b.id }, data: { status: 'COMPLETED' } });
+    const results = await Promise.all([review(a.id), review(a.id), review(b.id, customerToken, 5)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 201, 409]);
+    await review(a.id).expect(409);
+    expect(
+      await db.technicianProfile.findUniqueOrThrow({ where: { userId: tech.id } }),
+    ).toMatchObject({ rating: 4 });
+    const detail = await http()
+      .get(`/api/v1/bookings/${a.id}`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .expect(200);
+    expect(detail.body.review).toEqual({ stars: 3, comment: 'Tốt' });
+    expect(
+      await db.auditLog.count({ where: { entityId: a.id, action: 'booking.review_submitted' } }),
+    ).toBe(1);
+    expect(await db.bookingReview.findUniqueOrThrow({ where: { bookingId: a.id } })).toMatchObject({
+      stars: 3,
+      comment: 'Tốt',
+    });
+    expect(
+      await db.outboxEvent.count({
+        where: { aggregateId: a.id, type: 'booking.review_submitted' },
+      }),
+    ).toBe(1);
+  });
+
   const cancelPath = (id: string) => `bookings/${id}/cancel`;
   const reschedulePath = (id: string) => `bookings/${id}/reschedule`;
   const noShowPath = (id: string) => `technician/jobs/${id}/no-show`;
@@ -567,7 +612,11 @@ describe('Booking changes (HC-71)', () => {
     await expect(
       db.bookingStatusHistory.findFirstOrThrow({ where: { bookingId: row.id, to: 'CANCELLED' } }),
     ).resolves.toMatchObject({
-      metadata: { arrivalId: arrival.id, contactMessageId: contact.body.id },
+      metadata: {
+        cancelledAfterArrival: true,
+        arrivalId: arrival.id,
+        contactMessageId: contact.body.id,
+      },
     });
   });
 });

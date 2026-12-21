@@ -64,12 +64,6 @@ export class PaymentService {
       if (unpaidService && (booking.status !== 'WORK_DONE' || booking.paymentStatus === 'PAID')) {
         throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt không còn chờ thanh toán');
       }
-      if (
-        unpaidService &&
-        (await this.payments.findLatestCash(debt.bookingId, tx))?.status === 'PENDING'
-      ) {
-        throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt đang chờ xác nhận tiền mặt');
-      }
       // Dùng lại phiên còn hạn (của khoản nợ, hoặc phiên trả tiền lịch mở trước khi thành nợ) để khách
       // không bị thu hai lần cho cùng một số tiền.
       const now = new Date();
@@ -107,11 +101,6 @@ export class PaymentService {
         booking.total <= 0
       ) {
         throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt chưa đủ điều kiện thanh toán');
-      }
-
-      // PAY-6: giữ một phương thức đang xử lý dưới khóa booking, kể cả khi job 24 giờ chưa chạy.
-      if ((await this.payments.findLatestCash(bookingId, tx))?.status === 'PENDING') {
-        throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt đang chờ xác nhận tiền mặt');
       }
 
       // Khóa booking vẫn giữ: kể cả hai Idempotency-Key khác nhau chỉ có một lượt qua cổng còn hạn.

@@ -3,6 +3,7 @@ import { PrismaService, type DbClient } from '../../../common/prisma/prisma.serv
 import type {
   Address,
   Device,
+  DeviceMaintenance,
   DeviceType,
   MaintenanceReminder,
   ReminderStatus,
@@ -114,6 +115,21 @@ export class ProfileRepository {
 
   findOwnedDevice(userId: string, deviceId: string, tx?: DbClient): Promise<Device | null> {
     return (tx ?? this.prisma).device.findFirst({ where: { id: deviceId, userId } });
+  }
+
+  findDeviceById(deviceId: string, tx?: DbClient): Promise<Device | null> {
+    return (tx ?? this.prisma).device.findUnique({ where: { id: deviceId } });
+  }
+
+  findDeviceByQrToken(qrToken: string, tx?: DbClient): Promise<Device | null> {
+    return (tx ?? this.prisma).device.findUnique({ where: { qrToken } });
+  }
+
+  findDeviceMaintenances(deviceId: string, tx?: DbClient): Promise<DeviceMaintenance[]> {
+    return (tx ?? this.prisma).deviceMaintenance.findMany({
+      where: { deviceId },
+      orderBy: [{ performedAt: 'desc' }, { id: 'desc' }],
+    });
   }
 
   createDevice(

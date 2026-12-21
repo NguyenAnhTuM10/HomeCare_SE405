@@ -14,6 +14,7 @@ import type {
   TechnicianReportPhotoUploadQuery,
 } from '@homecare/shared';
 import {
+  maxArrivalAccuracyMeters,
   technicianJobActionResponseSchema,
   technicianJobReportResponseSchema,
   technicianReportPhotoContentTypeSchema,
@@ -28,7 +29,6 @@ import { PrismaService, type DbClient } from '../../common/prisma/prisma.service
 import { BookingQueryService, BookingTransitionService } from '../booking';
 import { ChatContactService } from '../support';
 
-const WEAK_GPS_ACCURACY_METERS = 100;
 const PHOTO_UPLOAD_TTL_MS = 5 * 60_000;
 const REPORT_PHOTO_MAX_PIXELS = 24_000_000;
 const PHOTO_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -130,6 +130,7 @@ export class TechnicianWorkflowService {
     technicianId: string,
     bookingId: string,
     request: TechnicianJobTransition,
+    progress?: { expectedScheduledStart: string },
   ): Promise<TechnicianJobActionResponse> {
     if (request.to === 'CANCELLED') {
       const result = await this.reportCustomerNoShow(technicianId, bookingId, request.reason);
@@ -163,6 +164,15 @@ export class TechnicianWorkflowService {
       if (request.to === 'ASSIGNED' && !profile.isOnline)
         throw AppException.forbidden('Hãy bật nhận việc trước khi nhận đề nghị.');
       const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx);
+      if (progress && booking.technicianId !== technicianId) {
+        throw AppException.forbidden();
+      }
+      if (progress && booking.scheduledStart.toISOString() !== progress.expectedScheduledStart) {
+        throw AppException.conflict(
+          'BOOKING_VERSION_CONFLICT',
+          'Lịch hẹn đã thay đổi. Vui lòng kiểm tra lại.',
+        );
+      }
 
       if (request.to === 'ASSIGNED') {
         await this.acceptActiveTechnicianOffer(tx, bookingId, technicianId);
@@ -212,7 +222,7 @@ export class TechnicianWorkflowService {
       ping.receivedAt <= now &&
       ping.accuracy !== null &&
       Number.isFinite(ping.accuracy) &&
-      ping.accuracy > WEAK_GPS_ACCURACY_METERS
+      ping.accuracy > maxArrivalAccuracyMeters
     );
   }
 

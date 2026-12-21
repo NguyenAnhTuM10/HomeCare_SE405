@@ -52,6 +52,42 @@ export class BookingTransitionService {
     private readonly customerDebts: CustomerDebtService,
   ) {}
 
+  /**
+   * HC-50: gắn thiết bị vào lịch của đúng KTV được gán, ghi audit + outbox trong cùng transaction.
+   * Trạng thái lịch (ARRIVED/IN_PROGRESS) do caller kiểm qua getWorkflowContext trước khi gọi.
+   */
+  async linkDeviceForTechnician(
+    bookingId: string,
+    technicianId: string,
+    deviceId: string,
+    tx: DbClient,
+  ): Promise<void> {
+    const linked = await this.bookings.linkDeviceForTechnician(
+      bookingId,
+      technicianId,
+      deviceId,
+      tx,
+    );
+    if (!linked) throw AppException.notFound('Không tìm thấy lịch đặt');
+    await this.audit.record(
+      {
+        action: 'booking.device_linked',
+        entityType: 'booking',
+        entityId: bookingId,
+        actorId: technicianId,
+        actorRole: 'TECHNICIAN',
+        metadata: { deviceId },
+      },
+      tx,
+    );
+    await this.outbox.enqueue(tx, {
+      type: 'booking.device_linked',
+      aggregateType: 'booking',
+      aggregateId: bookingId,
+      payload: { bookingId, technicianId, deviceId },
+    });
+  }
+
   // Cho phép caller truyền tx sẵn có (vd payments xác nhận tiền + hoàn tất booking cùng một transaction);
   // nếu không có thì tự mở transaction mới. Mọi thay đổi phía dưới nằm trong CÙNG một transaction: hoặc tất cả hoặc không gì cả.
   async transition(
@@ -399,8 +435,12 @@ export class BookingTransitionService {
     const payload = await this.enqueueStatusChanged(tx, booking, to, technicianId, actor, ctx);
     const metadata = {
       ...payload,
+      ...(to === 'ASSIGNED' && actor.kind === 'ADMIN' ? { reason: ctx.reason?.trim() } : {}),
       ...(to === 'ARRIVED' ? { manualArrival: actor.kind === 'TECHNICIAN' } : {}),
       ...(to === 'CANCELLED' ? { cancellationFee: fee } : {}),
+      ...(to === 'CANCELLED' && booking.status === 'ARRIVED'
+        ? { cancelledAfterArrival: true }
+        : {}),
       ...noShowEvidence,
     };
     await this.recordChange(

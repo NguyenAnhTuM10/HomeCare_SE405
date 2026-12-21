@@ -1,17 +1,24 @@
 import { ArrowLeft, Banknote, Check, LockKeyhole, QrCode, ShieldCheck } from 'lucide-react-native';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import type { BookingDetail } from '@homecare/shared';
-import { currency, formatPaymentTime, paymentState } from './payment-state';
+import {
+  canChoosePaymentMethod,
+  currency,
+  effectivePaymentMethod,
+  formatPaymentTime,
+  isSettledPayment,
+  paymentState,
+} from './payment-state';
 import { useBookingPayment } from './use-booking-payment';
 
 const states = {
   ready: '',
   unavailable: 'Lịch chỉ có thể thanh toán sau khi kỹ thuật viên hoàn thành công việc.',
+  debt: 'Lịch này đã được ghi nợ. Vui lòng bấm Trả nợ ở mục Khoản cần thanh toán phía trên.',
   paid: 'Đã thanh toán',
   refunded: 'Đã hoàn tiền',
-  'cash-pending': 'Kỹ thuật viên đã báo thu tiền mặt. Bạn đã trả tiền cho kỹ thuật viên chưa?',
-  'cash-disputed': 'Đã ghi nhận phản hồi chưa trả tiền mặt.',
   'gateway-pending': 'Đang chờ cổng thanh toán xác nhận giao dịch.',
   'gateway-expired': 'Phiên thanh toán đã hết hạn. Bạn có thể mở phiên mới.',
   'gateway-cancelled': 'Phiên thanh toán đã bị hủy.',
@@ -35,16 +42,30 @@ export function BookingPaymentView({
   bookingId: string;
   onBack: () => void;
 }) {
-  const { details, readError, actionError, operation, refresh, act } = useBookingPayment(bookingId);
+  const { details, readError, actionError, checkingOut, refresh, checkout } =
+    useBookingPayment(bookingId);
   const [selected, setSelected] = useState<'GATEWAY' | 'CASH'>('GATEWAY');
   const [checking, setChecking] = useState(false);
   const state = details ? paymentState(details.booking, details.payment) : 'unavailable';
-  const locked = Boolean(operation || readError || checking);
-  const showMethods = !['unavailable', 'paid', 'refunded', 'cash-pending'].includes(state);
+  const navigation = useNavigation<{ setParams: (params: { bookingId?: string }) => void }>();
+  const settled = isSettledPayment(state);
+  // Tab Thanh toán nhớ mã lịch của lần mở trước. Rời màn khi hóa đơn đã xong thì bỏ mã đó, để lần sau
+  // khách thấy danh sách hóa đơn cần trả thay vì "Đã thanh toán" của lịch cũ. Dùng navigation của chính
+  // màn này vì lúc rời đi router đã trỏ sang màn khác.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (settled) navigation.setParams({ bookingId: undefined });
+      },
+      [navigation, settled],
+    ),
+  );
+  const locked = Boolean(checkingOut || readError || checking);
+  const showMethods = canChoosePaymentMethod(state);
   const gatewayPending = state === 'gateway-pending';
-  const cashDisputed = state === 'cash-disputed';
   const cashOnly = details?.booking.total === 0;
-  const effectiveMethod = cashOnly ? 'CASH' : gatewayPending || cashDisputed ? 'GATEWAY' : selected;
+  const effectiveMethod = effectivePaymentMethod(state, cashOnly, selected);
+  const paidInCash = state === 'paid' && details?.payment?.method === 'CASH';
 
   async function checkStatus() {
     setChecking(true);
@@ -63,7 +84,7 @@ export function BookingPaymentView({
         <Text className="font-semibold text-slate-700">Hóa đơn cần thanh toán</Text>
       </Pressable>
       {!details && !readError && <ActivityIndicator accessibilityLabel="Đang tải thanh toán" />}
-      {(readError || actionError) && (
+      {!!(readError || actionError) && (
         <Text accessibilityRole="alert" className="rounded-2xl bg-rose-50 p-4 text-rose-800">
           {readError ?? actionError}
         </Text>
@@ -75,16 +96,41 @@ export function BookingPaymentView({
               <Text accessibilityLiveRegion="polite" className="font-semibold text-cyan-900">
                 {states[state]}
               </Text>
-              {state === 'cash-pending' && details.payment && (
-                <Text className="text-sm text-cyan-900">
-                  Tự xác nhận lúc {formatPaymentTime(details.payment.expiresAt)} nếu chưa có phản
-                  hồi.
-                </Text>
-              )}
               {state === 'paid' && details.payment?.paidAt && (
                 <Text className="text-sm text-cyan-900">
                   {formatPaymentTime(details.payment.paidAt)}
                 </Text>
+              )}
+              {paidInCash && (
+                <>
+                  <Text className="text-sm text-cyan-900">Kỹ thuật viên đã ghi nhận tiền mặt.</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    className="mt-2 min-h-12 items-center justify-center rounded-2xl border border-cyan-200 px-4"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/customer/support-chat',
+                        params: { bookingId },
+                      })
+                    }
+                  >
+                    <Text className="font-semibold text-cyan-900">Báo sai thông tin</Text>
+                  </Pressable>
+                </>
+              )}
+              {state === 'paid' && (
+                <Pressable
+                  accessibilityRole="button"
+                  className="mt-2 min-h-12 items-center justify-center rounded-2xl bg-cyan-400 px-4 active:bg-cyan-300"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/customer/schedule',
+                      params: { bookingId: details.booking.id },
+                    })
+                  }
+                >
+                  <Text className="font-bold text-slate-950">Xem lịch hẹn và đánh giá</Text>
+                </Pressable>
               )}
             </View>
           )}
@@ -99,9 +145,7 @@ export function BookingPaymentView({
               {methods.map(({ id, label, description, Icon }) => {
                 const active = effectiveMethod === id;
                 const disabled =
-                  locked ||
-                  (id === 'GATEWAY' && cashOnly) ||
-                  (id === 'CASH' && (gatewayPending || cashDisputed));
+                  locked || (id === 'GATEWAY' && cashOnly) || (id === 'CASH' && gatewayPending);
                 return (
                   <Pressable
                     key={id}
@@ -116,7 +160,11 @@ export function BookingPaymentView({
                     </View>
                     <View className="flex-1">
                       <Text className="font-bold text-slate-950">{label}</Text>
-                      <Text className="text-sm text-slate-600">{description}</Text>
+                      <Text className="text-sm text-slate-600">
+                        {id === 'GATEWAY' && cashOnly
+                          ? 'Đơn 0 đ được kỹ thuật viên ghi nhận.'
+                          : description}
+                      </Text>
                     </View>
                     {active && <Check size={18} color="#0e7490" />}
                   </Pressable>
@@ -124,42 +172,20 @@ export function BookingPaymentView({
               })}
               {effectiveMethod === 'CASH' && (
                 <Text className="text-sm leading-5 text-slate-600">
-                  Trả tiền cho kỹ thuật viên sau khi hoàn thành dịch vụ. Kiểm tra lại tại đây khi kỹ
-                  thuật viên báo đã thu.
+                  Vui lòng trả {currency.format(details.booking.total)} cho kỹ thuật viên. Kỹ thuật
+                  viên sẽ ghi nhận trên ứng dụng của họ.
                 </Text>
               )}
             </View>
           )}
           <PaymentSummary booking={details.booking}>
-            {operation ? (
+            {checkingOut ? (
               <ActivityIndicator accessibilityLabel="Đang xử lý thanh toán" color="#67e8f9" />
-            ) : state === 'cash-pending' ? (
-              <>
-                <ActionButton
-                  disabled={locked}
-                  label="Xác nhận đã trả tiền"
-                  onPress={() => void act('cash-paid')}
-                />
-                <ActionButton
-                  disabled={locked}
-                  label="Tôi chưa trả tiền"
-                  onPress={() =>
-                    Alert.alert(
-                      'Báo chưa trả tiền mặt',
-                      'Xác nhận bạn chưa trả tiền cho kỹ thuật viên?',
-                      [
-                        { text: 'Quay lại', style: 'cancel' },
-                        { text: 'Báo chưa trả', onPress: () => void act('cash-unpaid') },
-                      ],
-                    )
-                  }
-                />
-              </>
             ) : showMethods && effectiveMethod === 'GATEWAY' && details.booking.total > 0 ? (
               <ActionButton
                 disabled={locked}
                 label={gatewayPending ? 'Tiếp tục qua app' : 'Xác nhận thanh toán'}
-                onPress={() => void act('checkout')}
+                onPress={() => void checkout()}
               />
             ) : null}
           </PaymentSummary>
@@ -168,7 +194,7 @@ export function BookingPaymentView({
       {(details || readError) && (
         <Pressable
           accessibilityRole="button"
-          disabled={Boolean(operation || checking)}
+          disabled={Boolean(checkingOut || checking)}
           onPress={() => void checkStatus()}
           className="min-h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white px-4"
         >

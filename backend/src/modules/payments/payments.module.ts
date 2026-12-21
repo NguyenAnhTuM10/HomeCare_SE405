@@ -9,11 +9,8 @@ import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
 import { CustomerDebtsModule } from '../customer-debts';
 import { PaymentsController } from './controller/payments.controller';
-import { CashCollectedListener } from './listener/cash-collected.listener';
 import { EarningEventsListener } from './listener/earning-events.listener';
 import { PaymentCreatedListener } from './listener/payment-created.listener';
-import { CASH_AUTO_CONFIRM } from './processor/cash-auto-confirm.job';
-import { CashAutoConfirmProcessor } from './processor/cash-auto-confirm.processor';
 import { EARNING_RELEASE } from './processor/earning-release.job';
 import { EarningReleaseProcessor } from './processor/earning-release.processor';
 import { PAYMENT_EXPIRY } from './processor/payment-expiry.job';
@@ -25,6 +22,7 @@ import { PaymentRepository } from './repository/payment.repository';
 import { DebtCollectionService } from './service/debt-collection.service';
 import { RefundRepository } from './repository/refund.repository';
 import { CashPaymentService } from './service/cash-payment.service';
+import { TechnicianCollectionService } from './service/technician-collection.service';
 import { EarningService } from './service/earning.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
@@ -55,6 +53,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     RefundRepository,
     PaymentIpnService,
     CashPaymentService,
+    TechnicianCollectionService,
     MockVnpayProvider,
     {
       provide: PAYMENT_PROVIDER,
@@ -74,9 +73,7 @@ export class PaymentsModule {}
   imports: [
     BookingModule,
     CatalogModule,
-    CustomerDebtsModule,
     QueueModule.registerQueue({ name: PAYMENT_EXPIRY.queueName }),
-    QueueModule.registerQueue({ name: CASH_AUTO_CONFIRM.queueName }),
     QueueModule.registerQueue({ name: EARNING_RELEASE.queueName }),
   ],
   providers: [
@@ -84,9 +81,6 @@ export class PaymentsModule {}
     PaymentCreatedListener,
     PaymentExpiryService,
     PaymentExpiryProcessor,
-    CashPaymentService,
-    CashCollectedListener,
-    CashAutoConfirmProcessor,
     LedgerRepository,
     DispatchLimitService,
     EarningService,

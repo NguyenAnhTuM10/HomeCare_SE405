@@ -71,8 +71,8 @@ export interface TransitionRule {
 }
 
 // Ba hàm lỗi dưới đây gom mã lỗi + HTTP status một chỗ: 400 thiếu điều kiện, 403 sai quyền, 400 thiếu lý do.
-const guardFailed = () => {
-  throw new AppException('BOOKING_GUARD_FAILED', 'Chưa đủ điều kiện chuyển trạng thái', 400);
+const guardFailed = (message = 'Chưa đủ điều kiện chuyển trạng thái') => {
+  throw new AppException('BOOKING_GUARD_FAILED', message, 400);
 };
 
 const forbidden = () => {
@@ -106,14 +106,17 @@ export function requireOwnership({ booking, to, actor, ctx }: TransitionGuardInp
 
 // Mục 4 dòng PENDING_DISPATCH -> ASSIGNED: "KTV không bị tạm ngưng nhận việc" (nợ quá hạn mức, ADR-0009 mục 3).
 // Fail-closed: chỉ qua khi dispatchSuspended === false rõ ràng; thiếu dữ liệu coi như không đủ điều kiện.
-export function requireDispatchEligibleTechnician({ ctx }: TransitionGuardInput): void {
+export function requireDispatchEligibleTechnician({ ctx, actor }: TransitionGuardInput): void {
+  if (actor.kind === 'ADMIN' && !ctx.reason?.trim()) reasonRequired();
   if (!ctx.technicianId || ctx.dispatchSuspended !== false) guardFailed();
 }
 
 // Mục 4 dòng ASSIGNED -> EN_ROUTE: chỉ được xuất phát trong vòng 3 giờ trước giờ hẹn (3 * 3600000 ms).
 export function withinDepartureWindow({ booking, now }: TransitionGuardInput): void {
   const remaining = booking.scheduledStart.getTime() - now.getTime();
-  if (!(remaining <= 3 * 3600000)) guardFailed();
+  // Nói rõ luật, vì app hiện nguyên câu này cho KTV bấm "Đang di chuyển" quá sớm.
+  if (!(remaining <= 3 * 3600000))
+    guardFailed('Chỉ có thể bắt đầu di chuyển trong vòng 3 giờ trước giờ hẹn');
 }
 
 // Mục 4 dòng ASSIGNED -> PENDING_DISPATCH: KTV bỏ việc phải có lý do (để tính tỷ lệ bỏ việc, BKG-8).
@@ -142,7 +145,7 @@ export function requirePhotos({ ctx }: TransitionGuardInput): void {
   if (ctx.photosComplete !== true) guardFailed();
 }
 
-// Mục 4 dòng WORK_DONE -> COMPLETED (PAY-6, ADR-0009 mục 2): chỉ khi IPN thành công hoặc hai bên xác nhận tiền mặt.
+// Mục 4 dòng WORK_DONE -> COMPLETED (PAY-6, ADR-0009 mục 2): khi IPN thành công hoặc KTV được gán xác nhận đã thu tiền mặt.
 export function requirePaymentConfirmed({ ctx }: TransitionGuardInput): void {
   if (ctx.paymentConfirmed !== true) guardFailed();
 }
@@ -224,7 +227,7 @@ export const transitionRules: readonly TransitionRule[] = [
     guards: [requireOwnership, requirePhotos],
   },
 
-  // Chỉ SYSTEM được hoàn tất, sau khi thanh toán xác nhận (IPN hoặc tiền mặt hai bên, PAY-6). Khách/KTV không tự đóng booking.
+  // SYSTEM hoàn tất lịch sau khi cổng báo thành công hoặc KTV được gán xác nhận đã thu (PAY-6).
   {
     from: 'WORK_DONE',
     to: 'COMPLETED',

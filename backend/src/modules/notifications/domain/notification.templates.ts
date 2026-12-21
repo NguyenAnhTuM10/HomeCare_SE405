@@ -75,9 +75,18 @@ const TEMPLATES: {
     title: 'Có báo giá mới',
     body: 'Đơn của bạn đã có báo giá sau khi kiểm tra, vui lòng xem và xác nhận.',
   }),
+  // PAY-6: hiện số tiền đã ghi nhận để khách biết kết quả và cách liên hệ hỗ trợ.
+  'payment.cash_collected': ({ amount }) => ({
+    title: 'Đã ghi nhận tiền mặt',
+    body: `Kỹ thuật viên đã ghi nhận thu ${amount.toLocaleString('vi-VN')} đ tiền mặt. Nếu chưa đúng, hãy nhắn HomeCare trong mục Chat hỗ trợ.`,
+  }),
   'device.maintenance_due': ({ deviceName }) => ({
     title: 'Đến hạn bảo trì',
     body: `${deviceName} đã đến hạn bảo trì.`,
+  }),
+  'dispatch.offer_created': ({ expiresAt }) => ({
+    title: 'Có việc mới',
+    body: `Bạn có lời mời nhận việc mới. Nhận hoặc từ chối trước ${formatTime.format(new Date(expiresAt))}.`,
   }),
 };
 

@@ -1,4 +1,14 @@
-import type { ApiErrorBody, AuthResponse, AuthUser, ErrorCode, LoginInput } from '@homecare/shared';
+import type {
+  ApiErrorBody,
+  AuthResponse,
+  AuthUser,
+  ChangePasswordInput,
+  ErrorCode,
+  ForgotPasswordInput,
+  LoginInput,
+  RegisterInput,
+  ResetPasswordInput,
+} from '@homecare/shared';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 
@@ -33,6 +43,7 @@ export class ApiError extends Error {
 /** ADR-0004: the refresh token lives in the OS keychain / keystore, never in AsyncStorage. */
 const REFRESH_TOKEN_KEY = 'homecare.refresh_token';
 
+let sessionOwner: string | null = null;
 let accessToken: string | null = null;
 export function quotePhotoSource(bookingId: string, quoteId: string, photoId: string) {
   return {
@@ -114,11 +125,17 @@ async function readRefreshToken(): Promise<string | null> {
 }
 
 async function storeSession(data: AuthResponse): Promise<void> {
+  sessionOwner = data.user.id;
   accessToken = data.accessToken;
   if (!data.refreshToken) return;
   if (persistRefreshToken) {
     memoryRefreshToken = null;
-    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, data.refreshToken).catch(() => undefined);
+    const token = data.refreshToken;
+    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token).catch(() => {
+      // Kho khóa không dùng được (Expo web, hoặc keystore của máy lỗi): giữ token trong bộ nhớ để
+      // phiên vẫn gia hạn được sau 15 phút, tới khi đóng app. Không ghi ra nơi khác (ADR-0004).
+      memoryRefreshToken = token;
+    });
   } else {
     // "Ghi nhớ đăng nhập" off: the session ends when the app process does.
     memoryRefreshToken = data.refreshToken;
@@ -127,6 +144,7 @@ async function storeSession(data: AuthResponse): Promise<void> {
 }
 
 async function clearSession(): Promise<void> {
+  sessionOwner = null;
   accessToken = null;
   memoryRefreshToken = null;
   await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY).catch(() => undefined);
@@ -159,6 +177,42 @@ export async function signIn(
 
   await storeSession(data);
   return data.user;
+}
+
+/**
+ * HC-88: POST /auth/register tạo tài khoản khách rồi lưu phiên y như signIn (mobile nhận
+ * refreshToken trong body). Server luôn tạo role CUSTOMER nên không cần kiểm role như login.
+ */
+export async function register(
+  input: RegisterInput,
+  options: { persist?: boolean } = {},
+): Promise<AuthUser> {
+  persistRefreshToken = options.persist ?? true;
+  const res = await send('/auth/register', { method: 'POST', body: input }, null);
+  if (!res.ok) throw await toApiError(res);
+  const data = (await res.json()) as AuthResponse;
+  await storeSession(data);
+  return data.user;
+}
+
+/** HC-89: asks the server for a reset link. Always resolves the same way (202), even for unknown emails. */
+export async function requestPasswordReset(input: ForgotPasswordInput): Promise<void> {
+  const res = await send('/auth/forgot-password', { method: 'POST', body: input }, null);
+  if (!res.ok) throw await toApiError(res);
+}
+
+/** HC-89: consumes the one-time token from the email link; the server revokes every session. */
+export async function resetPasswordWithToken(input: ResetPasswordInput): Promise<void> {
+  const res = await send('/auth/reset-password', { method: 'POST', body: input }, null);
+  if (!res.ok) throw await toApiError(res);
+  // All sessions are revoked (including this device); drop the local copy as well.
+  await clearSession();
+  emitSession(null);
+}
+
+/** HC-89: changes the current user's password and keeps this device signed in. */
+export async function changePassword(input: ChangePasswordInput): Promise<void> {
+  await api<void>('/auth/change-password', { method: 'POST', body: input });
 }
 
 export async function signOut(): Promise<void> {
@@ -227,14 +281,16 @@ export function restoreSession(): Promise<AuthUser | null> {
 /** Authenticated request with one refresh-and-retry on 401, like the web `api()` helper. */
 export async function api<T>(
   path: string,
-  options: SendOptions & { auth?: boolean } = {},
+  options: SendOptions & { auth?: boolean; ownerId?: string } = {},
 ): Promise<T> {
-  const { auth = true, ...rest } = options;
+  const { auth = true, ownerId, ...rest } = options;
+  if (ownerId && (signingOut || ownerId !== sessionOwner))
+    throw new ApiError(401, 'UNAUTHENTICATED', 'Phiên đăng nhập đã thay đổi.');
   let res = await send(path, rest, auth ? accessToken : null);
 
   if (res.status === 401 && auth) {
     const user = await refreshSession();
-    if (user) res = await send(path, rest, accessToken);
+    if (user && (!ownerId || ownerId === sessionOwner)) res = await send(path, rest, accessToken);
   }
 
   if (!res.ok) throw await toApiError(res);

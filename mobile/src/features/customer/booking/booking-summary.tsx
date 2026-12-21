@@ -1,4 +1,5 @@
 ﻿import type { BookingDetail } from '@homecare/shared';
+import { router } from 'expo-router';
 import { CircleCheck, ReceiptText } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 import { BookingButton, BookingField, BookingNotice, BookingPanel } from './booking-controls';
@@ -166,7 +167,16 @@ export function BookingReceipt({
           Tổng dự kiến {formatBookingAmount(receipt.total)}
         </Text>
       </View>
-      <BookingButton label="Đặt lịch mới" onPress={onReset} />
+      {/* Vừa đặt xong, việc khách cần nhất là theo dõi lịch này, nên đó là nút chính. Xóa biên nhận
+          trước khi đi để lần sau mở tab Đặt lịch là biểu mẫu mới. */}
+      <BookingButton
+        label="Xem lịch hẹn"
+        onPress={() => {
+          onReset();
+          router.navigate({ pathname: '/customer/schedule', params: { bookingId: receipt.id } });
+        }}
+      />
+      <BookingButton label="Đặt lịch mới" variant="secondary" onPress={onReset} />
     </BookingPanel>
   );
 }

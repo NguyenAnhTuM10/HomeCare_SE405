@@ -1,4 +1,4 @@
-import { DispatchController, DispatchHandler } from './modules/dispatch';
+import { AdminDispatchController, DispatchController, DispatchHandler } from './modules/dispatch';
 import { BookingModule } from './modules/booking';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { Module } from '@nestjs/common';
@@ -62,7 +62,7 @@ import { SupportModule } from './modules/support';
     NotificationsModule,
     AssistantModule,
   ],
-  controllers: [DispatchController, HealthController, MetricsController],
+  controllers: [AdminDispatchController, DispatchController, HealthController, MetricsController],
   providers: [
     DispatchHandler,
     { provide: APP_PIPE, useClass: ZodValidationPipe },

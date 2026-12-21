@@ -16,8 +16,10 @@ import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
 import { CustomerDebtService } from '../../customer-debts';
 import { OWNED_ADDRESS_PORT, type OwnedAddressPort } from '../client/owned-address.port';
+import { OWNED_DEVICE_PORT, type OwnedDevicePort } from '../client/owned-device.port';
 import { getBookingSchedule } from '../domain/booking-schedule.policy';
 import { toBookingDetail } from '../mapper/booking.mapper';
+import { familiarTechnician } from '../repository/dispatch-query';
 import { BookingRepository } from '../repository/booking.repository';
 
 const BOOKING_CREATED = 'booking.created';
@@ -32,6 +34,7 @@ export class BookingCommandService {
     private readonly bookings: BookingRepository,
     private readonly catalog: CatalogService,
     @Inject(OWNED_ADDRESS_PORT) private readonly addresses: OwnedAddressPort,
+    @Inject(OWNED_DEVICE_PORT) private readonly devices: OwnedDevicePort,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly customerDebts: CustomerDebtService,
@@ -59,6 +62,11 @@ export class BookingCommandService {
       // CLAUDE.md quy tắc 1 và 3: port tra theo chủ sở hữu ở module profile. Null trả 404 để tránh dò địa chỉ.
       const address = await this.addresses.getOwnedAddress(customerId, input.addressId);
       if (!address) throw AppException.notFound('Không tìm thấy địa chỉ');
+
+      // HC-50: thiết bị gắn lịch phải thuộc chính khách; id của người khác trả 404 (IDOR).
+      if (input.deviceId && !(await this.devices.isOwnedDevice(customerId, input.deviceId))) {
+        throw AppException.notFound('Không tìm thấy thiết bị');
+      }
 
       // Luật chặn đặt lịch (PAY-3): còn bất kỳ khoản nợ OPEN nào, kể cả phí hủy muộn, thì từ chối.
       // Hàm này khóa theo khách đến hết transaction để không lọt lịch mới khi nợ đang được ghi. Đặt sau
@@ -89,7 +97,11 @@ export class BookingCommandService {
           lng: address.lng,
           status: INITIAL_STATUS,
           paymentStatus: 'UNPAID',
-          preferredTechnicianId: input.preferredTechnicianId,
+          preferredTechnicianId: await familiarTechnician(
+            tx,
+            customerId,
+            input.preferredTechnicianId,
+          ),
           subtotal: quote.serviceAmount,
           // G đã gồm add-on. Cột riêng chỉ ghi tổng các dòng snapshot để đối chiếu, không cộng lại vào T.
           addOnTotal: addOns.reduce((sum, line) => sum + line.price, 0),
@@ -97,6 +109,7 @@ export class BookingCommandService {
           discount: quote.discount,
           total: quote.total,
           voucherCode: quote.voucherCode,
+          deviceId: input.deviceId ?? null,
           note: input.note,
           addOns: { create: addOns },
         },

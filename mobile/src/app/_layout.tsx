@@ -7,6 +7,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { SplashScreen } from '@/components/SplashScreen';
+import { usePushNotifications } from '@/features/notifications/use-push-notifications';
 import { useRealtimeConnection } from '@/lib/realtime';
 
 export default function RootLayout() {
@@ -25,6 +26,7 @@ export default function RootLayout() {
 function RootNavigator() {
   const { status, user } = useAuth();
   useRealtimeConnection(status === 'authenticated');
+  usePushNotifications(status === 'authenticated' ? user : null);
   useEffect(() => {
     if (status === 'loading') return;
     void setTrackingSession(user?.role === 'TECHNICIAN');
@@ -40,6 +42,8 @@ function RootNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
+      {/* HC-89: deep link `homecare://reset-password?token=...` mở màn đặt lại, kể cả khi chưa đăng nhập. */}
+      <Stack.Screen name="reset-password" />
       <Stack.Protected guard={status === 'authenticated'}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>

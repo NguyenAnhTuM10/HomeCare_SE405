@@ -133,7 +133,11 @@ export class TechnicianService implements OnModuleInit {
       ? query.status === 'OFFERED'
         ? []
         : [query.status]
-      : [...activeStatuses];
+      : // Danh sách mặc định chỉ có việc đang làm. Mở đúng một việc thì thêm COMPLETED: thợ phải xem lại
+        // được việc vừa thu tiền xong, thay vì nhận "Không tìm thấy công việc".
+        bookingId
+        ? [...activeStatuses, 'COMPLETED' as const]
+        : [...activeStatuses];
     const bookingStatuses = requestedBookingStatuses
       .filter((status) => this.availableBookingStatuses.has(status))
       .map((status) => status as BookingStatus);
@@ -177,7 +181,8 @@ export class TechnicianService implements OnModuleInit {
             include: {
               service: { select: { title: true } },
               customer: { select: { fullName: true } },
-              ...(query.status === 'COMPLETED'
+              // Mốc hoàn tất quyết định còn được xem tên và địa chỉ khách hay không (24 giờ).
+              ...(query.status === 'COMPLETED' || bookingId
                 ? {
                     statusHistory: {
                       where: { to: 'COMPLETED' },

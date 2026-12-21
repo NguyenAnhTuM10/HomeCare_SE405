@@ -65,9 +65,6 @@ export class DebtCollectionService {
       if (booking.total <= 0) {
         throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt không có khoản tiền cần thu');
       }
-      if ((await this.payments.findLatestCash(bookingId, tx))?.status === 'PENDING') {
-        throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt đang chờ xác nhận tiền mặt');
-      }
       if (await this.payments.findActiveGateway(bookingId, now, tx)) {
         throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt đang thanh toán qua cổng');
       }

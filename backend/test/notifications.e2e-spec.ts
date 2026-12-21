@@ -1,3 +1,4 @@
+// E2E worker thông báo, gồm phát lại sự kiện ghi nhận tiền mặt HC-105.
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -21,6 +22,8 @@ import { OutboxService } from '../src/common/outbox/outbox.service';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import type { Prisma } from '../src/generated/prisma/client';
 import { MailService, type OutgoingMail } from '../src/infra/mail';
+import { DispatchHandler } from '../src/modules/dispatch';
+import { PasswordService } from '../src/modules/identity/password.service';
 import { NotificationsService } from '../src/modules/notifications';
 import {
   ExpoPushClient,
@@ -181,6 +184,51 @@ describe('Notifications (e2e)', () => {
       to: user.email,
       subject: 'Chào mừng đến với HomeCare',
       text: 'Xin chào Người Dùng Test, tài khoản của bạn đã sẵn sàng.',
+    });
+  });
+
+  // AC5: phát lại cùng Outbox event phải giữ một thông báo và một lượt push cho đúng khách.
+  it('notifies the customer once when cash collection is replayed', async () => {
+    const customer = await register();
+    const other = await register();
+    const token = `ExpoPushToken[${randomUUID()}]`;
+    await call('put', '/push-token', customer.token).send({ token }).expect(204);
+    await call('put', '/preferences', customer.token)
+      .send({ visitReminder: false, quote: false, maintenanceDue: false })
+      .expect(200);
+
+    const eventData = { bookingId: randomUUID(), amount: 215_000 };
+    const paymentId = randomUUID();
+    const type = 'payment.cash_collected';
+    const { id: eventId } = await prisma.outboxEvent.create({
+      data: {
+        type,
+        aggregateType: 'payment',
+        aggregateId: paymentId,
+        payload: {
+          ...eventData,
+          paymentId,
+          customerId: customer.id,
+        },
+      },
+    });
+    await drain();
+    await prisma.outboxEvent.update({ where: { id: eventId }, data: { publishedAt: null } });
+    await drain();
+
+    const title = 'Đã ghi nhận tiền mặt';
+    const body =
+      'Kỹ thuật viên đã ghi nhận thu 215.000 đ tiền mặt. Nếu chưa đúng, hãy nhắn HomeCare trong mục Chat hỗ trợ.';
+    expect((await list(customer.token)).items.filter((item) => item.type === type)).toMatchObject([
+      { title, body, data: eventData },
+    ]);
+    expect((await list(other.token)).items.some((item) => item.type === type)).toBe(false);
+    expect(
+      pushes.filter((message) => message.to === token && message.title === title),
+    ).toMatchObject([{ body, data: eventData }]);
+    expect(await prisma.outboxEvent.findUnique({ where: { id: eventId } })).toMatchObject({
+      publishedAt: expect.any(Date),
+      attempts: 2,
     });
   });
 
@@ -499,5 +547,166 @@ describe('Notifications (e2e)', () => {
         select: { status: true, attempts: true, lastError: true },
       }),
     ).toEqual({ status: 'SENT', attempts: 2, lastError: null });
+  });
+
+  // ---------- HC-97: job offer push with Nhận / Từ chối buttons ----------
+
+  describe('job offer push', () => {
+    type Technician = { id: string; token: string; pushToken: string };
+    let offered: Technician;
+    let other: Technician;
+    let bookingId: string;
+    let offer: { id: string; technicianId: string; expiresAt: Date };
+
+    const createTechnician = async (area: string, rating: number): Promise<Technician> => {
+      const email = `noti-tech-${unique()}@example.com`;
+      const { id } = await prisma.user.create({
+        data: {
+          email,
+          fullName: 'Kỹ Thuật Viên Test',
+          role: 'TECHNICIAN',
+          passwordHash: await app.get(PasswordService).hash(PASSWORD),
+          technicianProfile: {
+            create: { isOnline: true, skills: ['CLEANING'], serviceAreas: [area], rating },
+          },
+        },
+      });
+      const token = await signIn(email);
+      const pushToken = `ExponentPushToken[${unique()}]`;
+      await call('put', '/push-token', token).send({ token: pushToken }).expect(204);
+      return { id, token, pushToken };
+    };
+
+    const job = (method: 'put', path: string, token: string) =>
+      request(http)[method](`${API}/technician/jobs/${bookingId}${path}`).auth(token, {
+        type: 'bearer',
+      });
+
+    beforeAll(async () => {
+      const customer = await register();
+      const service = await prisma.service.create({
+        data: {
+          code: `TEST-${unique()}`,
+          domain: 'CLEANING',
+          title: 'Dọn nhà test',
+          description: 'Dịch vụ kiểm thử',
+          basePrice: 100_000,
+          durationMin: 60,
+        },
+      });
+      // A fresh area: only these two technicians can be offered the job
+      const area = randomUUID();
+      const technicians = [await createTechnician(area, 5), await createTechnician(area, 1)];
+      const now = Date.now();
+      const booking = await prisma.booking.create({
+        data: {
+          code: `HC-${unique()}`,
+          customerId: customer.id,
+          serviceId: service.id,
+          addressSnapshot: {
+            label: 'Nhà',
+            line1: '12 Đường A',
+            ward: null,
+            district: area,
+            city: area,
+          },
+          lat: 10.77,
+          lng: 106.7,
+          scheduledStart: new Date(now + 3 * 3_600_000),
+          scheduledEnd: new Date(now + 4 * 3_600_000),
+          status: 'PENDING_DISPATCH',
+          paymentMethod: 'CASH',
+          subtotal: 100_000,
+          total: 100_000,
+        },
+      });
+      bookingId = booking.id;
+      await app.get(DispatchHandler).dispatch(bookingId, 0);
+      offer = await prisma.dispatchOffer.findFirstOrThrow({
+        where: { bookingId, status: 'PENDING' },
+      });
+      offered = technicians.find((t) => t.id === offer.technicianId)!;
+      other = technicians.find((t) => t.id !== offer.technicianId)!;
+      await drain();
+    });
+
+    it('pushes a new job offer with buttons to the offered technician only', async () => {
+      const expiresAt = offer.expiresAt.toISOString();
+      expect(pushes.filter((p) => p.to === offered.pushToken)).toEqual([
+        {
+          to: offered.pushToken,
+          title: 'Có việc mới',
+          body: expect.stringContaining('Nhận hoặc từ chối trước'),
+          data: {
+            bookingId,
+            offerId: offer.id,
+            expiresAt,
+            notificationId: expect.any(String),
+            type: 'dispatch.offer_created',
+          },
+          categoryId: 'job_offer',
+          channelId: 'job-offers',
+          expiration: Math.floor(offer.expiresAt.getTime() / 1000),
+        },
+      ]);
+      expect(pushes.filter((p) => p.to === other.pushToken)).toEqual([]);
+      expect(await deliveriesOf(offered.id, 'dispatch.offer_created')).toEqual([
+        { channel: 'REALTIME', status: 'SENT' },
+        { channel: 'PUSH', status: 'SENT' },
+      ]);
+      expect(
+        await prisma.notification.count({
+          where: { userId: other.id, type: 'dispatch.offer_created' },
+        }),
+      ).toBe(0);
+      const [listed] = (await list(offered.token)).items.filter(
+        (n) => n.type === 'dispatch.offer_created',
+      );
+      expect(listed!.data).toEqual({ bookingId, offerId: offer.id, expiresAt });
+    });
+
+    it('lets only the offered technician answer the offer', async () => {
+      const refusals = [
+        job('put', '/status', other.token).send({ to: 'ASSIGNED' }),
+        job('put', '/decline', other.token).send({ offerExpiresAt: offer.expiresAt.toISOString() }),
+      ];
+      for (const refusal of refusals) {
+        const res = await refusal.expect(409);
+        expect(res.body.code).toBe('BOOKING_INVALID_TRANSITION');
+      }
+
+      const accepted = await job('put', '/status', offered.token)
+        .send({ to: 'ASSIGNED' })
+        .expect(200);
+      expect(accepted.body).toMatchObject({ bookingId, status: 'ASSIGNED' });
+      await drain();
+      expect(pushes.filter((p) => p.to === offered.pushToken).map((p) => p.title)).toEqual([
+        'Có việc mới',
+        'Bạn có đơn mới',
+      ]);
+    });
+
+    it('skips the push of an offer already past its deadline', async () => {
+      const offerId = randomUUID();
+      await app.get(NotificationsService).send(offered.id, 'dispatch.offer_created', {
+        bookingId: randomUUID(),
+        offerId,
+        expiresAt: new Date(Date.now() - 1000).toISOString(),
+      });
+      await drain();
+
+      const deliveries = await prisma.notificationDelivery.findMany({
+        where: {
+          notification: { userId: offered.id, data: { path: ['offerId'], equals: offerId } },
+        },
+        orderBy: { channel: 'asc' },
+        select: { channel: true, status: true, lastError: true },
+      });
+      expect(deliveries).toEqual([
+        { channel: 'REALTIME', status: 'SENT', lastError: null },
+        { channel: 'PUSH', status: 'SKIPPED', lastError: 'Offer expired' },
+      ]);
+      expect(pushes.filter((p) => p.data.offerId === offerId)).toEqual([]);
+    });
   });
 });

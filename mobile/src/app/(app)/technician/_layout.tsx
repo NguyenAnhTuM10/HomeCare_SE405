@@ -1,3 +1,4 @@
+import { useProgressSync } from '@/features/technician/jobs/progress';
 import { Tabs } from 'expo-router';
 import { Platform } from 'react-native';
 import {
@@ -13,6 +14,7 @@ export const unstable_settings = { anchor: 'jobs' };
 
 /** Prototype technician navigation (sidebar) becomes the phone's bottom tab bar. */
 export default function TechnicianLayout() {
+  useProgressSync();
   return (
     <Tabs
       screenOptions={{
@@ -76,6 +78,15 @@ export default function TechnicianLayout() {
       */}
       <Tabs.Screen
         name="chat/[bookingId]"
+        options={{
+          tabBarItemStyle: { display: 'none' },
+          tabBarButton: () => null,
+          tabBarStyle: { display: 'none' },
+        }}
+      />
+      {/* HC-93: màn Thông báo (Chuông), mở từ nút chuông ở Công việc hoặc khi bấm push. */}
+      <Tabs.Screen
+        name="notifications"
         options={{
           tabBarItemStyle: { display: 'none' },
           tabBarButton: () => null,

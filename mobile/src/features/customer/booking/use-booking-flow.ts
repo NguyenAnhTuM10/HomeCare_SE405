@@ -2,12 +2,12 @@ import type { AddressView, BookingDetail, QuoteResponse } from '@homecare/shared
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api-client';
+import { listAddresses } from '../address/address-api';
 import {
   confirmBooking,
   getBookingQuote,
-  listBookingAddresses,
   loadBookingCatalog,
-  loadTechnicianOptions,
+  loadAvailability,
 } from './booking-api';
 import {
   bookingArea,
@@ -21,29 +21,26 @@ import {
 
 type LoadState<T> = { data?: T; error?: string };
 type Catalog = Awaited<ReturnType<typeof loadBookingCatalog>>;
-type TechnicianOptions = Awaited<ReturnType<typeof loadTechnicianOptions>>;
+type TechnicianOptions = Awaited<ReturnType<typeof loadAvailability>>;
 
 export function bookingError(error: unknown) {
   return error instanceof ApiError ? error.message : 'Có lỗi xảy ra. Vui lòng thử lại.';
 }
 
-// HC-37: giữ toàn bộ trạng thái của màn đặt lịch. Luồng: chọn dịch vụ -> giờ -> địa chỉ -> KTV ->
-// xem báo giá -> xác nhận. Đổi một lựa chọn phía trước thì bỏ kết quả phía sau đã tính từ lựa chọn cũ,
-// để khách không xác nhận theo giá hay KTV không còn đúng.
-export function useBookingFlow(initialDomain: BookingDomain) {
+export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingDetail) {
   const [catalog, setCatalog] = useState<LoadState<Catalog>>({});
   const [addressList, setAddressList] = useState<LoadState<AddressView[]>>({});
   const [catalogReload, setCatalogReload] = useState(0);
   const [addressReload, setAddressReload] = useState(0);
   const [technicianReload, setTechnicianReload] = useState(0);
   const [domain, setDomain] = useState(initialDomain);
-  const [serviceId, setServiceId] = useState<string>();
+  const [serviceId, setServiceId] = useState(previous?.service.id);
   const [addOnIds, setAddOnIds] = useState<string[]>([]);
   const [urgencyId, setUrgencyId] = useState<string>();
   const [day, setDay] = useState<string>();
   const [scheduledStart, setScheduledStart] = useState<string>();
   const [addressId, setAddressId] = useState<string>();
-  const [preferredTechnicianId, setTechnicianId] = useState<string>();
+  const [technician, setTechnician] = useState(previous?.technician);
   const [voucherCode, setVoucher] = useState('');
   const [note, setNote] = useState('');
   const [technicianQueryResult, setTechnicianQueryResult] = useState<
@@ -75,9 +72,6 @@ export function useBookingFlow(initialDomain: BookingDomain) {
       : '';
   const technicianOptions =
     technicianQueryResult?.key === technicianQueryKey ? technicianQueryResult : undefined;
-  const technician = technicianOptions?.data?.technicians.find(
-    (item) => item.id === preferredTechnicianId,
-  );
 
   useEffect(() => {
     // Cập nhật "bây giờ" mỗi 30 giây để khung giờ quá gần tự bị khóa khi khách để màn hình lâu.
@@ -104,7 +98,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     let active = true;
     // Sau khi tải lại, giữ địa chỉ khách đang chọn nếu vẫn còn; nếu không thì lấy địa chỉ mặc định.
     // Cờ active (cả ba effect) chặn việc cập nhật state sau khi màn đã đóng hoặc lựa chọn đã đổi.
-    void listBookingAddresses().then(
+    void listAddresses().then(
       (data) => {
         if (!active) return;
         setAddressList({ data });
@@ -125,7 +119,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
   useEffect(() => {
     if (!technicianQueryKey || !serviceId || !scheduledStart || !area) return;
     let active = true;
-    void loadTechnicianOptions({ serviceId, area, scheduledStart }, domain).then(
+    void loadAvailability({ serviceId, area, scheduledStart }).then(
       (data) => {
         if (active) setTechnicianQueryResult({ key: technicianQueryKey, data });
       },
@@ -137,7 +131,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     return () => {
       active = false;
     };
-  }, [technicianQueryKey, serviceId, area, scheduledStart, domain]);
+  }, [technicianQueryKey, serviceId, area, scheduledStart]);
 
   function clearQuote() {
     setDebtBlocked(false);
@@ -145,17 +139,12 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     setError(undefined);
   }
 
-  function changeTechnician(next?: string) {
-    setTechnicianId(next);
-    clearQuote();
-  }
-
   // Phụ phí và mức khẩn cấp thuộc riêng từng dịch vụ nên đổi dịch vụ phải xóa hết.
   function selectService(next: string | undefined) {
     setServiceId(next);
     setAddOnIds([]);
     setUrgencyId(undefined);
-    changeTechnician();
+    clearQuote();
   }
 
   function selectDomain(next: BookingDomain) {
@@ -168,18 +157,18 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     if (next === day) return;
     setDay(next);
     setScheduledStart(undefined);
-    changeTechnician();
+    clearQuote();
   }
 
   function selectSlot(next: string) {
     setNow(Date.now());
     setScheduledStart(next);
-    changeTechnician();
+    clearQuote();
   }
 
   function selectAddress(next: string) {
     setAddressId(next);
-    changeTechnician();
+    clearQuote();
   }
 
   function addAddress(saved: AddressView) {
@@ -187,12 +176,8 @@ export function useBookingFlow(initialDomain: BookingDomain) {
     selectAddress(saved.id);
   }
 
-  // Chỉ cho xem báo giá khi server xác nhận còn KTV trống; KTV ưu tiên (nếu chọn) phải còn trong danh sách.
-  const canQuote =
-    hasServiceOptions &&
-    !!address &&
-    !!technicianOptions?.data?.availability.available &&
-    (!preferredTechnicianId || !!technician);
+  // Chỉ cho xem báo giá khi server xác nhận còn KTV trống. Điều phối kiểm tra riêng KTV ưu tiên.
+  const canQuote = hasServiceOptions && !!address && !!technicianOptions?.data?.available;
   const quoteInput = service
     ? toQuoteRequest({ service, addOnIds, urgencyId, voucherCode })
     : undefined;
@@ -202,7 +187,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
           quote: quoteInput,
           addressId: address.id,
           scheduledStart,
-          preferredTechnicianId,
+          preferredTechnicianId: technician?.id,
           note,
         })
       : undefined;
@@ -277,6 +262,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
 
   // Bắt đầu lịch mới: xóa lựa chọn của lịch vừa đặt, giữ lĩnh vực và địa chỉ vì khách hay dùng lại.
   function reset() {
+    setTechnician(null);
     selectService(undefined);
     setDay(undefined);
     setScheduledStart(undefined);
@@ -320,7 +306,10 @@ export function useBookingFlow(initialDomain: BookingDomain) {
       selectAddress,
       addAddress,
       reset,
-      changeTechnician,
+      removePreference: () => {
+        setTechnician(null);
+        clearQuote();
+      },
       requestQuote,
       submitBooking,
       setNote,
@@ -333,7 +322,7 @@ export function useBookingFlow(initialDomain: BookingDomain) {
         setAddressReload((count) => count + 1);
       },
       retryTechnicians: () => {
-        changeTechnician();
+        clearQuote();
         setTechnicianReload((count) => count + 1);
       },
       selectUrgency: (next: string) => {

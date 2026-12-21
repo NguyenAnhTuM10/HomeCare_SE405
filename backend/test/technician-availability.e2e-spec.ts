@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { TokenService } from '../src/modules/identity';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type { AuthResponse } from '@homecare/shared';
@@ -17,6 +19,7 @@ describe('Technician availability (e2e)', () => {
   let http: Server;
   let prisma: PrismaService;
   let customerId: string;
+  let adminToken: string;
   let customerToken: string;
   let serviceId: string;
 
@@ -103,6 +106,17 @@ describe('Technician availability (e2e)', () => {
     const body = customer.body as AuthResponse;
     customerId = body.user.id;
     customerToken = body.accessToken;
+    const admin = await prisma.user.create({
+      data: {
+        email: 'admin-' + unique() + '@example.com',
+        fullName: 'Admin',
+        passwordHash: 'unused',
+        role: 'ADMIN',
+      },
+    });
+    adminToken = await app
+      .get(TokenService)
+      .signAccessToken({ id: admin.id, role: 'ADMIN' }, randomUUID());
     const service = await prisma.service.create({
       data: {
         code: `TEST-${unique()}`,
@@ -132,7 +146,7 @@ describe('Technician availability (e2e)', () => {
       .get(
         `${API}/technicians?skill=CLEANING&area=${encodeURIComponent(`12 Nguyen Van Linh, ${area}`)}`,
       )
-      .set('Authorization', `Bearer ${customerToken}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
 
     expect(response.body.map((technician: { id: string }) => technician.id)).toEqual([eligible.id]);
@@ -186,8 +200,12 @@ describe('Technician availability (e2e)', () => {
   it('rejects invalid query fields, wrong roles, and times outside the booking window', async () => {
     const technician = await createTechnician();
     await request(http)
-      .get(`${API}/technicians?unexpected=true`)
+      .get(`${API}/technicians`)
       .set('Authorization', `Bearer ${customerToken}`)
+      .expect(403);
+    await request(http)
+      .get(`${API}/technicians?unexpected=true`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(400);
     await request(http)
       .get(`${API}/technicians`)

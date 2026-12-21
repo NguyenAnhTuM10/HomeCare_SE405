@@ -1,14 +1,21 @@
 /// <reference types="jest" />
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { api } from '../api-client';
-import { intervalMs, setTrackingSession, syncTracking } from './index';
+import { api, ApiError } from '../api-client';
+import { getSnapshot, intervalMs, setTrackingSession, subscribe, syncTracking } from './index';
 
 jest.mock('react-native', () => ({
   Platform: { OS: 'android' },
   AppState: { currentState: 'active' },
 }));
-jest.mock('../api-client', () => ({ api: jest.fn(), ApiError: class extends Error {} }));
+jest.mock('../api-client', () => ({
+  api: jest.fn(),
+  ApiError: class extends Error {
+    constructor(readonly status: number) {
+      super();
+    }
+  },
+}));
 jest.mock('expo-task-manager', () => ({
   defineTask: jest.fn(),
   isAvailableAsync: async () => true,
@@ -106,6 +113,44 @@ it('tracks work, forwards mocked, throttles and stops on remote completion', asy
     await fix();
     expect(request).toHaveBeenCalledTimes(7);
   } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('publishes send info, preserves the last success after a network error and clears on sign-out', async () => {
+  jest.useFakeTimers();
+  const listener = jest.fn();
+  const unsubscribe = subscribe(listener);
+  try {
+    const request = jest.mocked(api);
+    request.mockResolvedValueOnce([]).mockResolvedValueOnce([job]);
+    await setTrackingSession(true);
+    expect(getSnapshot().bookingId).toBe(job.id);
+
+    // Chỉ dữ liệu của lần gửi thành công được công bố vì màn hình không cần tọa độ.
+    request.mockResolvedValueOnce([]).mockResolvedValueOnce([job]).mockResolvedValueOnce({});
+    await fix();
+    expect(getSnapshot()).toEqual({
+      bookingId: job.id,
+      lastSent: { bookingId: job.id, at: Date.now(), accuracy: 8, mocked: true },
+      lastError: null,
+    });
+    expect(listener).toHaveBeenCalledTimes(2);
+    const previous = getSnapshot().lastSent;
+
+    jest.advanceTimersByTime(6000);
+    request
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([job])
+      .mockRejectedValueOnce(new ApiError(0, 'INTERNAL', 'Không thể kết nối máy chủ.'));
+    await fix();
+    expect(getSnapshot().lastError).toEqual({ bookingId: job.id, kind: 'network' });
+    expect(getSnapshot().lastSent).toBe(previous);
+
+    await setTrackingSession(false);
+    expect(getSnapshot()).toEqual({ bookingId: null, lastSent: null, lastError: null });
+  } finally {
+    unsubscribe();
     jest.useRealTimers();
   }
 });

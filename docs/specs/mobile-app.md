@@ -34,6 +34,12 @@ mỗi người có sẵn chỗ để làm màn của mình mà không sửa file
    (bị thu hồi, tài khoản bị khóa) → xoá phiên, về màn đăng nhập.
 5. Đăng xuất ở tab Hồ sơ: `POST /auth/logout` (best effort) rồi xoá SecureStore.
 
+### Hồ sơ khách (HC-32)
+
+- Tab Hồ sơ hiển thị họ tên, email và số điện thoại. Nhóm Tài khoản mở Thông tin cá nhân, Sổ địa chỉ và tab Thanh toán. Địa chỉ mặc định được tóm tắt ngay tại tab Hồ sơ nếu có.
+- Nhóm Tiện ích mở Vật dụng đã đăng ký và tab Lịch của tôi. Nhóm Cài đặt và hỗ trợ gồm tùy chọn thông báo, đổi mật khẩu, hotline, chat hỗ trợ và khiếu nại. Nút Đăng xuất ở cuối màn.
+- Thông tin cá nhân và Sổ địa chỉ không có nút riêng trên thanh tab. Nút quay lại trên màn và Back của Android đưa khách về Hồ sơ, hoặc về danh sách nếu đang thêm/sửa địa chỉ. Xem [luồng cập nhật hồ sơ và địa chỉ](profile.md#hc-32-hồ-sơ-khách-trên-app).
+
 ```mermaid
 sequenceDiagram
   participant A as App

@@ -1,8 +1,10 @@
 import { TAB_STATUSES, type BookingDetail } from '@homecare/shared';
 import {
   allowedActions,
+  disputeWindow,
   mergeBookingPage,
   nextScheduleAttempt,
+  paymentButton,
   scheduleTabs,
   shouldSwitchTab,
 } from './schedule-state';
@@ -12,6 +14,23 @@ const booking = {
   paymentStatus: 'UNPAID',
   scheduledStart: '2026-12-12T09:00:00.000Z',
 } as BookingDetail;
+
+// HC-99: giữ hai mốc cuối hạn, không dùng giờ hẹn thay thời điểm hoàn tất.
+it('lọc khiếu nại theo trạng thái, thời hạn và dịch vụ', () => {
+  const day = 86400000;
+  const repair = {
+    status: 'COMPLETED',
+    service: { domain: 'REPAIR' },
+    completedAt: new Date(0).toISOString(),
+  } as const;
+  expect(disputeWindow({ ...repair, status: 'WORK_DONE' }, 0)).toBeNull();
+  expect(disputeWindow({ ...repair, completedAt: null }, 8 * day)).toBe('standard');
+  expect(disputeWindow(repair, day)).toBe('standard');
+  expect(disputeWindow({ ...repair, service: { domain: 'CLEANING' } }, day + 1)).toBeNull();
+  expect(disputeWindow(repair, day + 1)).toBe('warranty');
+  expect(disputeWindow(repair, 7 * day)).toBe('warranty');
+  expect(disputeWindow(repair, 7 * day + 1)).toBeNull();
+});
 
 const tabForStatus = (status: BookingDetail['status']) =>
   scheduleTabs.find(({ id }) => (TAB_STATUSES[id] as readonly string[]).includes(status))?.id;
@@ -94,4 +113,17 @@ it('reuses an action key only for the same booking and body', () => {
   expect(nextScheduleAttempt(first, 'booking-a', 'cancel', 'new reason', createKey).key).toBe(
     'key-3',
   );
+});
+
+// HC-105 AC6/7: nhãn nút thanh toán theo khoản tiền mặt gần nhất.
+it('labels the payment button by the latest cash payment', () => {
+  expect(paymentButton(null)).toEqual({ label: 'Thanh toán' });
+  expect(paymentButton({ method: 'GATEWAY', status: 'PENDING' })).toEqual({ label: 'Thanh toán' });
+  expect(paymentButton({ method: 'CASH', status: 'PENDING' })).toEqual({
+    label: 'Xác nhận đã trả tiền mặt',
+  });
+  // Không mời trả khi đang tranh chấp, nhưng vẫn còn lối vào xem để không thành ngõ cụt.
+  expect(paymentButton({ method: 'CASH', status: 'FAILED' })).toEqual({
+    label: 'Xem trạng thái thanh toán',
+  });
 });

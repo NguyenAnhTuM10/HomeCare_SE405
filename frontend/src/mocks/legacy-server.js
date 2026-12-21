@@ -390,18 +390,10 @@ export function handleApi({ method, pathname, searchParams, body, user }) {
     return ok(domain ? services.filter((service) => service.domain === domain) : services);
   }
 
-  if (pathname === '/booking-options' && method === 'GET') return ok(db.bookingOptions);
-
-  if (pathname === '/technicians' && method === 'GET') {
-    const domain = searchParams.get('domain');
-    const technicians = Array.isArray(db.bookingOptions.technicians)
-      ? db.bookingOptions.technicians
-      : [];
-    return ok(
-      domain
-        ? technicians.filter((technician) => technician.domains?.includes(domain))
-        : technicians,
-    );
+  if (pathname === '/booking-options' && method === 'GET') {
+    const options = { ...db.bookingOptions };
+    delete options.technicians;
+    return ok(options);
   }
 
   if (pathname === '/payment-gateways' && method === 'GET') return ok(db.paymentGateways);
@@ -410,7 +402,12 @@ export function handleApi({ method, pathname, searchParams, body, user }) {
 
   if (pathname === '/technician-availability' && method === 'GET') {
     const time = searchParams.get('time') || '';
-    return ok({ time, bookedTechnicians: bookedTechniciansAt(db, time) });
+    const domain = searchParams.get('domain');
+    const busy = bookedTechniciansAt(db, time);
+    const available = db.bookingOptions.technicians.some(
+      (tech) => (!domain || tech.domains?.includes(domain)) && !busy.includes(tech.name),
+    );
+    return ok({ time, available });
   }
 
   if (pathname === '/devices' && method === 'GET') return ok(userDevices);

@@ -1,3 +1,4 @@
+// Unit mẫu thông báo, gồm cách hiển thị số tiền mặt HC-105.
 import { notifiesOnStatus, render } from './notification.templates';
 
 describe('notification templates', () => {
@@ -27,11 +28,30 @@ describe('notification templates', () => {
     expect(notifiesOnStatus(audience, status)).toBe(expected);
   });
 
+  // PAY-6: giữ đúng số tiền và chỉ dẫn để khách đối chiếu.
+  it('formats the cash amount in Vietnamese dong', () => {
+    expect(render('payment.cash_collected', { bookingId: 'b1', amount: 215_000 })).toEqual({
+      title: 'Đã ghi nhận tiền mặt',
+      body: 'Kỹ thuật viên đã ghi nhận thu 215.000 đ tiền mặt. Nếu chưa đúng, hãy nhắn HomeCare trong mục Chat hỗ trợ.',
+    });
+  });
+
   it('shows the visit time in Vietnam time', () => {
     const { body } = render('booking.visit_reminder', {
       bookingId: 'b1',
       scheduledAt: '2026-12-10T02:30:00.000Z',
     });
+    expect(body).toContain('09:30');
+    expect(body).toContain('10/12/2026');
+  });
+
+  it('tells the technician to answer a job offer before its deadline, in Vietnam time', () => {
+    const { title, body } = render('dispatch.offer_created', {
+      bookingId: 'b1',
+      offerId: 'o1',
+      expiresAt: '2026-12-10T02:30:00.000Z',
+    });
+    expect(title).toBe('Có việc mới');
     expect(body).toContain('09:30');
     expect(body).toContain('10/12/2026');
   });

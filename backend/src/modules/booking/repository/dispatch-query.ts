@@ -28,6 +28,19 @@ export async function lockDispatchBooking(tx: DbClient, id: string, version?: nu
   });
 }
 
+export async function familiarTechnician(
+  tx: DbClient,
+  customerId: string,
+  technicianId?: string | null,
+) {
+  if (!technicianId) return null;
+  const completed = await tx.booking.findFirst({
+    where: { customerId, technicianId, status: 'COMPLETED' },
+    select: { technicianId: true },
+  });
+  return completed?.technicianId ?? null;
+}
+
 export async function dispatchHistory(
   tx: DbClient,
   ids: string[],
@@ -35,12 +48,7 @@ export async function dispatchHistory(
   preferred: string | null,
 ) {
   const familiar =
-    preferred &&
-    ids.includes(preferred) &&
-    (await tx.booking.findFirst({
-      where: { customerId, technicianId: preferred, status: 'COMPLETED' },
-      select: { id: true },
-    }));
+    preferred && ids.includes(preferred) && (await familiarTechnician(tx, customerId, preferred));
   const jobs = await tx.booking.findMany({
     where: {
       technicianId: { in: ids },
@@ -65,5 +73,23 @@ export function dispatchDropHistory(tx: DbClient, bookingId: string) {
   return tx.bookingStatusHistory.findMany({
     where: { bookingId, actorRole: 'TECHNICIAN', from: 'ASSIGNED', to: 'PENDING_DISPATCH' },
     select: { actorId: true },
+  });
+}
+
+export function dispatchQueue(tx: DbClient) {
+  return tx.booking.findMany({
+    where: { status: 'PENDING_DISPATCH', technicianId: null },
+    orderBy: [{ scheduledStart: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      code: true,
+      version: true,
+      scheduledStart: true,
+      service: { select: { title: true } },
+      offers: {
+        where: { status: 'PENDING' },
+        select: { id: true, technician: { select: { user: { select: { fullName: true } } } } },
+      },
+    },
   });
 }

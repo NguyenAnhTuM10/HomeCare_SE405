@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import type { BookingStatusChanged, NotificationAudience } from '@homecare/shared';
+import {
+  paymentCashCollectedSchema,
+  type BookingStatusChanged,
+  type DispatchOfferCreated,
+  type NotificationAudience,
+} from '@homecare/shared';
 import type { OutboxDeliveryMeta } from '../../../common/outbox/outbox.relay';
 import { notifiesOnStatus } from '../domain/notification.templates';
 import { NotificationsService } from '../service/notifications.service';
@@ -17,6 +22,20 @@ interface UserRegisteredPayload {
 @Injectable()
 export class NotificationsListener {
   constructor(private readonly notifications: NotificationsService) {}
+
+  // PAY-6: khách nhận kết quả khoản đã thu. Cùng eventId chỉ lưu một thông báo khi Outbox phát lại.
+  @OnEvent('payment.cash_collected', { suppressErrors: false })
+  async onCashCollected(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    // Sự kiện còn trong Outbox của luồng cũ chỉ báo khoản chờ, tránh gửi nhầm thông báo đã thu.
+    if (typeof event === 'object' && event !== null && 'autoConfirmAt' in event) return;
+    const { bookingId, customerId, amount } = paymentCashCollectedSchema.parse(event);
+    await this.notifications.send(
+      customerId,
+      'payment.cash_collected',
+      { bookingId, amount },
+      { dedupeKey: `${eventId}:${customerId}` },
+    );
+  }
 
   @OnEvent('booking.quote_proposed', { suppressErrors: false })
   async onQuoteProposed(
@@ -62,5 +81,19 @@ export class NotificationsListener {
         { dedupeKey: `${eventId}:${userId}` },
       );
     }
+  }
+
+  /** Payload contract: `dispatchOfferCreatedSchema` in `packages/shared/src/booking.ts`. HC-97: push with buttons. */
+  @OnEvent('dispatch.offer_created', { suppressErrors: false })
+  async onDispatchOfferCreated(
+    { bookingId, offerId, technicianId, expiresAt }: DispatchOfferCreated,
+    { eventId }: OutboxDeliveryMeta,
+  ): Promise<void> {
+    await this.notifications.send(
+      technicianId,
+      'dispatch.offer_created',
+      { bookingId, offerId, expiresAt },
+      { dedupeKey: `${eventId}:${technicianId}` },
+    );
   }
 }
