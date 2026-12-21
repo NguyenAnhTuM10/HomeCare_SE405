@@ -3,6 +3,7 @@
  * Mô tả luật ở docs/specs/luong-nghiep-vu.md mục 4 và ADR-0009 (khách trả khi việc xong).
  * BookingTransitionService gọi assertTransition() trước khi ghi; BookingRepository đọc nhóm trạng thái giữ lịch (HC-33 vòng 1).
  */
+import { requiredJobChecklist } from '@homecare/shared';
 import type { BookingStatus, CancelReasonCode, ServiceDomain } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import { hasTwoHoursRemaining } from './booking-change.policy';
@@ -44,6 +45,7 @@ export interface TransitionContext {
   serviceDomain?: ServiceDomain;
   quoteDecided?: boolean;
   inspectionOnly?: boolean;
+  checkedItems?: readonly string[];
   photosComplete?: boolean;
   paymentConfirmed?: boolean;
   expectedVersion?: number;
@@ -140,6 +142,16 @@ export function requireQuoteDecision({ ctx }: TransitionGuardInput): void {
     guardFailed();
 }
 
+const requireChecklist: TransitionGuard = ({ ctx }) => {
+  if (!requiredJobChecklist.every((item) => ctx.checkedItems?.includes(item.id))) {
+    throw new AppException(
+      'TECHNICIAN_CHECKLIST_INCOMPLETE',
+      'Hãy tích đủ các mục kiểm tra bắt buộc.',
+      400,
+    );
+  }
+};
+
 // Mục 4 dòng IN_PROGRESS -> WORK_DONE (TEC-1): phải đủ ảnh trước/sau mới được báo xong.
 export function requirePhotos({ ctx }: TransitionGuardInput): void {
   if (ctx.photosComplete !== true) guardFailed();
@@ -217,6 +229,7 @@ export const transitionRules: readonly TransitionRule[] = [
       ({ ctx }) => {
         if (!ctx.inspectionOnly) guardFailed();
       },
+      requireChecklist,
     ],
   },
   // KTV báo xong: bắt buộc đủ ảnh trước/sau (TEC-1).
@@ -224,7 +237,7 @@ export const transitionRules: readonly TransitionRule[] = [
     from: 'IN_PROGRESS',
     to: 'WORK_DONE',
     actors: ['TECHNICIAN'],
-    guards: [requireOwnership, requirePhotos],
+    guards: [requireOwnership, requirePhotos, requireChecklist],
   },
 
   // SYSTEM hoàn tất lịch sau khi cổng báo thành công hoặc KTV được gán xác nhận đã thu (PAY-6).

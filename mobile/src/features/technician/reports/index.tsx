@@ -1,6 +1,11 @@
-import { technicianJobSchema, type TechnicianJob } from '@homecare/shared';
+import { JobChecklist, useChecklist } from '../checklist';
+import {
+  requiredJobChecklist as tasks,
+  technicianJobSchema,
+  type TechnicianJob,
+} from '@homecare/shared';
 import { Link, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
-import { Camera, Check } from 'lucide-react-native';
+import { Camera } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +15,7 @@ import { findReportJob, missingReportParts, submitReport, type Phase, type Photo
 import { syncTracking } from '@/lib/location';
 
 const labels = { before: 'Trước khi làm', after: 'Sau khi làm' };
-const tasks = ['Đã thực hiện đủ hạng mục', 'Đã kiểm tra kết quả', 'Đã dọn sạch khu vực làm việc'];
+
 function message(e: unknown) {
   return e instanceof ApiError ? e.message : 'Có lỗi xảy ra. Vui lòng thử lại.';
 }
@@ -115,7 +120,7 @@ export default function TechnicianReportsScreen() {
   );
 }
 
-type ReportDraft = { photos: Photos; checked: string[]; note: string };
+type ReportDraft = { photos: Photos; note: string };
 
 function ReportForm({
   job,
@@ -132,10 +137,10 @@ function ReportForm({
 }) {
   const [photos, setPhotos] = useState<Photos>(draft?.photos ?? { before: '', after: '' });
   const [phase, open] = useState<Phase>();
-  const [checked, tick] = useState<string[]>(draft?.checked ?? []);
+  const { checked, tick } = useChecklist(job.id);
   const [note, edit] = useState(draft?.note ?? '');
   // Lưu ngay tại chỗ người dùng thao tác, không dùng effect để lần gửi xong không ghi nháp trở lại.
-  const save = (change: Partial<ReportDraft>) => onDraft({ photos, checked, note, ...change });
+  const save = (change: Partial<ReportDraft>) => onDraft({ photos, note, ...change });
   const [busy, lock] = useState(false);
   const [error, fail] = useState('');
   const [done, finish] = useState(false);
@@ -149,7 +154,8 @@ function ReportForm({
     lock(true);
     fail('');
     try {
-      await submitReport(job.id, photos, note);
+      await submitReport(job.id, photos, note, checked);
+      tick([]);
       void syncTracking({ bookingId: job.id, status: 'WORK_DONE' });
       finish(true);
       onSent();
@@ -254,37 +260,7 @@ function ReportForm({
         placeholder="Ghi chú công việc (không bắt buộc)"
         className="min-h-24 rounded-xl border border-slate-200 bg-white p-4"
       />
-      <View className="gap-4 rounded-2xl bg-white p-4">
-        <Text className="text-lg font-bold">
-          Kiểm tra hoàn thành · {checked.length}/{tasks.length}
-        </Text>
-        {tasks.map((task) => {
-          const on = checked.includes(task);
-          return (
-            <Pressable
-              key={task}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              disabled={busy}
-              className="flex-row items-center gap-3 py-1"
-              onPress={() => {
-                const next = on ? checked.filter((t) => t !== task) : [...checked, task];
-                tick(next);
-                save({ checked: next });
-              }}
-            >
-              <View
-                className={
-                  on ? 'rounded-md bg-sky-600 p-1' : 'h-6 w-6 rounded-md border border-slate-300'
-                }
-              >
-                {on && <Check size={16} color="white" />}
-              </View>
-              <Text className="flex-1">{task}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <JobChecklist bookingId={job.id} busy={busy} />
 
       {!!error && <Text className="text-red-700">{error}</Text>}
       {/* Nút bị khóa khi còn thiếu, nên phải nói thiếu gì để thợ không bấm mãi mà không hiểu. */}

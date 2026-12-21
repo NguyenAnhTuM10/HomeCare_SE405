@@ -895,9 +895,9 @@ describe('Booking API (e2e)', () => {
         if (!approve) {
           await decide(pending.body.id, ownerToken, false).expect(200);
           await start().expect(400);
-          await post(API + '/bookings/' + id + '/finish-inspection', technicianToken, {}).expect(
-            201,
-          );
+          await post(API + '/bookings/' + id + '/finish-inspection', technicianToken, {
+            checkedItems: ['scope', 'result', 'cleanup'],
+          }).expect(201);
           expect(await prisma.booking.findUniqueOrThrow({ where: { id } })).toMatchObject({
             total: quote.total,
             status: 'WORK_DONE',

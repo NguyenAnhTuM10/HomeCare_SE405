@@ -948,6 +948,7 @@ describe('Technician jobs (e2e)', () => {
       .then((response) => expect(response.body.code).toBe('VALIDATION_FAILED'));
     await expect(storage.head(before.objectKey)).resolves.toBeNull();
     const reportBody = {
+      checkedItems: ['scope', 'result', 'cleanup'],
       beforePhotoKey: before.objectKey,
       afterPhotoKey: after.objectKey,
       note: 'Đã thay linh kiện và kiểm tra hoạt động.',
@@ -996,6 +997,13 @@ describe('Technician jobs (e2e)', () => {
       version: 0,
     });
     await upload(technician.token, after.uploadUrl).expect(204);
+    await report(technician.token, inProgress.id, {
+      ...reportBody,
+      checkedItems: ['scope', 'result'],
+    })
+      .expect(400)
+      .then((response) => expect(response.body.code).toBe('TECHNICIAN_CHECKLIST_INCOMPLETE'));
+    expect(await prisma.jobReport.count({ where: { bookingId: inProgress.id } })).toBe(0);
     const response = await report(technician.token, inProgress.id, reportBody).expect(201);
     expect(response.body).toMatchObject({
       bookingId: inProgress.id,

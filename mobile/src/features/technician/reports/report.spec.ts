@@ -3,11 +3,12 @@
 import { Platform } from 'react-native';
 import { api } from '@/lib/api-client';
 import { findReportJob, missingReportParts, submitReport } from './report';
-jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+jest.mock('react-native', () => ({ Platform: { OS: 'android' } }), { virtual: true });
 jest.mock('@/lib/api-client', () => ({ api: jest.fn() }), { virtual: true });
 const call = jest.mocked(api);
 const id = '04fdb045-0be5-4bb0-a50f-b166440f6152';
 const path = '/technician/jobs/' + id + '/report';
+const checkedItems = ['scope', 'result', 'cleanup'];
 const photos = { before: 'file:///1.jpg', after: 'file:///2.jpg' };
 const ticket = (phase: string) => ({
   objectKey: phase,
@@ -17,7 +18,7 @@ const ticket = (phase: string) => ({
 beforeEach(() => call.mockReset());
 it('stops on a forbidden job', async () => {
   call.mockRejectedValueOnce({ status: 403 });
-  await expect(submitReport(id, photos, '')).rejects.toMatchObject({ status: 403 });
+  await expect(submitReport(id, photos, '', checkedItems)).rejects.toMatchObject({ status: 403 });
   expect(call).toHaveBeenCalledTimes(1);
 });
 it('never submits when the second upload is refused', async () => {
@@ -26,7 +27,7 @@ it('never submits when the second upload is refused', async () => {
     .mockResolvedValueOnce(undefined)
     .mockResolvedValueOnce(ticket('after'))
     .mockRejectedValueOnce({ status: 404 });
-  await expect(submitReport(id, photos, '')).rejects.toMatchObject({ status: 404 });
+  await expect(submitReport(id, photos, '', checkedItems)).rejects.toMatchObject({ status: 404 });
   expect(call).toHaveBeenCalledTimes(4);
 });
 it('submits both uploaded keys and trimmed note', async () => {
@@ -43,12 +44,12 @@ it('submits both uploaded keys and trimmed note', async () => {
       version: 2,
       createdAt: new Date().toISOString(),
     });
-  await submitReport(id, photos, ' OK ');
+  await submitReport(id, photos, ' OK ', checkedItems);
   expect(call).toHaveBeenNthCalledWith(2, ticket('before').uploadUrl, {
     method: 'PUT',
     body: expect.any(FormData),
   });
-  expect(call).toHaveBeenLastCalledWith(path, { method: 'POST', body });
+  expect(call).toHaveBeenLastCalledWith(path, { method: 'POST', body: { ...body, checkedItems } });
 });
 
 it('chọn đúng job đang thực hiện hoặc trả về danh sách nếu thiếu job', () => {
@@ -81,7 +82,7 @@ it('gửi Blob JPEG thay cho đối tượng URI khi báo cáo trên web', async
       createdAt: new Date().toISOString(),
     });
   try {
-    await submitReport(id, { before: uri, after: uri }, '');
+    await submitReport(id, { before: uri, after: uri }, '', checkedItems);
     // Expo web cần dữ liệu nhị phân để máy chủ nhận được trường ảnh multipart.
     for (const [index, phase] of [
       [1, 'before'],

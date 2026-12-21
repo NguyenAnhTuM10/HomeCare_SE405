@@ -304,6 +304,7 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
       .post(`${API}/technician/jobs/${booking.id}/report`)
       .set(auth(technician.token))
       .send({
+        checkedItems: ['scope', 'result', 'cleanup'],
         beforePhotoKey: before.objectKey,
         afterPhotoKey: after.objectKey,
         note: 'Đã vệ sinh xong.',

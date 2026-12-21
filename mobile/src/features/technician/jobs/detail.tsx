@@ -29,6 +29,7 @@ import { OfferActions } from './offer-actions';
 import { JobSummary } from './job-summary';
 import { syncTracking } from '@/lib/location';
 import { CollectionCard } from './collection-card';
+import { JobChecklist, useChecklist } from '../checklist';
 import { canFinishInspection, runJobAction, type JobActionAttempt } from './job-action';
 
 const nextSteps = {
@@ -54,6 +55,7 @@ export default function TechnicianJobDetail() {
 function JobDetail({ bookingId }: { bookingId: string }) {
   const { user } = useAuth();
   const progress = useProgress(user?.id);
+  const { checked, complete } = useChecklist(bookingId);
   const pending = progress.jobs.includes(bookingId);
   const path = `/technician/jobs/${encodeURIComponent(bookingId)}`;
   const [job, setJob] = useState<TechnicianJob | null>(null);
@@ -224,7 +226,13 @@ function JobDetail({ bookingId }: { bookingId: string }) {
   }
 
   async function finishInspection() {
-    if (!job || !canFinishInspection(job.status, onsite) || requestInProgress.current || pending)
+    if (
+      !complete ||
+      !job ||
+      !canFinishInspection(job.status, onsite) ||
+      requestInProgress.current ||
+      pending
+    )
       return;
 
     requestInProgress.current = true;
@@ -238,6 +246,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
         inspectionAttempt.current,
         async (idempotencyKey) => {
           await api(`/bookings/${encodeURIComponent(bookingId)}/finish-inspection`, {
+            body: { checkedItems: checked },
             method: 'POST',
             idempotencyKey,
             ownerId: user?.id,
@@ -352,6 +361,9 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               disabled={saving || pending}
             />
           )}
+          {job && (job.status === 'IN_PROGRESS' || canFinishInspection(job.status, onsite)) && (
+            <JobChecklist bookingId={bookingId} busy={saving || pending} />
+          )}
           {job && canFinishInspection(job.status, onsite) && (
             <View className="gap-3">
               <Text className="text-sm text-slate-700">
@@ -364,7 +376,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               )}
               <Pressable
                 accessibilityRole="button"
-                disabled={saving || pending}
+                disabled={!complete || saving || pending}
                 onPress={() =>
                   confirmingInspection ? void finishInspection() : setConfirmingInspection(true)
                 }

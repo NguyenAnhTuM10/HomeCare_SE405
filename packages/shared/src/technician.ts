@@ -157,8 +157,18 @@ const technicianPhotoObjectKeySchema = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9_./-]*$/)
   .refine((key) => !key.split('/').includes('..'));
 
+export const requiredJobChecklist = [
+  { id: 'scope', label: 'Đã thực hiện đủ hạng mục' },
+  { id: 'result', label: 'Đã kiểm tra kết quả' },
+  { id: 'cleanup', label: 'Đã dọn sạch khu vực làm việc' },
+] as const;
+
+const checkedItems = z.array(z.string().max(64)).max(requiredJobChecklist.length).optional();
+export const finishInspectionSchema = z.object({ checkedItems }).strict();
+
 export const technicianJobReportRequestSchema = z
   .object({
+    checkedItems,
     beforePhotoKey: technicianPhotoObjectKeySchema,
     afterPhotoKey: technicianPhotoObjectKeySchema,
     note: z.string().trim().max(2000).optional(),
