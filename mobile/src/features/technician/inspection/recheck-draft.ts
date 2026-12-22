@@ -27,9 +27,9 @@ function draftKey(ownerId: string, bookingId: string) {
 
 // Chỉ các mục `safety.` và `operation.`, theo thứ tự của mẫu. Đây đúng là tập mục server đòi.
 export function recheckItems(checklist: Checklist): Checklist {
-  return checklist.filter(
-    ({ code }) => code.startsWith('safety.') || code.startsWith('operation.'),
-  );
+  return checklist
+    .filter(({ code }) => code.startsWith('safety.') || code.startsWith('operation.'))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
 export function getRecheckDraft(ownerId: string, bookingId: string): RecheckDraft {

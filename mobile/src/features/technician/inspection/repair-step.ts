@@ -22,7 +22,8 @@ export function repairStep(
     if (quote.approved === null) return 'waiting';
     return quote.approved ? 'recheck' : 'declined';
   }
-  return inspection.canQuote ? 'offer' : 'done';
+  // Chỉ máy không đạt mới có gì để sửa (mục 6.2), không chỉ dựa vào cờ của server.
+  return inspection.canQuote && inspection.report.grade === 'FAILED' ? 'offer' : 'done';
 }
 
 // Câu nói vì sao chưa gửi được báo cáo hoàn thành; null khi gửi được (offer, declined, done).
