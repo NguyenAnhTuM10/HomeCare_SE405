@@ -1,0 +1,156 @@
+{
+  "uid": "hc117-worker",
+  "title": "HomeCare · Worker queues",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Worker availability",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"homecare-worker\"}",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": ["lastNotNull"],
+          "displayMode": "table"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "API · Bookings created (HTTP 201)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(http_request_duration_seconds_count{job=\"homecare-api\",method=\"POST\",route=\"/api/v1/bookings\",status=\"201\"})",
+          "legendFormat": "Bookings"
+        }
+      ],
+      "options": {
+        "legend": {
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": ["lastNotNull"],
+          "displayMode": "table"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Processed jobs by outcome",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (queue, exported_job, outcome) (queue_jobs_total{job=\"homecare-worker\"})",
+          "legendFormat": "{{queue}} / {{exported_job}} / {{outcome}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": ["lastNotNull"],
+          "displayMode": "table"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Handler duration · p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, queue, exported_job) (rate(queue_job_duration_seconds_bucket{job=\"homecare-worker\"}[5m])))",
+          "legendFormat": "{{queue}} / {{exported_job}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": ["lastNotNull"],
+          "displayMode": "table"
+        }
+      }
+    }
+  ]
+}
