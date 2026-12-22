@@ -1,5 +1,6 @@
 import { CHAT_MESSAGE_MAX_LENGTH } from '@homecare/shared';
 import { Send } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import type { ChatTone } from './ChatBubble';
 
@@ -20,6 +21,7 @@ export function ChatComposer({
   tone,
   placeholder = 'Nhập tin nhắn',
   maxLength = CHAT_MESSAGE_MAX_LENGTH,
+  accessory,
 }: {
   value: string;
   onChangeText: (text: string) => void;
@@ -29,6 +31,8 @@ export function ChatComposer({
   placeholder?: string;
   /** Mặc định giới hạn của chat khách–thợ; màn trợ lý truyền giới hạn của trợ lý. */
   maxLength?: number;
+  /** Nút phụ giữa ô nhập và nút gửi (HC-96: nút mic của màn trợ lý). Chat khách–thợ không truyền. */
+  accessory?: ReactNode;
 }) {
   const disabled = sending || !value.trim();
   return (
@@ -43,6 +47,7 @@ export function ChatComposer({
         placeholderTextColor="#64748b"
         className="max-h-32 min-h-11 flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-950"
       />
+      {accessory}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Gửi tin nhắn"
