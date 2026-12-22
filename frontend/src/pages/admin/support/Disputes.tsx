@@ -10,8 +10,8 @@ import {
   type ResolveDisputeInput,
 } from '@homecare/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
-import { api, ApiError } from '../../../lib/api-client';
+import { useEffect, useRef, useState } from 'react';
+import { api, apiFetch, ApiError } from '../../../lib/api-client';
 import { actionsFor, errorMessage, resolution } from './support';
 import { date, Failure, field, Modal, primary, Queue, secondary } from './ui';
 
@@ -120,22 +120,22 @@ function Detail({ id }: { id: string }) {
       </header>
       <p className="whitespace-pre-wrap break-words border-t pt-4">{d.description}</p>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-        {d.photos.map(({ key, url }, i) => (
-          <button key={key} onClick={() => setPhoto(url)}>
-            <img
+        {d.photos.map((photoId, i) => (
+          <button key={photoId} onClick={() => setPhoto(photoId)}>
+            <Photo
               className="aspect-square w-full rounded-lg border object-cover"
               alt={`Ảnh khiếu nại ${i + 1}`}
-              src={url}
+              path={`${url}/photos/${photoId}`}
             />
           </button>
         ))}
       </div>
       {photo && (
         <Modal title="Ảnh khiếu nại" close={() => setPhoto(undefined)}>
-          <img
+          <Photo
             className="max-h-[72vh] w-full object-contain"
-            src={photo}
             alt="Ảnh chi tiết khiếu nại"
+            path={`${url}/photos/${photo}`}
           />
         </Modal>
       )}
@@ -193,6 +193,28 @@ function Detail({ id }: { id: string }) {
       )}
     </div>
   );
+}
+
+// HC-115: route ảnh cần Bearer token nên không gắn thẳng vào `src`; tải blob rồi cấp object URL.
+function Photo({ path, alt, className }: { path: string; alt: string; className: string }) {
+  const img = useRef<HTMLImageElement>(null);
+  const { data, isError } = useQuery({
+    queryKey: ['dispute-photo', path],
+    queryFn: async () => {
+      const res = await apiFetch(path);
+      if (!res.ok) throw new ApiError(res.status, 'INTERNAL', 'Không tải được ảnh');
+      return res.blob();
+    },
+    staleTime: Infinity,
+  });
+  useEffect(() => {
+    if (!data || !img.current) return;
+    const src = URL.createObjectURL(data);
+    img.current.src = src;
+    return () => URL.revokeObjectURL(src);
+  }, [data]);
+  if (isError) return <span className="text-sm text-rose-700">Không tải được ảnh</span>;
+  return <img ref={img} className={className} alt={alt} />;
 }
 
 function DecisionForm({

@@ -73,6 +73,11 @@ export class CustomerDebtService {
     return this.debts.listOpen(customerId);
   }
 
+  // HC-130: cung cấp tổng nợ qua service công khai, dùng chung snapshot với báo cáo payments.
+  openTotals(tx: DbClient) {
+    return this.debts.openTotals(tx);
+  }
+
   findOwned(id: string, customerId: string, tx?: DbClient): Promise<CustomerDebt | null> {
     return this.debts.findOwned(id, customerId, tx);
   }

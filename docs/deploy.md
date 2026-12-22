@@ -25,7 +25,7 @@ Trong **Settings → Environments → staging**, giữ chính sách chỉ cho ph
 | `POSTGRES_PASSWORD`      | Ít nhất 32 ký tự hex, ví dụ sinh bằng `openssl rand -hex 32`      |
 | `MINIO_ROOT_PASSWORD`    | Mật khẩu kho ảnh                                                  |
 | `GRAFANA_ADMIN_PASSWORD` | Mật khẩu Grafana                                                  |
-| `VNPAY_HASH_SECRET`      | Khóa ký cổng thử, trùng `SANDBOX_HASH_SECRET`                     |
+| `VNPAY_HASH_SECRET`      | Khóa ký của cổng đang chọn (xem `VNPAY_PROVIDER`)                 |
 | `EXPO_ACCESS_TOKEN`      | Token Expo dùng để worker gửi push khi bật enhanced push security |
 | `SMTP_URL`               | URL đăng nhập dịch vụ SMTP, percent-encode phần mật khẩu          |
 
@@ -34,13 +34,23 @@ Trong **Settings → Environments → staging**, giữ chính sách chỉ cho ph
 | `DOMAIN`             | Tên miền staging, chỉ hostname                                   |
 | `ACME_EMAIL`         | Email dùng khi đăng ký ACME                                      |
 | `MINIO_ROOT_USER`    | Tài khoản kho ảnh                                                |
-| `VNPAY_TMN_CODE`     | Mã merchant, trùng `SANDBOX_TMN_CODE`                            |
-| `VNPAY_PAYMENT_URL`  | URL của cổng thử, kết thúc bằng `/paymentv2/vpcpay.html`         |
+| `VNPAY_PROVIDER`     | `mock-vnpay` (mặc định khi bỏ trống) hoặc `vnpay`                |
+| `VNPAY_TMN_CODE`     | Mã merchant của cổng đang chọn                                   |
+| `VNPAY_PAYMENT_URL`  | URL của cổng đang chọn, kết thúc bằng `/paymentv2/vpcpay.html`   |
 | `VNPAY_RETURN_URL`   | URL HTTPS nhận người dùng sau thanh toán                         |
 | `PASSWORD_RESET_URL` | URL HTTPS của trang nhận token đặt lại mật khẩu                  |
 | `MAIL_FROM`          | Địa chỉ gửi đã xác thực, ví dụ `HomeCare <no-reply@example.com>` |
 
 Các giá trị ghi vào file Compose trên máy chủ phải nằm trên một dòng và không chứa dấu nháy đơn. Sau khi chuẩn bị xong máy chủ và môi trường, đặt biến **repository** `STAGING_HTTPS_DEPLOY_ENABLED=true`. Giữ biến cũ `STAGING_DEPLOY_ENABLED` ở trạng thái tắt để workflow trên `main` trước bản phát hành không chạy song song. Biến bật production là `DEPLOY_ENABLED`.
+
+### Chọn cổng thanh toán
+
+Mỗi môi trường chạy một cổng tại một thời điểm (xem [hợp đồng thanh toán, mục 14](specs/payments.md#14-hai-cổng-thanh-toán-hc-125)).
+
+- **Cổng thử (`mock-vnpay`)**: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` trùng `SANDBOX_TMN_CODE`, `SANDBOX_HASH_SECRET`; `VNPAY_PAYMENT_URL` trỏ tới `payment-sandbox` đã triển khai.
+- **Sandbox chính thức của VNPay (`vnpay`)**: dùng mã merchant và khóa VNPay cấp khi đăng ký tài khoản sandbox, đặt `VNPAY_PAYMENT_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`, và đăng ký IPN URL `https://<DOMAIN>/api/v1/payments/vnpay/ipn` với VNPay cho mã merchant đó. IPN phải truy cập được qua HTTPS từ Internet; thiếu bước này giao dịch ở `PENDING` rồi hết hạn dù khách đã trả.
+
+Đổi cổng lúc không còn giao dịch đang chờ (tối đa 15 phút).
 
 ## Kiểm thử sau triển khai
 

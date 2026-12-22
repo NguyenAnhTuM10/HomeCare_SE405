@@ -1,9 +1,9 @@
 /**
- * Hợp đồng booking dùng chung cho app, HTTP API và worker (HC-18, HC-33).
+ * Hợp đồng booking dùng chung cho app, HTTP API và worker (HC-18, HC-33, HC-121).
  * DTO dùng schema tạo và lọc lịch, app dùng kiểu trả về, worker dùng schema sự kiện outbox.
  */
 import { z } from 'zod';
-import { BookingPaymentStatus, BookingStatus, CancelReasonCode, type ServiceDomain } from './enums';
+import { BookingPaymentStatus, BookingStatus, CancelReasonCode, ServiceDomain } from './enums';
 import { quoteRequestSchema } from './catalog';
 
 const trackingPoint = z
@@ -26,6 +26,25 @@ export const customerTrackingSchema = z
   })
   .strict();
 export type CustomerTracking = z.infer<typeof customerTrackingSchema>;
+
+// HC-121: chỉ trả dữ liệu của phiên bản đã chốt, với mã mục để client tham chiếu.
+export const bookingChecklistResponseSchema = z
+  .object({
+    templateId: z.uuid().nullable(),
+    version: z.number().int().positive().nullable(),
+    items: z.array(
+      z
+        .object({
+          code: z.string().min(1),
+          label: z.string().min(1),
+          required: z.boolean(),
+          sortOrder: z.number().int(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type BookingChecklistResponse = z.infer<typeof bookingChecklistResponseSchema>;
 
 // [QUAN TRỌNG] Dùng lại các lựa chọn báo giá. Schema strict chặn giá, trạng thái, chủ sở hữu
 // và phương thức thanh toán gửi thêm (CLAUDE.md quy tắc 2, 4 và ADR-0009).
@@ -96,28 +115,32 @@ export const bookingReviewSchema = z
   .strict();
 export type BookingReview = z.infer<typeof bookingReviewSchema>;
 
-export interface BookingDetail {
-  review?: BookingReview | null;
-  id: string;
-  code: string;
-  status: BookingStatus;
-  paymentStatus: BookingPaymentStatus;
-  service: { id: string; title: string; domain: ServiceDomain };
-  technician: { id: string; name: string } | null;
-  scheduledStart: string;
-  scheduledEnd: string;
-  addressSnapshot: BookingAddressSnapshot;
-  addOns: Array<{ addOnId: string; price: number }>;
-  // G, F, D và T là số nguyên VND chốt theo báo giá lúc đặt (luong-nghiep-vu mục 3).
-  serviceAmount: number;
-  platformFee: number;
-  discount: number;
-  total: number;
-  voucherCode: string | null;
-  deviceId: string | null;
-  note: string | null;
-  createdAt: string;
-}
+export const bookingDetailSchema = z
+  .object({
+    review: bookingReviewSchema.nullish(),
+    id: z.uuid(),
+    code: z.string(),
+    status: z.enum(BookingStatus),
+    paymentStatus: z.enum(BookingPaymentStatus),
+    warrantyRedo: z.boolean(),
+    service: z.object({ id: z.uuid(), title: z.string(), domain: z.enum(ServiceDomain) }).strict(),
+    technician: z.object({ id: z.uuid(), name: z.string() }).strict().nullable(),
+    scheduledStart: z.iso.datetime(),
+    scheduledEnd: z.iso.datetime(),
+    addressSnapshot: bookingAddressFieldsSchema.extend(trackingPoint.shape).strict(),
+    addOns: z.array(z.object({ addOnId: z.uuid(), price: z.number().int() }).strict()),
+    // G, F, D và T là số nguyên VND chốt theo báo giá lúc đặt (luong-nghiep-vu mục 3).
+    serviceAmount: z.number().int(),
+    platformFee: z.number().int(),
+    discount: z.number().int(),
+    total: z.number().int(),
+    voucherCode: z.string().nullable(),
+    deviceId: z.uuid().nullable(),
+    note: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+  })
+  .strict();
+export type BookingDetail = z.infer<typeof bookingDetailSchema>;
 
 // Màn "Lịch của tôi" dùng chung các trường tóm tắt với chi tiết và chỉ cần địa chỉ ngắn.
 // Snapshot cũ có thể thiếu nhãn hoặc dòng địa chỉ, nên mỗi giá trị có thể là null.

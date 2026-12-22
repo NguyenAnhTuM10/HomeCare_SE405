@@ -57,6 +57,38 @@ const codeOf = (fn: () => void) => {
   }
 };
 describe('booking transition matrix', () => {
+  it.each([
+    { parentBookingId: 'parent', total: 0, expected: null },
+    { parentBookingId: null, total: 0, expected: 'BOOKING_GUARD_FAILED' },
+    { parentBookingId: 'parent', total: 1000, expected: 'BOOKING_GUARD_FAILED' },
+  ])(
+    'waives quote and payment guards only for a free redo ($parentBookingId, $total)',
+    ({ parentBookingId, total, expected }) => {
+      expect(
+        codeOf(() =>
+          assertTransition(
+            { ...snapshot('ARRIVED'), parentBookingId, total },
+            'IN_PROGRESS',
+            { kind: 'TECHNICIAN', id: 'T1' },
+            { serviceDomain: 'REPAIR' },
+            now,
+          ),
+        ),
+      ).toBe(expected);
+      expect(
+        codeOf(() =>
+          assertTransition(
+            { ...snapshot('WORK_DONE'), parentBookingId, total },
+            'COMPLETED',
+            { kind: 'SYSTEM' },
+            {},
+            now,
+          ),
+        ),
+      ).toBe(expected);
+    },
+  );
+
   // Chặn quên cập nhật test khi thêm/bớt trạng thái trong packages/shared.
   it('covers all shared statuses', () => expect(states).toEqual(Object.values(BookingStatus)));
   // Ma trận đầy đủ 8x8x4: cặp không có trong bảng `allowed` phải bị INVALID_TRANSITION, sai actor phải bị FORBIDDEN (deny by default).

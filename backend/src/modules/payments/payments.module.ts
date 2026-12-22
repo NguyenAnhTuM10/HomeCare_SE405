@@ -17,6 +17,7 @@ import { PAYMENT_EXPIRY } from './processor/payment-expiry.job';
 import { PaymentExpiryProcessor } from './processor/payment-expiry.processor';
 import { MockVnpayProvider } from './provider/mock-vnpay.provider';
 import { PAYMENT_PROVIDER } from './provider/payment-provider';
+import { VnpayProvider } from './provider/vnpay.provider';
 import { LedgerRepository } from './repository/ledger.repository';
 import { PaymentRepository } from './repository/payment.repository';
 import { DebtCollectionService } from './service/debt-collection.service';
@@ -24,10 +25,13 @@ import { RefundRepository } from './repository/refund.repository';
 import { CashPaymentService } from './service/cash-payment.service';
 import { TechnicianCollectionService } from './service/technician-collection.service';
 import { EarningService } from './service/earning.service';
+// HC-130: báo cáo tài chính chỉ phục vụ tiến trình API.
+import { FinanceSummaryService } from './service/finance-summary.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
 import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
+import { RecentPaymentService } from './service/recent-payment.service';
 import { RefundService } from './service/refund.service';
 import { RefundLedgerService } from './service/refund-ledger.service';
 import { DispatchLimitService } from './service/dispatch-limit.service';
@@ -37,7 +41,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
 @Module({
   imports: [BookingModule, CatalogModule, CustomerDebtsModule],
   controllers: [PaymentsController],
-  exports: [RefundService],
+  exports: [RefundService, RecentPaymentService],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,
@@ -48,19 +52,24 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     DebtCollectionService,
     PaymentService,
     RefundService,
+    RecentPaymentService,
     RefundLedgerService,
     PayoutService,
+    // HC-130: đăng ký service cho route tổng hợp của admin.
+    FinanceSummaryService,
     RefundRepository,
     PaymentIpnService,
     CashPaymentService,
     TechnicianCollectionService,
     MockVnpayProvider,
+    // HC-125: cổng chính thức; biến VNPAY_PROVIDER quyết định bản nào được dùng (ADR-0003).
+    VnpayProvider,
     {
       provide: PAYMENT_PROVIDER,
-      inject: [AppConfig, MockVnpayProvider],
+      inject: [AppConfig, MockVnpayProvider, VnpayProvider],
       // [GoF: Strategy] Cấu hình chọn bản tích hợp qua token; service giữ nguyên luồng nghiệp vụ.
-      useFactory: (config: AppConfig, mock: MockVnpayProvider) => {
-        const providers = { 'mock-vnpay': mock };
+      useFactory: (config: AppConfig, mock: MockVnpayProvider, vnpay: VnpayProvider) => {
+        const providers = { 'mock-vnpay': mock, vnpay };
         return providers[config.get('VNPAY_PROVIDER')];
       },
     },

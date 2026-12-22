@@ -4,6 +4,7 @@ import {
   Check,
   Eye,
   EyeOff,
+  Fingerprint,
   Home,
   Lock,
   Mail,
@@ -23,7 +24,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { homeRouteFor, useAuth } from '@/auth/auth-context';
-import { ApiError } from '@/lib/api-client';
+import { ApiError, hasStoredRefreshToken } from '@/lib/api-client';
+import { biometricAvailable, isBiometricEnabled } from '@/lib/biometric';
 
 /**
  * Login for both roles, copied from the prototype (legacy/web/src/portal/RootShell.jsx) and
@@ -31,12 +33,14 @@ import { ApiError } from '@/lib/api-client';
  * prototype's colours, wording and icons. Register and password reset are separate tickets.
  */
 export default function LoginScreen() {
-  const { user, signIn } = useAuth();
+  const { user, signIn, unlockWithBiometric } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  const [canBiometric, setCanBiometric] = useState(false);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -49,6 +53,32 @@ export default function LoginScreen() {
   useEffect(() => {
     if (user) router.replace(homeRouteFor(user.role));
   }, [user]);
+
+  // HC-46: còn phiên đã lưu + đã bật vân tay/Face ID thì hiện nút mở khóa nhanh.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const ok =
+        (await isBiometricEnabled()) &&
+        (await biometricAvailable()) &&
+        (await hasStoredRefreshToken());
+      if (active) setCanBiometric(ok);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const biometricUnlock = async () => {
+    setUnlockBusy(true);
+    setMessage('');
+    try {
+      const next = await unlockWithBiometric();
+      if (!next) setMessage('Chưa mở khóa được. Vui lòng thử lại hoặc đăng nhập bằng mật khẩu.');
+    } finally {
+      setUnlockBusy(false);
+    }
+  };
 
   const submit = async () => {
     const cleanIdentifier = identifier.trim();
@@ -230,6 +260,24 @@ export default function LoginScreen() {
                   {busy ? 'Đang xác thực...' : 'Đăng nhập'}
                 </Text>
               </Pressable>
+
+              {canBiometric ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={unlockBusy}
+                  onPress={() => void biometricUnlock()}
+                  className="mt-3 h-12 flex-row items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white active:bg-slate-50"
+                >
+                  {unlockBusy ? (
+                    <ActivityIndicator color="#020617" />
+                  ) : (
+                    <Fingerprint size={18} color="#020617" />
+                  )}
+                  <Text className="text-sm font-bold text-slate-950">
+                    Mở khóa bằng vân tay / Face ID
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         </ScrollView>

@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  DemandHeatmapQuery,
+  DemandHeatmapResponse,
   ListRecommendationsQuery,
   RecommendationResponse,
   RecommendationService as RecommendationServiceView,
@@ -9,6 +11,7 @@ import { BookingQueryService } from '../../booking';
 import { CatalogService } from '../../catalog';
 import { ProfileService } from '../../profile';
 import { TechnicianService } from '../../technician';
+import { buildDemandHeatmap } from '../domain/demand-heatmap';
 import { nearestDistrict } from '../domain/hcmc';
 import { scoreRecommendations } from '../domain/recommendation.scoring';
 import { WeatherService } from '../weather/weather.service';
@@ -85,5 +88,11 @@ export class RecommendationService {
       weather,
       items,
     };
+  }
+
+  /** HC-79: bản đồ nhiệt nhu cầu cho admin (đọc lịch đã hoàn tất qua cổng công khai của booking). */
+  async getDemandHeatmap(query: DemandHeatmapQuery): Promise<DemandHeatmapResponse> {
+    const rows = await this.bookings.getCompletedDemandRows(query.days, query.serviceId);
+    return buildDemandHeatmap(rows, query.days);
   }
 }

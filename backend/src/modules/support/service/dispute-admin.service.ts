@@ -1,7 +1,8 @@
 /**
  * Layer service (HC-63): admin xử lý khiếu nại, đi theo bảng trạng thái OPEN -> REVIEWING -> RESOLVED | REJECTED.
  * Luật: docs/specs/luong-nghiep-vu.md mục 5.8 (hoàn tiền ≤ số đã trả, ACC-2/ACC-3, thu hồi qua sổ cái PAY-5).
- * Gọi RefundService của payments qua index.ts (quy tắc 1) để hoàn tiền; kết thúc phát `dispute.resolved` cho payments mở khóa thu nhập.
+ * Gọi RefundService của payments qua index.ts (quy tắc 1) để hoàn tiền; kết thúc phát `dispute.resolved` cho payments mở khóa thu nhập
+ * và RedoBookingListener tạo ca làm lại khi REDO (HC-119).
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
@@ -23,7 +24,7 @@ import type { Dispute as DisputeRow } from '../../../generated/prisma/client';
 import { StorageService } from '../../../infra/storage';
 import { RefundService } from '../../payments';
 import { assertDisputeTransition } from '../domain/dispute.state';
-import { toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
+import { findPhotoKey, toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
 import { DisputeRepository, type DisputeTransitionData } from '../repository/dispute.repository';
 
 export const DISPUTE_RESOLVED = 'dispute.resolved';
@@ -60,7 +61,13 @@ export class DisputeAdminService {
   }
 
   async get(id: string): Promise<DisputeDetail> {
-    return toDisputeDetail(await this.find(id), this.storage);
+    return toDisputeDetail(await this.find(id));
+  }
+
+  async photo(id: string, photoId: string): Promise<Buffer> {
+    const key = findPhotoKey(await this.find(id), photoId);
+    if (!key) throw AppException.notFound('Không tìm thấy ảnh');
+    return this.storage.read(key);
   }
 
   // OPEN -> REVIEWING: admin nhận xử lý. Chưa có sự kiện cho payments (thu nhập đã HELD từ lúc mở).

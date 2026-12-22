@@ -31,6 +31,16 @@ export class CustomerDebtRepository {
     });
   }
 
+  // HC-130: gộp nợ còn mở trong DB để báo cáo không tải từng khoản nợ của khách.
+  async openTotals(tx: DbClient) {
+    const { _sum, _count } = await tx.customerDebt.aggregate({
+      where: { status: 'OPEN' },
+      _sum: { amount: true },
+      _count: { _all: true },
+    });
+    return { total: _sum.amount ?? 0, count: _count._all };
+  }
+
   // Điều kiện sở hữu nằm trong WHERE: nợ của người khác trả null để service trả 404 (chống IDOR).
   findOwned(id: string, customerId: string, tx?: DbClient) {
     return (tx ?? this.prisma).customerDebt.findFirst({ where: { id, customerId } });

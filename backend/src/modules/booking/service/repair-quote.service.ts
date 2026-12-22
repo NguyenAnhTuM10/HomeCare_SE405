@@ -1,3 +1,7 @@
+/**
+ * Layer service (HC-102): xử lý báo giá tại chỗ của KTV và quyết định duyệt của khách.
+ * HC-118: từ chối báo giá trên ca làm lại bảo hành để ca này luôn miễn phí.
+ */
 import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { StorageService } from '../../../infra/storage';
@@ -13,8 +17,9 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
-import { BookingRepository } from '../repository/booking.repository';
+import { isFreeRedo } from '../domain/booking.state';
 import { priceRepair } from '../domain/repair-price';
+import { BookingRepository } from '../repository/booking.repository';
 
 function invalid() {
   return AppException.conflict('BOOKING_GUARD_FAILED', 'Không thể thay đổi báo giá này');
@@ -87,11 +92,15 @@ export class RepairQuoteService {
       if (!(await this.bookings.lockAssignedById(id, technicianId, tx)))
         throw AppException.notFound('Không tìm thấy lịch đặt');
       const booking = await this.bookings.findById(id, tx);
-      if (
-        !booking ||
-        !['ARRIVED', 'IN_PROGRESS'].includes(booking.status) ||
-        (await this.catalog.getServiceSummary(booking.serviceId, tx))?.domain !== 'REPAIR'
-      )
+      if (!booking || !['ARRIVED', 'IN_PROGRESS'].includes(booking.status)) throw invalid();
+      // HC-118, mục 5.8: từ chối báo giá tại chỗ để ca làm lại luôn miễn phí.
+      if (isFreeRedo(booking)) {
+        throw AppException.conflict(
+          'BOOKING_REDO_QUOTE_NOT_ALLOWED',
+          'Không thể tạo báo giá cho ca làm lại bảo hành',
+        );
+      }
+      if ((await this.catalog.getServiceSummary(booking.serviceId, tx))?.domain !== 'REPAIR')
         throw invalid();
       const latest = await this.bookings.latestQuote(id, tx);
       if (latest?.approved === null || (booking.status === 'ARRIVED' && latest)) throw invalid();

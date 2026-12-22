@@ -10,8 +10,47 @@ import type { Prisma } from '../../../generated/prisma/client';
 export class PaymentRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  // HC-130: gộp tiền lịch và trả nợ theo phương thức, giữ cả khoản thu đã hoàn tiền.
+  collectedByMethod(from: Date, to: Date, tx: DbClient) {
+    return tx.payment.groupBy({
+      by: ['method'],
+      where: { status: { in: ['SUCCEEDED', 'REFUNDED'] }, paidAt: { gte: from, lt: to } },
+      _sum: { amount: true },
+      _count: { _all: true },
+    });
+  }
+
+  // Đếm cả callback sai chữ ký không gắn giao dịch để admin thấy đủ số lượt bị từ chối.
+  countInvalidCallbacks(from: Date, to: Date, tx: DbClient) {
+    return tx.paymentEvent.count({
+      where: { signatureValid: false, createdAt: { gte: from, lt: to } },
+    });
+  }
+
   findById(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).payment.findUnique({ where: { id } });
+  }
+
+  // HC-98: giao dịch gần đây của các lịch thuộc đúng khách (bookingIds đã lọc theo chủ sở hữu).
+  countByBookingIds(bookingIds: string[]): Promise<number> {
+    return this.prisma.payment.count({ where: { bookingId: { in: bookingIds } } });
+  }
+
+  findRecentByBookingIds(bookingIds: string[], limit: number) {
+    return this.prisma.payment.findMany({
+      where: { bookingId: { in: bookingIds } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: {
+        id: true,
+        bookingId: true,
+        amount: true,
+        status: true,
+        method: true,
+        paidAt: true,
+        createdAt: true,
+      },
+    });
   }
 
   findLatestByBooking(bookingId: string) {
