@@ -17,6 +17,7 @@ import { PAYMENT_EXPIRY } from './processor/payment-expiry.job';
 import { PaymentExpiryProcessor } from './processor/payment-expiry.processor';
 import { MockVnpayProvider } from './provider/mock-vnpay.provider';
 import { PAYMENT_PROVIDER } from './provider/payment-provider';
+import { VnpayProvider } from './provider/vnpay.provider';
 import { LedgerRepository } from './repository/ledger.repository';
 import { PaymentRepository } from './repository/payment.repository';
 import { DebtCollectionService } from './service/debt-collection.service';
@@ -59,12 +60,14 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     CashPaymentService,
     TechnicianCollectionService,
     MockVnpayProvider,
+    // HC-125: cổng chính thức; biến VNPAY_PROVIDER quyết định bản nào được dùng (ADR-0003).
+    VnpayProvider,
     {
       provide: PAYMENT_PROVIDER,
-      inject: [AppConfig, MockVnpayProvider],
+      inject: [AppConfig, MockVnpayProvider, VnpayProvider],
       // [GoF: Strategy] Cấu hình chọn bản tích hợp qua token; service giữ nguyên luồng nghiệp vụ.
-      useFactory: (config: AppConfig, mock: MockVnpayProvider) => {
-        const providers = { 'mock-vnpay': mock };
+      useFactory: (config: AppConfig, mock: MockVnpayProvider, vnpay: VnpayProvider) => {
+        const providers = { 'mock-vnpay': mock, vnpay };
         return providers[config.get('VNPAY_PROVIDER')];
       },
     },

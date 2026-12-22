@@ -23,6 +23,7 @@ import { CustomerDebtService } from '../../customer-debts';
 import { toPaymentDetail } from '../mapper/payment.mapper';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-provider';
 import { PaymentRepository } from '../repository/payment.repository';
+import { assertSameGateway } from '../domain/gateway-session';
 
 const EXPIRY_MINUTES = 15;
 const MINUTE_MS = 60_000;
@@ -70,7 +71,11 @@ export class PaymentService {
       const active =
         (await this.payments.findActiveDebtGateway(debtId, now, tx)) ??
         (unpaidService ? await this.payments.findActiveGateway(debt.bookingId, now, tx) : null);
-      if (active) return { payment: active, bookingCode: booking.code };
+      if (active) {
+        // HC-125: áp dụng cho cả phiên của khoản nợ lẫn phiên trả tiền lịch được dùng lại.
+        assertSameGateway(active, this.provider);
+        return { payment: active, bookingCode: booking.code };
+      }
       // Số tiền lấy từ khoản nợ đã lưu, client không gửi được.
       const payment = await this.openGatewayPayment(
         { bookingId: debt.bookingId, debtId, amount: debt.amount, customerId, now },
@@ -106,7 +111,11 @@ export class PaymentService {
       // Khóa booking vẫn giữ: kể cả hai Idempotency-Key khác nhau chỉ có một lượt qua cổng còn hạn.
       const now = new Date();
       const active = await this.payments.findActiveGateway(bookingId, now, tx);
-      if (active) return { payment: active, bookingCode: booking.code };
+      if (active) {
+        // HC-125: không dựng URL của cổng hiện tại cho phiên mà cổng khác đã mở.
+        assertSameGateway(active, this.provider);
+        return { payment: active, bookingCode: booking.code };
+      }
 
       const payment = await this.openGatewayPayment(
         { bookingId, amount: booking.total, customerId, now },
