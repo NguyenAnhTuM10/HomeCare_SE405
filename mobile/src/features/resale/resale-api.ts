@@ -4,6 +4,7 @@
  */
 import {
   bookResaleInspectionResponseSchema,
+  createResaleReportResponseSchema,
   resaleListingListSchema,
   resaleListingSchema,
   resaleMarketDetailSchema,
@@ -13,6 +14,7 @@ import {
   resalePhotoUploadSchema,
   type BookResaleInspectionInput,
   type CreateResaleListingInput,
+  type CreateResaleReportInput,
   type HideResaleListingInput,
   type PublishResaleListingInput,
   type UpdateResaleListingInput,
@@ -63,6 +65,13 @@ export async function getMarketListing(id: string) {
 // Mục 6.5: chỉ gọi khi người mua bấm Gọi, vì mỗi tin mới tính một lượt trong ngày.
 export async function revealPhone(id: string) {
   return resalePhoneSchema.parse(await api(marketPath(id) + '/phone', { method: 'POST' })).phone;
+}
+
+// Mục 6.6: mỗi người báo một lần cho mỗi tin; ảnh đã tải trước qua `uploadListingPhoto`.
+export async function reportListing(id: string, body: CreateResaleReportInput) {
+  return createResaleReportResponseSchema.parse(
+    await api(marketPath(id) + '/reports', { method: 'POST', body }),
+  );
 }
 
 export async function getInspectionOptions() {
