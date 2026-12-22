@@ -8,20 +8,24 @@ import {
 } from '@homecare/shared';
 import { Platform } from 'react-native';
 import { api } from '@/lib/api-client';
+import { completionBlocker } from '../inspection/repair-step';
 
 export type Phase = 'before' | 'after';
 export type Photos = Record<Phase, string>;
-export type InspectionCompletionState = 'checking' | 'retrying' | 'missing' | 'submitted' | 'error';
+export type InspectionCompletionState =
+  'checking' | 'retrying' | 'missing' | 'waiting' | 'recheck' | 'submitted' | 'error';
 
 const inspectionMessages = {
   checking: 'Đang kiểm tra phiếu kiểm định…',
   retrying: 'Đang kiểm tra lại phiếu kiểm định…',
-  missing: 'Nộp phiếu kiểm định trước khi gửi báo cáo hoàn thành.',
+  missing: completionBlocker('report'),
+  waiting: completionBlocker('waiting'),
+  recheck: completionBlocker('recheck'),
   submitted: null,
   error: 'Chưa kiểm tra được phiếu kiểm định. Vui lòng thử lại.',
 };
 
-// Spec resale §6.2: chỉ mở nút gửi khi đã xác nhận có phiếu của ca kiểm định.
+// Spec resale §6.2: chờ server xác nhận phiếu và bước sửa trước khi mở nút gửi.
 export function inspectionCompletionBlocker(
   requiresInspection: boolean,
   state: InspectionCompletionState,

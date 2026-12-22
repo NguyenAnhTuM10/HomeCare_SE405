@@ -16,10 +16,19 @@ export function repairStep(
   inspection: Pick<TechnicianInspection, 'report' | 'canQuote' | 'recheck'>,
   quote: Onsite['quote'],
 ): RepairStep {
-  throw new Error('Chưa viết');
+  if (!inspection.report) return 'report';
+  if (inspection.recheck) return 'done';
+  if (quote) {
+    if (quote.approved === null) return 'waiting';
+    return quote.approved ? 'recheck' : 'declined';
+  }
+  return inspection.canQuote ? 'offer' : 'done';
 }
 
 // Câu nói vì sao chưa gửi được báo cáo hoàn thành; null khi gửi được (offer, declined, done).
 export function completionBlocker(step: RepairStep): string | null {
-  throw new Error('Chưa viết');
+  if (step === 'report') return 'Nộp phiếu kiểm định trước khi gửi báo cáo hoàn thành.';
+  if (step === 'waiting') return 'Chờ người bán duyệt báo giá trước khi gửi báo cáo hoàn thành.';
+  if (step === 'recheck') return 'Nộp phiếu kiểm lại trước khi gửi báo cáo hoàn thành.';
+  return null;
 }
