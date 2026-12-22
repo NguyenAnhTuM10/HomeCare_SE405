@@ -10,6 +10,7 @@
  *   TECH-088, TECH-018, TECH-027, TECH-041   TECHNICIAN (log in with the code)
  * Re-running the seed resets these accounts' name, phone and password.
  * All personal data here is fictional (0900 000 xxx phones, reserved domains).
+ * HC-121: also seeds version 1 checklist templates for three sample services.
  */
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -378,6 +379,55 @@ const services: Array<{
   },
 ];
 
+// HC-121: nội dung phiên bản đầu tiên; thay đổi nghiệp vụ cần một phiên bản mới.
+const checklistTemplates = [
+  {
+    serviceCode: 'cleaning-deep-home',
+    items: [
+      { code: 'floors', label: 'Hút bụi và lau sàn', required: true, sortOrder: 10 },
+      { code: 'surfaces', label: 'Lau bụi trên các bề mặt', required: true, sortOrder: 20 },
+      { code: 'kitchen', label: 'Vệ sinh bếp và bồn rửa', required: true, sortOrder: 30 },
+      { code: 'bathroom', label: 'Cọ rửa và khử khuẩn nhà tắm', required: true, sortOrder: 40 },
+      { code: 'windows', label: 'Lau kính cửa sổ trong tầm với', required: false, sortOrder: 50 },
+    ],
+  },
+  {
+    serviceCode: 'repair-aircon',
+    items: [
+      { code: 'diagnosis', label: 'Kiểm tra tình trạng máy lạnh', required: true, sortOrder: 10 },
+      { code: 'filter', label: 'Vệ sinh lưới lọc bụi', required: true, sortOrder: 20 },
+      { code: 'drain', label: 'Kiểm tra đường thoát nước', required: true, sortOrder: 30 },
+      { code: 'cooling', label: 'Chạy thử và kiểm tra độ lạnh', required: true, sortOrder: 40 },
+      { code: 'guidance', label: 'Hướng dẫn bảo dưỡng định kỳ', required: false, sortOrder: 50 },
+    ],
+  },
+  {
+    serviceCode: 'repair-water',
+    items: [
+      {
+        code: 'leak-source',
+        label: 'Xác định vị trí rò rỉ hoặc tắc nghẽn',
+        required: true,
+        sortOrder: 10,
+      },
+      { code: 'connection', label: 'Kiểm tra van và các mối nối', required: true, sortOrder: 20 },
+      {
+        code: 'flow-test',
+        label: 'Mở nước kiểm tra lưu lượng và rò rỉ',
+        required: true,
+        sortOrder: 30,
+      },
+      { code: 'cleanup', label: 'Dọn sạch khu vực sửa chữa', required: true, sortOrder: 40 },
+      {
+        code: 'guidance',
+        label: 'Hướng dẫn cách khóa nước khi có sự cố',
+        required: false,
+        sortOrder: 50,
+      },
+    ],
+  },
+];
+
 // Dữ liệu catalog (HC-17, PR #37): giá trị lấy đúng từ bản mock của frontend để app mới hiển thị y như prototype.
 const addOns = [
   { code: 'photo-report', label: 'Báo cáo ảnh trước/sau', price: 20_000 },
@@ -533,6 +583,16 @@ async function main(): Promise<void> {
   for (const s of services) {
     const row = await prisma.service.upsert({ where: { code: s.code }, update: s, create: s });
     serviceByCode.set(s.code, row);
+  }
+  // Tạo mẫu và các mục cùng lúc; chạy lại không đổi nội dung phiên bản có thể đã được dùng.
+  for (const { serviceCode, items } of checklistTemplates) {
+    const serviceId = serviceByCode.get(serviceCode)!.id;
+    const version = 1;
+    await prisma.checklistTemplate.upsert({
+      where: { serviceId_version: { serviceId, version } },
+      update: {},
+      create: { serviceId, version, items: { create: items } },
+    });
   }
   for (const a of addOns) {
     await prisma.addOn.upsert({ where: { code: a.code }, update: a, create: a });

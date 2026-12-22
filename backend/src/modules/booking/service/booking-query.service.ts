@@ -4,7 +4,8 @@
  * Ai gọi: BookingController (danh sách và chi tiết của khách, HC-33); technician/dispatch (HC-35) đọc ngữ cảnh trước khi chuyển
  * trạng thái trong CÙNG transaction; support (HC-45: chat); technician availability (HC-31) đọc lịch bận của KTV.
  * HC-36/HC-105: payments đọc tổng, chính chủ và KTV được gán qua khóa dòng booking; HC-57 đọc G để ghi sổ.
- * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết).
+ * HC-121: checklist của lịch cho khách chủ đơn, KTV được gán và admin.
+ * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết, mẫu checklist).
  * HC-118: KTV đọc danh sách, chi tiết và offer kèm ca gốc qua cổng Booking.
  */
 import { hasWaitedForNoShow } from '../domain/booking-change.policy';
@@ -12,6 +13,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   ErrorCode,
   TAB_STATUSES,
+  type BookingChecklistResponse,
   type BookingDetail,
   type BookingListResponse,
   type BookingStatus,
@@ -22,7 +24,7 @@ import {
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
-import { UserDirectoryService } from '../../identity';
+import { UserDirectoryService, type AuthenticatedUser } from '../../identity';
 import { toBookingDetail, toBookingListItem } from '../mapper/booking.mapper';
 import {
   BookingRepository,
@@ -154,6 +156,20 @@ export class BookingQueryService {
     if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
     return row;
   }
+
+  async getChecklist(
+    id: string,
+    user: Pick<AuthenticatedUser, 'id' | 'role'>,
+  ): Promise<BookingChecklistResponse> {
+    // Cùng trả 404 khi thiếu lịch hoặc người gọi không có quyền để tránh lộ ID lịch (IDOR).
+    const row = await this.bookings.findChecklistForViewer(id, user.id, user.role);
+    if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
+
+    // Dùng phiên bản đã chốt khi đặt; lịch cũ và dịch vụ chưa có mẫu trả checklist rỗng.
+    if (row.checklistTemplateId === null) return { templateId: null, version: null, items: [] };
+    return this.catalog.getChecklistTemplate(row.checklistTemplateId);
+  }
+
   // [QUAN TRỌNG] PAY-7: lấy tổng từ booking đã chốt. Với tx của lệnh tạo, khóa dòng
   // thuộc khách đến khi commit để hai request cùng booking không cùng mở giao dịch.
   async getPaymentContext(bookingId: string, customerId: string, tx?: DbClient) {

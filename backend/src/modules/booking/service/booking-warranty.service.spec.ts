@@ -80,6 +80,19 @@ describe('BookingWarrantyService (HC-118)', () => {
     expect(bookings.insertRedo).not.toHaveBeenCalled();
   });
 
+  // HC-121: ca làm lại giữ phiên bản checklist của ca gốc (kể cả null khi dịch vụ chưa có mẫu).
+  it.each(['019b0aa4-06e0-7000-8000-0000000000c1', null])(
+    'copies the parent checklist template (%s)',
+    async (checklistTemplateId) => {
+      bookings.findById.mockResolvedValue({ ...parent, checklistTemplateId });
+      await service.createRedo(input, tx);
+      expect(bookings.insertRedo).toHaveBeenCalledWith(
+        expect.objectContaining({ checklistTemplateId }),
+        tx,
+      );
+    },
+  );
+
   // Làm tròn theo mục 5.1, bao gồm mốc đúng nửa giờ.
   it.each([
     ['09:10', '11:30'],

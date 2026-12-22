@@ -63,6 +63,8 @@ export class BookingWarrantyService {
         lng: parent.lng,
         ...schedule,
         preferredTechnicianId: parent.technicianId,
+        // HC-121: ca làm lại kiểm tra theo đúng phiên bản checklist của ca gốc, không lấy mẫu mới hơn.
+        checklistTemplateId: parent.checklistTemplateId,
         status: 'PENDING_DISPATCH',
         paymentStatus: 'UNPAID',
         subtotal: 0,
