@@ -10,7 +10,7 @@ Khách trả tổng tiền đã chốt sau khi công việc hoàn thành. Hệ t
 ## 2. Phạm vi
 
 - HC-36 gồm tạo và đọc giao dịch, xử lý IPN sandbox, hết hạn sau 15 phút và thử lại. HC-105 cho KTV chốt tiền mặt kiểu COD sau khi thu đủ.
-- Các ticket riêng phụ trách mở khiếu nại (HC-63), sổ cái và thu nhập KTV (HC-57/HC-77), hoàn tiền (HC-62), nợ khách (HC-106), màn hình thanh toán (HC-38), cổng VNPay thật và lưu thẻ.
+- Các ticket riêng phụ trách mở khiếu nại (HC-63), sổ cái và thu nhập KTV (HC-57/HC-77), hoàn tiền (HC-62), nợ khách (HC-106), màn hình thanh toán (HC-38), cổng VNPay chính thức (HC-125, mục 14) và lưu thẻ.
 
 ## 3. Luồng người dùng
 
@@ -221,3 +221,29 @@ Unit kiểm công thức từng khoản, làm tròn, chia từng phần hoàn v�
 - `technicianDebt` gồm tổng trị tuyệt đối của số dư `AVAILABLE` âm và số KTV có số dư âm tại thời điểm báo cáo.
 - `customerDebt` gồm tổng tiền và số khoản nợ `OPEN` tại thời điểm báo cáo.
 - `invalidCallbacks` là số sự kiện thanh toán có `signatureValid = false` và `createdAt` trong kỳ. HC-128 sẽ bổ sung số liệu giao dịch lệch từ worker đối soát.
+
+## 14. Hai cổng thanh toán (HC-125)
+
+`VNPAY_PROVIDER` chọn một cổng cho cả môi trường (API và worker), theo [ADR-0003](../adr/0003-mock-vnpay-gateway.md). Hai cổng dùng chung cách dựng URL, ký HMAC-SHA512, route IPN và bảng quyết định ở mục 4.
+
+| Giá trị                 | Cổng                                    | Dùng cho                           |
+| ----------------------- | --------------------------------------- | ---------------------------------- |
+| `mock-vnpay` (mặc định) | `payment-sandbox` của nhóm              | Máy dev, CI, e2e và demo mã QR     |
+| `vnpay`                 | Sandbox chính thức của VNPay, API 2.1.0 | Thanh toán thẻ trên môi trường thử |
+
+Khi là `vnpay`:
+
+- Ứng dụng từ chối khởi động ở mọi `NODE_ENV` nếu `VNPAY_TMN_CODE` là `HCDEMO01`, `VNPAY_HASH_SECRET` bắt đầu bằng `dev-` hoặc `stack-local-only`, hay `VNPAY_PAYMENT_URL` không phải HTTPS. Thông báo lỗi chỉ nêu tên biến.
+- `vnp_OrderInfo` được bỏ dấu (đ thành d), chỉ giữ chữ, số, khoảng trắng và `. , -`, tối đa 255 ký tự.
+- `vnp_IpAddr`: `::ffff:a.b.c.d` đổi thành `a.b.c.d`; địa chỉ rỗng, không hợp lệ hoặc ngắn hơn 7 ký tự (như `::1`) đổi thành `127.0.0.1`.
+- Không gửi `vnp_BankCode`: khách chọn thẻ hoặc QR trên trang của VNPay.
+
+### Đổi cổng khi còn phiên chờ
+
+Phiên `PENDING` còn hạn lưu `provider` đã mở nó. Nếu khác cổng đang cấu hình, tạo thanh toán lịch, trả nợ (kể cả nợ dịch vụ dùng lại phiên của lịch) và nạp tiền của KTV trả `409 PAYMENT_NOT_ALLOWED`, không tạo dòng mới và không trả URL. Phiên hết hạn (tối đa 15 phút) thì mở lại được bằng cổng hiện tại.
+
+IPN của phiên mở bởi cổng cũ không còn khớp sau khi đổi (trả `97` hoặc `01`). Vì vậy đổi `VNPAY_PROVIDER` lúc không còn phiên chờ. Giao dịch đã thu bằng cổng cũ cũng không hoàn được qua cổng mới (`409 REFUND_NOT_ALLOWED`).
+
+### Giới hạn hiện tại: hoàn tiền
+
+Đến khi HC-127 gọi API hoàn tiền đúng đặc tả, cổng `vnpay` từ chối mọi khoản hoàn mà không gọi mạng: khoản hoàn đóng ở `FAILED`, không chiếm hạn mức và API trả `409 REFUND_NOT_ALLOWED` như mục 12. Đối soát bằng QueryDR thuộc HC-128.
