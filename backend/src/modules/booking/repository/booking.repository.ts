@@ -255,6 +255,22 @@ export class BookingRepository {
     return this.prisma.booking.findUnique({ where, select: { checklistTemplateId: true } });
   }
 
+  countOwned(customerId: string, statuses: readonly BookingStatus[]): Promise<number> {
+    return this.prisma.booking.count({
+      where: { customerId, status: { in: [...statuses] } },
+    });
+  }
+
+  findCustomerBookingRefs(
+    customerId: string,
+  ): Promise<Array<{ id: string; code: string; serviceId: string }>> {
+    return this.prisma.booking.findMany({
+      where: { customerId },
+      select: { id: true, code: true, serviceId: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
   async findOwnedPage(
     customerId: string,
     { statuses, order, limit, cursor }: BookingPageCriteria,

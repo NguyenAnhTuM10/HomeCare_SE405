@@ -20,6 +20,7 @@ import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { NotificationsModule } from './modules/notifications';
 import { PaymentsModule } from './modules/payments';
 import { ProfileModule } from './modules/profile';
+import { HomeOverviewModule } from './modules/profile/home-overview.module';
 import { RecommendationModule } from './modules/recommendation';
 import { QueueDemoModule } from './modules/queue-demo';
 import { RealtimeModule } from './modules/realtime';
@@ -57,6 +58,7 @@ import { SupportModule } from './modules/support';
     SupportModule,
     // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
     ProfileModule,
+    HomeOverviewModule,
     // HC-43: gợi ý theo ngữ cảnh (đọc profile/booking/catalog/technician qua service công khai).
     RecommendationModule,
     NotificationsModule,
