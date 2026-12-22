@@ -23,7 +23,12 @@ describe('Admin audit log (e2e, HC-69)', () => {
 
   const seedActor = async (role: 'ADMIN' | 'CUSTOMER' | 'TECHNICIAN', fullName: string) => {
     const { id } = await prisma.user.create({
-      data: { email: `audit-${randomUUID()}@homecare.test`, fullName, role, passwordHash: 'not-used' },
+      data: {
+        email: `audit-${randomUUID()}@homecare.test`,
+        fullName,
+        role,
+        passwordHash: 'not-used',
+      },
     });
     if (role === 'TECHNICIAN') {
       await prisma.technicianProfile.create({
@@ -59,14 +64,9 @@ describe('Admin audit log (e2e, HC-69)', () => {
     await request(http).get(`${API}/admin/audit-logs`).expect(401);
     await request(http).get(`${API}/admin/audit-logs`).set(auth(customerToken)).expect(403);
     await request(http).get(`${API}/admin/audit-logs`).set(auth(technicianToken)).expect(403);
+    await request(http).get(`${API}/admin/audit-logs?foo=1`).set(auth(adminToken)).expect(400);
     await request(http)
-      .get(`${API}/admin/audit-logs?foo=1`)
-      .set(auth(adminToken))
-      .expect(400);
-    await request(http)
-      .get(
-        `${API}/admin/audit-logs?from=2026-12-22T00:00:00.000Z&to=2026-12-21T00:00:00.000Z`,
-      )
+      .get(`${API}/admin/audit-logs?from=2026-12-22T00:00:00.000Z&to=2026-12-21T00:00:00.000Z`)
       .set(auth(adminToken))
       .expect(400);
   });
@@ -82,7 +82,9 @@ describe('Admin audit log (e2e, HC-69)', () => {
       .expect(200);
 
     const response = await request(http)
-      .get(`${API}/admin/audit-logs?action=admin.user_locked&entityType=user&entityId=${lockedUserId}`)
+      .get(
+        `${API}/admin/audit-logs?action=admin.user_locked&entityType=user&entityId=${lockedUserId}`,
+      )
       .set(auth(adminToken))
       .expect(200);
     const page = response.body as AdminAuditLogPage;

@@ -15,10 +15,10 @@ export const auditLogQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).default(20),
   })
   .strict()
-  .refine(
-    ({ from, to }) => !from || !to || Date.parse(to) > Date.parse(from),
-    { path: ['to'], message: 'Mốc kết thúc phải sau mốc bắt đầu' },
-  );
+  .refine(({ from, to }) => !from || !to || Date.parse(to) > Date.parse(from), {
+    path: ['to'],
+    message: 'Mốc kết thúc phải sau mốc bắt đầu',
+  });
 export type AuditLogQuery = z.output<typeof auditLogQuerySchema>;
 
 export interface AdminAuditLogItem {

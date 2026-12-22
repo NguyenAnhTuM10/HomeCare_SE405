@@ -14,14 +14,14 @@ Admin xem được nhật ký kiểm toán của mọi thay đổi quan trọng,
 
 Query (schema `.strict()`, tham số lạ trả `400 VALIDATION_FAILED`):
 
-| Tham số | Kiểu | Ghi chú |
-| --- | --- | --- |
-| `action` | chuỗi 1–100 | Lọc đúng theo mã hành động, ví dụ `admin.user_locked` |
-| `actorId` | UUID | Người thực hiện |
-| `entityType` | chuỗi 1–60 | Ví dụ `user`, `booking`, `payment` |
-| `entityId` | chuỗi 1–100 | Mã đối tượng |
-| `from`, `to` | ISO 8601 có độ lệch múi giờ | Khoảng `[from, to)`; nếu có cả hai thì `to > from`, sai trả `400` |
-| `page`, `pageSize` | số nguyên | Mặc định 1 và 20; `pageSize` tối đa 100 |
+| Tham số            | Kiểu                        | Ghi chú                                                           |
+| ------------------ | --------------------------- | ----------------------------------------------------------------- |
+| `action`           | chuỗi 1–100                 | Lọc đúng theo mã hành động, ví dụ `admin.user_locked`             |
+| `actorId`          | UUID                        | Người thực hiện                                                   |
+| `entityType`       | chuỗi 1–60                  | Ví dụ `user`, `booking`, `payment`                                |
+| `entityId`         | chuỗi 1–100                 | Mã đối tượng                                                      |
+| `from`, `to`       | ISO 8601 có độ lệch múi giờ | Khoảng `[from, to)`; nếu có cả hai thì `to > from`, sai trả `400` |
+| `page`, `pageSize` | số nguyên                   | Mặc định 1 và 20; `pageSize` tối đa 100                           |
 
 Phản hồi `200`:
 
