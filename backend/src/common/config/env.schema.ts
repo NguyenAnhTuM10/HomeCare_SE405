@@ -68,7 +68,9 @@ export const envSchema = z
     // ADR-0003: backend và sandbox dùng cùng mã merchant và khóa HMAC; cấu hình sai dừng lúc khởi động.
     // Có mặc định cho máy dev để `pnpm dev` của cả nhóm chạy ngay sau khi pull, không phải tự điền khóa.
     // Khóa mặc định bắt đầu bằng `dev-` nên kiểm tra production bên dưới vẫn từ chối nó (quy tắc 8).
-    VNPAY_PROVIDER: z.enum(['mock-vnpay']).default('mock-vnpay'),
+    // HC-125: `vnpay` là sandbox chính thức của VNPay (thẻ), `mock-vnpay` là cổng tự làm cho dev, CI và demo QR
+    // (ADR-0003). Kiểm tra riêng cho `vnpay` nằm ở superRefine bên dưới.
+    VNPAY_PROVIDER: z.enum(['mock-vnpay', 'vnpay']).default('mock-vnpay'),
     VNPAY_TMN_CODE: z
       .string()
       .regex(/^[A-Za-z0-9]{8}$/)
@@ -123,6 +125,31 @@ export const envSchema = z
     ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   })
   .superRefine((env, ctx) => {
+    // HC-125: cổng thật không chạy được với cấu hình của cổng mock, nên chặn lúc khởi động ở MỌI môi trường
+    // thay vì để khách thấy lỗi trên trang VNPay. Thông báo chỉ nêu tên biến (quy tắc 8).
+    if (env.VNPAY_PROVIDER === 'vnpay') {
+      if (env.VNPAY_TMN_CODE === 'HCDEMO01') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['VNPAY_TMN_CODE'],
+          message: 'The sample merchant code cannot be used with VNPAY_PROVIDER=vnpay',
+        });
+      }
+      if (/^\s*(dev-|stack-local-only)/i.test(env.VNPAY_HASH_SECRET)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['VNPAY_HASH_SECRET'],
+          message: 'A sample secret cannot be used with VNPAY_PROVIDER=vnpay',
+        });
+      }
+      if (!/^https:/i.test(env.VNPAY_PAYMENT_URL.trim())) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['VNPAY_PAYMENT_URL'],
+          message: 'Must use HTTPS with VNPAY_PROVIDER=vnpay',
+        });
+      }
+    }
     if (env.NODE_ENV === 'production') {
       if (!env.S3_ACCESS_KEY) {
         ctx.addIssue({

@@ -7,6 +7,7 @@ export { BookingWarrantyService } from './service/booking-warranty.service';
 // HC-57: worker payments đọc G qua BookingQueryService, giữ truy vấn trong booking theo quy tắc 1.
 export {
   BookingQueryService,
+  type AdminKpiBookingFact,
   type BookingChatContext,
   type BookingDisputeContext,
   type BookingWorkflowContext,

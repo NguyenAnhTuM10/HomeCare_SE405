@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { RequireAuth } from './auth/RequireAuth';
 import { PortalLoading } from './auth/PortalLoading';
 import { AdminLayout } from './layouts/AdminLayout';
+import { AdminDemandHeatmapPage } from './pages/admin/AdminDemandHeatmapPage';
 import { AdminDispatchPage } from './pages/admin/AdminDispatchPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminSupportPage } from './pages/admin/support/AdminSupportPage';
@@ -72,6 +73,7 @@ export function App() {
       >
         <Route index element={<Navigate to="users" replace />} />
         <Route path="dispatch" element={<AdminDispatchPage />} />
+        <Route path="demand-heatmap" element={<AdminDemandHeatmapPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="support" element={<AdminSupportPage />} />
       </Route>

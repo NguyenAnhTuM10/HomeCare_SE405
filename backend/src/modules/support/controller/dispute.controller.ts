@@ -1,10 +1,29 @@
 /**
- * Layer controller (HC-63): API khiếu nại của khách. Xin URL ảnh, mở khiếu nại, xem danh sách và chi tiết của chính mình.
+ * Layer controller (HC-63): API khiếu nại của khách. Tải ảnh, mở khiếu nại, xem danh sách và chi tiết của chính mình.
  * Chủ sở hữu luôn lấy từ JWT (@CurrentUser), client không gửi customerId. Sai chủ trả 404 ở service.
  */
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
-import type { Dispute, DisputeDetail, DisputeList, DisputePhotoUpload } from '@homecare/shared';
+import {
+  technicianReportPhotoMaxBytes,
+  type Dispute,
+  type DisputeDetail,
+  type DisputeList,
+  type DisputePhotoUpload,
+} from '@homecare/shared';
 import { Authenticated } from '../../../common/http/authenticated.decorator';
 import { Idempotent } from '../../../common/http/idempotency';
 import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
@@ -19,8 +38,16 @@ export class DisputeController {
 
   @Post('photos')
   @Roles('CUSTOMER')
-  createPhotoUpload(@CurrentUser() user: AuthenticatedUser): Promise<DisputePhotoUpload> {
-    return this.disputes.createPhotoUpload(user.id);
+  @UseInterceptors(
+    FileInterceptor('photo', {
+      limits: { fileSize: technicianReportPhotoMaxBytes, files: 1, fields: 0 },
+    }),
+  )
+  uploadPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile() file?: { buffer: Buffer },
+  ): Promise<DisputePhotoUpload> {
+    return this.disputes.uploadPhoto(user.id, file?.buffer);
   }
 
   // Mọi vai trò đều vào được route để service trả 404 (không phải 403) cho người không sở hữu lịch,
@@ -50,5 +77,18 @@ export class DisputeController {
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<DisputeDetail> {
     return this.disputes.getMine(user.id, id);
+  }
+
+  @Get(':id/photos/:photoId')
+  @Authenticated()
+  @Header('Cache-Control', 'private, no-store')
+  async photo(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('photoId', new ParseUUIDPipe()) photoId: string,
+  ): Promise<StreamableFile> {
+    return new StreamableFile(await this.disputes.photo(user.id, id, photoId), {
+      type: 'image/jpeg',
+    });
   }
 }
