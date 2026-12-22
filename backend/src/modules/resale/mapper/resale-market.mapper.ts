@@ -30,17 +30,22 @@ function marketFields(row: MarketRow, buyerId: string) {
   };
 }
 
+// Số Việt Nam bắt đầu bằng 0, 84, +84 hoặc 0084, kể cả "+84 (0)912…", chen được khoảng trắng, chấm, gạch, ngoặc.
+// Số cố định đầu 02 dài thêm một chữ số; giữ số đo đứng ngay sau số di động.
+const phonePattern =
+  /\(?(?<![\d+])(?:(?:\+|00)?84(?:\s*\(0\))?|0)(?:[\s\p{Pd}.()]*2)?(?:[\s\p{Pd}.()]*\d){9}(?!\d)/gu;
+
 // §6.5: KTV gõ ghi chú tự do nên có thể chép cả serial, tên hay số trên giấy tờ. Bỏ ghi chú của mục nhận dạng và giấy
 // tờ, che serial và số điện thoại ở các mục còn lại để người mua vẫn đọc được tình trạng máy.
 export function publicNote({ code, note }: InspectionResult, serial: string | null): string | null {
   if (!note || code.startsWith('identity.') || code.startsWith('papers.')) return null;
-  // Số cố định đầu 02 dài thêm một chữ số; giữ số đo đứng ngay sau số di động.
-  const phone = /(?<![\d+])(?:0|\+84)(?:[\p{Zs}\t.-]*2)?(?:[\p{Zs}\t.-]*\d){9}(?!\d)/gu;
-  const redacted = note.replace(phone, '•••••');
   // Chỉ so chữ và số, để "301-KW" hay "3 0 1 K W" cũng bị che.
   const characters = serial?.match(/[\p{L}\p{N}]/gu);
-  if (!characters) return redacted;
-  return redacted.replace(new RegExp(characters.join('[^\\p{L}\\p{N}]*'), 'giu'), '•••••');
+  // Che serial trước: serial có thể chứa dãy giống số điện thoại, che số trước thì phần còn lại của serial bị lộ.
+  const withoutSerial = characters
+    ? note.replace(new RegExp(characters.join('[^\\p{L}\\p{N}]*'), 'giu'), '•••••')
+    : note;
+  return withoutSerial.replace(phonePattern, '•••••');
 }
 
 export function toMarketCard(row: MarketRow, buyerId: string): ResaleMarketCard {

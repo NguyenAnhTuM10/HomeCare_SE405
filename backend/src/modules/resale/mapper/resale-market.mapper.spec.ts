@@ -2,20 +2,34 @@
 import { publicNote } from './resale-market.mapper';
 
 describe('publicNote', () => {
-  it.each(['0912345678', '0912 345 678', '+84.912.345.678', '0283-822-1234'])(
-    'che số %s khi phiếu không có serial và giữ số đo, năm',
-    (phone) => {
-      const note = `Móp 12,5 cm từ 2022. Liên hệ ${phone}.`;
-      expect(publicNote({ code: 'condition.door', answer: 'DEFECT', note }, null)).toBe(
-        'Móp 12,5 cm từ 2022. Liên hệ •••••.',
-      );
-    },
-  );
+  it.each([
+    '0912345678',
+    '0912 345 678',
+    '+84.912.345.678',
+    '0283-822-1234',
+    '(028) 3822 1234',
+    '0912–345–678',
+    '84912345678',
+    '0084 912 345 678',
+    '+84 (0)912 345 678',
+  ])('che số %s khi phiếu không có serial và giữ số đo, năm', (phone) => {
+    const note = `Móp 12,5 cm từ 2022. Liên hệ ${phone}.`;
+    expect(publicNote({ code: 'condition.door', answer: 'DEFECT', note }, null)).toBe(
+      'Móp 12,5 cm từ 2022. Liên hệ •••••.',
+    );
+  });
 
   it('giữ số đo đứng ngay sau số di động', () => {
     const note = 'Liên hệ 0912345678 5 cm là chiều rộng vết móp.';
     expect(publicNote({ code: 'condition.door', answer: 'DEFECT', note }, null)).toBe(
       'Liên hệ ••••• 5 cm là chiều rộng vết móp.',
+    );
+  });
+
+  it('che trọn serial có dãy số giống số điện thoại', () => {
+    const note = 'Tem ghi WMK0123456789XZ, vỏ móp.';
+    expect(publicNote({ code: 'condition.body', answer: 'DEFECT', note }, 'WMK0123456789XZ')).toBe(
+      'Tem ghi •••••, vỏ móp.',
     );
   });
 
