@@ -97,6 +97,19 @@ describe('notificationTarget', () => {
   });
 });
 
+// M4c: thông báo trả giá mở đúng cuộc trò chuyện (spec đồ cũ §10).
+describe('thông báo trả giá đồ cũ', () => {
+  it.each(['resale.offer_created', 'resale.offer_answered'])('%s mở khung chat', (type) => {
+    const data = { threadId: BOOKING };
+    expect(notificationTarget('CUSTOMER', { type, data })).toEqual({
+      pathname: '/customer/resale/chat/[id]',
+      params: { id: BOOKING },
+    });
+    expect(notificationTarget('TECHNICIAN', { type, data })).toBeNull();
+    expect(notificationTarget('CUSTOMER', { type, data: {} })).toBeNull();
+  });
+});
+
 describe('fromPushData', () => {
   it('reads notificationId and type from the push data (notifications.md 4.5)', () => {
     const data = {
