@@ -27,3 +27,5 @@ export * from './disputes';
 export * from './vnpay';
 
 export * from './repair-quote';
+// HC-129: hợp đồng KPI vận hành cho admin.
+export * from './kpi';

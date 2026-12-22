@@ -97,6 +97,17 @@ export class DisputeRepository {
     });
   }
 
+  // HC-129: tập booking có ít nhất một khiếu nại (mọi trạng thái) để tính tỷ lệ khiếu nại.
+  async findDisputedBookingIds(bookingIds: string[]): Promise<string[]> {
+    if (bookingIds.length === 0) return [];
+    const rows = await this.prisma.dispute.findMany({
+      where: { bookingId: { in: bookingIds } },
+      select: { bookingId: true },
+      distinct: ['bookingId'],
+    });
+    return rows.map((row) => row.bookingId);
+  }
+
   // Khóa lạc quan: UPDATE kèm version và trạng thái cũ, đếm số dòng để biết mình có thắng cuộc đua không.
   async transitionIfVersion(
     id: string,

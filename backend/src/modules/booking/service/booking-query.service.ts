@@ -58,6 +58,23 @@ export interface BookingChatContext {
 }
 
 /** What the dispute flow (support module, HC-63) needs to judge a complaint: owner, status, domain and completion time. */
+/** HC-129: một đơn trong khoảng báo cáo, đã tra tên dịch vụ/khách để module KPI không đọc bảng khác. */
+export interface AdminKpiBookingFact {
+  id: string;
+  code: string;
+  customerId: string;
+  customerName: string;
+  serviceId: string;
+  serviceTitle: string;
+  status: BookingStatus;
+  parentBookingId: string | null;
+  scheduledStart: Date;
+  createdAt: Date;
+  acceptSeconds: number | null;
+  arrivedAt: Date | null;
+  reviewStars: number | null;
+}
+
 export interface BookingDisputeContext {
   bookingId: string;
   status: BookingStatus;
@@ -143,6 +160,45 @@ export class BookingQueryService {
       return { code: row.code, serviceName, scheduledStart: row.scheduledStart.toISOString() };
     });
     return { assigned, completedJobs, today };
+  }
+
+  /**
+   * HC-129: dữ liệu KPI vận hành cho admin — chỉ đọc bảng booking và tra tên dịch vụ/khách qua
+   * CatalogService/UserDirectoryService (quy tắc 1). Không lộ cấu trúc bảng ra module KPI.
+   */
+  async getAdminKpiBookingFacts(from: Date, to: Date): Promise<AdminKpiBookingFact[]> {
+    const rows = await this.bookings.findAdminKpiRows(from, to);
+    const serviceIds = [...new Set(rows.map((row) => row.serviceId))];
+    const customerIds = [...new Set(rows.map((row) => row.customerId))];
+    const [summaries, contacts] = await Promise.all([
+      this.catalog.getServiceSummaries(serviceIds),
+      Promise.all(customerIds.map((id) => this.users.getContact(id))),
+    ]);
+    const titleByService = new Map(summaries.map((summary) => [summary.id, summary.title]));
+    const nameByCustomer = new Map(
+      customerIds.map((id, index) => [id, contacts[index]?.fullName ?? 'Khách hàng']),
+    );
+    return rows.map((row) => {
+      const assigned = row.statusHistory.find((entry) => entry.to === 'ASSIGNED');
+      const arrived = row.statusHistory.find((entry) => entry.to === 'ARRIVED');
+      return {
+        id: row.id,
+        code: row.code,
+        customerId: row.customerId,
+        customerName: nameByCustomer.get(row.customerId) ?? 'Khách hàng',
+        serviceId: row.serviceId,
+        serviceTitle: titleByService.get(row.serviceId) ?? 'Dịch vụ HomeCare',
+        status: row.status,
+        parentBookingId: row.parentBookingId,
+        scheduledStart: row.scheduledStart,
+        createdAt: row.createdAt,
+        acceptSeconds: assigned
+          ? Math.max(0, Math.round((assigned.createdAt.getTime() - row.createdAt.getTime()) / 1000))
+          : null,
+        arrivedAt: arrived?.createdAt ?? null,
+        reviewStars: row.review?.stars ?? null,
+      };
+    });
   }
 
   constructor(

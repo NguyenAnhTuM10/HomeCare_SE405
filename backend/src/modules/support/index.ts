@@ -16,3 +16,5 @@ export { ChatContactService } from './service/chat-contact.service';
 export { SupportTicketsModule } from './support-tickets.module';
 export { SupportTicketService } from './service/support-ticket.service';
 export { SupportBotSwitch } from './service/support-bot.switch';
+// HC-129: KPI khiếu nại đọc qua cổng công khai này.
+export { DisputeMetricsService } from './service/dispute-metrics.service';
