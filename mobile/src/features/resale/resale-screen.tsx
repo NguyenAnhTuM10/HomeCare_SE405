@@ -37,7 +37,7 @@ export function ResaleScreen({
             accessibilityLabel="Quay lại"
             onPress={
               back ??
-              (() => (router.canGoBack() ? router.back() : router.replace('/customer/resale')))
+              (() => (router.canGoBack() ? router.back() : router.replace('/customer/resale/mine')))
             }
             className="h-11 w-11 items-center justify-center rounded-2xl bg-indigo-100"
           >

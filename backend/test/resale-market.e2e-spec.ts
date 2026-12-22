@@ -4,7 +4,7 @@
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
-import type { UserRole } from '@homecare/shared';
+import type { ResaleMarketDetail, UserRole } from '@homecare/shared';
 import { resaleMarketDetailSchema, resaleMarketPageSchema } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -201,6 +201,42 @@ describe('Resale market (e2e)', () => {
     });
     return { ...row, report, photoId, labelId, photoKey, labelPhotoKey };
   }
+
+  // §5, §6.3, §6.5: ghi chú tự do của KTV và kết quả giấy tờ cũ không được làm lộ hay làm sai thông tin.
+  it('redacts technician notes and drops paper results after the seller edits the claims', async () => {
+    const [owner, buyer] = await Promise.all([seller(), actor()]);
+    const claims = { purchaseYear: 2020, warrantyUntil: '2030-01-01', hasInvoice: true };
+    const item = await listing(owner.id, {
+      row: { ...claims, warrantyUntil: new Date(claims.warrantyUntil) },
+      report: {
+        itemSnapshot: { ...claims, photoKeys: [] },
+        results: [
+          { code: 'identity.serial', answer: 'OK', note: `Đọc được ${SERIAL}` },
+          { code: 'papers.warranty', answer: 'OK', note: 'Phiếu ghi tên Nguyễn An' },
+          {
+            code: 'condition.body',
+            answer: 'DEFECT',
+            note: `Xước cạnh tem ${SERIAL.toLowerCase().split('').join(' ')}`,
+          },
+        ],
+      },
+    });
+    const items = async () => {
+      const response = await call(buyer.token, 'get', `${MARKET}/${item.id}`).expect(200);
+      return (response.body as ResaleMarketDetail).report.items;
+    };
+    expect(await items()).toEqual([
+      expect.objectContaining({ code: 'identity.serial', note: null }),
+      expect.objectContaining({ code: 'papers.warranty', answer: 'OK', note: null }),
+      expect.objectContaining({ code: 'condition.body', note: 'Xước cạnh tem •••••' }),
+    ]);
+
+    await prisma.resaleListing.update({
+      where: { id: item.id },
+      data: { warrantyUntil: new Date('2031-01-01') },
+    });
+    expect((await items()).map(({ code }) => code)).toEqual(['identity.serial', 'condition.body']);
+  });
 
   it.each(['expired', 'invalidated', 'disputed', 'hidden', 'unissued', 'unpriced'] as const)(
     'M1.1 loại tin %s khỏi danh sách, chi tiết, ảnh và số trước khi job chạy',

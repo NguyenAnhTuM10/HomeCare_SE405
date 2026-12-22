@@ -8,10 +8,9 @@ import {
   RESALE_PRICE_MAX,
   type ProfileView,
   type ResaleListing,
-  type SellerInspection,
 } from '@homecare/shared';
 import { router } from 'expo-router';
-import { ClipboardCheck, FileText, Radio, Tag } from 'lucide-react-native';
+import { Radio, Tag } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { Image, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import {
@@ -24,17 +23,10 @@ import {
 import type { ScheduleAttempt } from '@/features/customer/schedule/schedule-state';
 import { api, ApiError } from '@/lib/api-client';
 import { InspectionBooking } from './inspection-booking';
+import { InspectionReport, ListingFacts } from './inspection-report';
 import { ListingForm, type ListingPhotoTools } from './listing-form';
-import {
-  canPublishGrade,
-  categoryLabels,
-  dayLabel,
-  listingActions,
-  paperLabel,
-  publishInput,
-  resaleAmount,
-} from './listing-state';
-import { expiryLabel, ListingStatus } from './my-listings';
+import { listingActions, publishInput, resaleAmount } from './listing-state';
+import { ListingStatus } from './my-listings';
 import {
   getListing,
   hideListing,
@@ -52,22 +44,6 @@ const actionLabels = {
   edit: 'Sửa hồ sơ máy',
   publish: 'Đăng tin',
   hide: 'Ẩn tin',
-};
-
-const grades = {
-  GOOD: { label: 'Đạt', tone: 'text-emerald-700' },
-  FAIR: { label: 'Đạt, có lỗi ngoại hình', tone: 'text-emerald-700' },
-  FAILED: { label: 'Không đạt', tone: 'text-rose-700' },
-  INCONCLUSIVE: { label: 'Chưa kết luận được', tone: 'text-amber-800' },
-};
-
-// Mục 6.2: năm tiền tố mã mục trong mẫu phiếu; tên nhóm giống màn phiếu của KTV.
-const groupLabels: Record<string, string> = {
-  safety: 'An toàn',
-  operation: 'Vận hành',
-  condition: 'Tình trạng bên ngoài',
-  identity: 'Nhận dạng máy',
-  papers: 'Giấy tờ',
 };
 
 const loadProfile = () => api<ProfileView>('/profile');
@@ -156,22 +132,7 @@ export function ListingDetail({
         <BookingNotice message="Khiếu nại về phiếu kiểm định đang được xử lý. Tin tạm treo cho tới khi có kết quả." />
       )}
       <InspectionReport inspection={listing.inspection} />
-      <BookingPanel title="Thông tin máy và giấy tờ" icon={FileText}>
-        <Text className="text-sm text-slate-700">
-          Loại máy · {categoryLabels[listing.category]}
-        </Text>
-        <Text className="text-sm text-slate-700">
-          Năm mua · {listing.purchaseYear ?? 'Chưa cung cấp'} · {paperLabel(false)}
-        </Text>
-        <Text className="text-sm text-slate-700">
-          Bảo hành ·{' '}
-          {listing.warrantyUntil ? 'đến ' + dayLabel(listing.warrantyUntil) : 'Chưa cung cấp'} ·{' '}
-          {paperLabel(listing.warrantyVerified)}
-        </Text>
-        <Text className="text-sm text-slate-700">
-          Hóa đơn · {listing.hasInvoice ? 'Có' : 'Không'} · {paperLabel(listing.invoiceVerified)}
-        </Text>
-      </BookingPanel>
+      <ListingFacts listing={listing} />
       {secondary.map((action) => (
         <BookingButton
           key={action}
@@ -220,81 +181,6 @@ function ListingOverview({ listing }: { listing: ResaleListing }) {
       </Text>
       <ListingStatus listing={listing} />
     </View>
-  );
-}
-
-function InspectionReport({ inspection }: { inspection: SellerInspection | null }) {
-  const [expanded, setExpanded] = useState<string[]>([]);
-  if (!inspection?.grade) {
-    return (
-      <BookingPanel title="Phiếu kiểm định" icon={ClipboardCheck}>
-        <Text className="text-sm text-slate-500">Chưa có kết luận kiểm định.</Text>
-      </BookingPanel>
-    );
-  }
-
-  // Mục 11: đưa các mục có lỗi hoặc chưa kiểm lên đầu, gom các mục đạt vào nhóm thu gọn.
-  const issues = inspection.items.filter((item) => item.answer !== 'OK');
-  const passed = new Map<string, SellerInspection['items']>();
-  for (const item of inspection.items) {
-    if (item.answer !== 'OK') continue;
-    const group = groupLabels[item.code.split('.')[0] ?? ''] ?? 'Mục khác';
-    const items = passed.get(group) ?? [];
-    items.push(item);
-    passed.set(group, items);
-  }
-
-  return (
-    <BookingPanel title="Phiếu kiểm định" icon={ClipboardCheck}>
-      <Text className={'text-base font-bold ' + grades[inspection.grade].tone}>
-        {grades[inspection.grade].label}
-      </Text>
-      {/* Mục 4.1: máy không đạt thì nói rõ việc cần làm; hạn phiếu chỉ có nghĩa với máy đăng được. */}
-      {!canPublishGrade(inspection.grade) && (
-        <Text className="text-sm text-slate-600">
-          Máy chưa được đăng bán. Bạn có thể sửa máy rồi đặt kiểm định lại.
-        </Text>
-      )}
-      {canPublishGrade(inspection.grade) && inspection.expiresAt && (
-        <Text className="text-sm text-slate-600">{expiryLabel(inspection.expiresAt)}</Text>
-      )}
-      {issues.map((item) => (
-        <View
-          key={item.code}
-          className={
-            'gap-1 rounded-2xl p-3 ' + (item.answer === 'DEFECT' ? 'bg-rose-50' : 'bg-amber-50')
-          }
-        >
-          <Text className="font-semibold text-slate-950">
-            {item.label} · {item.answer === 'DEFECT' ? 'Có lỗi' : 'Chưa kiểm được'}
-          </Text>
-          {item.note && <Text className="text-sm text-slate-700">{item.note}</Text>}
-        </View>
-      ))}
-      {[...passed].map(([group, items]) => {
-        const open = expanded.includes(group);
-        return (
-          <View key={group} className="gap-2">
-            <BookingButton
-              label={(open ? 'Thu gọn ' : 'Xem ') + group + ' · ' + items.length + ' mục đạt'}
-              variant="secondary"
-              onPress={() =>
-                setExpanded((current) =>
-                  open ? current.filter((value) => value !== group) : [...current, group],
-                )
-              }
-            />
-            {open &&
-              items.map((item) => (
-                <Text key={item.code} className="text-sm text-slate-700">
-                  {item.label}
-                  {item.note ? ' · ' + item.note : ''}
-                </Text>
-              ))}
-          </View>
-        );
-      })}
-    </BookingPanel>
   );
 }
 
