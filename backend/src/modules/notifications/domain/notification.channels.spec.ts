@@ -27,9 +27,9 @@ describe('notification channels', () => {
       'REALTIME',
     ]);
     // HC-48: gợi ý chủ động dùng chung công tắc cảnh báo bảo trì.
-    expect(
-      channelsFor('recommendation.suggested', { ...allOn, maintenanceDue: false }),
-    ).toEqual(['REALTIME']);
+    expect(channelsFor('recommendation.suggested', { ...allOn, maintenanceDue: false })).toEqual([
+      'REALTIME',
+    ]);
     // Another switch does not matter
     expect(channelsFor('booking.quote_proposed', { ...allOn, visitReminder: false })).toEqual([
       'REALTIME',

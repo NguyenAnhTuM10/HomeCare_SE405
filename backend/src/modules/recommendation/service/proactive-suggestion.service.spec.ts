@@ -93,7 +93,9 @@ describe('ProactiveSuggestionService (HC-48)', () => {
       items: [
         {
           ...item,
-          reasons: [{ code: 'POPULAR', text: 'Dịch vụ phổ biến được nhiều khách HomeCare lựa chọn.' }],
+          reasons: [
+            { code: 'POPULAR', text: 'Dịch vụ phổ biến được nhiều khách HomeCare lựa chọn.' },
+          ],
         },
       ],
     });

@@ -4,7 +4,11 @@ import { AppConfig } from '../../../common/config/app-config';
 import { REDIS } from '../../../infra/redis/redis.module';
 import { NotificationsService } from '../../notifications';
 import { ProfileService } from '../../profile';
-import { buildSuggestionMessage, hasMeaningfulTrigger, vietnamDay } from '../domain/suggestion.message';
+import {
+  buildSuggestionMessage,
+  hasMeaningfulTrigger,
+  vietnamDay,
+} from '../domain/suggestion.message';
 import { RecommendationService } from './recommendation.service';
 
 /**

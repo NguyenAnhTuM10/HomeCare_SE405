@@ -18,9 +18,7 @@ describe('proactive suggestion message (HC-48)', () => {
     const popularOnly: RecommendationItem = {
       service,
       score: 10,
-      reasons: [
-        { code: 'POPULAR', text: 'Dịch vụ phổ biến được nhiều khách HomeCare lựa chọn.' },
-      ],
+      reasons: [{ code: 'POPULAR', text: 'Dịch vụ phổ biến được nhiều khách HomeCare lựa chọn.' }],
       deviceId: null,
       deviceName: null,
       reminderId: null,

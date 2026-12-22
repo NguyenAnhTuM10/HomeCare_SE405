@@ -7,10 +7,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { REDIS } from '../src/infra/redis/redis.module';
-import {
-  ProactiveSuggestionService,
-  WeatherService,
-} from '../src/modules/recommendation';
+import { ProactiveSuggestionService, WeatherService } from '../src/modules/recommendation';
 
 const API = '/api/v1';
 const PASSWORD = 'Secret123';
@@ -85,7 +82,12 @@ describe('Proactive suggestion push (e2e, HC-48)', () => {
     await prisma.deviceType.upsert({
       where: { type: 'Máy lạnh' },
       update: { domain: 'CLEANING', cycleDays: 90, serviceCode: 'cleaning-aircon' },
-      create: { type: 'Máy lạnh', domain: 'CLEANING', cycleDays: 90, serviceCode: 'cleaning-aircon' },
+      create: {
+        type: 'Máy lạnh',
+        domain: 'CLEANING',
+        cycleDays: 90,
+        serviceCode: 'cleaning-aircon',
+      },
     });
     for (const service of [
       {
@@ -99,7 +101,11 @@ describe('Proactive suggestion push (e2e, HC-48)', () => {
         demandLabel: 'Cao',
       },
     ]) {
-      await prisma.service.upsert({ where: { code: service.code }, update: service, create: service });
+      await prisma.service.upsert({
+        where: { code: service.code },
+        update: service,
+        create: service,
+      });
     }
     // Một KTV phục vụ Quận 7 để lý do "thợ gần" có số liệu thật.
     await prisma.user.create({
