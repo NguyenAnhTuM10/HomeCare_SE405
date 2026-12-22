@@ -18,14 +18,14 @@
 
 ## 3. Giá và các con số
 
-| Ký hiệu | Ý nghĩa                                                                                  | Ai quyết định                          |
-| ------- | ---------------------------------------------------------------------------------------- | -------------------------------------- |
-| `G`     | Giá dịch vụ: giá gói + add-on (vệ sinh) hoặc phí kiểm tra + hạng mục đã duyệt (sửa chữa) | Server, từ catalog và báo giá đã duyệt |
-| `F`     | Phí dịch vụ cố định của sàn, hiện ngay từ lúc báo giá                                    | Cấu hình                               |
-| `D`     | Giảm giá từ voucher, **do sàn tài trợ**                                                  | Server                                 |
-| `T`     | Khách trả: `T = G + F − D` (không cộng phí cổng, không phụ phí theo phương thức)         | Server                                 |
-| `c`     | Tỷ lệ hoa hồng (mặc định 20%)                                                            | Cấu hình                               |
-| `E`     | Thu nhập KTV: `E = G × (1 − c)`, **không bị trừ bởi voucher**                            | Server                                 |
+| Ký hiệu | Ý nghĩa                                                                                                                      | Ai quyết định                          |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `G`     | Giá dịch vụ: giá gói + add-on (vệ sinh) hoặc phí kiểm tra + hạng mục đã duyệt (sửa chữa), hoặc phí cố định (kiểm định đồ cũ) | Server, từ catalog và báo giá đã duyệt |
+| `F`     | Phí dịch vụ cố định của sàn, hiện ngay từ lúc báo giá                                                                        | Cấu hình                               |
+| `D`     | Giảm giá từ voucher, **do sàn tài trợ**                                                                                      | Server                                 |
+| `T`     | Khách trả: `T = G + F − D` (không cộng phí cổng, không phụ phí theo phương thức)                                             | Server                                 |
+| `c`     | Tỷ lệ hoa hồng (mặc định 20%)                                                                                                | Cấu hình                               |
+| `E`     | Thu nhập KTV: `E = G × (1 − c)`, **không bị trừ bởi voucher**                                                                | Server                                 |
 
 Client chỉ gửi id (dịch vụ, add-on, địa chỉ, khung giờ, mã voucher, hạng mục báo giá). Mọi số tiền do server tính lại ở mỗi bước (BKG-3, PAY-7).
 
@@ -64,6 +64,8 @@ stateDiagram-v2
 Mọi lần chuyển: cập nhật trạng thái + ghi lịch sử + `AuditService.record` + `OutboxService.enqueue` trong một transaction, khóa lạc quan bằng `version`.
 
 > **Thay đổi so với schema hiện tại** (gói 1 làm trong HC-18 bằng một migration mới, không sửa migration `init`): bỏ `PENDING_PAYMENT`, `CONFIRMED_CASH`, `PAID`, `EXPIRED`; thêm `PENDING_DISPATCH`, `ARRIVED`, `WORK_DONE`; `paymentMethod` không còn bắt buộc lúc đặt; thêm `paymentStatus` (`UNPAID`, `PAID`), `cancelReasonCode`, `preferredTechnicianId`, `deviceId`.
+
+Lịch kiểm định đồ cũ (`INSPECTION`) dùng đúng bảng này: bắt đầu làm không cần báo giá như vệ sinh, và chỉ báo xong được khi đã nộp phiếu kiểm định, ngoài ảnh trước/sau và ba mục kiểm chung (HC-122) ([resale.md](resale.md) mục 6.1).
 
 ## 5. Hành trình của khách
 
@@ -123,6 +125,7 @@ Lúc đặt khách chưa trả gì nên phí hủy muộn được ghi thành **
 ### 5.8 Khiếu nại và bảo hành
 
 - **Trong 24 giờ** sau `COMPLETED`: khiếu nại có thể dẫn đến hoàn tiền; thu nhập của KTV cho job đó đứng ở trạng thái chờ đến khi xử lý xong.
+- **Lịch kiểm định đồ cũ:** khiếu nại trong 24 giờ như dịch vụ khác nhưng không có "làm lại" miễn phí; admin hoàn phí hoặc từ chối ([resale.md](resale.md) mục 6.1).
 - **Bảo hành sửa chữa 7 ngày:** chỉ "làm lại" miễn phí, không hoàn tiền (trừ khi admin quyết định khác).
 - Admin chốt `REDO`: worker của support nghe `dispute.resolved` và tạo đúng một ca làm lại cho mỗi khiếu nại (HC-119). Ca vào điều phối ngay, thợ của ca gốc được mời trước nếu còn đủ điều kiện nhận việc; không thì điều phối như bình thường.
 - Ca làm lại bảo hành miễn phí tự chuyển sang `COMPLETED` khi KTV báo xong, không tạo thanh toán hoặc thu nhập cho KTV; khách vẫn có thể đánh giá.

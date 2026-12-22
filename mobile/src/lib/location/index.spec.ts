@@ -39,6 +39,8 @@ const job = {
   scheduledStart: new Date().toISOString(),
   scheduledEnd: new Date().toISOString(),
   serviceName: 'Test',
+  // Spec resale mục 9: job trả thêm nhóm dịch vụ để app mở đúng màn.
+  serviceDomain: 'CLEANING',
   warrantyRedo: false,
   distanceM: null,
   offerExpiresAt: null,

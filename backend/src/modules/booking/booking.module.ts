@@ -18,6 +18,7 @@ import { BookingController } from './controller/booking.controller';
 import { BookingReviewService } from './service/booking-review.service';
 import { RepairQuoteService } from './service/repair-quote.service';
 import { BookingCommandService } from './service/booking-command.service';
+import { BookingInspectionService } from './service/booking-inspection.service';
 import { BookingQueryService } from './service/booking-query.service';
 import { BookingTransitionService } from './service/booking-transition.service';
 import { BookingWarrantyService } from './service/booking-warranty.service';
@@ -40,6 +41,8 @@ import { BookingRepository } from './repository/booking.repository';
     BookingTransitionService,
     BookingQueryService,
     BookingCommandService,
+    // Spec resale §9: luồng đồ cũ dùng lệnh nội bộ cùng transaction.
+    BookingInspectionService,
     BookingWarrantyService,
     // HC-21: adapter thật gọi ProfileService.getOwnedAddress qua index của module profile.
     { provide: OWNED_ADDRESS_PORT, useClass: ProfileAddressAdapter },
@@ -47,6 +50,12 @@ import { BookingRepository } from './repository/booking.repository';
     { provide: OWNED_DEVICE_PORT, useClass: ProfileDeviceAdapter },
   ],
   // BookingQueryService: hàm đọc cho module khác (HC-35); BookingTransitionService: đổi trạng thái.
-  exports: [BookingTransitionService, BookingQueryService, BookingWarrantyService],
+  // Spec resale §9: công khai lệnh kiểm định cho module resale, không mở route booking.
+  exports: [
+    BookingTransitionService,
+    BookingQueryService,
+    BookingWarrantyService,
+    BookingInspectionService,
+  ],
 })
 export class BookingModule {}

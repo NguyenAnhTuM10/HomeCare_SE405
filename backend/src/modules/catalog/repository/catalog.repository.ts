@@ -39,14 +39,30 @@ export class CatalogRepository {
   // `isActive: true`: dịch vụ ngừng bán không bao giờ ra app. Sắp xếp theo sortOrder rồi tên để thứ tự ổn định.
   findActiveServices(domain?: ServiceDomain): Promise<Service[]> {
     return this.prisma.service.findMany({
-      where: { isActive: true, ...(domain ? { domain } : {}) },
+      // Spec resale §6.1: cả truy vấn lọc đích danh cũng không thấy nhóm nội bộ.
+      where: { isActive: true, NOT: { domain: 'INSPECTION' }, ...(domain ? { domain } : {}) },
       orderBy: [{ sortOrder: 'asc' }, { title: 'asc' }],
     });
   }
 
   // Dùng findFirst với `isActive` để dịch vụ đã ngừng bán cũng báo "không tồn tại" (404), giống id sai.
-  findActiveServiceById(id: string, tx?: DbClient): Promise<Service | null> {
-    return (tx ?? this.prisma).service.findFirst({ where: { id, isActive: true } });
+  // Spec resale §6.1: mặc định ẩn kiểm định như id không tồn tại để không lộ dịch vụ.
+  findActiveServiceById(
+    id: string,
+    tx?: DbClient,
+    allowInspection = false,
+  ): Promise<Service | null> {
+    return (tx ?? this.prisma).service.findFirst({
+      where: { id, isActive: true, ...(allowInspection ? {} : { domain: { not: 'INSPECTION' } }) },
+    });
+  }
+
+  // Spec resale §9: luồng đồ cũ tra mã đang nhận đặt và chỉ lấy trường tạo lịch.
+  findActiveInspectionServiceByCode(code: string, tx?: DbClient) {
+    return (tx ?? this.prisma).service.findFirst({
+      where: { code, domain: 'INSPECTION', isActive: true },
+      select: { id: true, title: true, basePrice: true, durationMin: true },
+    });
   }
 
   // Booking cũ vẫn hiển thị tên và nhóm dịch vụ đã ngừng bán (HC-33).

@@ -126,7 +126,8 @@ const technicians: Array<{
     fullName: 'Phạm Quốc Việt',
     email: 'viet.technician@homecare.test',
     phone: '0900000201',
-    skills: ['CLEANING', 'REPAIR', 'APPLIANCE'],
+    // Spec resale §6.1: Việt có kỹ năng để nhận lịch kiểm định mẫu.
+    skills: ['CLEANING', 'REPAIR', 'APPLIANCE', 'INSPECTION'],
     serviceAreas: ['Quận 4', 'Quận 7', 'TP Thủ Đức'],
     experienceYears: 5,
     rating: 4.9,
@@ -159,7 +160,8 @@ const technicians: Array<{
     fullName: 'Phạm Gia Hân',
     email: 'han.technician@homecare.test',
     phone: '0900000204',
-    skills: ['APPLIANCE', 'REPAIR'],
+    // Spec resale §6.1: Hân có kỹ năng để nhận lịch kiểm định mẫu.
+    skills: ['APPLIANCE', 'REPAIR', 'INSPECTION'],
     serviceAreas: ['Quận 3', 'Phú Nhuận'],
     experienceYears: 2,
     rating: 4.7,
@@ -496,7 +498,10 @@ async function main(): Promise<void> {
   // Xoá theo tiền tố mã trước khi tạo lại để seed vẫn idempotent.
   await prisma.booking.deleteMany({ where: { code: { startsWith: 'HC-SEED-' } } });
   const rng = createRng(20_261_213);
-  const serviceCodes = [...serviceByCode.keys()];
+  // Spec resale §6.1: lịch mô phỏng không có hồ sơ máy nên loại kiểm định.
+  const serviceCodes = [...serviceByCode]
+    .filter(([, service]) => service.domain !== 'INSPECTION')
+    .map(([code]) => code);
   const fakeBookings: Array<{
     code: string;
     customerId: string;

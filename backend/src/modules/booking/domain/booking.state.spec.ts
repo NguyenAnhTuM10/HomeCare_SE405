@@ -1,6 +1,6 @@
 // Unit test (không cần DB) cho bảng trạng thái booking: kiểm mọi cặp (from, to, actor) đúng luật
 // ở docs/specs/luong-nghiep-vu.md mục 4, và từng guard từ chối đúng mã lỗi. HC-18, PR #36.
-import { BookingStatus } from '@homecare/shared';
+import { BookingStatus, requiredJobChecklist } from '@homecare/shared';
 import { assertTransition, type ActorKind, type TransitionContext } from './booking.state';
 
 const states = [
@@ -307,4 +307,44 @@ describe('booking transition matrix', () => {
       assertTransition(snapshot('EN_ROUTE'), 'ARRIVED', { kind: 'SYSTEM' }, {}, now),
     ).not.toThrow();
   });
+});
+
+// Spec resale §6.1: kiểm định được bắt đầu ngay, nhưng chỉ báo xong khi đủ ảnh và phiếu.
+describe('INSPECTION transitions', () => {
+  const actor = { kind: 'TECHNICIAN', id: 'T1' } as const;
+  // HC-122: ba mục kiểm chung vẫn bắt buộc, tích đủ để ca này chỉ xét ảnh và phiếu.
+  const checkedItems = requiredJobChecklist.map(({ id }) => id);
+
+  it.each([
+    ['INSPECTION', null],
+    ['APPLIANCE', 'BOOKING_GUARD_FAILED'],
+  ] as const)('%s start without a quote', (serviceDomain, expected) => {
+    expect(
+      codeOf(() =>
+        assertTransition(snapshot('ARRIVED'), 'IN_PROGRESS', actor, { serviceDomain }, now),
+      ),
+    ).toBe(expected);
+  });
+
+  it.each([
+    ['INSPECTION', true, undefined, 'BOOKING_GUARD_FAILED'],
+    ['INSPECTION', false, true, 'BOOKING_GUARD_FAILED'],
+    ['INSPECTION', true, true, null],
+    ['CLEANING', true, undefined, null],
+  ] as const)(
+    '%s finish with photos=%s and report=%s',
+    (serviceDomain, photosComplete, inspectionReported, expected) => {
+      expect(
+        codeOf(() =>
+          assertTransition(
+            snapshot('IN_PROGRESS'),
+            'WORK_DONE',
+            actor,
+            { serviceDomain, photosComplete, inspectionReported, checkedItems },
+            now,
+          ),
+        ),
+      ).toBe(expected);
+    },
+  );
 });
