@@ -87,15 +87,18 @@ describe('db bootstrap (e2e, HC-114)', () => {
   });
 
   it('creates the first admin + real service catalog and is idempotent on rerun (AC1)', async () => {
+    const before = await snapshot();
     const first = await bootstrapDatabase(prisma, input);
     expect(first.adminCreated).toBe(true);
     expect(first.services).toBe(services.length);
     const afterFirst = await snapshot();
-    expect(afterFirst.users).toBe(1);
-    expect(afterFirst.servicesCount).toBe(services.length);
-    expect(afterFirst.bookings).toBe(0);
-    expect(afterFirst.payments).toBe(0);
-    expect(afterFirst.vouchers).toBe(0);
+    // Các suite khác có thể đã tạo dữ liệu trong DB test dùng chung: chỉ so sánh phần bootstrap thêm.
+    expect(afterFirst.users).toBe(before.users + 1);
+    expect(afterFirst.servicesCount).toBeGreaterThanOrEqual(services.length);
+    expect(afterFirst.bookings).toBe(before.bookings);
+    expect(afterFirst.payments).toBe(before.payments);
+    expect(afterFirst.vouchers).toBe(before.vouchers);
+    expect(afterFirst.audits).toBe(before.audits + 1);
 
     const admin = await prisma.user.findUniqueOrThrow({ where: { email } });
     expect(admin.role).toBe('ADMIN');
