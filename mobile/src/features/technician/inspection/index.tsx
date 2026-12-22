@@ -45,7 +45,7 @@ import {
   type InspectionDraft,
 } from './report-draft';
 
-import { ChecklistGroup } from './checklist-group';
+import { ChecklistGroup, NotePrivacyHint } from './checklist-group';
 import { readOnsite } from './recheck-api';
 import { clearRecheckDraft, clearRecheckDrafts } from './recheck-draft';
 import { RecheckForm } from './recheck-form';
@@ -363,6 +363,7 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
           ) : null}
           {showForm && items.length ? (
             <>
+              <NotePrivacyHint />
               {groupInspectionItems(items).map(({ prefix, title, items: groupItems }) => (
                 <ChecklistGroup
                   key={prefix}

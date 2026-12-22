@@ -37,7 +37,10 @@ it('chỉ lấy mục an toàn và vận hành rồi xếp chung theo sortOrder'
 });
 
 it('bắt buộc trả lời cả mục vận hành có required=false', () => {
-  const draft = { ...complete, answers: { [safety.code]: { answer: 'OK' } } } satisfies RecheckDraft;
+  const draft = {
+    ...complete,
+    answers: { [safety.code]: { answer: 'OK' } },
+  } satisfies RecheckDraft;
   expect(recheckBlocker(items, draft)).toMatch(/^Còn thiếu:.*Thoát nước/);
 });
 

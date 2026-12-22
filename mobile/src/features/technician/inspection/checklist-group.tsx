@@ -26,6 +26,15 @@ const answerTones = {
 
 type Answer = Pick<InspectionResult, 'answer' | 'note'>;
 
+// Mục 6.5: người mua đọc được mô tả lỗi, nên nhắc trước khi KTV gõ, ở cả phiếu lần một và phiếu kiểm lại.
+export function NotePrivacyHint() {
+  return (
+    <Text className="text-sm text-slate-600">
+      Người mua đọc được mô tả lỗi. Đừng ghi địa chỉ, số điện thoại hay tên khách.
+    </Text>
+  );
+}
+
 export function ChecklistGroup({
   title,
   items,

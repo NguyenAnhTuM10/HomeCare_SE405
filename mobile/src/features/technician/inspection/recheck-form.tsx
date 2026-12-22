@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import type { JobActionAttempt } from '../jobs/job-action';
 import { Capture } from '../reports/capture';
-import { ChecklistGroup } from './checklist-group';
+import { ChecklistGroup, NotePrivacyHint } from './checklist-group';
 import { submitRecheck } from './recheck-api';
 import {
   buildRecheck,
@@ -119,6 +119,7 @@ export function RecheckForm({
       <Text accessibilityRole="header" className="text-lg font-bold text-slate-950">
         Phiếu kiểm lại
       </Text>
+      <NotePrivacyHint />
       {groupInspectionItems(items)
         .filter((group) => group.items.length > 0)
         .map((group) => (
