@@ -12,6 +12,10 @@ describe('publicNote', () => {
     '84912345678',
     '0084 912 345 678',
     '+84 (0)912 345 678',
+    '+840912345678',
+    '840912345678',
+    '00840912345678',
+    '+8402838221234',
   ])('che số %s khi phiếu không có serial và giữ số đo, năm', (phone) => {
     const note = `Móp 12,5 cm từ 2022. Liên hệ ${phone}.`;
     expect(publicNote({ code: 'condition.door', answer: 'DEFECT', note }, null)).toBe(
@@ -31,6 +35,14 @@ describe('publicNote', () => {
     expect(publicNote({ code: 'condition.body', answer: 'DEFECT', note }, 'WMK0123456789XZ')).toBe(
       'Tem ghi •••••, vỏ móp.',
     );
+  });
+
+  it.each([
+    ['Gọi 0912345678 nhé', '12345', 'Gọi ••••• nhé'],
+    ['Gọi 0912345678AB nhé', '5678AB', 'Gọi ••••• nhé'],
+    ['Tem 12345, gọi 0912345678', '12345', 'Tem •••••, gọi •••••'],
+  ])('che trọn khi serial và số điện thoại chồng lên nhau: %s', (note, serial, expected) => {
+    expect(publicNote({ code: 'condition.body', answer: 'DEFECT', note }, serial)).toBe(expected);
   });
 
   it('che serial viết rời và mọi số điện thoại trong cùng ghi chú', () => {
