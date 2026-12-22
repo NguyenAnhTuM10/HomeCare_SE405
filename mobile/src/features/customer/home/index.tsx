@@ -615,11 +615,11 @@ export default function CustomerHomeScreen() {
                 tone="violet"
                 onPress={() => router.push('/customer/payment')}
               />
-              {/* Spec đồ cũ mục 11: lối vào màn người bán dùng thẻ lối tắt của Tổng quan. */}
+              {/* Spec đồ cũ mục 11: lối vào trang đồ cũ dùng thẻ lối tắt của Tổng quan. */}
               <ActionCard
                 icon={<PackageCheck size={20} color="#4338ca" />}
                 title="Đồ cũ"
-                detail="Kiểm định và đăng bán máy"
+                detail="Mua bán máy đã kiểm định"
                 tone="indigo"
                 onPress={() => router.push('/customer/resale')}
               />

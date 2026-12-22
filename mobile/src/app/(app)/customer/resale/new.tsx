@@ -14,7 +14,7 @@ export default function NewResaleListing() {
   return (
     <ListingForm
       tools={tools}
-      onBack={() => (router.canGoBack() ? router.back() : router.replace('/customer/resale'))}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/customer/resale/mine'))}
       onSaved={(listing) =>
         router.replace({
           pathname: '/customer/resale/[id]',
