@@ -105,9 +105,7 @@ export function toListing(
       listingFee: currentInspection.listingFee,
       underDispute: currentInspection.disputeOpen,
       repair: issued ? gradedRepair(currentInspection) : null,
-      items: issued
-        ? toInspectionItems(inspectionResults(currentInspection), labels)
-        : [],
+      items: issued ? toInspectionItems(inspectionResults(currentInspection), labels) : [],
     };
   }
   return {

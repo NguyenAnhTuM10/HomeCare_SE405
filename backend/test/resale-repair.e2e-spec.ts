@@ -1041,4 +1041,47 @@ describe('Resale repair during inspection (e2e)', () => {
     await decide(v, quoteId, false).expect(200);
     await denied(); // đã từ chối
   });
+
+  // §6.1: "hoàn hết" tính trên cả số khách đã trả, gồm tiền sửa và phí đăng tin, không phải riêng phí kiểm định.
+  it('khiếu nại sau khi sửa đạt: hoàn đúng phí kiểm định thì phiếu còn, hoàn nốt mới vô hiệu', async () => {
+    const { v } = await approved();
+    await recheck(v, await recheckBody(v)).expect(201);
+    await payAndComplete(v, 'cash', 475_000, 360_000);
+    await publish(v).expect(200);
+    const admin = await actor('ADMIN');
+    const buyer = await actor('CUSTOMER');
+    const refund = async (refundAmount: number) => {
+      const photoKey = `disputes/${v.seller.id}/${randomUUID()}.jpg`;
+      objects.set(photoKey, await png());
+      const created = await postWithKey(v.seller, '/disputes', {
+        bookingId: v.bookingId,
+        kind: 'SERVICE_QUALITY',
+        description: 'Máy sửa xong vẫn kêu to khi vắt',
+        photoKeys: [photoKey],
+      }).expect(201);
+      const { id } = created.body as { id: string };
+      await deliver(id, 'dispute.opened');
+      // Đang khiếu nại thì người mua không thấy tin.
+      await call(buyer, 'get', `/resale/listings/${v.listing.id}`).expect(404);
+      await call(admin, 'post', `/admin/disputes/${id}/review`).expect(200);
+      await postWithKey(admin, `/admin/disputes/${id}/resolve`, {
+        outcome: 'REFUND',
+        refundAmount,
+        note: 'Hoàn tiền kiểm định và sửa',
+      }).expect(200);
+      const { id: refundId } = await prisma.refund.findFirstOrThrow({ where: { disputeId: id } });
+      await deliver(refundId, 'refund.succeeded');
+      await deliver(id, 'dispute.resolved');
+    };
+
+    await refund(165_000);
+    expect((await getReport(v.bookingId)).invalidatedAt).toBeNull();
+    expect((await buyerView(v, buyer)).report.repaired).toMatchObject({ items: [PUMP_TITLE] });
+
+    await refund(310_000);
+    expect((await getReport(v.bookingId)).invalidatedAt).toEqual(expect.any(Date));
+    expect(await listingRow(v)).toMatchObject({ status: 'HIDDEN', hiddenReason: 'EXPIRED' });
+    await call(buyer, 'get', `/resale/listings/${v.listing.id}`).expect(404);
+    expect((await publish(v).expect(409)).body).toMatchObject({ code: 'RESALE_REPORT_EXPIRED' });
+  });
 });
