@@ -2,8 +2,8 @@
  * Layer service (HC-33): BookingController gọi để xác nhận đặt lịch.
  * Điều phối CatalogService, Policy khung giờ, port địa chỉ, Repository, audit và outbox trong một giao dịch.
  * HC-121: chốt phiên bản checklist mới nhất của dịch vụ ngay trong giao dịch tạo lịch.
+ * HC-118: dùng chung bộ cấp mã lịch với BookingWarrantyService.
  */
-import { randomBytes } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   bookingCreatedSchema,
@@ -19,14 +19,13 @@ import { CustomerDebtService } from '../../customer-debts';
 import { OWNED_ADDRESS_PORT, type OwnedAddressPort } from '../client/owned-address.port';
 import { OWNED_DEVICE_PORT, type OwnedDevicePort } from '../client/owned-device.port';
 import { getBookingSchedule } from '../domain/booking-schedule.policy';
+import { generateBookingCode } from '../domain/booking-code';
 import { toBookingDetail } from '../mapper/booking.mapper';
 import { familiarTechnician } from '../repository/dispatch-query';
 import { BookingRepository } from '../repository/booking.repository';
 
 const BOOKING_CREATED = 'booking.created';
 const INITIAL_STATUS = 'PENDING_DISPATCH';
-const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const CODE_SUFFIX_LENGTH = 12;
 
 @Injectable()
 export class BookingCommandService {
@@ -164,15 +163,4 @@ export class BookingCommandService {
       return toBookingDetail(booking, service);
     });
   }
-}
-
-// Mã dễ đọc HC-YYMMDD-XXXXXXXXXXXX theo ngày UTC. Hậu tố base32 có 60 bit ngẫu nhiên,
-// nên xác suất đụng rất thấp trong ngày; ràng buộc UNIQUE ở DB vẫn chặn hai mã trùng.
-function generateBookingCode(now: Date): string {
-  const date = now.toISOString().slice(2, 10).replaceAll('-', '');
-  const suffix = Array.from(
-    randomBytes(CODE_SUFFIX_LENGTH),
-    (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length],
-  ).join('');
-  return `HC-${date}-${suffix}`;
 }

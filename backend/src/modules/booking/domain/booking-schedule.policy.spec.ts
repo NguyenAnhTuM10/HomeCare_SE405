@@ -1,7 +1,7 @@
 /**
  * Unit test HC-33 cho Policy đặt lịch, cố định đồng hồ để kiểm hai mốc và thời lượng dịch vụ.
  */
-import { getBookingSchedule } from './booking-schedule.policy';
+import { getBookingSchedule, getRedoBookingSchedule } from './booking-schedule.policy';
 
 describe('getBookingSchedule', () => {
   const now = new Date('2026-12-01T10:00:00.000Z');
@@ -23,4 +23,19 @@ describe('getBookingSchedule', () => {
     'rejects %s outside the booking window',
     (input) => expect(getBookingSchedule(input, durationMin, now)).toBeNull(),
   );
+});
+
+describe('getRedoBookingSchedule', () => {
+  it.each([
+    ['10:00', '12:00', '13:15'],
+    ['10:01', '12:30', '13:45'],
+    ['10:30', '12:30', '13:45'],
+    ['10:31', '13:00', '14:15'],
+  ])('rounds %s to a start of %s after the minimum lead time', (now, start, end) => {
+    const utc = (time: string) => new Date(`2026-12-01T${time}:00.000Z`);
+    expect(getRedoBookingSchedule(utc(now), 75)).toEqual({
+      scheduledStart: utc(start),
+      scheduledEnd: utc(end),
+    });
+  });
 });

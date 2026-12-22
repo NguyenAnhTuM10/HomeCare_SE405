@@ -2,6 +2,7 @@
  * Layer domain (HC-18, PR #36): bảng trạng thái (State table) của booking, thuần logic, không đụng DB.
  * Mô tả luật ở docs/specs/luong-nghiep-vu.md mục 4 và ADR-0009 (khách trả khi việc xong).
  * BookingTransitionService gọi assertTransition() trước khi ghi; BookingRepository đọc nhóm trạng thái giữ lịch (HC-33 vòng 1).
+ * HC-118: quy định ngoại lệ cho ca bảo hành miễn phí ở mục 5.8.
  */
 import type { BookingStatus, CancelReasonCode, ServiceDomain } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
@@ -28,6 +29,9 @@ export interface BookingSnapshot {
   customerId: string;
   technicianId: string | null;
   scheduledStart: Date;
+  // Ảnh chụp chỉ phục vụ luật chung có thể thiếu dữ liệu bảo hành; khi thiếu vẫn áp dụng luật ca thường.
+  parentBookingId?: string | null;
+  total?: number;
 }
 
 /** Trusted server facts, never bind this context directly to an HTTP body. */
@@ -133,9 +137,18 @@ export function requireCancelReason({ ctx }: TransitionGuardInput): void {
   if (!ctx.cancelReasonCode) reasonRequired();
 }
 
+export function isFreeRedo({
+  parentBookingId,
+  total,
+}: Pick<BookingSnapshot, 'parentBookingId' | 'total'>): boolean {
+  return parentBookingId != null && total === 0;
+}
+
 // Mục 4 dòng ARRIVED -> IN_PROGRESS (BKG-1): vệ sinh được làm ngay; sửa chữa/thiết bị phải có báo giá đã duyệt
 // Thiếu serviceDomain thì từ chối (fail-closed).
-export function requireQuoteDecision({ ctx }: TransitionGuardInput): void {
+// HC-118, mục 5.8: ca làm lại miễn phí được bắt đầu mà không cần báo giá.
+export function requireQuoteDecision({ booking, ctx }: TransitionGuardInput): void {
+  if (isFreeRedo(booking)) return;
   if (!ctx.serviceDomain || (ctx.serviceDomain !== 'CLEANING' && ctx.quoteDecided !== true))
     guardFailed();
 }
@@ -146,8 +159,9 @@ export function requirePhotos({ ctx }: TransitionGuardInput): void {
 }
 
 // Mục 4 dòng WORK_DONE -> COMPLETED (PAY-6, ADR-0009 mục 2): khi IPN thành công hoặc KTV được gán xác nhận đã thu tiền mặt.
-export function requirePaymentConfirmed({ ctx }: TransitionGuardInput): void {
-  if (ctx.paymentConfirmed !== true) guardFailed();
+export function requirePaymentConfirmed({ booking, ctx }: TransitionGuardInput): void {
+  // HC-118, mục 5.8: SYSTEM được hoàn tất ca làm lại miễn phí ngay sau khi KTV báo xong.
+  if (ctx.paymentConfirmed !== true && !isFreeRedo(booking)) guardFailed();
 }
 
 // Mục 4 dòng EN_ROUTE -> ARRIVED (TEC-2): KTV tự báo đã đến chỉ khi GPS yếu và bị gắn cờ manualArrival; bình thường do hệ thống (geofence 100 m).

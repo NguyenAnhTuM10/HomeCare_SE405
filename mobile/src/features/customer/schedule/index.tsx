@@ -51,6 +51,7 @@ import {
 } from './schedule-api';
 import {
   allowedActions,
+  bookingDetailDisplay,
   paymentButton,
   disputeWindow,
   mergeBookingPage,
@@ -158,6 +159,7 @@ export default function ScheduleScreen() {
   const [page, setPage] = useState<BookingListResponse>(emptyPage);
   const [loadedDetail, setLoadedDetail] = useState<BookingDetail | null>(null);
   const detail = loadedDetail?.id === id ? loadedDetail : null;
+  const detailDisplay = detail ? bookingDetailDisplay(detail) : null;
   const [payment, setPayment] = useState<BookingPayment | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -470,28 +472,23 @@ export default function ScheduleScreen() {
                 <View className="flex-row items-center gap-2">
                   <CreditCard size={17} color="#64748b" />
                   <Text className="text-slate-700">
-                    {detail.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán'} ·{' '}
-                    {payment?.method === 'CASH'
-                      ? 'Tiền mặt'
-                      : payment?.method === 'GATEWAY'
-                        ? 'Qua ứng dụng'
-                        : 'Chưa chọn phương thức'}
+                    {detailDisplay?.paymentLabel}
+                    {!detail.warrantyRedo &&
+                      ` · ${payment?.method === 'CASH' ? 'Tiền mặt' : payment?.method === 'GATEWAY' ? 'Qua ứng dụng' : 'Chưa chọn phương thức'}`}
                   </Text>
                 </View>
                 {!!detail.note && <Text className="text-slate-600">Ghi chú: {detail.note}</Text>}
               </View>
             )}
-            {detail?.status === 'COMPLETED' &&
-              detail.paymentStatus === 'PAID' &&
-              detail.technician && (
-                <ReviewCard
-                  key={`review-${detail.id}`}
-                  id={detail.id}
-                  name={detail.technician.name}
-                  review={detail.review}
-                  reload={reload}
-                />
-              )}
+            {detail && detailDisplay?.reviewTechnician && (
+              <ReviewCard
+                key={`review-${detail.id}`}
+                id={detail.id}
+                name={detailDisplay.reviewTechnician.name}
+                review={detail.review}
+                reload={reload}
+              />
+            )}
             {detail?.service.domain === 'REPAIR' &&
               ['ARRIVED', 'IN_PROGRESS', 'WORK_DONE', 'COMPLETED'].includes(detail.status) && (
                 <RepairQuotes

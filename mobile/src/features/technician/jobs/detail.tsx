@@ -1,7 +1,7 @@
 import { useAuth } from '@/auth/auth-context';
 import { activeFailure, enqueueProgress, useProgress } from './progress';
 import { jobProgressSchema } from '@homecare/shared';
-import { OnsitePanel } from './onsite-panel';
+import { ArrivalContactPanel, OnsitePanel } from './onsite-panel';
 import type { Onsite } from '@homecare/shared';
 import {
   technicianJobActionResponseSchema,
@@ -29,21 +29,12 @@ import { OfferActions } from './offer-actions';
 import { JobSummary } from './job-summary';
 import { syncTracking } from '@/lib/location';
 import { CollectionCard } from './collection-card';
-import { canFinishInspection, runJobAction, type JobActionAttempt } from './job-action';
-
-const nextSteps = {
-  OFFERED: { to: 'ASSIGNED', label: 'Nhận công việc' },
-  ASSIGNED: { to: 'EN_ROUTE', label: 'Đang di chuyển' },
-  EN_ROUTE: { to: 'ARRIVED', label: 'Xác nhận đã đến nơi' },
-  ARRIVED: { to: 'IN_PROGRESS', label: 'Bắt đầu thực hiện' },
-  IN_PROGRESS: null,
-  WORK_DONE: null,
-  COMPLETED: null,
-  CANCELLED: null,
-} satisfies Record<
-  TechnicianJob['status'],
-  { to: TechnicianJobTransition['to']; label: string } | null
->;
+import {
+  canFinishInspection,
+  jobDetailActions,
+  runJobAction,
+  type JobActionAttempt,
+} from './job-action';
 
 export default function TechnicianJobDetail() {
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
@@ -224,7 +215,13 @@ function JobDetail({ bookingId }: { bookingId: string }) {
   }
 
   async function finishInspection() {
-    if (!job || !canFinishInspection(job.status, onsite) || requestInProgress.current || pending)
+    if (
+      !job ||
+      job.warrantyRedo ||
+      !canFinishInspection(job.status, onsite) ||
+      requestInProgress.current ||
+      pending
+    )
       return;
 
     requestInProgress.current = true;
@@ -268,7 +265,10 @@ function JobDetail({ bookingId }: { bookingId: string }) {
     }
   }
 
-  const next = job && nextSteps[job.status];
+  const actions = job && jobDetailActions(job, onsite);
+  const next = actions?.next;
+  // HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: báo rõ ca miễn phí ngay khi KTV đến.
+  const arrivedRedo = job?.status === 'ARRIVED' && job.warrantyRedo;
   const expired = job?.offerExpiresAt ? Date.parse(job.offerExpiresAt) <= Date.now() : false;
 
   return (
@@ -343,7 +343,20 @@ function JobDetail({ bookingId }: { bookingId: string }) {
           ) : null}
           {expired ? <Text className="text-sm text-amber-700">Đã hết hạn nhận việc.</Text> : null}
 
-          {job && (job.status === 'ARRIVED' || job.status === 'IN_PROGRESS') && (
+          {arrivedRedo && (
+            <>
+              <Text className="rounded-xl bg-sky-50 p-3 text-sm text-sky-800">
+                Ca bảo hành làm lại: miễn phí, không cần báo giá.
+              </Text>
+              <ArrivalContactPanel
+                bookingId={bookingId}
+                state={onsite}
+                update={setOnsite}
+                disabled={saving || pending}
+              />
+            </>
+          )}
+          {job && actions?.showOnsite && (
             <OnsitePanel
               bookingId={bookingId}
               arrived={job.status === 'ARRIVED'}
@@ -352,7 +365,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               disabled={saving || pending}
             />
           )}
-          {job && canFinishInspection(job.status, onsite) && (
+          {job && actions?.showOnsite && canFinishInspection(job.status, onsite) && (
             <View className="gap-3">
               <Text className="text-sm text-slate-700">
                 Khách đã từ chối báo giá. Chỉ thu phí kiểm tra.
@@ -397,7 +410,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               <Text className="font-bold text-white">Chụp ảnh và gửi báo cáo</Text>
             </Pressable>
           )}
-          {(job?.status === 'WORK_DONE' || job?.status === 'COMPLETED') && (
+          {actions?.showCollection && (
             <CollectionCard
               bookingId={bookingId}
               ownerId={user?.id}
@@ -411,11 +424,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               accept={() => void transition({ to: 'ASSIGNED' })}
               decline={() => void transition('decline')}
             />
-          ) : next &&
-            (job.status !== 'ARRIVED' ||
-              (onsite && (!onsite.repair || onsite.quote?.approved === true))) &&
-            !expired &&
-            !returning ? (
+          ) : next && !expired && !returning ? (
             <Pressable
               accessibilityRole="button"
               disabled={saving || pending}
@@ -473,15 +482,21 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               accessibilityRole="button"
               disabled={saving || pending}
               onPress={() =>
-                Alert.alert('Báo khách vắng mặt', 'Hủy công việc và tính phí hủy muộn cho khách?', [
-                  { text: 'Quay lại', style: 'cancel' },
-                  {
-                    text: 'Xác nhận',
-                    style: 'destructive',
-                    onPress: () =>
-                      void transition({ to: 'CANCELLED', cancelReasonCode: 'CUSTOMER_NO_SHOW' }),
-                  },
-                ])
+                Alert.alert(
+                  'Báo khách vắng mặt',
+                  arrivedRedo
+                    ? 'Hủy ca bảo hành vì khách vắng mặt?'
+                    : 'Hủy công việc và tính phí hủy muộn cho khách?',
+                  [
+                    { text: 'Quay lại', style: 'cancel' },
+                    {
+                      text: 'Xác nhận',
+                      style: 'destructive',
+                      onPress: () =>
+                        void transition({ to: 'CANCELLED', cancelReasonCode: 'CUSTOMER_NO_SHOW' }),
+                    },
+                  ],
+                )
               }
               className="min-h-11 items-center justify-center rounded-xl border border-rose-200"
             >

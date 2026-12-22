@@ -25,10 +25,14 @@ import { CreatePaymentDto } from '../dto/create-payment.dto';
 import { CreateDebtCheckoutDto, ReportUncollectedDto } from '../dto/customer-debt.dto';
 import { CreateTopUpDto } from '../dto/create-top-up.dto';
 import { ConfirmSatisfactionDto } from '../dto/earning.dto';
+// HC-130: định kiểu và kiểm tra query của báo cáo tài chính.
+import { FinanceSummaryQueryDto } from '../dto/finance-summary.dto';
 import { MarkPayoutTransferredDto } from '../dto/payout.dto';
 import { CreateRefundDto } from '../dto/refund.dto';
 import { CashPaymentService } from '../service/cash-payment.service';
 import { EarningService } from '../service/earning.service';
+// HC-130: chuyển phần tổng hợp nhiều nguồn sang service.
+import { FinanceSummaryService } from '../service/finance-summary.service';
 import { PaymentIpnService } from '../service/payment-ipn.service';
 import { PaymentService } from '../service/payment.service';
 import { PayoutService } from '../service/payout.service';
@@ -50,6 +54,8 @@ export class PaymentsController {
     private readonly debts: DebtCollectionService,
     private readonly topUps: TopUpService,
     private readonly collection: TechnicianCollectionService,
+    // HC-130: dùng snapshot tài chính cho route chỉ dành cho admin.
+    private readonly finance: FinanceSummaryService,
   ) {}
 
   @Get('debts/reportable')
@@ -202,6 +208,14 @@ export class PaymentsController {
     @Param('bookingId', ParseUUIDPipe) bookingId: string,
   ) {
     return this.payments.getForBooking(bookingId, user.id);
+  }
+
+  // HC-130: kiểm quyền admin và khoảng báo cáo trước khi đọc snapshot tài chính.
+  @Get('finance/summary')
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  getFinanceSummary(@Query() query: FinanceSummaryQueryDto) {
+    return this.finance.summarize(query);
   }
 
   // ADR-0009: app đọc kết quả qua GET có kiểm chủ sở hữu khi trình duyệt quay về returnUrl.

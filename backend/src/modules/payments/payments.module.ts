@@ -24,6 +24,8 @@ import { RefundRepository } from './repository/refund.repository';
 import { CashPaymentService } from './service/cash-payment.service';
 import { TechnicianCollectionService } from './service/technician-collection.service';
 import { EarningService } from './service/earning.service';
+// HC-130: báo cáo tài chính chỉ phục vụ tiến trình API.
+import { FinanceSummaryService } from './service/finance-summary.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
 import { PayoutService } from './service/payout.service';
@@ -50,6 +52,8 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     RefundService,
     RefundLedgerService,
     PayoutService,
+    // HC-130: đăng ký service cho route tổng hợp của admin.
+    FinanceSummaryService,
     RefundRepository,
     PaymentIpnService,
     CashPaymentService,

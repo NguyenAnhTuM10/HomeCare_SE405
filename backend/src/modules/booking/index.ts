@@ -2,6 +2,8 @@
 // Chỉ lộ service + các kiểu actor/context; repository và bảng luật là chi tiết nội bộ.
 export { BookingModule } from './booking.module';
 export { BookingTransitionService } from './service/booking-transition.service';
+// HC-118: Support gọi lệnh tạo ca làm lại qua cổng công khai của Booking.
+export { BookingWarrantyService } from './service/booking-warranty.service';
 // HC-57: worker payments đọc G qua BookingQueryService, giữ truy vấn trong booking theo quy tắc 1.
 export {
   BookingQueryService,
@@ -12,6 +14,7 @@ export {
 // HC-105: payments dùng kiểu snapshot của ngữ cảnh đã khóa, không truy cập repository booking.
 export type { BookingCashPaymentContext } from './repository/booking.repository';
 export type { ActorKind, TransitionActor, TransitionContext } from './domain/booking.state';
+export { isFreeRedo } from './domain/booking.state';
 export {
   lockDispatchBooking,
   dispatchQueue,
