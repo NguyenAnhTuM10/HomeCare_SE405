@@ -23,15 +23,11 @@ export function AdminDemandHeatmapPage() {
   const [days, setDays] = useState(30);
   const heatmap = useQuery({
     queryKey: ['admin', 'demand-heatmap', days],
-    queryFn: () =>
-      api<DemandHeatmapResponse>('/admin/demand-heatmap', { query: { days } }),
+    queryFn: () => api<DemandHeatmapResponse>('/admin/demand-heatmap', { query: { days } }),
   });
   const data = heatmap.data;
   const maxAreaTotal = Math.max(1, ...(data?.areas.map((a) => a.total) ?? [0]));
-  const maxSlot = Math.max(
-    1,
-    ...(data?.areas.flatMap((area) => slotCounts(area.byHour)) ?? [0]),
-  );
+  const maxSlot = Math.max(1, ...(data?.areas.flatMap((area) => slotCounts(area.byHour)) ?? [0]));
   const totalBySlot = data ? slotCounts(data.byHour) : [];
 
   return (
@@ -153,8 +149,8 @@ export function AdminDemandHeatmapPage() {
               </tfoot>
             </table>
             <p className="mt-3 text-xs text-slate-500">
-              Màu càng đậm = càng nhiều lịch hoàn tất. Mỗi ô lưới khoảng 1,1 km (2 chữ số thập phân),
-              gán về quận/huyện gần nhất.
+              Màu càng đậm = càng nhiều lịch hoàn tất. Mỗi ô lưới khoảng 1,1 km (2 chữ số thập
+              phân), gán về quận/huyện gần nhất.
             </p>
           </div>
 

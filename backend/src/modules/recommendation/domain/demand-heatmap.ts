@@ -1,8 +1,4 @@
-import type {
-  DemandHeatmapArea,
-  DemandHeatmapCell,
-  DemandHeatmapResponse,
-} from '@homecare/shared';
+import type { DemandHeatmapArea, DemandHeatmapCell, DemandHeatmapResponse } from '@homecare/shared';
 import { nearestDistrict } from './hcmc';
 
 export interface DemandRow {
@@ -48,7 +44,10 @@ export function buildDemandHeatmap(rows: DemandRow[], days: number): DemandHeatm
   }
 
   const sortedCells = [...cells.values()].sort(
-    (a, b) => b.count - a.count || a.district.localeCompare(b.district) || a.gridKey.localeCompare(b.gridKey),
+    (a, b) =>
+      b.count - a.count ||
+      a.district.localeCompare(b.district) ||
+      a.gridKey.localeCompare(b.gridKey),
   );
   return {
     generatedAt: new Date().toISOString(),

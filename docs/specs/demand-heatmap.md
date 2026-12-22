@@ -13,9 +13,9 @@ Admin xem nhu cầu thực tế theo **khu vực** (quận/huyện TP.HCM) và *
 
 Query (zod `.strict()` trong `packages/shared/src/recommendation.ts`):
 
-| Trường | Kiểu | Ràng buộc |
-| --- | --- | --- |
-| `days` | int (coerce) | 7..180, mặc định 60 |
+| Trường      | Kiểu            | Ràng buộc            |
+| ----------- | --------------- | -------------------- |
+| `days`      | int (coerce)    | 7..180, mặc định 60  |
 | `serviceId` | uuid (tuỳ chọn) | lọc theo một dịch vụ |
 
 Phản hồi `DemandHeatmapResponse`:

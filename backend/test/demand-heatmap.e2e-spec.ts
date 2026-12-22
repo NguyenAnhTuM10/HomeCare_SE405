@@ -96,7 +96,10 @@ describe('Admin demand heatmap API (e2e, HC-79)', () => {
     });
     const tokens = app.get(TokenService);
     adminToken = await tokens.signAccessToken({ id: admin.id, role: 'ADMIN' }, randomUUID());
-    customerToken = await tokens.signAccessToken({ id: customer.id, role: 'CUSTOMER' }, randomUUID());
+    customerToken = await tokens.signAccessToken(
+      { id: customer.id, role: 'CUSTOMER' },
+      randomUUID(),
+    );
     technicianToken = await tokens.signAccessToken(
       { id: technician.id, role: 'TECHNICIAN' },
       randomUUID(),
@@ -134,10 +137,25 @@ describe('Admin demand heatmap API (e2e, HC-79)', () => {
       return d;
     };
     // Quận 1 lúc 08:00 và 09:00 giờ VN (01:00, 02:00 UTC) — 2 lịch dịch vụ A.
-    await createCompletedBooking({ serviceId: serviceAId, lat: 10.7769, lng: 106.7009, scheduledStart: setHour(1) });
-    await createCompletedBooking({ serviceId: serviceAId, lat: 10.7771, lng: 106.7011, scheduledStart: setHour(2) });
+    await createCompletedBooking({
+      serviceId: serviceAId,
+      lat: 10.7769,
+      lng: 106.7009,
+      scheduledStart: setHour(1),
+    });
+    await createCompletedBooking({
+      serviceId: serviceAId,
+      lat: 10.7771,
+      lng: 106.7011,
+      scheduledStart: setHour(2),
+    });
     // Quận 7 lúc 10:00 giờ VN (03:00 UTC) — 1 lịch dịch vụ B.
-    await createCompletedBooking({ serviceId: serviceBId, lat: 10.734, lng: 106.721, scheduledStart: setHour(3) });
+    await createCompletedBooking({
+      serviceId: serviceBId,
+      lat: 10.734,
+      lng: 106.721,
+      scheduledStart: setHour(3),
+    });
     // Bị hủy và lịch cũ ngoài khoảng ngày: không được tính.
     await createCompletedBooking({
       serviceId: serviceAId,
@@ -165,17 +183,11 @@ describe('Admin demand heatmap API (e2e, HC-79)', () => {
       .set(auth(customerToken))
       .expect(403);
     expect(customer.body.code).toBe('FORBIDDEN');
-    await request(http)
-      .get(`${API}/admin/demand-heatmap`)
-      .set(auth(technicianToken))
-      .expect(403);
+    await request(http).get(`${API}/admin/demand-heatmap`).set(auth(technicianToken)).expect(403);
   });
 
   it('từ chối query không hợp lệ (400)', async () => {
-    await request(http)
-      .get(`${API}/admin/demand-heatmap?days=1`)
-      .set(auth(adminToken))
-      .expect(400);
+    await request(http).get(`${API}/admin/demand-heatmap?days=1`).set(auth(adminToken)).expect(400);
     await request(http)
       .get(`${API}/admin/demand-heatmap?extra=1`)
       .set(auth(adminToken))
