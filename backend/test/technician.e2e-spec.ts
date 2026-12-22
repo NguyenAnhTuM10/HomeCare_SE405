@@ -674,6 +674,28 @@ describe('Technician jobs (e2e)', () => {
       }),
     ).toBe(1);
   });
+
+  it('limits the live map to admins', async () => {
+    const admin = await createStaff('ADMIN');
+    const tech = await createTechnician();
+    const job = await createBooking({ technicianId: tech.id, status: 'EN_ROUTE' });
+    const read = (token: string) =>
+      request(http)
+        .get(API + '/admin/live')
+        .set('Authorization', 'Bearer ' + token);
+    await request(http)
+      .get(API + '/admin/live')
+      .expect(401);
+    const denied = await read(customerToken).expect(403);
+    expect(denied.body.code).toBe('FORBIDDEN');
+    await read(tech.token).expect(403);
+    await sendLocation(tech.token, job.id, { accuracy: 15 }).expect(201);
+    const response = await read(admin.token).expect(200);
+    expect(response.body).toContainEqual(
+      expect.objectContaining({ code: job.code, status: 'EN_ROUTE' }),
+    );
+  });
+
   it('rejects demo routes from customers and unrelated technicians, then tracks the owner to arrival', async () => {
     const owner = await createTechnician();
     const other = await createTechnician();

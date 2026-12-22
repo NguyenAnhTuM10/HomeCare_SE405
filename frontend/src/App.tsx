@@ -6,6 +6,7 @@ import { AdminLayout } from './layouts/AdminLayout';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminDemandHeatmapPage } from './pages/admin/AdminDemandHeatmapPage';
 import { AdminDispatchPage } from './pages/admin/AdminDispatchPage';
+import { AdminLivePage } from './pages/admin/AdminLivePage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminSupportPage } from './pages/admin/support/AdminSupportPage';
 import LoginPage from './pages/LoginPage';
@@ -74,6 +75,7 @@ export function App() {
       >
         <Route index element={<Navigate to="users" replace />} />
         <Route path="dashboard" element={<AdminDashboardPage />} />
+        <Route path="live" element={<AdminLivePage />} />
         <Route path="dispatch" element={<AdminDispatchPage />} />
         <Route path="demand-heatmap" element={<AdminDemandHeatmapPage />} />
         <Route path="users" element={<AdminUsersPage />} />

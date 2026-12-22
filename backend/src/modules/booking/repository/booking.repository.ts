@@ -63,6 +63,18 @@ type BookingPageCriteria = {
 
 @Injectable()
 export class BookingRepository {
+  liveAssignments() {
+    return this.prisma.booking.findMany({
+      where: { status: { in: ['EN_ROUTE', 'IN_PROGRESS'] }, technicianId: { not: null } },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        technician: { select: { userId: true, user: { select: { fullName: true } } } },
+      },
+    });
+  }
+
   readonly decisions = new EventEmitter();
   latestQuote(bookingId: string, tx: DbClient) {
     return tx.repairQuote.findFirst({

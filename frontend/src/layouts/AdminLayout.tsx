@@ -15,7 +15,7 @@ const adminNav = [
     ready: false,
     owner: 'TV3',
   },
-  { to: '/admin/live', label: 'Bản đồ realtime', icon: Activity, ready: false, owner: 'TV4' },
+  { to: '/admin/live', label: 'Bản đồ realtime', icon: Activity, ready: true, owner: 'TV4' },
 ];
 
 /** Operations console (admin / dispatcher). Each owner adds their screen to `adminNav`. */

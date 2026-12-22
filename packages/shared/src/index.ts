@@ -8,6 +8,7 @@ export * from './realtime';
 export * from './booking';
 export * from './catalog';
 export * from './technician';
+export * from './live';
 export * from './notifications';
 // HC-43: hợp đồng gợi ý theo ngữ cảnh (điểm + lý do) cho app.
 export * from './recommendation';
