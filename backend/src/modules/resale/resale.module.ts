@@ -9,10 +9,13 @@ import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
 import { IdentityModule, UserDirectoryModule } from '../identity';
 import { RealtimeEmitterModule } from '../realtime';
+import { ResaleAdminController } from './controller/resale-admin.controller';
 import { ResaleChatController } from './controller/resale-chat.controller';
 import { ResaleInspectionController } from './controller/resale-inspection.controller';
 import { ResaleMarketController } from './controller/resale-market.controller';
+import { ResaleReportController } from './controller/resale-report.controller';
 import { ResaleController } from './controller/resale.controller';
+import { AccountLockedListener } from './listener/account-locked.listener';
 import { BookingStatusListener } from './listener/booking-status.listener';
 import { ComplaintListener } from './listener/complaint.listener';
 import { OfferEventsListener } from './listener/offer-events.listener';
@@ -20,16 +23,21 @@ import { ListingPublishedListener } from './listener/listing-published.listener'
 import { REPORT_EXPIRY } from './processor/report-expiry.job';
 import { ReportExpiryProcessor } from './processor/report-expiry.processor';
 import { ResaleChatRepository } from './repository/resale-chat.repository';
+import { ResaleModerationRepository } from './repository/resale-moderation.repository';
 import { ResaleRepository } from './repository/resale.repository';
 import { ReportExpiryService } from './service/report-expiry.service';
+import { ResaleAccessService } from './service/resale-access.service';
+import { ResaleAdminQueryService } from './service/resale-admin-query.service';
 import { ResaleChatPublisher } from './service/resale-chat.publisher';
 import { ResaleChatService } from './service/resale-chat.service';
 import { ResaleHistoryService } from './service/resale-history.service';
 import { ResaleInspectionService } from './service/resale-inspection.service';
 import { ResaleListingService } from './service/resale-listing.service';
 import { ResaleMarketService } from './service/resale-market.service';
+import { ResaleModerationService } from './service/resale-moderation.service';
 import { ResaleOfferService } from './service/resale-offer.service';
 import { ResalePhotoService } from './service/resale-photo.service';
+import { ResaleReportService } from './service/resale-report.service';
 
 const inspectionProviders = [
   ResaleRepository,
@@ -41,6 +49,10 @@ const inspectionProviders = [
   ResaleChatPublisher,
   ResaleOfferService,
   ReportExpiryService,
+  // Ẩn tin vì khóa xảy ra ở cả API (admin khóa mục đồ cũ) lẫn worker (tài khoản bị khóa).
+  ResaleModerationRepository,
+  ResaleAccessService,
+  ResaleModerationService,
 ];
 
 @Module({
@@ -57,8 +69,17 @@ const inspectionProviders = [
     ResaleInspectionController,
     ResaleMarketController,
     ResaleChatController,
+    ResaleReportController,
+    ResaleAdminController,
   ],
-  providers: [...inspectionProviders, ResaleListingService, ResaleMarketService, ResaleChatService],
+  providers: [
+    ...inspectionProviders,
+    ResaleListingService,
+    ResaleMarketService,
+    ResaleChatService,
+    ResaleReportService,
+    ResaleAdminQueryService,
+  ],
   exports: [ResaleInspectionService],
 })
 export class ResaleModule {}
@@ -68,6 +89,7 @@ export class ResaleModule {}
     BookingModule,
     CatalogModule,
     StorageModule,
+    UserDirectoryModule,
     RealtimeEmitterModule,
     QueueModule.registerQueue({ name: REPORT_EXPIRY.queueName }),
   ],
@@ -76,6 +98,7 @@ export class ResaleModule {}
     BookingStatusListener,
     ComplaintListener,
     OfferEventsListener,
+    AccountLockedListener,
     ListingPublishedListener,
     ReportExpiryProcessor,
   ],

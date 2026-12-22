@@ -18,7 +18,9 @@ import {
 } from '../domain/offer.policy';
 import { toMessage, toOffer } from '../mapper/resale-chat.mapper';
 import { ResaleChatRepository } from '../repository/resale-chat.repository';
+import { ResaleModerationRepository } from '../repository/resale-moderation.repository';
 import { ResaleRepository } from '../repository/resale.repository';
+import { ResaleAccessService } from './resale-access.service';
 import { ResaleChatPublisher } from './resale-chat.publisher';
 
 @Injectable()
@@ -29,6 +31,8 @@ export class ResaleOfferService {
     private readonly chats: ResaleChatRepository,
     private readonly outbox: OutboxService,
     private readonly publisher: ResaleChatPublisher,
+    private readonly access: ResaleAccessService,
+    private readonly moderation: ResaleModerationRepository,
   ) {}
 
   /**
@@ -41,6 +45,7 @@ export class ResaleOfferService {
     input: CreateResaleOfferInput,
   ): Promise<ResaleMessage> {
     const { thread, message } = await this.prisma.$transaction(async (tx) => {
+      await this.access.assertAllowed(buyerId, tx);
       if (!(await this.resale.lockListing(listingId, null, tx)))
         throw AppException.notFound('Không tìm thấy tin đăng');
       const now = new Date();
@@ -113,13 +118,19 @@ export class ResaleOfferService {
     return this.prisma.$transaction(async (tx) => {
       // §6.7: lần đọc đầu chỉ tìm mã tin của đúng người bán; mọi quyết định ở dưới khóa.
       const reference = await this.chats.findOfferForSeller(offerId, sellerId, tx);
+      await this.access.lockUsers(reference ? [sellerId, reference.buyerId] : [sellerId], tx);
+      await this.access.assertAllowed(sellerId, tx);
       if (!reference || !(await this.resale.lockListing(reference.listingId, sellerId, tx)))
         throw AppException.notFound('Không tìm thấy đề nghị trả giá');
       const offer = await this.chats.findOfferForSeller(offerId, sellerId, tx);
       if (!offer) throw AppException.notFound('Không tìm thấy đề nghị trả giá');
       const now = new Date();
       const listing = await this.resale.findMarketListing(offer.listingId, now, tx);
-      assertAnswerable(offer, { visible: !!listing, askingPrice: listing?.askingPrice ?? null });
+      const buyerBlocked = Boolean(await this.moderation.activeBlock(offer.buyerId, tx));
+      assertAnswerable(offer, {
+        visible: Boolean(listing) && !buyerBlocked,
+        askingPrice: listing?.askingPrice ?? null,
+      });
       const updated = await this.chats.answerOffer(
         offerId,
         accepted ? 'ACCEPTED' : 'DECLINED',
@@ -149,6 +160,15 @@ export class ResaleOfferService {
   async closeForListing(listingId: string, tx: DbClient): Promise<void> {
     await this.recordClosed(listingId, await this.chats.closeOffers({ listingId }, tx), tx);
   }
+  // §6.6: khóa người mua chỉ đóng đề nghị của người đó trên tin của người khác.
+  async closeForBuyer(listingId: string, buyerId: string, tx: DbClient): Promise<void> {
+    await this.recordClosed(
+      listingId,
+      await this.chats.closeOffers({ listingId, buyerId }, tx),
+      tx,
+    );
+  }
+
   // §10: worker đọc lại đề nghị đã đóng rồi phát cho đúng hai bên sau commit.
   private async recordClosed(listingId: string, offerIds: string[], tx: DbClient): Promise<void> {
     if (!offerIds.length) return;

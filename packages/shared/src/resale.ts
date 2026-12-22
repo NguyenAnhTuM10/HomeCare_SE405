@@ -171,6 +171,8 @@ export const resaleListingSchema = z
     photos: z.array(z.uuid()),
     status: resaleListingStatusSchema,
     hiddenReason: resaleHiddenReasonSchema.nullable(),
+    // Mục 5: admin đang tạm treo tin. Lý do nội bộ và người báo cáo không trả về cho người bán.
+    suspended: z.boolean(),
     askingPrice: money.nullable(),
     publishedAt: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),

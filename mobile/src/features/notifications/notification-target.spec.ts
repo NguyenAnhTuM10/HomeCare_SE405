@@ -11,6 +11,11 @@ describe('notificationTarget', () => {
     });
     expect(notificationTarget('TECHNICIAN', expired)).toBeNull();
     expect(notificationTarget('CUSTOMER', { ...expired, data: {} })).toBeNull();
+    const suspended = { ...expired, type: 'resale.listing_suspended' };
+    expect(notificationTarget('CUSTOMER', suspended)).toEqual({
+      pathname: '/customer/resale/[id]',
+      params: { id: BOOKING },
+    });
   });
 
   it('opens the booking in "Lịch của tôi" for customers', () => {

@@ -19,15 +19,21 @@ import { UserDirectoryService } from '../../identity';
 import { decodeMarketCursor, encodeMarketCursor } from '../domain/market-cursor';
 import { toMessage, toThread } from '../mapper/resale-chat.mapper';
 import { ResaleChatRepository, type ThreadRow } from '../repository/resale-chat.repository';
+import { ResaleModerationRepository } from '../repository/resale-moderation.repository';
+import { ResaleAccessService } from './resale-access.service';
 import { ResaleRepository } from '../repository/resale.repository';
 import { ResaleChatPublisher } from './resale-chat.publisher';
 
 /**
  * Nơi duy nhất quyết định cuộc trò chuyện còn nhắn được không. Tin ẩn vẫn nhắn được để hẹn giao máy;
- * tin đang bị khiếu nại thì chỉ xem lại. Đợt quản trị thêm điều kiện treo và khóa vào đúng hàm này.
+ * tin đang bị khiếu nại hay bị treo, hoặc một trong hai bên bị khóa mục đồ cũ, thì chỉ xem lại.
  */
-export function threadMode(thread: ThreadRow): ResaleThread['mode'] {
-  return thread.listing.currentInspection?.disputeOpen ? 'READ_ONLY' : 'OPEN';
+export function threadMode(thread: ThreadRow, participantBlocked = false): ResaleThread['mode'] {
+  return thread.listing.suspended ||
+    thread.listing.currentInspection?.disputeOpen ||
+    participantBlocked
+    ? 'READ_ONLY'
+    : 'OPEN';
 }
 
 @Injectable()
@@ -38,11 +44,14 @@ export class ResaleChatService {
     private readonly chats: ResaleChatRepository,
     private readonly people: UserDirectoryService,
     private readonly publisher: ResaleChatPublisher,
+    private readonly access: ResaleAccessService,
+    private readonly moderation: ResaleModerationRepository,
   ) {}
 
   // Chỉ người mua mở được, khi tin đang hiện. Tin của mình: RESALE_OWN_LISTING. Mở lại trả đúng cuộc cũ.
   async open(buyerId: string, listingId: string): Promise<ResaleThread> {
     const row = await this.prisma.$transaction(async (tx) => {
+      await this.access.assertAllowed(buyerId, tx);
       // §6.7–6.8: khóa tin để kiểm khả dụng và mở cuộc trong cùng một lượt.
       if (!(await this.resale.lockListing(listingId, null, tx)))
         throw AppException.notFound('Không tìm thấy tin đăng');
@@ -117,12 +126,17 @@ export class ResaleChatService {
   ): Promise<ResaleMessage> {
     const reference = await this.requireThread(userId, threadId);
     const result = await this.prisma.$transaction(async (tx) => {
+      // §6.8: người kia bị khóa cũng làm chat chỉ đọc; giữ khóa cả hai trước khi khóa tin.
+      await this.access.lockUsers([reference.buyerId, reference.sellerId], tx);
+      await this.access.assertAllowed(userId, tx);
+      const otherId = reference.buyerId === userId ? reference.sellerId : reference.buyerId;
+      const participantBlocked = Boolean(await this.moderation.activeBlock(otherId, tx));
       // §6.8: đọc lại chế độ dưới khóa tin để khiếu nại và gửi mới có thứ tự rõ ràng.
       if (!(await this.resale.lockListing(reference.listingId, null, tx)))
         throw AppException.notFound('Không tìm thấy cuộc trò chuyện');
       const thread = await this.chats.findThread(threadId, userId, tx);
       if (!thread) throw AppException.notFound('Không tìm thấy cuộc trò chuyện');
-      const mode = threadMode(thread);
+      const mode = threadMode(thread, participantBlocked);
       const { row, created } = await this.chats.addMessage(
         { ...input, threadId, senderId: userId },
         tx,
@@ -173,11 +187,12 @@ export class ResaleChatService {
         return [id, contact?.fullName ?? 'Người dùng HomeCare'] as const;
       }),
     );
-    const [names, last, unread, offers, available] = await Promise.all([
+    const [names, last, unread, offers, available, blocked] = await Promise.all([
       contacts.then((entries) => new Map(entries)),
       this.chats.lastMessages(ids),
       this.chats.countUnread(userId, ids),
       this.chats.activeOffers(ids),
+      this.moderation.blockedAmong(rows.flatMap(({ buyerId, sellerId }) => [buyerId, sellerId])),
       this.resale.marketListingIds(
         rows.map((row) => row.listingId),
         new Date(),
@@ -186,7 +201,7 @@ export class ResaleChatService {
     return rows.map((row) =>
       toThread(row, userId, {
         otherName: names.get(otherId(row)) ?? 'Người dùng HomeCare',
-        mode: threadMode(row),
+        mode: threadMode(row, blocked.has(row.buyerId) || blocked.has(row.sellerId)),
         available: available.has(row.listingId),
         last: last.get(row.id),
         unread: unread.get(row.id) ?? 0,

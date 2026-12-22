@@ -24,9 +24,11 @@ const statusLabels = {
 export const categoryLabels = { WASHER: 'Máy giặt', FRIDGE: 'Tủ lạnh' };
 
 export function listingStatusLabel(
-  listing: Pick<ResaleListing, 'status' | 'hiddenReason' | 'inspection'>,
+  listing: Pick<ResaleListing, 'status' | 'hiddenReason' | 'suspended' | 'inspection'>,
   now = Date.now(),
 ) {
+  // Mục 5: admin treo ở trạng thái nào cũng phải thấy, vì tin không đăng lên được.
+  if (listing.suspended) return 'Tạm treo';
   // Mục 5, 6.1: tin đang đăng nhưng người mua không thấy được nữa thì phải nói thật với người bán.
   if (listing.status === 'PUBLISHED' && listing.inspection?.underDispute) return 'Tạm treo';
   if (listing.status === 'PUBLISHED' && isReportExpired(listing.inspection, now))
@@ -46,7 +48,7 @@ export function canPublishGrade(grade: InspectionGrade | null | undefined) {
 
 // Mục 5: chỉ mời đăng khi phiếu đạt còn hạn; kiểm định lại vẫn mở cho các tin chưa đăng.
 export function listingActions(
-  { status, inspection }: Pick<ResaleListing, 'status' | 'inspection'>,
+  { status, suspended, inspection }: Pick<ResaleListing, 'status' | 'suspended' | 'inspection'>,
   now = Date.now(),
 ): Action[] {
   if (status === 'INSPECTING') return [];
@@ -58,7 +60,8 @@ export function listingActions(
     canPublishGrade(inspection?.grade) &&
     inspection?.expiresAt &&
     !isReportExpired(inspection, now) &&
-    !inspection.underDispute
+    !inspection.underDispute &&
+    !suspended
   ) {
     actions.unshift('publish');
   }

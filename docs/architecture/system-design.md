@@ -156,7 +156,8 @@ flowchart LR
   booking -. booking.status_changed .-> resale
   support[support\ngói 3] -. dispute.opened, dispute.resolved .-> resale
   payments -. refund.succeeded .-> resale
-  resale -. resale.offer_created, resale.offer_answered .-> notifications
+  identity -. identity.user_locked .-> resale
+  resale -. resale.offer_created, resale.offer_answered, resale.listing_suspended .-> notifications
   resale -->|tin nhắn và trạng thái đề nghị sau commit| realtime[realtime]
 ```
 
@@ -192,6 +193,10 @@ erDiagram
   users ||--o{ resale_listings : "rao bán"
   resale_listings ||--o{ resale_inspections : "được kiểm định"
   bookings ||--o| resale_inspections : "lịch kiểm định"
+  resale_listings ||--o{ resale_reports : "bị báo cáo"
+  resale_inspections o|..o{ resale_reports : "phiếu lúc báo cáo"
+  users ||..o{ resale_reports : "người báo"
+  users ||..o{ resale_user_blocks : "lịch sử khóa mục đồ cũ"
   resale_listings ||--o{ resale_threads : "cuộc trò chuyện"
   resale_threads ||--o{ resale_offers : "đề nghị giá"
   resale_threads ||--o{ resale_messages : "tin nhắn"
@@ -200,6 +205,7 @@ erDiagram
 
 ### 4.2 Quy ước
 
+- Sàn đồ cũ lưu cờ `suspended` và `suspend_reason` riêng với vòng đời tin. Mỗi người chỉ báo một lần trên mỗi tin và chỉ có một khóa mục đồ cũ hiệu lực tại một thời điểm.
 - Khóa chính **UUID v7** (tăng theo thời gian → index B-tree không phân mảnh như UUID v4).
 - Tiền: `Int` VND. Thời gian: `timestamptz`.
 - Booking lưu **snapshot** địa chỉ và giá add-on lúc đặt để lịch sử không đổi khi dữ liệu gốc đổi.

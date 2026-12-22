@@ -10,6 +10,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { StorageService } from '../../../infra/storage';
 import { BookingQueryService } from '../../booking';
 import { photoIdOf, readItemSnapshot } from '../mapper/resale.mapper';
+import { ResaleModerationRepository } from '../repository/resale-moderation.repository';
 import { ResaleRepository } from '../repository/resale.repository';
 
 export const RESALE_MAX_PHOTO_BYTES = 10 * 1024 * 1024;
@@ -26,6 +27,7 @@ export class ResalePhotoService {
     private readonly storage: StorageService,
     private readonly resale: ResaleRepository,
     private readonly bookings: BookingQueryService,
+    private readonly moderation: ResaleModerationRepository,
   ) {}
 
   async uploadPhoto(sellerId: string, bytes?: Buffer): Promise<ResalePhotoUpload> {
@@ -122,6 +124,13 @@ export class ResalePhotoService {
       inspection.labelPhotoKey ? [...keys, inspection.labelPhotoKey] : keys,
       photoId,
     );
+  }
+
+  async reportPhoto(viewer: Viewer, reportId: string, photoId: string): Promise<Buffer> {
+    // §6.5–6.6: ảnh bằng chứng chỉ dành cho admin xử lý báo cáo.
+    if (viewer.role !== 'ADMIN') throw AppException.forbidden('Bạn không có quyền xem ảnh báo cáo');
+    const report = await this.moderation.findReport(reportId);
+    return this.readPhoto(report?.photoKeys ?? [], photoId);
   }
 
   private async readPhoto(keys: string[], photoId: string): Promise<Buffer> {
