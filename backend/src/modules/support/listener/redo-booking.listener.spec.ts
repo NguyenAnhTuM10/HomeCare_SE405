@@ -35,7 +35,7 @@ describe('RedoBookingListener (HC-119)', () => {
     expect(createRedo).not.toHaveBeenCalled();
   });
 
-  it('lets errors reach the relay, so the event is delivered again', async () => {
+  it('rejects when creation fails or the event is malformed', async () => {
     createRedo.mockRejectedValue(new Error('db down'));
 
     await expect(listener.onDisputeResolved(event('REDO'))).rejects.toThrow('db down');

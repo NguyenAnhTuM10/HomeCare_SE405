@@ -9,7 +9,7 @@ Tìm trong code các chỗ đã gắn thẻ:
 grep -rn "\[GoF:" backend/src
 ```
 
-Lưu ý: thẻ `[GoF: ...]` hiện chỉ gắn trong code gói 1 (catalog/booking/infra queue). Các pattern nằm ở module gói khác hoặc shared kernel (`common/`, `app.module.ts`) chỉ được liệt kê ở đây, chưa gắn thẻ trong code (chủ sở hữu từng gói tự gắn nếu muốn).
+Lưu ý: thẻ `[GoF: ...]` hiện gắn trong code gói 1 (catalog/booking/payments/infra queue) và module support (gói 3). Các pattern nằm ở module gói khác hoặc shared kernel (`common/`, `app.module.ts`) chỉ được liệt kê ở đây, chưa gắn thẻ trong code (chủ sở hữu từng gói tự gắn nếu muốn).
 
 ## 1. Pattern GoF đang dùng
 
