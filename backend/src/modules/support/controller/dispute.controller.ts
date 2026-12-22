@@ -6,10 +6,12 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -75,5 +77,18 @@ export class DisputeController {
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<DisputeDetail> {
     return this.disputes.getMine(user.id, id);
+  }
+
+  @Get(':id/photos/:photoId')
+  @Authenticated()
+  @Header('Cache-Control', 'private, no-store')
+  async photo(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('photoId', new ParseUUIDPipe()) photoId: string,
+  ): Promise<StreamableFile> {
+    return new StreamableFile(await this.disputes.photo(user.id, id, photoId), {
+      type: 'image/jpeg',
+    });
   }
 }

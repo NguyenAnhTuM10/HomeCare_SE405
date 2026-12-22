@@ -21,7 +21,7 @@ import { StorageService } from '../../../infra/storage';
 import { BookingQueryService } from '../../booking';
 import { assertCanOpenDispute } from '../domain/dispute-window.policy';
 import { uuidV7 } from '../domain/uuid-v7';
-import { toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
+import { findPhotoKey, toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
 import { DisputeRepository } from '../repository/dispute.repository';
 import { DisputeOpenerService } from './dispute-opener.service';
 
@@ -142,6 +142,14 @@ export class DisputeService {
     const row = await this.disputes.findOwned(id, customerId);
     if (!row) throw AppException.notFound('Không tìm thấy khiếu nại');
     return toDisputeDetail(row, this.storage);
+  }
+
+  // HC-115: đọc ảnh qua API. Sai chủ, sai khiếu nại hay sai ảnh đều trả 404 trước khi chạm kho ảnh.
+  async photo(customerId: string, id: string, photoId: string): Promise<Buffer> {
+    const row = await this.disputes.findOwned(id, customerId);
+    const key = row && findPhotoKey(row, photoId);
+    if (!key) throw AppException.notFound('Không tìm thấy ảnh');
+    return this.storage.read(key);
   }
 
   // Ảnh phải nằm đúng thư mục của khách (chặn dùng ảnh của người khác) và đã được tải lên thật (head).

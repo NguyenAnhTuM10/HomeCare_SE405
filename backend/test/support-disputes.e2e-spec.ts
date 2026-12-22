@@ -427,6 +427,50 @@ describe('Disputes (e2e)', () => {
     );
   });
 
+  // HC-115: ảnh được đọc qua API, chỉ chủ khiếu nại và admin xem được, và chỉ ảnh gắn với đúng khiếu nại đó.
+  describe('photo download', () => {
+    const image = (path: string, who: Actor) =>
+      http_().get(`${API}${path}`).set('Authorization', `Bearer ${who.token}`);
+    const photoId = (key: string) => key.slice(key.lastIndexOf('/') + 1, -'.jpg'.length);
+
+    it('streams the photo to the owner and to admin', async () => {
+      const { customer, dispute } = await opened();
+      const bytes = Buffer.from('jpeg bytes');
+      const read = jest
+        .spyOn(app.get(StorageService, { strict: false }), 'read')
+        .mockResolvedValue(bytes);
+      const path = `/${dispute.id}/photos/${photoId(dispute.photoKeys[0])}`;
+      for (const res of [
+        await image(`/disputes${path}`, customer).expect(200),
+        await image(`/admin/disputes${path}`, admin).expect(200),
+      ]) {
+        expect(res.headers['content-type']).toBe('image/jpeg');
+        expect(res.headers['cache-control']).toBe('private, no-store');
+        expect(res.body).toEqual(bytes);
+      }
+      expect(read.mock.calls).toEqual([[dispute.photoKeys[0]], [dispute.photoKeys[0]]]);
+    });
+
+    it('refuses strangers, other disputes and unknown photos without reading storage', async () => {
+      const s = await opened();
+      const other = await opened();
+      const read = jest.spyOn(app.get(StorageService, { strict: false }), 'read');
+      const mine = photoId(s.dispute.photoKeys[0]);
+      const path = `/disputes/${s.dispute.id}/photos`;
+      for (const who of [other.customer, s.technician]) {
+        await image(`${path}/${mine}`, who).expect(404);
+      }
+      await http_().get(`${API}${path}/${mine}`).expect(401);
+      await image(`/admin${path}/${mine}`, s.customer).expect(403);
+      await image(`${path}/not-a-uuid`, s.customer).expect(400);
+      // Ảnh của khiếu nại khác không đọc được qua khiếu nại này, kể cả với admin.
+      const foreign = photoId(other.dispute.photoKeys[0]);
+      await image(`${path}/${foreign}`, s.customer).expect(404);
+      await image(`/admin${path}/${foreign}`, admin).expect(404);
+      expect(read).not.toHaveBeenCalled();
+    });
+  });
+
   // AC4: IDOR (sai chủ là 404, không lộ tồn tại) và phân quyền admin.
   describe('ownership and roles', () => {
     it('answers 404 to other customers and technicians, 403 to customers on admin routes', async () => {
