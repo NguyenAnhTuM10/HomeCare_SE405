@@ -99,6 +99,17 @@ export function voiceInputReducer(state: VoiceInputState, event: VoiceInputEvent
   }
 }
 
+/**
+ * Chèn câu vừa nói vào ô soạn (spec mục 3 bước 4): nối vào cuối chữ đang gõ dở, cách một dấu cách; cắt theo
+ * giới hạn độ dài của ô soạn. Không gửi — khách tự xem lại rồi bấm Gửi.
+ */
+export function appendTranscript(current: string, transcript: string, maxLength: number): string {
+  const spoken = transcript.trim();
+  if (!spoken) return current;
+  const typed = current.trimEnd();
+  return (typed ? `${typed} ${spoken}` : spoken).slice(0, maxLength);
+}
+
 /** Đồng hồ trong panel ghi âm, dạng `00:07`. */
 export function formatVoiceSeconds(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));

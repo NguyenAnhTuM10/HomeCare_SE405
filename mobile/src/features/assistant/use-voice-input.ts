@@ -19,8 +19,8 @@ import {
 /**
  * Hook điều khiển nhập bằng giọng nói ở màn trợ lý (HC-96, docs/specs/voice-input-chat.md): xin quyền
  * micro, chạy một phiên nhận dạng tiếng Việt qua `@/lib/speech`, đồng hồ ghi âm 20 giây và hạn chờ kết quả
- * (WAIT_TIME). Chữ nhận được trả qua `onTranscript`; nối vào ô soạn là việc của màn hình (bước 4 của
- * claude/HC-96-plan.md), hook không đụng tới ô soạn hay hàm gửi tin.
+ * (WAIT_TIME). Chữ nhận được trả qua `onTranscript`; chèn vào ô soạn là việc của màn hình (spec mục 3
+ * bước 4), hook không đụng tới ô soạn hay hàm gửi tin.
  *
  * `available` là `false` khi máy không nhận dạng được (Expo Go, máy không có dịch vụ nhận dạng): màn hình
  * ẩn nút mic.
@@ -30,6 +30,9 @@ export function useVoiceInput({ onTranscript }: { onTranscript?: (text: string) 
   const [state, setState] = useState<VoiceInputState>(IDLE_VOICE_INPUT_STATE);
   const session = useRef<SpeechSession | null>(null);
   const starting = useRef(false);
+  // Tăng mỗi lần huỷ (X, hết WAIT_TIME, rời màn): `start()` đang chờ hộp thoại quyền hay chờ phiên trước
+  // kết thúc thấy số đổi thì thôi, không mở lại panel hay bật micro sau khi khách đã huỷ.
+  const generation = useRef(0);
   const onTranscriptRef = useRef(onTranscript);
 
   useEffect(() => {
@@ -40,8 +43,9 @@ export function useVoiceInput({ onTranscript }: { onTranscript?: (text: string) 
     setState((current) => voiceInputReducer(current, event));
   }, []);
 
-  // Huỷ phiên đang chạy (nếu có): thư viện không báo kết quả nào của phiên đó nữa.
+  // Huỷ phiên đang chạy và lần bắt đầu đang chờ (nếu có): thư viện không báo kết quả nào của phiên đó nữa.
   const abortSession = useCallback(() => {
+    generation.current += 1;
     session.current?.abort();
     session.current = null;
   }, []);
@@ -85,14 +89,17 @@ export function useVoiceInput({ onTranscript }: { onTranscript?: (text: string) 
   );
 
   const start = useCallback(async () => {
+    const attempt = generation.current;
     // Panel ghi âm che ô soạn; đóng bàn phím để panel không bị bàn phím đè.
     Keyboard.dismiss();
     const permission = await requestSpeechPermission();
+    if (generation.current !== attempt) return;
     if (!permission.granted) {
       dispatch({ type: 'PERMISSION_DENIED', canAskAgain: permission.canAskAgain });
       return;
     }
     await speechSessionEnded();
+    if (generation.current !== attempt) return;
     dispatch({ type: 'PRESS_MIC' });
     try {
       session.current = startSpeechRecognition(handleOutcome);

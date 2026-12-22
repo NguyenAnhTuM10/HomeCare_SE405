@@ -25,6 +25,7 @@ import { useDraftActions } from './use-draft-actions';
 import { useVoiceInput } from './use-voice-input';
 import { VoiceInputButton } from './voice-input-button';
 import { VoiceInputSheet } from './voice-input-sheet';
+import { appendTranscript } from './voice-input-state';
 import { useHardwareBack } from '@/lib/use-hardware-back';
 
 type LoadState = 'loading' | 'ready' | 'error';
@@ -66,9 +67,6 @@ function leaveAssistant() {
  */
 export default function AssistantScreen() {
   const drafts = useDraftActions();
-  // HC-96: nút mic trong thanh soạn + panel ghi âm, nhận dạng giọng nói tiếng Việt trên máy. Chữ nhận được
-  // chưa nối vào ô soạn (bước 4 của claude/HC-96-plan.md truyền `onTranscript`).
-  const voice = useVoiceInput();
   const [conversation, setConversationState] = useState<ConversationRef>({
     id: null,
     resolved: false,
@@ -78,6 +76,12 @@ export default function AssistantScreen() {
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState('');
   const [text, setText] = useState('');
+  // HC-96: nút mic trong thanh soạn + panel ghi âm, nhận dạng giọng nói tiếng Việt trên máy. Câu nói được
+  // chèn vào ô soạn, không tự gửi: khách xem lại rồi bấm Gửi như khi gõ tay.
+  const voice = useVoiceInput({
+    onTranscript: (spoken) =>
+      setText((current) => appendTranscript(current, spoken, ASSISTANT_MESSAGE_MAX_LENGTH)),
+  });
   const [pending, setPending] = useState<PendingTurn | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [now, setNow] = useState(Date.now);
