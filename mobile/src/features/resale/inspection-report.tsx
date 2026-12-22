@@ -9,6 +9,7 @@ import { Text, View } from 'react-native';
 import { BookingButton, BookingPanel } from '@/features/customer/booking/booking-controls';
 import { canPublishGrade, categoryLabels, dayLabel, paperLabel } from './listing-state';
 import { expiryLabel } from './my-listings';
+import { RepairedNote, type Repaired } from './repaired-note';
 
 export const grades = {
   GOOD: { label: 'Đạt', tone: 'text-emerald-700' },
@@ -28,8 +29,10 @@ const groupLabels: Record<string, string> = {
 
 export function InspectionReport({
   inspection,
+  repaired = null,
 }: {
   inspection: Pick<SellerInspection, 'grade' | 'expiresAt' | 'items'> | null;
+  repaired?: Repaired | null;
 }) {
   const [expanded, setExpanded] = useState<string[]>([]);
   if (!inspection?.grade) {
@@ -65,6 +68,7 @@ export function InspectionReport({
       {canPublishGrade(inspection.grade) && inspection.expiresAt && (
         <Text className="text-sm text-slate-600">{expiryLabel(inspection.expiresAt)}</Text>
       )}
+      <RepairedNote repaired={repaired} />
       {issues.map((item) => (
         <View
           key={item.code}
