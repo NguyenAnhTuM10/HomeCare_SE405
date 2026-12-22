@@ -1,5 +1,6 @@
 /// <reference types="jest" />
 // Kiểm HC-54: chọn job từ liên kết và gửi ảnh báo cáo theo hợp đồng của KTV.
+// HC-118: kiểm phản hồi hoàn tất trực tiếp khi gửi báo cáo ca làm lại.
 import { Platform } from 'react-native';
 import { api } from '@/lib/api-client';
 import { findReportJob, missingReportParts, submitReport } from './report';
@@ -30,7 +31,8 @@ it('never submits when the second upload is refused', async () => {
   await expect(submitReport(id, photos, '', checkedItems)).rejects.toMatchObject({ status: 404 });
   expect(call).toHaveBeenCalledTimes(4);
 });
-it('submits both uploaded keys and trimmed note', async () => {
+// HC-118: giữ nguyên trạng thái hoàn tất do server trả về sau khi gửi đủ hai ảnh.
+it.each(['WORK_DONE', 'COMPLETED'])('submits both photos and returns %s', async (status) => {
   const body = { beforePhotoKey: 'before', afterPhotoKey: 'after', note: 'OK' };
   call
     .mockResolvedValueOnce(ticket('before'))
@@ -39,12 +41,15 @@ it('submits both uploaded keys and trimmed note', async () => {
     .mockResolvedValueOnce(undefined)
     .mockResolvedValueOnce({
       ...body,
-      status: 'WORK_DONE',
+      status,
       bookingId: id,
       version: 2,
       createdAt: new Date().toISOString(),
     });
-  await submitReport(id, photos, ' OK ', checkedItems);
+  await expect(submitReport(id, photos, ' OK ', checkedItems)).resolves.toMatchObject({
+    bookingId: id,
+    status,
+  });
   expect(call).toHaveBeenNthCalledWith(2, ticket('before').uploadUrl, {
     method: 'PUT',
     body: expect.any(FormData),

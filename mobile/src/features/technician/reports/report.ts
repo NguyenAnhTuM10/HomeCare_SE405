@@ -27,7 +27,7 @@ export function missingReportParts(photos: Photos, checked: number, total: numbe
   ].filter((part): part is string => !!part);
 }
 
-/** Đóng gói ảnh vừa chụp vào trường `photo`. Dùng chung cho ảnh báo cáo (HC-54) và ảnh báo giá (HC-104). */
+/** Đóng gói ảnh vừa chụp vào trường `photo`. Dùng chung cho ảnh báo cáo (HC-54), ảnh báo giá (HC-104) và ảnh khiếu nại (HC-115). */
 export async function photoForm(uri: string, name: string) {
   const body = new FormData();
   // Trình duyệt cần Blob thật; đối tượng { uri } chỉ app native hiểu, trên web sẽ bị gửi thành chữ.

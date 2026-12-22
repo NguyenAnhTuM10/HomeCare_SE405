@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  BookingChecklistResponse,
   BookingOptionsResponse,
   QuoteRequest,
   QuoteResponse,
@@ -27,6 +28,7 @@ const DEFAULT_COMMISSION_RATE_BP = 2_000;
  * Layer service của catalog (HC-17, HC-29, HC-33): CatalogController gọi các use case đọc và báo giá.
  * Booking gọi qua index.ts để báo giá, đọc tóm tắt một dịch vụ hoặc theo lô và giữ lượt voucher.
  * HC-57: payments đọc riêng hoa hồng. Service điều phối Repository, Policy và Mapper theo quy tắc 1.
+ * HC-121: booking chọn phiên bản checklist lúc đặt và đọc lại đúng phiên bản đã lưu.
  */
 @Injectable()
 export class CatalogService {
@@ -103,6 +105,18 @@ export class CatalogService {
   // Danh sách booking đọc theo lô qua CatalogService để catalog giữ quyền truy vấn bảng dịch vụ.
   getServiceSummaries(ids: string[]) {
     return this.repo.getServiceSummaries(ids);
+  }
+
+  // Lấy ID trong giao dịch đặt lịch để booking lưu cố định phiên bản đã chọn.
+  async getLatestChecklistTemplateId(serviceId: string, tx: DbClient): Promise<string | null> {
+    const template = await this.repo.findLatestChecklistTemplate(serviceId, tx);
+    return template?.id ?? null;
+  }
+
+  // Đọc theo ID đã lưu để lịch cũ vẫn giữ nội dung khi dịch vụ có phiên bản mới.
+  async getChecklistTemplate(templateId: string): Promise<BookingChecklistResponse> {
+    const { version, items } = await this.repo.getChecklistTemplate(templateId);
+    return { templateId, version, items };
   }
 
   // BKG-2: báo giá đã kiểm voucher bằng Policy, còn giữ lượt phải xác nhận bằng kết quả UPDATE trong tx của booking.

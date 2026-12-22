@@ -13,6 +13,8 @@ export * from './notifications';
 export * from './recommendation';
 // HC-21: hồ sơ, địa chỉ có toạ độ và phương thức thanh toán của chính người dùng.
 export * from './profile';
+// HC-98: hợp đồng tổng quan trang chủ khách hàng.
+export * from './overview';
 export * from './assistant';
 // HC-36: app và worker đọc cùng hợp đồng thanh toán của API.
 export * from './payments';
@@ -20,8 +22,12 @@ export * from './refunds';
 // HC-57: API và worker cùng dùng hợp đồng sổ cái, support (HC-63) dùng hợp đồng khiếu nại.
 export * from './earnings';
 export * from './payouts';
+// HC-130: hợp đồng tổng hợp tài chính cho trang quản trị.
+export * from './finance';
 export * from './disputes';
 // HC-19 và HC-36 dùng chung chữ ký VNPay theo ADR-0003.
 export * from './vnpay';
 
 export * from './repair-quote';
+// HC-129: hợp đồng KPI vận hành cho admin.
+export * from './kpi';

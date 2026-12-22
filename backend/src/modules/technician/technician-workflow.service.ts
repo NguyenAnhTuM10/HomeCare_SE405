@@ -1,3 +1,8 @@
+/**
+ * Layer service của technician: xử lý thao tác công việc và báo cáo hoàn thành của KTV.
+ * TechnicianController gọi service, BookingTransitionService quyết định trạng thái cuối.
+ * HC-118: báo xong ca làm lại bảo hành thì trả COMPLETED thay vì WORK_DONE.
+ */
 import { TrackingService } from '../tracking';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -430,7 +435,8 @@ export class TechnicianWorkflowService {
 
         return technicianJobReportResponseSchema.parse({
           bookingId,
-          status: 'WORK_DONE',
+          // HC-118: trả trạng thái thực tế sau khi Booking áp dụng quy tắc bảo hành mục 5.8.
+          status: updatedBooking.status,
           version: updatedBooking.version,
           beforePhotoKey: report.beforePhotoKey,
           afterPhotoKey: report.afterPhotoKey,

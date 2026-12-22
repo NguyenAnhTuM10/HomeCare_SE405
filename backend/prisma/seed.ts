@@ -10,12 +10,22 @@
  *   TECH-088, TECH-018, TECH-027, TECH-041   TECHNICIAN (log in with the code)
  * Re-running the seed resets these accounts' name, phone and password.
  * All personal data here is fictional (0900 000 xxx phones, reserved domains).
+ * HC-121: also seeds version 1 checklist templates for three sample services.
  */
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { CatalogSettingKey, PrismaClient, ServiceDomain } from '../src/generated/prisma/client';
 import { computeDeviceHealth } from '../src/modules/profile/domain/device-health';
+import {
+  addOns,
+  catalogSettings,
+  checklistTemplates,
+  deviceTypes,
+  repairRooms,
+  repairUrgencies,
+  services,
+} from '../src/common/bootstrap/catalog-data';
 
 // NODE_ENV covers the app processes; DEPLOY_ENV covers the migrator container on a server, which
 // runs without NODE_ENV (infra/docker-compose.prod.yml).
@@ -62,35 +72,6 @@ function createRng(seed: number) {
   };
 }
 
-// HC-23: chu kỳ bảo trì theo loại thiết bị (ACC-5). `serviceCode` là mã catalog dùng cho gợi ý HC-43.
-const deviceTypes: Array<{
-  type: string;
-  domain: ServiceDomain;
-  cycleDays: number;
-  serviceCode: string;
-}> = [
-  { type: 'Máy lạnh', domain: 'CLEANING', cycleDays: 90, serviceCode: 'cleaning-aircon' },
-  { type: 'Tủ lạnh', domain: 'APPLIANCE', cycleDays: 180, serviceCode: 'appliance-fridge' },
-  { type: 'Máy giặt', domain: 'APPLIANCE', cycleDays: 180, serviceCode: 'appliance-maintenance' },
-  {
-    type: 'Máy lọc nước',
-    domain: 'APPLIANCE',
-    cycleDays: 180,
-    serviceCode: 'appliance-maintenance',
-  },
-  { type: 'Máy hút mùi', domain: 'CLEANING', cycleDays: 180, serviceCode: 'cleaning-kitchen' },
-  { type: 'Lò vi sóng', domain: 'APPLIANCE', cycleDays: 365, serviceCode: 'appliance-maintenance' },
-  {
-    type: 'Nồi cơm điện',
-    domain: 'APPLIANCE',
-    cycleDays: 365,
-    serviceCode: 'appliance-maintenance',
-  },
-  { type: 'Bếp từ', domain: 'REPAIR', cycleDays: 365, serviceCode: 'repair-general' },
-  { type: 'Tivi', domain: 'REPAIR', cycleDays: 365, serviceCode: 'repair-electronics' },
-  { type: 'Quạt', domain: 'CLEANING', cycleDays: 365, serviceCode: 'cleaning-aircon' },
-];
-
 // HC-41: tâm các quận/huyện để rải lịch sử đặt lịch giả lập khắp TP.HCM.
 const hcmcDistricts: Array<{ name: string; lat: number; lng: number; favorite: string }> = [
   { name: 'Quận 1', lat: 10.7769, lng: 106.7009, favorite: 'cleaning-deep-home' },
@@ -128,284 +109,6 @@ const fakeStreets = [
   'Phan Xích Long',
   'Nguyễn Văn Linh',
 ];
-
-const services: Array<{
-  code: string;
-  domain: ServiceDomain;
-  title: string;
-  subtitle: string;
-  description: string;
-  includedAreas: string[];
-  basePrice: number;
-  durationMin: number;
-  responseLabel: string | null;
-  demandLabel: string | null;
-  sortOrder: number;
-}> = [
-  {
-    code: 'cleaning-aircon',
-    domain: 'CLEANING',
-    title: 'Vệ sinh máy lạnh',
-    subtitle: 'Dàn lạnh, lưới lọc, kiểm tra gas',
-    description: 'Làm sạch dàn lạnh, lưới lọc và kiểm tra hoạt động.',
-    includedAreas: ['Máy lạnh', 'Dàn lạnh', 'Lưới lọc'],
-    basePrice: 180_000,
-    durationMin: 60,
-    responseLabel: null,
-    demandLabel: 'Cao',
-    sortOrder: 10,
-  },
-  {
-    code: 'cleaning-kitchen',
-    domain: 'CLEANING',
-    title: 'Vệ sinh bếp',
-    subtitle: 'Bếp gas/từ, máy hút mùi, mặt đá',
-    description: 'Bếp gas/từ, máy hút mùi, mặt đá.',
-    includedAreas: ['Bếp', 'Máy hút mùi', 'Mặt đá'],
-    basePrice: 260_000,
-    durationMin: 90,
-    responseLabel: null,
-    demandLabel: 'Cao',
-    sortOrder: 20,
-  },
-  {
-    code: 'cleaning-bathroom',
-    domain: 'CLEANING',
-    title: 'Vệ sinh nhà tắm',
-    subtitle: 'Khử khuẩn, kính, sàn, lavabo',
-    description: 'Khử khuẩn, kính, sàn, lavabo.',
-    includedAreas: ['Nhà tắm', 'Kính', 'Sàn', 'Lavabo'],
-    basePrice: 220_000,
-    durationMin: 75,
-    responseLabel: null,
-    demandLabel: 'Cao',
-    sortOrder: 30,
-  },
-  {
-    code: 'cleaning-sofa',
-    domain: 'CLEANING',
-    title: 'Giặt sofa - nệm',
-    subtitle: 'Hút bụi sâu, giặt hơi nước',
-    description: 'Hút bụi sâu, giặt hơi nước.',
-    includedAreas: ['Phòng khách', 'Sofa', 'Nệm'],
-    basePrice: 320_000,
-    durationMin: 120,
-    responseLabel: null,
-    demandLabel: 'Định kỳ',
-    sortOrder: 40,
-  },
-  {
-    code: 'cleaning-deep-home',
-    domain: 'CLEANING',
-    title: 'Tổng vệ sinh căn hộ',
-    subtitle: 'Phòng khách, phòng ngủ, bếp, nhà tắm',
-    description: 'Phòng khách, phòng ngủ, bếp, nhà tắm.',
-    includedAreas: ['Phòng khách', 'Phòng ngủ', 'Bếp', 'Nhà tắm'],
-    basePrice: 520_000,
-    durationMin: 180,
-    responseLabel: null,
-    demandLabel: 'Cao',
-    sortOrder: 50,
-  },
-  {
-    code: 'cleaning-move-in',
-    domain: 'CLEANING',
-    title: 'Vệ sinh nhà mới',
-    subtitle: 'Bụi xây dựng, sàn, kính, tủ kệ',
-    description: 'Bụi xây dựng, sàn, kính, tủ kệ.',
-    includedAreas: ['Sàn', 'Kính', 'Tủ kệ', 'Ban công'],
-    basePrice: 680_000,
-    durationMin: 240,
-    responseLabel: null,
-    demandLabel: 'Theo yêu cầu',
-    sortOrder: 60,
-  },
-  {
-    code: 'cleaning-curtain-carpet',
-    domain: 'CLEANING',
-    title: 'Giặt rèm - thảm',
-    subtitle: 'Hút bụi, khử mùi, giặt hơi nước',
-    description: 'Hút bụi, khử mùi, giặt hơi nước.',
-    includedAreas: ['Rèm', 'Thảm', 'Khu vực sinh hoạt'],
-    basePrice: 360_000,
-    durationMin: 150,
-    responseLabel: null,
-    demandLabel: 'Định kỳ',
-    sortOrder: 70,
-  },
-  {
-    code: 'cleaning-balcony-glass',
-    domain: 'CLEANING',
-    title: 'Vệ sinh kính - ban công',
-    subtitle: 'Kính cửa, lan can, sàn ban công',
-    description: 'Kính cửa, lan can, sàn ban công.',
-    includedAreas: ['Kính cửa', 'Lan can', 'Ban công'],
-    basePrice: 240_000,
-    durationMin: 90,
-    responseLabel: null,
-    demandLabel: 'Theo mùa',
-    sortOrder: 80,
-  },
-  {
-    code: 'repair-electric',
-    domain: 'REPAIR',
-    title: 'Sửa chữa điện',
-    subtitle: 'Ổ cắm, aptomat, đèn, chập điện',
-    description: 'Ổ cắm, aptomat, đèn, chập điện.',
-    includedAreas: [],
-    basePrice: 220_000,
-    durationMin: 90,
-    responseLabel: '30 phút',
-    demandLabel: 'Nhanh',
-    sortOrder: 90,
-  },
-  {
-    code: 'repair-water',
-    domain: 'REPAIR',
-    title: 'Sửa chữa nước',
-    subtitle: 'Rò rỉ, nghẹt lavabo, bơm nước',
-    description: 'Rò rỉ, nghẹt lavabo, bơm nước.',
-    includedAreas: [],
-    basePrice: 240_000,
-    durationMin: 90,
-    responseLabel: '35 phút',
-    demandLabel: 'Nhanh',
-    sortOrder: 100,
-  },
-  {
-    code: 'repair-electronics',
-    domain: 'REPAIR',
-    title: 'Điện tử gia dụng',
-    subtitle: 'TV, loa, lò vi sóng, bếp điện',
-    description: 'TV, loa, lò vi sóng, bếp điện.',
-    includedAreas: [],
-    basePrice: 280_000,
-    durationMin: 90,
-    responseLabel: '45 phút',
-    demandLabel: 'Kỹ thuật',
-    sortOrder: 110,
-  },
-  {
-    code: 'repair-general',
-    domain: 'REPAIR',
-    title: 'Bảo trì tổng hợp',
-    subtitle: 'Bản lề, khóa cửa, kệ, thiết bị nhỏ',
-    description: 'Bản lề, khóa cửa, kệ, thiết bị nhỏ.',
-    includedAreas: [],
-    basePrice: 190_000,
-    durationMin: 75,
-    responseLabel: '40 phút',
-    demandLabel: 'Định kỳ',
-    sortOrder: 120,
-  },
-  {
-    code: 'repair-aircon',
-    domain: 'REPAIR',
-    title: 'Sửa máy lạnh',
-    subtitle: 'Không lạnh, rò nước, lỗi remote, vệ sinh dàn nóng',
-    description: 'Không lạnh, rò nước, lỗi remote, vệ sinh dàn nóng.',
-    includedAreas: [],
-    basePrice: 260_000,
-    durationMin: 120,
-    responseLabel: '45 phút',
-    demandLabel: 'Cao',
-    sortOrder: 130,
-  },
-  {
-    code: 'repair-washer',
-    domain: 'REPAIR',
-    title: 'Sửa máy giặt',
-    subtitle: 'Không vắt, không xả nước, rung lắc, báo lỗi',
-    description: 'Không vắt, không xả nước, rung lắc, báo lỗi.',
-    includedAreas: [],
-    basePrice: 250_000,
-    durationMin: 120,
-    responseLabel: '50 phút',
-    demandLabel: 'Cao',
-    sortOrder: 140,
-  },
-  {
-    code: 'repair-lock-door',
-    domain: 'REPAIR',
-    title: 'Sửa khóa cửa',
-    subtitle: 'Khóa kẹt, bản lề xệ, tay nắm, khóa thông minh',
-    description: 'Khóa kẹt, bản lề xệ, tay nắm, khóa thông minh.',
-    includedAreas: [],
-    basePrice: 210_000,
-    durationMin: 75,
-    responseLabel: '35 phút',
-    demandLabel: 'Nhanh',
-    sortOrder: 150,
-  },
-  {
-    code: 'repair-internet-camera',
-    domain: 'REPAIR',
-    title: 'Internet & camera',
-    subtitle: 'Mất mạng, camera offline, đầu ghi, dây tín hiệu',
-    description: 'Mất mạng, camera offline, đầu ghi, dây tín hiệu.',
-    includedAreas: [],
-    basePrice: 230_000,
-    durationMin: 90,
-    responseLabel: '40 phút',
-    demandLabel: 'Nhanh',
-    sortOrder: 160,
-  },
-  {
-    code: 'appliance-fridge',
-    domain: 'APPLIANCE',
-    title: 'Bảo trì tủ lạnh',
-    subtitle: 'Vệ sinh ron cửa, đo nhiệt độ và kiểm tra block',
-    description: 'Vệ sinh ron cửa, đo nhiệt độ và kiểm tra block.',
-    includedAreas: [],
-    basePrice: 220_000,
-    durationMin: 75,
-    responseLabel: null,
-    demandLabel: 'Định kỳ',
-    sortOrder: 170,
-  },
-  {
-    code: 'appliance-maintenance',
-    domain: 'APPLIANCE',
-    title: 'Bảo trì thiết bị',
-    subtitle: 'Kiểm tra tổng quát, vệ sinh nhẹ, khuyến nghị bảo trì',
-    description: 'Kiểm tra, vệ sinh nhẹ và đánh giá tình trạng thiết bị gia dụng.',
-    includedAreas: [],
-    basePrice: 220_000,
-    durationMin: 75,
-    responseLabel: null,
-    demandLabel: 'Định kỳ',
-    sortOrder: 180,
-  },
-];
-
-// Dữ liệu catalog (HC-17, PR #37): giá trị lấy đúng từ bản mock của frontend để app mới hiển thị y như prototype.
-const addOns = [
-  { code: 'photo-report', label: 'Báo cáo ảnh trước/sau', price: 20_000 },
-  { code: 'warranty-14d', label: 'Bảo hành mở rộng 14 ngày', price: 45_000 },
-  { code: 'priority', label: 'Ưu tiên kỹ thuật viên gần nhất', price: 30_000 },
-];
-
-// Phụ phí khẩn cấp và ETA khớp mock (0 / 65.000 / 140.000đ).
-const repairUrgencies = [
-  { code: 'normal', label: 'Tiêu chuẩn', fee: 0, etaLabel: 'Trong ngày', sortOrder: 10 },
-  { code: 'priority', label: 'Ưu tiên', fee: 65_000, etaLabel: '2 giờ', sortOrder: 20 },
-  { code: 'emergency', label: 'Khẩn cấp', fee: 140_000, etaLabel: '60 phút', sortOrder: 30 },
-];
-
-const repairRooms = ['Phòng khách', 'Bếp', 'Nhà tắm', 'Phòng ngủ', 'Ban công', 'Sân thượng'].map(
-  (label, i) => ({ label, sortOrder: (i + 1) * 10 }),
-);
-
-// Khớp mock: phí sàn F 15.000đ, phí kiểm tra 45.000đ, bảo hành 8% trong 14 ngày (spec mục 10 chỉ là mặc định đề xuất).
-// Rates in basis points (800 = 8%), amounts in VND.
-const catalogSettings: Record<CatalogSettingKey, number> = {
-  PLATFORM_FEE: 15_000,
-  REPAIR_DIAGNOSTIC_FEE: 45_000,
-  REPAIR_WARRANTY_RATE_BP: 800,
-  REPAIR_WARRANTY_DAYS: 14,
-  // HC-57: luồng nghiệp vụ mục 10 dùng mặc định c = 20% cho thu nhập KTV.
-  COMMISSION_RATE_BP: 2_000,
-};
 
 const technicians: Array<{
   code: string;
@@ -533,6 +236,16 @@ async function main(): Promise<void> {
   for (const s of services) {
     const row = await prisma.service.upsert({ where: { code: s.code }, update: s, create: s });
     serviceByCode.set(s.code, row);
+  }
+  // Tạo mẫu và các mục cùng lúc; chạy lại không đổi nội dung phiên bản có thể đã được dùng.
+  for (const { serviceCode, items } of checklistTemplates) {
+    const serviceId = serviceByCode.get(serviceCode)!.id;
+    const version = 1;
+    await prisma.checklistTemplate.upsert({
+      where: { serviceId_version: { serviceId, version } },
+      update: {},
+      create: { serviceId, version, items: { create: items } },
+    });
   }
   for (const a of addOns) {
     await prisma.addOn.upsert({ where: { code: a.code }, update: a, create: a });

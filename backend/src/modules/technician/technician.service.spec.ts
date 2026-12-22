@@ -5,6 +5,8 @@ const booking: BookingForJob = {
   id: '01936b2f-0000-7000-8000-000000000001',
   code: 'HC-2401',
   status: 'ASSIGNED',
+  parentBookingId: null,
+  total: 1000,
   scheduledStart: new Date('2026-12-03T08:00:00.000Z'),
   scheduledEnd: new Date('2026-12-03T09:00:00.000Z'),
   service: { title: 'Vệ sinh máy lạnh' },
@@ -76,20 +78,36 @@ describe('technician job privacy', () => {
 });
 
 describe('technician job detail', () => {
+  // HC-118: hợp đồng đánh dấu ca làm lại ngay từ offer và sau khi nhận việc.
+  const parentId = '01936b2f-0000-7000-8000-000000000002';
+  it.each([
+    { parentBookingId: null, total: 0, expected: false },
+    { parentBookingId: parentId, total: 0, expected: true },
+    { parentBookingId: parentId, total: 1000, expected: false },
+  ])(
+    'maps warrantyRedo from parentBookingId $parentBookingId and total $total',
+    ({ parentBookingId, total, expected }) => {
+      const row = { ...booking, parentBookingId, total };
+      const offer = toTechnicianJob(row, { mode: 'OFFER', offerExpiresAt: new Date() });
+      const assigned = toTechnicianJob(row, { mode: 'ASSIGNED', completedAt: null });
+      expect(technicianJobSchema.parse(offer).warrantyRedo).toBe(expected);
+      expect(technicianJobSchema.parse(assigned).warrantyRedo).toBe(expected);
+    },
+  );
+
   it('scopes booking and offer queries to the caller and refuses invisible jobs', async () => {
     const prisma = {
-      $queryRaw: jest.fn().mockResolvedValue([{ status: 'ASSIGNED' }]),
       technicianProfile: {
         findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false, isOnline: true }),
       },
-      dispatchOffer: { findMany: jest.fn().mockResolvedValue([]) },
-      booking: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const bookings = {
+      technicianJobStatusLabels: jest.fn().mockResolvedValue([{ status: 'ASSIGNED' }]),
+      technicianJobs: jest.fn().mockResolvedValue({ bookings: [], offers: [] }),
     };
     const service = new TechnicianService(
       prisma as unknown as ConstructorParameters<typeof TechnicianService>[0],
-      { technicianOverview: jest.fn() } as unknown as ConstructorParameters<
-        typeof TechnicianService
-      >[1],
+      bookings as unknown as ConstructorParameters<typeof TechnicianService>[1],
       { technicianContact: jest.fn() } as unknown as ConstructorParameters<
         typeof TechnicianService
       >[2],
@@ -99,15 +117,12 @@ describe('technician job detail', () => {
     await expect(service.job('other-technician', 'booking')).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'NOT_FOUND' }),
     });
-    expect(prisma.dispatchOffer.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ technicianId: 'other-technician', bookingId: 'booking' }),
-      }),
-    );
-    expect(prisma.booking.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ technicianId: 'other-technician', id: 'booking' }),
-      }),
+    expect(bookings.technicianJobs).toHaveBeenCalledWith(
+      'other-technician',
+      { limit: 1 },
+      ['ASSIGNED'],
+      true,
+      'booking',
     );
   });
 });

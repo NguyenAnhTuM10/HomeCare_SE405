@@ -20,6 +20,7 @@ import { decideIpn, type IpnParams } from '../domain/payment-ipn';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-provider';
 import { LedgerRepository } from '../repository/ledger.repository';
 import { DispatchLimitService } from './dispatch-limit.service';
+import { assertSameGateway } from '../domain/gateway-session';
 
 const EXPIRY_MS = 15 * 60_000;
 const MAX_VND = 2_147_483_647;
@@ -53,6 +54,8 @@ export class TopUpService {
         orderBy: { createdAt: 'desc' },
       });
       if (existing) {
+        // HC-125: xét cổng trước số nợ, vì phiên của cổng khác thì số tiền đúng cũng không dùng lại được.
+        assertSameGateway(existing, this.provider);
         if (existing.amount !== -available) {
           throw AppException.conflict(
             'CONFLICT',

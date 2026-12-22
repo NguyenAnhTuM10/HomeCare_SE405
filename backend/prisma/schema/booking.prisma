@@ -21,6 +21,7 @@ enum BookingStatus {
 }
 
 // Booking đã được thu tiền chưa. Đặt lịch xong là UNPAID; sang COMPLETED thì service đặt PAID.
+// HC-118: ca làm lại bảo hành giữ UNPAID khi hoàn tất vì không thu tiền.
 enum BookingPaymentStatus {
   UNPAID
   PAID
@@ -56,6 +57,8 @@ model Booking {
   customerId            String               @map("customer_id") @db.Uuid
   technicianId          String?              @map("technician_id") @db.Uuid
   serviceId             String               @map("service_id") @db.Uuid
+  // HC-121: ghi lại phiên bản lúc đặt lịch để các phiên bản mới không đổi checklist của lịch cũ.
+  checklistTemplateId   String?              @map("checklist_template_id") @db.Uuid
   /// Address copied at booking time so later edits don't rewrite history
   addressSnapshot       Json                 @map("address_snapshot")
   lat                   Float
@@ -73,6 +76,9 @@ model Booking {
   preferredTechnicianId String?              @map("preferred_technician_id") @db.Uuid
   // Cột mới: thiết bị cần sửa/bảo trì (gói 4 quản lý thiết bị). Chưa có khóa ngoại ở HC-18.
   deviceId              String?              @map("device_id") @db.Uuid
+  // HC-118, mục 5.8: giữ ca gốc và khóa chống tạo trùng theo khiếu nại của Support.
+  parentBookingId       String?              @map("parent_booking_id") @db.Uuid
+  sourceDisputeId       String?              @unique @map("source_dispute_id") @db.Uuid
   subtotal              Int
   addOnTotal            Int                  @default(0) @map("add_on_total")
   discount              Int                  @default(0)
@@ -89,8 +95,11 @@ model Booking {
   customer      User                   @relation("BookingCustomer", fields: [customerId], references: [id])
   technician    TechnicianProfile?     @relation(fields: [technicianId], references: [userId])
   service       Service                @relation(fields: [serviceId], references: [id])
+  checklistTemplate ChecklistTemplate? @relation(fields: [checklistTemplateId], references: [id], onDelete: Restrict)
   // HC-50: khóa ngoại thiết bị (gói 4 sở hữu bảng devices); xoá thiết bị thì lịch giữ lại, deviceId = null.
   device        Device?                @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  parentBooking Booking?               @relation("BookingRedo", fields: [parentBookingId], references: [id], onDelete: Restrict)
+  redoBookings  Booking[]              @relation("BookingRedo")
   addOns        BookingAddOn[]
   statusHistory BookingStatusHistory[]
   payments      Payment[]
@@ -101,6 +110,9 @@ model Booking {
   @@index([customerId, createdAt(sort: Desc)])
   @@index([technicianId, scheduledStart])
   @@index([status])
+  // HC-121: khóa ngoại RESTRICT cần index để kiểm tra khi dọn mẫu không quét cả bảng bookings.
+  @@index([checklistTemplateId])
+  @@index([parentBookingId])
   /// HC-43: gom nhu cầu đã hoàn tất theo ô lưới quanh khách (status + thời gian + toạ độ).
   @@index([status, scheduledStart, lat, lng], map: "bookings_area_demand_idx")
   @@map("bookings")

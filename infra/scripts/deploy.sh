@@ -8,10 +8,13 @@ API_IMAGE="$registry/homecare-api:$image_tag"
 MIGRATOR_IMAGE="$registry/homecare-api-migrator:$image_tag"
 EDGE_IMAGE="$registry/homecare-edge:$image_tag"
 
+# HC-125: biến tùy chọn. GitHub variable chưa đặt (chuỗi rỗng) thì chạy cổng mock, không dừng deploy.
+VNPAY_PROVIDER="${VNPAY_PROVIDER:-mock-vnpay}"
+
 compose_settings=(
   DEPLOY_ENV API_IMAGE MIGRATOR_IMAGE EDGE_IMAGE DOMAIN ACME_EMAIL
   JWT_ACCESS_SECRET POSTGRES_PASSWORD MINIO_ROOT_USER MINIO_ROOT_PASSWORD GRAFANA_ADMIN_PASSWORD
-  VNPAY_HASH_SECRET VNPAY_TMN_CODE VNPAY_PAYMENT_URL VNPAY_RETURN_URL
+  VNPAY_PROVIDER VNPAY_HASH_SECRET VNPAY_TMN_CODE VNPAY_PAYMENT_URL VNPAY_RETURN_URL
   PASSWORD_RESET_URL EXPO_ACCESS_TOKEN SMTP_URL MAIL_FROM
 )
 for name in "${compose_settings[@]}"; do

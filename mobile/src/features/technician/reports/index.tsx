@@ -154,9 +154,10 @@ function ReportForm({
     lock(true);
     fail('');
     try {
-      await submitReport(job.id, photos, note, checked);
+      // HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: dừng theo dõi theo trạng thái server trả về.
+      const report = await submitReport(job.id, photos, note, checked);
       tick([]);
-      void syncTracking({ bookingId: job.id, status: 'WORK_DONE' });
+      void syncTracking({ bookingId: report.bookingId, status: report.status });
       finish(true);
       onSent();
     } catch (e) {
