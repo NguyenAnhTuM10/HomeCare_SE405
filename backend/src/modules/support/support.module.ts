@@ -17,6 +17,7 @@ import { RedoBookingListener } from './listener/redo-booking.listener';
 import { DisputeRepository } from './repository/dispute.repository';
 import { ChatService } from './service/chat.service';
 import { DisputeAdminService } from './service/dispute-admin.service';
+import { DisputeMetricsService } from './service/dispute-metrics.service';
 import { DisputeOpenerService } from './service/dispute-opener.service';
 import { DisputeService } from './service/dispute.service';
 import { SupportTicketService } from './service/support-ticket.service';
@@ -39,8 +40,9 @@ import { SupportTicketsModule } from './support-tickets.module';
     DisputeOpenerService,
     DisputeService,
     DisputeAdminService,
+    DisputeMetricsService,
   ],
-  exports: [ChatService, SupportTicketsModule],
+  exports: [ChatService, SupportTicketsModule, DisputeMetricsService],
 })
 export class SupportModule implements OnModuleInit {
   constructor(

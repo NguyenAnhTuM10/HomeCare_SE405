@@ -255,6 +255,30 @@ export class BookingRepository {
     return this.prisma.booking.findUnique({ where, select: { checklistTemplateId: true } });
   }
 
+  // HC-129: dữ liệu KPI vận hành — đơn tạo trong khoảng, kèm mốc nhận ca/đến nơi và đánh giá.
+  findAdminKpiRows(from: Date, to: Date) {
+    return this.prisma.booking.findMany({
+      where: { createdAt: { gte: from, lt: to } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        code: true,
+        customerId: true,
+        serviceId: true,
+        status: true,
+        parentBookingId: true,
+        scheduledStart: true,
+        createdAt: true,
+        statusHistory: {
+          where: { to: { in: ['ASSIGNED', 'ARRIVED'] } },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { to: true, createdAt: true },
+        },
+        review: { select: { stars: true } },
+      },
+    });
+  }
+
   async findOwnedPage(
     customerId: string,
     { statuses, order, limit, cursor }: BookingPageCriteria,
