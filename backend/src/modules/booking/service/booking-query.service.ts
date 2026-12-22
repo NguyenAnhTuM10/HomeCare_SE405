@@ -361,6 +361,25 @@ export class BookingQueryService {
     }));
   }
 
+  /** HC-98: số lịch sắp tới + tối đa `limit` thẻ gần nhất cho trang chủ khách hàng. */
+  async getCustomerUpcomingOverview(
+    customerId: string,
+    limit = 4,
+  ): Promise<{ total: number; items: BookingListResponse['items'] }> {
+    const [total, list] = await Promise.all([
+      this.bookings.countOwned(customerId, TAB_STATUSES.upcoming),
+      this.listOwned(customerId, { tab: 'upcoming', limit }),
+    ]);
+    return { total, items: list.items };
+  }
+
+  /** HC-98: danh sách lịch của khách để payments lọc giao dịch gần đây theo chủ sở hữu. */
+  async getCustomerPaymentBookings(
+    customerId: string,
+  ): Promise<Array<{ id: string; code: string; serviceId: string }>> {
+    return this.bookings.findCustomerBookingRefs(customerId);
+  }
+
   /** HC-79: các lịch đã hoàn tất trong `days` ngày gần nhất cho bản đồ nhiệt nhu cầu của admin. */
   async getCompletedDemandRows(
     days: number,

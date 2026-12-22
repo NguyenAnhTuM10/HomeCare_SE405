@@ -31,6 +31,7 @@ import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
 import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
+import { RecentPaymentService } from './service/recent-payment.service';
 import { RefundService } from './service/refund.service';
 import { RefundLedgerService } from './service/refund-ledger.service';
 import { DispatchLimitService } from './service/dispatch-limit.service';
@@ -40,7 +41,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
 @Module({
   imports: [BookingModule, CatalogModule, CustomerDebtsModule],
   controllers: [PaymentsController],
-  exports: [RefundService],
+  exports: [RefundService, RecentPaymentService],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,
@@ -51,6 +52,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     DebtCollectionService,
     PaymentService,
     RefundService,
+    RecentPaymentService,
     RefundLedgerService,
     PayoutService,
     // HC-130: đăng ký service cho route tổng hợp của admin.
