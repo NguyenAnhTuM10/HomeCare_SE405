@@ -28,9 +28,16 @@ describe('Maintenance reminder worker job (e2e, HC-70)', () => {
 
   const seedCustomer = async (fullName: string) => {
     const { id } = await prisma.user.create({
-      data: { email: `hc70-${randomUUID()}@homecare.test`, fullName, role: 'CUSTOMER', passwordHash: 'not-used' },
+      data: {
+        email: `hc70-${randomUUID()}@homecare.test`,
+        fullName,
+        role: 'CUSTOMER',
+        passwordHash: 'not-used',
+      },
     });
-    const token = await app.get(TokenService).signAccessToken({ id, role: 'CUSTOMER' }, randomUUID());
+    const token = await app
+      .get(TokenService)
+      .signAccessToken({ id, role: 'CUSTOMER' }, randomUUID());
     return { id, token };
   };
 
@@ -44,8 +51,18 @@ describe('Maintenance reminder worker job (e2e, HC-70)', () => {
     job = app.get(MaintenanceReminderService);
 
     for (const type of [
-      { type: 'Máy lạnh', domain: 'CLEANING' as const, cycleDays: 90, serviceCode: 'cleaning-aircon' },
-      { type: 'Tủ lạnh', domain: 'APPLIANCE' as const, cycleDays: 180, serviceCode: 'appliance-fridge' },
+      {
+        type: 'Máy lạnh',
+        domain: 'CLEANING' as const,
+        cycleDays: 90,
+        serviceCode: 'cleaning-aircon',
+      },
+      {
+        type: 'Tủ lạnh',
+        domain: 'APPLIANCE' as const,
+        cycleDays: 180,
+        serviceCode: 'appliance-fridge',
+      },
     ]) {
       await prisma.deviceType.upsert({ where: { type: type.type }, update: type, create: type });
     }
@@ -101,7 +118,9 @@ describe('Maintenance reminder worker job (e2e, HC-70)', () => {
     expect(first.created).toBe(2);
 
     const reminders = await prisma.maintenanceReminder.findMany({
-      where: { deviceId: { in: [dueAircon.id, dueFridge.id, freshFridge.id, deviceWithOpenReminder.id] } },
+      where: {
+        deviceId: { in: [dueAircon.id, dueFridge.id, freshFridge.id, deviceWithOpenReminder.id] },
+      },
       include: { history: true },
     });
     const airconReminder = reminders.find((row) => row.deviceId === dueAircon.id && row.sourceKey);
@@ -113,13 +132,22 @@ describe('Maintenance reminder worker job (e2e, HC-70)', () => {
       status: 'PENDING',
       note: 'Tự động theo chu kỳ 90 ngày',
     });
-    expect(airconReminder?.sourceKey).toMatch(new RegExp(`^auto:${dueAircon.id}:\\d{4}-\\d{2}-\\d{2}$`));
-    expect(fridgeReminder).toMatchObject({ domain: 'APPLIANCE', note: 'Tự động theo chu kỳ 180 ngày' });
+    expect(airconReminder?.sourceKey).toMatch(
+      new RegExp(`^auto:${dueAircon.id}:\\d{4}-\\d{2}-\\d{2}$`),
+    );
+    expect(fridgeReminder).toMatchObject({
+      domain: 'APPLIANCE',
+      note: 'Tự động theo chu kỳ 180 ngày',
+    });
     expect(reminders.filter((row) => row.deviceId === freshFridge.id)).toHaveLength(0);
     // Thiết bị đã có nhắc đang mở: giữ nguyên nhắc khách, không tạo thêm nhắc tự động.
     expect(reminders.filter((row) => row.deviceId === deviceWithOpenReminder.id)).toHaveLength(1);
     expect(airconReminder?.history).toEqual([
-      expect.objectContaining({ from: null, to: 'PENDING', note: 'Tạo tự động theo chu kỳ bảo trì' }),
+      expect.objectContaining({
+        from: null,
+        to: 'PENDING',
+        note: 'Tạo tự động theo chu kỳ bảo trì',
+      }),
     ]);
 
     const audit = await prisma.auditLog.findFirst({
@@ -148,7 +176,9 @@ describe('Maintenance reminder worker job (e2e, HC-70)', () => {
     const second = await job.runDueReminders();
     expect(second.created).toBe(0);
     expect(
-      await prisma.maintenanceReminder.count({ where: { deviceId: dueAircon.id, sourceKey: { not: null } } }),
+      await prisma.maintenanceReminder.count({
+        where: { deviceId: dueAircon.id, sourceKey: { not: null } },
+      }),
     ).toBe(1);
     expect(
       await prisma.outboxEvent.count({

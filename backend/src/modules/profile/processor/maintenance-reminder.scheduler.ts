@@ -21,7 +21,10 @@ export class MaintenanceReminderScheduler implements OnApplicationBootstrap, OnA
   ) {}
 
   onApplicationBootstrap(): void {
-    this.timer = setInterval(() => void this.tick(), this.config.get('MAINTENANCE_REMINDER_POLL_MS'));
+    this.timer = setInterval(
+      () => void this.tick(),
+      this.config.get('MAINTENANCE_REMINDER_POLL_MS'),
+    );
     this.timer.unref?.();
   }
 

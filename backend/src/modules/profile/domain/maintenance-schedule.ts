@@ -33,5 +33,8 @@ export function isMaintenanceDue(dueDate: Date, now: Date): boolean {
 
 /** Số ngày quá hạn (>= 0) tính theo ngày UTC, dùng cho ghi chú/audit. */
 export function overdueDays(dueDate: Date, now: Date): number {
-  return Math.max(0, Math.floor((utcDateOnly(now).getTime() - utcDateOnly(dueDate).getTime()) / DAY_MS));
+  return Math.max(
+    0,
+    Math.floor((utcDateOnly(now).getTime() - utcDateOnly(dueDate).getTime()) / DAY_MS),
+  );
 }
