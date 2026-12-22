@@ -890,6 +890,58 @@ describe('Disputes (e2e)', () => {
         data: { isOnline: true, serviceAreas: [district], rating },
       });
 
+    // AC1 của HC-119.
+    it('creates exactly one free redo waiting for dispatch', async () => {
+      const s = await redoResolved();
+      expect(await redosOf(s.bookingId)).toEqual([]);
+
+      await deliver(s.dispute.id, 'dispute.resolved');
+
+      expect(await redosOf(s.bookingId)).toMatchObject([
+        {
+          sourceDisputeId: s.dispute.id,
+          customerId: s.customer.id,
+          status: 'PENDING_DISPATCH',
+          technicianId: null,
+          preferredTechnicianId: s.technician.id,
+          total: 0,
+        },
+      ]);
+    });
+
+    // AC2 của HC-119: giao lại ngay, rồi giao lại khi ca làm lại đã có thợ.
+    // Hai lần tạo tranh nhau cùng lúc: main-flow.e2e-spec (HC-118).
+    it('creates no second redo when the event is delivered again', async () => {
+      const s = await redoResolved();
+      await deliver(s.dispute.id, 'dispute.resolved');
+      await deliver(s.dispute.id, 'dispute.resolved');
+      const [redo] = await redosOf(s.bookingId);
+      await prisma.booking.update({
+        where: { id: redo.id },
+        data: { status: 'ASSIGNED', technicianId: s.technician.id },
+      });
+      await deliver(s.dispute.id, 'dispute.resolved');
+
+      expect(await redosOf(s.bookingId)).toMatchObject([{ id: redo.id, status: 'ASSIGNED' }]);
+      expect(await events(redo.id, 'booking.created')).toHaveLength(1);
+    });
+
+    it.each(['NO_ACTION', 'REJECTED'])('creates no redo for outcome %s', async (outcome) => {
+      const s = await opened();
+      if (outcome === 'REJECTED') {
+        await admin_(`/${s.dispute.id}/reject`, 'post')
+          .send({ note: 'Không đủ căn cứ' })
+          .expect(200);
+      } else {
+        await admin_(`/${s.dispute.id}/review`, 'post').expect(200);
+        await resolve(s.dispute.id, { outcome, note: 'Đã liên hệ khách' }).expect(200);
+      }
+
+      await deliver(s.dispute.id, 'dispute.resolved');
+
+      expect(await redosOf(s.bookingId)).toEqual([]);
+    });
+
     // Thợ khác điểm cao hơn: offer chỉ đến thợ cũ khi đúng là được ưu tiên.
     it.each([
       ['the original technician first', true],
