@@ -210,6 +210,13 @@ export class RepairQuoteService {
     return result;
   }
 
+  // Spec resale §10: sự kiện đến trễ vẫn dùng hạn gốc của báo giá đang chờ.
+  async getPendingQuoteSecondsLeft(bookingId: string, quoteId: string): Promise<number | null> {
+    const quote = await this.bookings.latestQuote(bookingId);
+    if (quote?.id !== quoteId || quote.approved !== null) return null;
+    return quoteSecondsLeft(quote.createdAt, new Date());
+  }
+
   async expirePending(bookingId: string, quoteId: string, now: Date): Promise<boolean> {
     const expired = await this.prisma.$transaction(async (tx) => {
       await this.bookings.lockById(bookingId, tx);

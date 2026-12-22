@@ -82,6 +82,10 @@ export class ResaleRepairService implements OnModuleInit {
       if (!quote)
         throw AppException.conflict('BOOKING_GUARD_FAILED', 'Báo giá sửa chưa được duyệt');
 
+      // §6.2: đối chiếu phiếu dưới khóa để ảnh cũ không được dùng làm bằng chứng sau sửa.
+      if (report.labelPhotoKey && input.photoKeys.includes(report.labelPhotoKey))
+        throw new AppException('RESALE_PHOTO_INVALID', 'Ảnh kiểm lại trùng ảnh nhãn lần đầu', 400);
+
       const grade = gradeInspection(mergeRecheck(firstInspectionResults(report), input.results));
       const publishable = canPublish(grade);
       const recheckedAt = new Date();

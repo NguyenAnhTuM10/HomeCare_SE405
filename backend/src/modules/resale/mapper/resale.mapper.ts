@@ -5,6 +5,7 @@
 import type {
   AdminResaleListing,
   AdminResaleReport,
+  InspectionResult,
   ResaleListing,
   SellerInspection,
   TechnicianInspection,
@@ -63,6 +64,19 @@ function recheckResults(row: ResaleInspection) {
   return z.array(inspectionResultSchema).parse(row.recheckResults ?? []);
 }
 
+// §7: dùng cùng nhãn của mẫu đã chốt để hai lần kiểm đối chiếu được.
+export function toInspectionItems(
+  results: InspectionResult[],
+  labels: ReadonlyMap<string, string>,
+): SellerInspection['items'] {
+  return results.map(({ code, answer, note }) => ({
+    code,
+    label: labels.get(code) ?? code,
+    answer,
+    note: note ?? null,
+  }));
+}
+
 // §6.2: chỉ đưa tên hạng mục đã chốt và thời điểm kiểm lại vào phần mô tả sửa.
 export function repairSummary(row: ResaleInspection) {
   return row.recheckedAt ? { items: row.repairedItems, at: row.recheckedAt.toISOString() } : null;
@@ -92,12 +106,7 @@ export function toListing(
       underDispute: currentInspection.disputeOpen,
       repair: issued ? gradedRepair(currentInspection) : null,
       items: issued
-        ? inspectionResults(currentInspection).map(({ code, answer, note }) => ({
-            code,
-            label: labels.get(code) ?? code,
-            answer,
-            note: note ?? null,
-          }))
+        ? toInspectionItems(inspectionResults(currentInspection), labels)
         : [],
     };
   }

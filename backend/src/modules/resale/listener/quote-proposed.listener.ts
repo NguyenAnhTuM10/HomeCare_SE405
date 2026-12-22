@@ -4,10 +4,10 @@
  */
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { INSPECTION_QUOTE_TTL_MIN } from '@homecare/shared';
 import type { Queue } from 'bullmq';
 import { z } from 'zod';
 import { enqueue, InjectQueue, jobIdOf } from '../../../infra/queue';
+import { RepairQuoteService } from '../../booking';
 import { REPAIR_QUOTE_EXPIRY } from '../processor/repair-quote-expiry.job';
 import { ResaleRepository } from '../repository/resale.repository';
 
@@ -18,20 +18,23 @@ export class QuoteProposedListener {
   constructor(
     @InjectQueue(REPAIR_QUOTE_EXPIRY.queueName) private readonly queue: Queue,
     private readonly resale: ResaleRepository,
+    private readonly quotes: RepairQuoteService,
   ) {}
 
   @OnEvent('booking.quote_proposed', { suppressErrors: false })
   async schedule(payload: unknown): Promise<void> {
     const { bookingId, quoteId } = proposed.parse(payload);
     if (!(await this.resale.findInspection(bookingId))) return;
-    // Hẹn từ lúc nhận sự kiện, trễ hơn hạn thật vài giây; lúc đó `expirePending` chắc chắn thấy đã quá hạn.
+    // §10: lấy thời gian còn lại để outbox giao trễ không kéo dài hạn duyệt.
+    const secondsLeft = await this.quotes.getPendingQuoteSecondsLeft(bookingId, quoteId);
+    if (secondsLeft === null) return;
     await enqueue(
       this.queue,
       REPAIR_QUOTE_EXPIRY,
       { bookingId, quoteId },
       {
         jobId: jobIdOf(REPAIR_QUOTE_EXPIRY.name, quoteId),
-        delay: INSPECTION_QUOTE_TTL_MIN * 60_000,
+        delay: secondsLeft * 1_000,
       },
     );
   }

@@ -77,7 +77,7 @@ export class BookingRepository {
   }
 
   readonly decisions = new EventEmitter();
-  latestQuote(bookingId: string, tx: DbClient) {
+  latestQuote(bookingId: string, tx: DbClient = this.prisma) {
     return tx.repairQuote.findFirst({
       where: { bookingId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
