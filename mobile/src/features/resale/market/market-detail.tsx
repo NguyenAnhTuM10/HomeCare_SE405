@@ -5,9 +5,11 @@
 import type { ResaleMarketDetail } from '@homecare/shared';
 import { router } from 'expo-router';
 import { PackageX } from 'lucide-react-native';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Image, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { BookingButton, BookingPanel } from '@/features/customer/booking/booking-controls';
+import { OfferForm } from '../chat/offer-form';
+import { QuickMessage } from '../chat/quick-message';
 import { InspectionReport, ListingFacts } from '../inspection-report';
 import { resaleAmount } from '../listing-state';
 import { getMarketListing, listingPhotoSource } from '../resale-api';
@@ -57,6 +59,7 @@ function ListingBody({ listing }: { listing: ResaleMarketDetail }) {
   const photoWidth = Math.max(120, Math.min(width - 32, 600));
   const place = placeLabel(listing);
   const { report } = listing;
+  const [offering, setOffering] = useState(false);
 
   return (
     <>
@@ -95,6 +98,28 @@ function ListingBody({ listing }: { listing: ResaleMarketDetail }) {
         </Text>
         <Text className="text-sm text-slate-700">Người bán · {listing.seller.name}</Text>
       </View>
+      {/* Mục 4.2: nhắn nhanh và trả giá; tin của mình thì không có. */}
+      {!listing.isMine && (
+        <>
+          <QuickMessage listingId={listing.id} />
+          {offering ? (
+            <OfferForm
+              listingId={listing.id}
+              askingPrice={listing.askingPrice}
+              onSent={(threadId) => {
+                setOffering(false);
+                router.push({
+                  pathname: '/customer/resale/chat/[id]',
+                  params: { id: threadId },
+                });
+              }}
+              onCancel={() => setOffering(false)}
+            />
+          ) : (
+            <BookingButton label="Trả giá" variant="secondary" onPress={() => setOffering(true)} />
+          )}
+        </>
+      )}
       <InspectionReport
         inspection={{ grade: listing.grade, expiresAt: report.expiresAt, items: report.items }}
       />
