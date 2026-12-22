@@ -489,6 +489,20 @@ export default function ScheduleScreen() {
                 reload={reload}
               />
             )}
+            {actions?.satisfaction && (
+              <ActionButton
+                label="Xác nhận hài lòng"
+                onPress={() =>
+                  confirmAction(
+                    'Xác nhận hài lòng?',
+                    'Xác nhận này sẽ giải ngân sớm thu nhập cho kỹ thuật viên.',
+                    'Xác nhận',
+                    () => void perform('satisfaction'),
+                  )
+                }
+                disabled={busy}
+              />
+            )}
             {detail?.service.domain === 'REPAIR' &&
               ['ARRIVED', 'IN_PROGRESS', 'WORK_DONE', 'COMPLETED'].includes(detail.status) && (
                 <RepairQuotes
@@ -557,20 +571,6 @@ export default function ScheduleScreen() {
                         params: { bookingId: detail.id },
                       })
                     }
-                  />
-                )}
-                {actions.satisfaction && (
-                  <ActionButton
-                    label="Xác nhận hài lòng"
-                    onPress={() =>
-                      confirmAction(
-                        'Xác nhận hài lòng?',
-                        'Xác nhận này sẽ giải ngân sớm thu nhập cho kỹ thuật viên.',
-                        'Xác nhận',
-                        () => void perform('satisfaction'),
-                      )
-                    }
-                    disabled={busy}
                   />
                 )}
                 {actions.reschedule && (

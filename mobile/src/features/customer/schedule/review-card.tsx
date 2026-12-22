@@ -1,4 +1,4 @@
-import type { BookingDetail } from '@homecare/shared';
+import { customerReviewChecklist, reviewDetailsSchema, type BookingDetail } from '@homecare/shared';
 import { randomUUID } from 'expo-crypto';
 import { Star } from 'lucide-react-native';
 import { useState } from 'react';
@@ -6,6 +6,11 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { ApiError } from '@/lib/api-client';
 import { reviewBooking } from './schedule-api';
 
+const criteria = [
+  ['punctuality', 'Đúng giờ'],
+  ['quality', 'Chất lượng'],
+  ['attitude', 'Thái độ'],
+] as const;
 type Props = {
   id: string;
   name: string;
@@ -13,6 +18,9 @@ type Props = {
   reload: () => Promise<void>;
 };
 export function ReviewCard({ id, name, review, reload }: Props) {
+  const [answers, setAnswers] = useState<Record<string, boolean>>({});
+  const [scores, setScores] = useState<Record<string, number>>({});
+  const details = reviewDetailsSchema.safeParse({ ...scores, checklist: answers });
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,11 +28,17 @@ export function ReviewCard({ id, name, review, reload }: Props) {
   const [saved, setSaved] = useState<BookingDetail['review']>();
   const result = review ?? saved;
   async function submit() {
-    if (!stars || busy || result) return;
+    if (!stars || !details.success || busy || result) return;
     setBusy(true);
     setError('');
     try {
-      setSaved(await reviewBooking(id, { stars, comment: comment.trim() }, randomUUID()));
+      setSaved(
+        await reviewBooking(
+          id,
+          { stars, details: details.data, comment: comment.trim() },
+          randomUUID(),
+        ),
+      );
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) await reload();
       else
@@ -33,39 +47,92 @@ export function ReviewCard({ id, name, review, reload }: Props) {
       setBusy(false);
     }
   }
+  const disabled = busy || !!result;
+  const incomplete = !stars || !details.success || busy;
+  function rating(label: string, value: number, onChange: (score: number) => void) {
+    return (
+      <View key={label}>
+        <Text className="font-semibold text-slate-800">{label}</Text>
+        <View className="flex-row justify-center gap-2">
+          {[1, 2, 3, 4, 5].map((n) => {
+            const filled = n <= value;
+            return (
+              <Pressable
+                key={n}
+                accessibilityRole="radio"
+                accessibilityLabel={label + ', ' + n + ' sao'}
+                accessibilityState={{ checked: n === value, disabled }}
+                disabled={disabled}
+                onPress={() => onChange(n)}
+                className="h-11 w-11 items-center justify-center"
+              >
+                <Star
+                  size={28}
+                  color={filled ? '#d97706' : '#94a3b8'}
+                  fill={filled ? '#fbbf24' : 'transparent'}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    );
+  }
   return (
     <View className="gap-3 rounded-3xl border border-slate-200 bg-white p-4">
       <View>
         <Text className="text-lg font-bold text-slate-950">
-          {result ? 'Đánh giá của bạn' : 'Đánh giá kỹ thuật viên'}
+          {result ? 'Đánh giá của bạn' : 'Nghiệm thu và đánh giá'}
         </Text>
         <Text className="text-slate-600">{name}</Text>
       </View>
-      <View className="flex-row justify-center gap-2">
-        {[1, 2, 3, 4, 5].map((n) => {
-          const filled = n <= (result?.stars ?? stars);
+      {!result && (
+        <Text className="text-slate-600">
+          Chọn Đạt hoặc Không đạt cho từng mục. Chấm sao chung và từng tiêu chí. Gửi đánh giá không
+          tự giải ngân.
+        </Text>
+      )}
+      {(!result || result.details) &&
+        customerReviewChecklist.map(({ id: item, label }) => {
+          const answer = result?.details?.checklist[item] ?? answers[item];
           return (
-            <Pressable
-              key={n}
-              accessibilityRole="radio"
-              accessibilityLabel={n + ' sao'}
-              accessibilityState={{
-                checked: n === (result?.stars ?? stars),
-                disabled: busy || !!result,
-              }}
-              disabled={busy || !!result}
-              onPress={() => setStars(n)}
-              className="h-11 w-11 items-center justify-center"
-            >
-              <Star
-                size={32}
-                color={filled ? '#d97706' : '#94a3b8'}
-                fill={filled ? '#fbbf24' : 'transparent'}
-              />
-            </Pressable>
+            <View key={item} className="gap-2">
+              <Text className="font-medium text-slate-900">{label}</Text>
+              <View className="flex-row gap-2">
+                {[true, false].map((pass) => {
+                  const checked = answer === pass;
+                  const title = pass ? 'Đạt' : 'Không đạt';
+                  return (
+                    <Pressable
+                      key={title}
+                      accessibilityRole="radio"
+                      accessibilityLabel={label + ', ' + title}
+                      accessibilityState={{ checked, disabled }}
+                      disabled={disabled}
+                      onPress={() => setAnswers((prev) => ({ ...prev, [item]: pass }))}
+                      className={
+                        'min-h-11 flex-1 items-center justify-center rounded-xl ' +
+                        (checked ? (pass ? 'bg-emerald-700' : 'bg-rose-700') : 'bg-slate-100')
+                      }
+                    >
+                      <Text className={checked ? 'font-semibold text-white' : 'text-slate-700'}>
+                        {checked ? '✓ ' : ''}
+                        {title}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
           );
         })}
-      </View>
+      {rating('Đánh giá chung', result?.stars ?? stars, setStars)}
+      {(!result || result.details) &&
+        criteria.map(([key, label]) =>
+          rating(label, result?.details?.[key] ?? scores[key] ?? 0, (value) =>
+            setScores((prev) => ({ ...prev, [key]: value })),
+          ),
+        )}
       {result ? (
         <Text className="text-slate-700">{result.comment || 'Cảm ơn bạn đã đánh giá!'}</Text>
       ) : (
@@ -89,9 +156,9 @@ export function ReviewCard({ id, name, review, reload }: Props) {
           )}
           <Pressable
             accessibilityRole="button"
-            disabled={!stars || busy}
+            disabled={incomplete}
             onPress={() => void submit()}
-            className={`min-h-12 items-center justify-center rounded-xl bg-indigo-600 ${!stars || busy ? 'opacity-50' : ''}`}
+            className={`min-h-12 items-center justify-center rounded-xl bg-indigo-600 ${incomplete ? 'opacity-50' : ''}`}
           >
             <Text className="font-semibold text-white">{busy ? 'Đang gửi…' : 'Gửi đánh giá'}</Text>
           </Pressable>

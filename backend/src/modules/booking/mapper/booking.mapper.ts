@@ -3,6 +3,7 @@
  * BookingCommandService dùng kiểu chi tiết, BookingQueryService dùng kiểu chi tiết và thẻ lịch.
  */
 import {
+  reviewDetailsSchema,
   bookingAddressFieldsSchema,
   type BookingDetail,
   type BookingListItem,
@@ -52,7 +53,12 @@ export function toBookingDetail(
     technician,
     warrantyRedo: isFreeRedo(row),
     review: row.review
-      ? { stars: row.review.stars, comment: row.review.comment ?? undefined }
+      ? {
+          stars: row.review.stars,
+          details:
+            row.review.details == null ? undefined : reviewDetailsSchema.parse(row.review.details),
+          comment: row.review.comment ?? undefined,
+        }
       : null,
     // Chi tiết thêm tọa độ đã lưu và phân rã giá G, F, D cùng giá add-on (luồng mục 3).
     addressSnapshot: { ...address, lat: row.lat, lng: row.lng },
