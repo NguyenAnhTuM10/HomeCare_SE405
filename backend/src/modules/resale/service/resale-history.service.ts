@@ -25,6 +25,8 @@ type Change = {
     | 'listing_published'
     | 'listing_hidden';
   bookingId?: string;
+  sellerId?: string;
+  expiry?: { inspectionId: string; expiresAt: string };
 };
 
 @Injectable()
@@ -81,7 +83,11 @@ export class ResaleHistoryService {
       type: action,
       aggregateType: 'resale_listing',
       aggregateId: listingId,
-      payload: metadata,
+      payload: {
+        ...metadata,
+        ...change.expiry,
+        ...(change.sellerId ? { sellerId: change.sellerId } : {}),
+      },
     });
   }
 }

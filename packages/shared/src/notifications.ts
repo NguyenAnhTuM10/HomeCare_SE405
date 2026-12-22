@@ -14,6 +14,7 @@ export const NotificationTemplate = {
   PAYMENT_CASH_COLLECTED: 'payment.cash_collected',
   DEVICE_MAINTENANCE_DUE: 'device.maintenance_due',
   DISPATCH_OFFER_CREATED: 'dispatch.offer_created',
+  RESALE_LISTING_EXPIRED: 'resale.listing_expired',
 } as const;
 export type NotificationTemplate = (typeof NotificationTemplate)[keyof typeof NotificationTemplate];
 
@@ -38,6 +39,8 @@ export type NotificationData = {
   'device.maintenance_due': { deviceId: string; deviceName: string };
   /** HC-97: an offer for the technician; the push has Nhận / Từ chối buttons */
   'dispatch.offer_created': { bookingId: string; offerId: string; expiresAt: string };
+  /** Sàn đồ cũ mục 10: phiếu kiểm định hết hạn nên tin đã ẩn, báo người bán */
+  'resale.listing_expired': { listingId: string };
 };
 
 /**

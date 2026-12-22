@@ -85,6 +85,8 @@ export const ErrorCode = {
   // Mục 6.1: khiếu nại về phiếu kiểm định chưa xử lý xong nên tin tạm treo.
   RESALE_SUSPENDED: 'RESALE_SUSPENDED',
   RESALE_PHOTO_INVALID: 'RESALE_PHOTO_INVALID',
+  // Mục 7: tự gọi, nhắn hoặc trả giá vào tin của chính mình.
+  RESALE_OWN_LISTING: 'RESALE_OWN_LISTING',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
