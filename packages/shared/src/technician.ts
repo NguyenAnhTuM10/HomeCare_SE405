@@ -154,6 +154,16 @@ export const technicianJobLocationSchema = z
   .strict();
 export type TechnicianJobLocation = z.infer<typeof technicianJobLocationSchema>;
 
+export const technicianRouteSchema = z
+  .object({
+    bookingId: z.uuid(),
+    points: z
+      .array(technicianJobLocationSchema.pick({ lat: true, lng: true }).strict())
+      .min(2)
+      .max(100),
+  })
+  .strict();
+
 /** Opaque storage keys; reject URLs and traversal segments. */
 const technicianPhotoObjectKeySchema = z
   .string()
