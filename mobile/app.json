@@ -40,6 +40,12 @@
       "expo-status-bar",
       "expo-web-browser",
       [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "HomeCare dùng Face ID để mở khóa ứng dụng."
+        }
+      ],
+      [
         "expo-location",
         {
           "isAndroidBackgroundLocationEnabled": true,

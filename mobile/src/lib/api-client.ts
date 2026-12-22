@@ -289,6 +289,13 @@ export function restoreSession(): Promise<AuthUser | null> {
   return refreshSession();
 }
 
+/** HC-46: kiểm tra còn refresh token đã lưu để mở khóa bằng vân tay/Face ID hay không. */
+export async function hasStoredRefreshToken(): Promise<boolean> {
+  if (memoryRefreshToken) return true;
+  const token = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY).catch(() => null);
+  return !!token;
+}
+
 /** Authenticated request with one refresh-and-retry on 401, like the web `api()` helper. */
 export async function api<T>(
   path: string,
