@@ -4,7 +4,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
-import { Prisma } from '../../../generated/prisma/client';
+import { Prisma, type ResaleCategory } from '../../../generated/prisma/client';
 
 const include = { currentInspection: true } as const;
 
@@ -47,6 +47,18 @@ export class ResaleRepository {
       where: { id },
       data: { ...data, version: { increment: 1 } },
       include,
+    });
+  }
+
+  // §6.2: tin đang hiện của cùng một máy mà phiếu đã hết hạn; dùng để trả chỗ serial cho tin mới.
+  findExpiredPublished(
+    machine: { category: ResaleCategory; serialKey: string },
+    now: Date,
+    tx: DbClient,
+  ) {
+    return tx.resaleListing.findMany({
+      where: { ...machine, status: 'PUBLISHED', currentInspection: { expiresAt: { lte: now } } },
+      select: { id: true },
     });
   }
 

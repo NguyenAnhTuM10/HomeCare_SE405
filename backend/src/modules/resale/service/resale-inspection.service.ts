@@ -1,6 +1,7 @@
 /**
  * Layer service: đặt lịch theo hồ sơ và phát hành phiếu khi booking kết thúc (spec §4.1, §5, §6.2).
  * Controller gọi lúc đặt; listener worker gọi sau khi trạng thái booking đã commit.
+ * Controller KTV nộp phiếu, workflow KTV kiểm phiếu trước khi báo xong (§6.1–§6.4).
  */
 import { Injectable } from '@nestjs/common';
 import {
@@ -10,13 +11,15 @@ import {
   type BookResaleInspectionResponse,
   type ResaleCategory,
   type ResaleOption,
+  type SubmitInspectionReportInput,
+  type SubmitInspectionReportResponse,
   type TechnicianInspection,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
-import { PrismaService } from '../../../common/prisma/prisma.service';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { BookingInspectionService, BookingQueryService } from '../../booking';
 import { CatalogService } from '../../catalog';
-import { canPublish } from '../domain/inspection-grade';
+import { assertInspectionResults, canPublish, gradeInspection } from '../domain/inspection-grade';
 import { assertListingTransition } from '../domain/listing.state';
 import { serialKeyOf } from '../domain/serial-key';
 import {
@@ -27,6 +30,10 @@ import {
 } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
 import { ResaleHistoryService } from './resale-history.service';
+import { ResalePhotoService } from './resale-photo.service';
+
+const REPORT_TTL_MS = 30 * 86_400_000;
+const missingInspection = () => AppException.notFound('Không tìm thấy lượt kiểm định');
 
 const SERVICE_CODE: Record<ResaleCategory, string> = {
   WASHER: 'inspection-washer',
@@ -42,6 +49,7 @@ export class ResaleInspectionService {
     private readonly bookingQuery: BookingQueryService,
     private readonly catalog: CatalogService,
     private readonly history: ResaleHistoryService,
+    private readonly photos: ResalePhotoService,
   ) {}
 
   async options(): Promise<ResaleOption[]> {
@@ -130,14 +138,170 @@ export class ResaleInspectionService {
   }
 
   async technicianDetail(technicianId: string, bookingId: string): Promise<TechnicianInspection> {
+    const inspection = await this.technicianInspection(technicianId, bookingId);
+    const { items } = await this.catalog.getChecklistTemplate(inspection.checklistTemplateId);
+    return toTechnicianInspection(inspection, items);
+  }
+
+  private async technicianInspection(technicianId: string, bookingId: string) {
     const inspection = await this.resale.findInspection(bookingId);
     const booking = inspection && (await this.bookingQuery.getChatContext(bookingId));
     // §7: KTV không được gán nhận cùng 404 như khi lượt kiểm định không tồn tại.
     if (!inspection || booking?.technicianId !== technicianId) {
-      throw AppException.notFound('Không tìm thấy lượt kiểm định');
+      throw missingInspection();
     }
-    const { items } = await this.catalog.getChecklistTemplate(inspection.checklistTemplateId);
-    return toTechnicianInspection(inspection, items);
+    return inspection;
+  }
+
+  async uploadLabelPhoto(technicianId: string, bookingId: string, bytes?: Buffer) {
+    const inspection = await this.technicianInspection(technicianId, bookingId);
+    return this.photos.uploadLabelPhoto(inspection.bookingId, bytes);
+  }
+
+  async hasReport(bookingId: string, tx: DbClient): Promise<boolean> {
+    // §6.1: workflow đã khóa booking, nên lần đọc này nhất quán với nộp phiếu.
+    const inspection = await this.resale.findInspection(bookingId, tx);
+    return Boolean(inspection?.submittedAt && inspection.grade);
+  }
+
+  async submitReport(
+    technicianId: string,
+    bookingId: string,
+    input: SubmitInspectionReportInput,
+  ): Promise<SubmitInspectionReportResponse> {
+    // §6.2: mẫu phiếu đã chốt lúc đặt nên không đổi; đọc trước giao dịch để không giữ thêm một kết nối
+    // DB khi đang khóa booking. Quyền và trạng thái được kiểm lại dưới khóa bên dưới.
+    const { checklistTemplateId } = await this.technicianInspection(technicianId, bookingId);
+    const template = await this.catalog.getChecklistTemplate(checklistTemplateId);
+    return this.prisma.$transaction(async (tx) => {
+      // §6.2: khóa booking trước khi kiểm phân công và phiếu; không cần khóa tin.
+      const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx);
+      if (booking.technicianId !== technicianId || booking.serviceDomain !== 'INSPECTION')
+        throw missingInspection();
+      const inspection = await this.resale.findInspection(booking.bookingId, tx);
+      if (!inspection) throw missingInspection();
+      if (booking.status !== 'IN_PROGRESS')
+        throw AppException.conflict(
+          'BOOKING_INVALID_TRANSITION',
+          'Lịch kiểm định chưa ở trạng thái thực hiện',
+        );
+      if (inspection.submittedAt)
+        throw AppException.conflict('RESALE_REPORT_EXISTS', 'Phiếu kiểm định đã được nộp');
+
+      // §6.2: chấm theo mẫu đã chốt, chỉ lưu serial khi KTV đọc được trên nhãn.
+      const { results, serial, labelPhotoKey } = input;
+      assertInspectionResults(template.items, results);
+      const serialRead = results.some(
+        ({ code, answer }) => code === 'identity.serial' && answer === 'OK',
+      );
+      if (serialRead !== (serial !== undefined))
+        throw new AppException(
+          'VALIDATION_FAILED',
+          serialRead
+            ? 'Vui lòng nhập serial đã đọc trên nhãn máy'
+            : 'Chỉ nhập serial khi đọc được nhãn máy',
+          400,
+        );
+      await this.photos.assertLabelPhotoUploaded(booking.bookingId, labelPhotoKey);
+      const grade = gradeInspection(results);
+      const publishable = canPublish(grade);
+      const submittedAt = new Date();
+
+      // §6.4: cộng phí vào hóa đơn và lưu phiếu trong cùng giao dịch, dưới cùng khóa booking.
+      const listingFee =
+        publishable && inspection.listingFee === 0
+          ? await this.booking.addListingFee(booking.bookingId, tx)
+          : inspection.listingFee;
+      await this.resale.updateInspection(
+        inspection.id,
+        {
+          technicianId,
+          results,
+          serial: serial ?? null,
+          labelPhotoKey,
+          grade,
+          submittedAt,
+          expiresAt: new Date(submittedAt.getTime() + REPORT_TTL_MS),
+          listingFee,
+        },
+        tx,
+      );
+      await this.history.recordReport(
+        { inspectionId: inspection.id, bookingId: booking.bookingId, technicianId, grade },
+        tx,
+      );
+      const { total } = await this.bookingQuery.getPaymentContext(
+        booking.bookingId,
+        booking.customerId,
+        tx,
+      );
+      return { grade, canPublish: publishable, listingFee, total };
+    });
+  }
+
+  // §6.1: khách khiếu nại lịch kiểm định thì tin tạm treo. Id khiếu nại là UUID v7 (tăng theo thời gian) nên so
+  // id là biết sự kiện cũ hay giao trùng, kể cả khi `opened` tới sau `resolved`.
+  async handleDisputeOpened(bookingId: string, disputeId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const inspection = await this.lockInspection(bookingId, tx);
+      if (!inspection || (inspection.disputeId && disputeId <= inspection.disputeId)) return;
+      await this.resale.updateInspection(inspection.id, { disputeId, disputeOpen: true }, tx);
+    });
+  }
+
+  // §6.1: admin xử lý xong, dù hoàn tiền hay bác, thì gỡ treo.
+  async handleDisputeResolved(bookingId: string, disputeId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const inspection = await this.lockInspection(bookingId, tx);
+      if (!inspection || (inspection.disputeId && disputeId < inspection.disputeId)) return;
+      await this.resale.updateInspection(inspection.id, { disputeId, disputeOpen: false }, tx);
+    });
+  }
+
+  // §6.1: hoàn hết phí nghĩa là HomeCare công nhận lượt kiểm định không có giá trị, nên phiếu mất hiệu lực và
+  // người bán phải kiểm định lại. Hoàn một phần chỉ là bù đắp, phiếu vẫn dùng được.
+  async handleFullRefund(bookingId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const inspection = await this.lockInspection(bookingId, tx);
+      if (!inspection || inspection.invalidatedAt) return;
+      await this.resale.updateInspection(inspection.id, { invalidatedAt: new Date() }, tx);
+
+      const { listing } = inspection;
+      // Lượt cũ hoặc phiếu chưa phát hành: chỉ đánh dấu phiếu, không đụng trạng thái tin.
+      if (listing.currentInspectionId !== inspection.id || listing.status === 'INSPECTING') return;
+      const to = listing.status === 'PUBLISHED' ? 'HIDDEN' : 'DRAFT';
+      assertListingTransition(listing.status, to);
+      await this.resale.updateListing(
+        listing.id,
+        {
+          status: to,
+          hiddenReason: to === 'HIDDEN' ? 'EXPIRED' : null,
+          currentInspectionId: null,
+          serialKey: null,
+          warrantyVerified: false,
+          invoiceVerified: false,
+        },
+        tx,
+      );
+      await this.history.record(
+        {
+          listingId: listing.id,
+          from: listing.status,
+          to,
+          actorId: null,
+          reason: 'inspection_invalidated',
+          bookingId,
+        },
+        tx,
+      );
+    });
+  }
+
+  // §6.7: khóa tin rồi đọc lại, để việc treo và vô hiệu không chen vào giữa lệnh đăng của người bán.
+  private async lockInspection(bookingId: string, tx: DbClient) {
+    const reference = await this.resale.findInspection(bookingId, tx);
+    if (!reference || !(await this.resale.lockListing(reference.listingId, null, tx))) return null;
+    return this.resale.findInspection(bookingId, tx);
   }
 
   async handleBookingStatus(bookingId: string, to: BookingStatus): Promise<void> {
@@ -155,7 +319,8 @@ export class ResaleInspectionService {
         return;
       const listingId = current.listingId;
 
-      if (to === 'CANCELLED') {
+      // Hủy lịch, hoặc phiếu đã bị vô hiệu trước khi sự kiện hoàn tất tới nơi (§6.1): trả tin về nháp.
+      if (to === 'CANCELLED' || current.invalidatedAt) {
         assertListingTransition('INSPECTING', 'DRAFT');
         await this.resale.updateListing(
           listingId,
@@ -168,7 +333,7 @@ export class ResaleInspectionService {
             from: 'INSPECTING',
             to: 'DRAFT',
             actorId: null,
-            reason: 'inspection_cancelled',
+            reason: to === 'CANCELLED' ? 'inspection_cancelled' : 'inspection_invalidated',
             bookingId,
           },
           tx,

@@ -152,7 +152,10 @@ flowchart LR
   tracking -->|ai được xem booking| booking
   resale -->|đặt lịch kiểm định| booking
   resale -->|phí, mẫu phiếu| catalog
+  technician -->|đã nộp phiếu chưa| resale
   booking -. booking.status_changed .-> resale
+  support[support\ngói 3] -. dispute.opened, dispute.resolved .-> resale
+  payments -. refund.succeeded .-> resale
 ```
 
 Mũi tên liền = gọi đồng bộ qua service đã export. Mũi tên đứt = domain event qua **outbox**.

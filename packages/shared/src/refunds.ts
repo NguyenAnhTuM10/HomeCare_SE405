@@ -38,6 +38,8 @@ export const refundResultSchema = z
 export const refundSucceededSchema = refundResultSchema.extend({
   customerId: z.uuid(),
   disputeId: z.uuid().nullable(),
+  // Đã hoàn đủ số khách trả, cộng dồn mọi lần hoàn. Sự kiện cũ chưa có trường này coi như chưa hoàn đủ.
+  fullyRefunded: z.boolean().default(false),
 });
 
 export type RefundResult = z.output<typeof refundResultSchema>;
