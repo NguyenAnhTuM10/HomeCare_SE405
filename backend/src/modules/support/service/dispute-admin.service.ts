@@ -1,7 +1,8 @@
 /**
  * Layer service (HC-63): admin xử lý khiếu nại, đi theo bảng trạng thái OPEN -> REVIEWING -> RESOLVED | REJECTED.
  * Luật: docs/specs/luong-nghiep-vu.md mục 5.8 (hoàn tiền ≤ số đã trả, ACC-2/ACC-3, thu hồi qua sổ cái PAY-5).
- * Gọi RefundService của payments qua index.ts (quy tắc 1) để hoàn tiền; kết thúc phát `dispute.resolved` cho payments mở khóa thu nhập.
+ * Gọi RefundService của payments qua index.ts (quy tắc 1) để hoàn tiền; kết thúc phát `dispute.resolved` cho payments mở khóa thu nhập
+ * và RedoBookingListener tạo ca làm lại khi REDO (HC-119).
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
