@@ -75,6 +75,12 @@ describe('markReadLocally / markAllReadLocally', () => {
 });
 
 describe('presentNotification', () => {
+  it('gắn nhãn đồ cũ cho thông báo phiếu hết hạn', () => {
+    expect(presentNotification({ type: 'resale.listing_expired', data: null })).toEqual({
+      label: 'Đồ cũ',
+      tone: 'amber',
+    });
+  });
   it('labels booking updates by audience and colours cancellations', () => {
     expect(presentNotification(notification('n', 1))).toEqual({ label: 'Lịch hẹn', tone: 'sky' });
     expect(
