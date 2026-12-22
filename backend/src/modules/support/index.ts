@@ -6,8 +6,10 @@
  * Support tickets (HC-59): import `SupportTicketsModule` (both process roles) to use
  * `SupportTicketService` (`postBotMessage`, `handoffToStaff`, `getBotContext`, `create`) and
  * `SupportBotSwitch` (`enable()` when a bot answers tickets). Spec: docs/specs/support.md.
+ *
+ * `SupportWorkerModule` (HC-119, worker role only) reacts to `dispute.resolved`.
  */
-export { SupportModule } from './support.module';
+export { SupportModule, SupportWorkerModule } from './support.module';
 export { ChatService } from './service/chat.service';
 export { ChatContactModule } from './chat-contact.module';
 export { ChatContactService } from './service/chat-contact.service';

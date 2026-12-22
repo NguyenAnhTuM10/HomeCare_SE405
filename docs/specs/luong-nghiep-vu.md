@@ -124,6 +124,7 @@ Lúc đặt khách chưa trả gì nên phí hủy muộn được ghi thành **
 
 - **Trong 24 giờ** sau `COMPLETED`: khiếu nại có thể dẫn đến hoàn tiền; thu nhập của KTV cho job đó đứng ở trạng thái chờ đến khi xử lý xong.
 - **Bảo hành sửa chữa 7 ngày:** chỉ "làm lại" miễn phí, không hoàn tiền (trừ khi admin quyết định khác).
+- Admin chốt `REDO`: worker của support nghe `dispute.resolved` và tạo đúng một ca làm lại cho mỗi khiếu nại (HC-119). Ca vào điều phối ngay, thợ của ca gốc được mời trước nếu còn đủ điều kiện nhận việc; không thì điều phối như bình thường.
 - Ca làm lại bảo hành miễn phí tự chuyển sang `COMPLETED` khi KTV báo xong, không tạo thanh toán hoặc thu nhập cho KTV; khách vẫn có thể đánh giá.
 - Bắt buộc mô tả và ít nhất một ảnh. Tổng tiền hoàn ≤ số đã trả (ACC-2, ACC-3).
 - Cách xử lý: hoàn tiền (một phần hoặc toàn bộ), làm lại, voucher, trừ điểm KTV. Nếu KTV đã được chi trả thì thu hồi qua sổ cái (PAY-5).
@@ -226,7 +227,7 @@ Một agent, hai điểm vào: màn **Đặt lịch bằng chat** và màn **H�
 | `payment.cash_confirmed`                     | payments | payments (sổ cái KTV)                      |
 | `ledger.earning_released`                    | payments | notifications                              |
 | `technician.dispatch_suspended` / `_resumed` | payments | technician, dispatch, notifications        |
-| `dispute.opened` / `dispute.resolved`        | support  | payments (giữ / thả thu nhập, hoàn tiền)   |
+| `dispute.opened` / `dispute.resolved`        | support  | payments (giữ, thả thu nhập), support      |
 | `refund.succeeded`                           | payments | support, notifications                     |
 | `support.message_created`                    | support  | assistant (bot trả lời trước)              |
 

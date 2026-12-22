@@ -1,7 +1,7 @@
 /**
  * Module wiring của support (owner: gói 3): chat khách–thợ theo booking (HC-45), ticket hỗ trợ (HC-59)
- * và khiếu nại (HC-63). Chỉ chạy ở role `api`. Module khác dùng ChatService, SupportTicketService qua
- * index.ts theo ranh giới module của dự án.
+ * và khiếu nại (HC-63). SupportModule chỉ chạy ở role `api`, SupportWorkerModule (HC-119) chỉ ở `worker`.
+ * Module khác dùng ChatService, SupportTicketService qua index.ts theo ranh giới module của dự án.
  */
 import { Module, OnModuleInit } from '@nestjs/common';
 import { StorageModule } from '../../infra/storage';
@@ -13,6 +13,7 @@ import { AdminDisputeController } from './controller/admin-dispute.controller';
 import { ChatController } from './controller/chat.controller';
 import { DisputeController } from './controller/dispute.controller';
 import { SupportTicketController } from './controller/support-ticket.controller';
+import { RedoBookingListener } from './listener/redo-booking.listener';
 import { DisputeRepository } from './repository/dispute.repository';
 import { ChatService } from './service/chat.service';
 import { DisputeAdminService } from './service/dispute-admin.service';
@@ -52,3 +53,10 @@ export class SupportModule implements OnModuleInit {
     this.rooms.register('ticket', (user, ticketId) => this.tickets.canWatch(user, ticketId));
   }
 }
+
+// HC-119: OutboxRelay chỉ phát sự kiện trong tiến trình worker nên listener phải nạp ở đây, không ở SupportModule.
+@Module({
+  imports: [BookingModule],
+  providers: [RedoBookingListener],
+})
+export class SupportWorkerModule {}
