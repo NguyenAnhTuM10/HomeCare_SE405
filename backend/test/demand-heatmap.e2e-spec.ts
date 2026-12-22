@@ -199,21 +199,34 @@ describe('Admin demand heatmap API (e2e, HC-79)', () => {
   });
 
   it('trả bản đồ nhiệt theo khu vực và khung giờ cho admin', async () => {
-    const response = await request(http)
+    // DB test dùng chung có thể còn lịch hoàn tất của suite khác: kiểm tra dạng phản hồi và
+    // lọc theo dịch vụ của suite này để có số đếm chính xác.
+    const general = await request(http)
       .get(`${API}/admin/demand-heatmap?days=30`)
+      .set(auth(adminToken))
+      .expect(200);
+    const all = general.body as DemandHeatmapResponse;
+    expect(all.days).toBe(30);
+    expect(all.totalCompleted).toBeGreaterThanOrEqual(3);
+    expect(all.byHour).toHaveLength(24);
+
+    const response = await request(http)
+      .get(`${API}/admin/demand-heatmap?days=30&serviceId=${serviceAId}`)
       .set(auth(adminToken))
       .expect(200);
     const body = response.body as DemandHeatmapResponse;
     expect(body.days).toBe(30);
-    expect(body.totalCompleted).toBe(3);
+    expect(body.totalCompleted).toBe(2);
     expect(body.byHour).toHaveLength(24);
     expect(body.byHour[8]).toBe(1);
     expect(body.byHour[9]).toBe(1);
-    expect(body.byHour[10]).toBe(1);
+    expect(body.byHour[10]).toBe(0);
+    expect(body.areas).toHaveLength(1);
     expect(body.areas[0]).toMatchObject({ district: 'Quận 1', total: 2 });
     expect(body.areas[0]?.byHour[8]).toBe(1);
     expect(body.areas[0]?.byHour[9]).toBe(1);
-    expect(body.cells.find((c) => c.district === 'Quận 1')?.count).toBe(2);
+    expect(body.cells).toHaveLength(1);
+    expect(body.cells[0]).toMatchObject({ district: 'Quận 1', count: 2 });
     expect(body.maxCellCount).toBe(2);
   });
 
