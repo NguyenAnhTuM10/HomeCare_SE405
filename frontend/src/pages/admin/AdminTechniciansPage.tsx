@@ -163,7 +163,9 @@ export function AdminTechniciansPage() {
                   {t.phone ? <div>{t.phone}</div> : null}
                 </td>
                 <td className="px-4 py-3">
-                  {t.skills.map((skill) => SKILLS.find((s) => s.value === skill)?.label ?? skill).join(', ')}
+                  {t.skills
+                    .map((skill) => SKILLS.find((s) => s.value === skill)?.label ?? skill)
+                    .join(', ')}
                 </td>
                 <td className="px-4 py-3 text-slate-600">
                   {t.serviceAreas.length > 0 ? t.serviceAreas.join(', ') : '—'}
@@ -304,7 +306,12 @@ function CreateTechnicianDialog({
               hoặc tài khoản khác.
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Đóng" className="rounded p-1 hover:bg-slate-100">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="rounded p-1 hover:bg-slate-100"
+          >
             <X size={18} />
           </button>
         </div>

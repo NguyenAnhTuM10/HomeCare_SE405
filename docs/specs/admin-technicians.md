@@ -12,18 +12,18 @@
 
 ## 2. Phạm vi
 
-| | |
-| --- | --- |
+|                   |                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Trong phạm vi** | Tạo KTV (`POST /admin/technicians`), sửa kỹ năng/khu vực/kinh nghiệm, danh sách có lọc trạng thái, màn web `/admin/technicians`, lọc trạng thái ở màn Người dùng |
-| **Ngoài phạm vi** | Bật/tắt tạm ngưng nhận việc (do sổ cái nợ tự động, admin chỉ xem — TEC-5), đặt lại mật khẩu KTV, phân quyền dispatcher |
+| **Ngoài phạm vi** | Bật/tắt tạm ngưng nhận việc (do sổ cái nợ tự động, admin chỉ xem — TEC-5), đặt lại mật khẩu KTV, phân quyền dispatcher                                           |
 
 ## 3. API (`/api/v1`, vai trò ADMIN)
 
-| Method | Path | Request (zod `.strict()`) | Response | Lỗi (`code`) |
-| --- | --- | --- | --- | --- |
-| GET | `/admin/technicians` | `adminTechniciansQuerySchema`: `status?` (ACTIVE/LOCKED), `dispatchSuspended?` (true/false), `q?`, `page`, `pageSize` | `Page<AdminTechnicianView>` | `FORBIDDEN`, `VALIDATION_FAILED` |
-| POST | `/admin/technicians` | `createTechnicianSchema`: `fullName`, `email?`, `phone?`, `password`, `skills[]`, `serviceAreas[]`, `experienceYears` | `AdminTechnicianView` (201) | `TECHNICIAN_IDENTIFIER_TAKEN` (409), `VALIDATION_FAILED` |
-| PATCH | `/admin/technicians/:id` | `updateTechnicianSchema`: `skills[]`, `serviceAreas[]`, `experienceYears`, `reason` | `AdminTechnicianView` | `NOT_FOUND`, `VALIDATION_FAILED` |
+| Method | Path                     | Request (zod `.strict()`)                                                                                             | Response                    | Lỗi (`code`)                                             |
+| ------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------- |
+| GET    | `/admin/technicians`     | `adminTechniciansQuerySchema`: `status?` (ACTIVE/LOCKED), `dispatchSuspended?` (true/false), `q?`, `page`, `pageSize` | `Page<AdminTechnicianView>` | `FORBIDDEN`, `VALIDATION_FAILED`                         |
+| POST   | `/admin/technicians`     | `createTechnicianSchema`: `fullName`, `email?`, `phone?`, `password`, `skills[]`, `serviceAreas[]`, `experienceYears` | `AdminTechnicianView` (201) | `TECHNICIAN_IDENTIFIER_TAKEN` (409), `VALIDATION_FAILED` |
+| PATCH  | `/admin/technicians/:id` | `updateTechnicianSchema`: `skills[]`, `serviceAreas[]`, `experienceYears`, `reason`                                   | `AdminTechnicianView`       | `NOT_FOUND`, `VALIDATION_FAILED`                         |
 
 - `technicianCode` do server sinh: `TECH-` + số kế tiếp của mã lớn nhất hiện có (tối thiểu 3 chữ số).
 - `AdminTechnicianView` gồm `status`, `loginLocked` (khóa tạm 15 phút do nhập sai mật khẩu), `dispatchSuspended`, `isOnline`, `skills`, `serviceAreas`, `experienceYears`, `rating`, `completedJobs`, `lastLoginAt`, `createdAt`.

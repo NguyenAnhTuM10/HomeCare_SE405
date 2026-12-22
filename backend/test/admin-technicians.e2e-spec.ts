@@ -78,10 +78,7 @@ describe('Admin technicians (e2e, HC-42)', () => {
       .set(auth(customerToken))
       .send(newTechPayload())
       .expect(403);
-    await request(http)
-      .get(`${API}/admin/technicians`)
-      .set(auth(customerToken))
-      .expect(403);
+    await request(http).get(`${API}/admin/technicians`).set(auth(customerToken)).expect(403);
   });
 
   it('creates a technician account with a generated TECH code, skills and areas', async () => {
