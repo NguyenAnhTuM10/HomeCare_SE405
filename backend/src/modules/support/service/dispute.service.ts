@@ -1,9 +1,10 @@
 /**
- * Layer service (HC-63): luồng khiếu nại phía khách. Xin URL tải ảnh, mở khiếu nại, xem danh sách và chi tiết.
+ * Layer service (HC-63): luồng khiếu nại phía khách. Tải ảnh, mở khiếu nại, xem danh sách và chi tiết.
  * Luật: docs/specs/luong-nghiep-vu.md mục 5.8. Đọc ngữ cảnh booking qua BookingQueryService (quy tắc 1),
  * kiểm ảnh qua StorageService. Mọi truy vấn lọc theo chủ sở hữu; sai chủ trả 404 để không lộ id tồn tại (IDOR).
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
+import sharp from 'sharp';
 import {
   ErrorCode,
   type CreateDisputeInput,
@@ -55,10 +56,27 @@ export class DisputeService {
   ) {}
 
   // Khóa object do server đặt theo id khách (không nhận tên từ client), nên tiền tố `disputes/<customerId>/`
-  // là bằng chứng ảnh thuộc về khách này. URL PUT ký sẵn, hết hạn ngắn (StorageService.presignPut).
-  async createPhotoUpload(customerId: string): Promise<DisputePhotoUpload> {
+  // là bằng chứng ảnh thuộc về khách này. Ảnh đi qua API (HC-115) vì điện thoại ngoài mạng không tới được
+  // MinIO; xử lý giống ảnh báo giá: xoay theo EXIF, thu về tối đa 1920px và lưu JPEG.
+  // Giới hạn 4 MP (app gửi tối đa 1600x1600) vì khách nào cũng gọi được: giải mã vài ảnh lớn cùng lúc là hết RAM.
+  async uploadPhoto(customerId: string, bytes?: Buffer): Promise<DisputePhotoUpload> {
+    if (!bytes?.length) throw photoMissing();
+    let jpeg: Buffer;
+    try {
+      const image = sharp(bytes, { limitInputPixels: 4_000_000, failOn: 'warning' });
+      const { format } = await image.metadata();
+      if (!['jpeg', 'webp', 'png'].includes(format)) throw photoMissing();
+      jpeg = await image
+        .rotate()
+        .resize(1920, 1920, { fit: 'inside', withoutEnlargement: true })
+        .jpeg()
+        .toBuffer();
+    } catch {
+      throw photoMissing();
+    }
     const photoKey = `disputes/${customerId}/${uuidV7()}.jpg`;
-    return { photoKey, uploadUrl: await this.storage.presignPut(photoKey) };
+    await this.storage.putOnce(photoKey, 'image/jpeg', jpeg);
+    return { photoKey };
   }
 
   async open(customerId: string, input: CreateDisputeInput): Promise<Dispute> {

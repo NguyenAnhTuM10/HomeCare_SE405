@@ -77,10 +77,8 @@ export const disputeListSchema = z
   .strict();
 export type DisputeList = z.infer<typeof disputeListSchema>;
 
-// Xin URL tải ảnh bằng chứng: không cần tham số, server tự đặt khóa theo id khách.
-export const disputePhotoUploadSchema = z
-  .object({ photoKey: z.string(), uploadUrl: z.string() })
-  .strict();
+// Kết quả tải ảnh bằng chứng (multipart, trường `photo`): server tự đặt khóa theo id khách.
+export const disputePhotoUploadSchema = z.object({ photoKey: z.string() }).strict();
 export type DisputePhotoUpload = z.infer<typeof disputePhotoUploadSchema>;
 
 export const createDisputeSchema = z

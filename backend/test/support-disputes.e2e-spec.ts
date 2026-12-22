@@ -1,6 +1,6 @@
 /**
  * E2E HC-63: khiếu nại của khách và xử lý của admin (module support) trên HTTP, PostgreSQL thật, Outbox và sổ cái.
- * Ảnh bằng chứng: StorageService.head được giả lập (không cần MinIO). Outbox được giao thủ công cho worker thử
+ * Ảnh bằng chứng: StorageService được giả lập (không cần MinIO). Outbox được giao thủ công cho worker thử
  * nghiệm, giống payments.e2e-spec, vì OutboxRelay không chạy trong bộ e2e.
  */
 import { randomUUID } from 'node:crypto';
@@ -9,6 +9,7 @@ import {
   disputeOpenedSchema,
   disputeResolvedSchema,
   disputeDetailSchema,
+  technicianReportPhotoMaxBytes,
   type BookingStatus,
   type Dispute,
   type UserRole,
@@ -17,6 +18,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
+import sharp from 'sharp';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
@@ -260,15 +262,51 @@ describe('Disputes (e2e)', () => {
       .expect(200);
   });
 
-  it('issues an upload url under the caller folder', async () => {
-    const customer = await actor('CUSTOMER');
-    const res = await http_()
-      .post(`${API}/disputes/photos`)
-      .set('Authorization', `Bearer ${customer.token}`)
-      .expect(201);
-    const { photoKey, uploadUrl } = res.body as { photoKey: string; uploadUrl: string };
-    expect(photoKey).toMatch(new RegExp(`^disputes/${customer.id}/[0-9a-f-]{36}\\.jpg$`));
-    expect(uploadUrl).toContain(photoKey);
+  // HC-115: ảnh đi qua API (điện thoại ngoài mạng không tới được MinIO), server chuẩn hóa rồi mới ghi kho.
+  describe('photo upload', () => {
+    const upload = (who: Actor, bytes?: Buffer) => {
+      const call = http_()
+        .post(`${API}/disputes/photos`)
+        .set('Authorization', `Bearer ${who.token}`);
+      return bytes ? call.attach('photo', bytes, 'photo') : call;
+    };
+    const spyPut = () =>
+      jest.spyOn(app.get(StorageService, { strict: false }), 'putOnce').mockResolvedValue();
+
+    const png = (width: number, height: number) =>
+      sharp({ create: { width, height, channels: 3, background: 'orange' } })
+        .png()
+        .toBuffer();
+
+    it('stores a resized JPEG under the caller folder and returns only its key', async () => {
+      const customer = await actor('CUSTOMER');
+      const put = spyPut();
+      const res = await upload(customer, await png(2400, 1200)).expect(201);
+      const { photoKey } = res.body as { photoKey: string };
+      expect(res.body).toEqual({ photoKey });
+      expect(photoKey).toMatch(new RegExp(`^disputes/${customer.id}/[0-9a-f-]{36}\\.jpg$`));
+      expect(put).toHaveBeenCalledTimes(1);
+      const [key, contentType, stored] = put.mock.calls[0];
+      expect([key, contentType]).toEqual([photoKey, 'image/jpeg']);
+      expect(await sharp(stored).metadata()).toMatchObject({
+        format: 'jpeg',
+        width: 1920,
+        height: 960,
+      });
+    });
+
+    it('rejects a missing, unreadable or too large file and other roles without storing', async () => {
+      const customer = await actor('CUSTOMER');
+      const put = spyPut();
+      // Ảnh quá 4 MP bị từ chối trước khi giải mã: nhiều ảnh lớn cùng lúc làm API hết RAM.
+      for (const bytes of [undefined, Buffer.from('not a photo'), await png(2400, 2000)]) {
+        const res = await upload(customer, bytes).expect(400);
+        expect((res.body as { code: string }).code).toBe('DISPUTE_PHOTO_MISSING');
+      }
+      await upload(customer, Buffer.alloc(technicianReportPhotoMaxBytes + 1)).expect(413);
+      await upload(await actor('TECHNICIAN'), Buffer.from('x')).expect(403);
+      expect(put).not.toHaveBeenCalled();
+    });
   });
 
   // AC2: cửa sổ 24 giờ / 7 ngày bảo hành sửa chữa (mốc completedAt chỉnh trong DB test).
