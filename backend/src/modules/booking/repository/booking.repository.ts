@@ -84,6 +84,26 @@ export class BookingRepository {
     });
   }
 
+  // Spec resale §6.2: giữ báo giá đã duyệt kể cả khi khoản tiền đã được bỏ khi kiểm lại.
+  findApprovedQuote(bookingId: string, tx: DbClient) {
+    return tx.repairQuote.findFirst({
+      where: { bookingId, approved: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, lines: true, amount: true, voidedAt: true, decidedAt: true },
+    });
+  }
+
+  async voidQuote(id: string, voidedAt: Date, tx: DbClient): Promise<void> {
+    await tx.repairQuote.update({ where: { id }, data: { voidedAt } });
+  }
+
+  async isQuotePending(bookingId: string, id: string): Promise<boolean> {
+    return !!(await this.prisma.repairQuote.findFirst({
+      where: { bookingId, id, approved: null },
+      select: { id: true },
+    }));
+  }
+
   constructor(private readonly prisma: PrismaService) {}
   findTracking(id: string, customerId: string) {
     return this.prisma.booking.findFirst({

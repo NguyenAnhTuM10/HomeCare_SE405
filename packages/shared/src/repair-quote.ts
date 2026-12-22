@@ -1,4 +1,13 @@
 import { z } from 'zod';
+
+// Spec resale §6.2: hợp đồng danh mục và hạn duyệt cho báo giá kiểm định.
+export const INSPECTION_QUOTE_TTL_MIN = 15;
+const inspectionRepairCategorySchema = z.enum(['WASHER', 'FRIDGE']);
+export type InspectionRepairCategory = z.infer<typeof inspectionRepairCategorySchema>;
+export const repairOptionsQuerySchema = z
+  .object({ category: inspectionRepairCategorySchema.optional() })
+  .strict();
+
 const line = z
   .object({
     code: z.string().trim().min(1).max(80),

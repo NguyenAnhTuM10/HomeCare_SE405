@@ -91,10 +91,17 @@ export class BookingQueryService {
     return this.bookings.liveAssignments();
   }
 
-  async onsite(id: string, repair: boolean, contactAt: Date | undefined, tx: DbClient) {
+  async onsite(
+    id: string,
+    repair: boolean,
+    contactAt: Date | undefined,
+    tx: DbClient,
+    inspection = false,
+  ) {
     const arrival = contactAt ? await this.bookings.findLatestArrival(id, tx) : null;
     const now = new Date();
-    const quote = repair ? await this.bookings.latestQuote(id, tx) : null;
+    // Spec resale §9: kiểm định có thể có báo giá nhưng vẫn không dùng luồng REPAIR.
+    const quote = repair || inspection ? await this.bookings.latestQuote(id, tx) : null;
     return {
       repair,
       quote: quote ? { id: quote.id, amount: quote.amount, approved: quote.approved } : null,
@@ -108,14 +115,23 @@ export class BookingQueryService {
       ),
     };
   }
-  waitForDecision(id: string) {
+  waitForDecision(id: string, inspectionBookingId?: string) {
     return new Promise<void>((resolve) => {
       const done = () => {
         clearTimeout(timer);
+        clearInterval(pollTimer);
         this.bookings.decisions.off(id, done);
         resolve();
       };
       const timer = setTimeout(done, 8000);
+      // Job hết hạn chạy ở worker khác tiến trình. Kiểm tra DB khi chờ báo giá kiểm định.
+      const pollTimer = inspectionBookingId
+        ? setInterval(() => {
+            void this.bookings.isQuotePending(inspectionBookingId, id).then((pending) => {
+              if (!pending) done();
+            }, done);
+          }, 1000)
+        : undefined;
       this.bookings.decisions.once(id, done);
     });
   }

@@ -188,6 +188,8 @@ model RepairQuote {
  amount Int
  total Int
  approved Boolean?
+ decidedAt DateTime? @map("decided_at") @db.Timestamptz(3)
+ voidedAt DateTime? @map("voided_at") @db.Timestamptz(3)
  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
  @@index([bookingId,createdAt])
  @@map("repair_quotes")

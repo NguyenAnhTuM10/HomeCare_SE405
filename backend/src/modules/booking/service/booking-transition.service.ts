@@ -318,7 +318,9 @@ export class BookingTransitionService {
         throw AppException.forbidden();
       const service = await this.catalog.getServiceSummary(booking.serviceId, tx);
       const repair = service?.domain === 'REPAIR';
-      const latest = repair ? await this.bookings.latestQuote(bookingId, tx) : null;
+      // Spec resale §6.2: báo giá kiểm định chỉ chặn bước báo xong.
+      const checksQuote = repair || (to === 'WORK_DONE' && service?.domain === 'INSPECTION');
+      const latest = checksQuote ? await this.bookings.latestQuote(bookingId, tx) : null;
       if (latest?.approved === null)
         throw AppException.conflict('BOOKING_GUARD_FAILED', 'Báo giá đang chờ khách duyệt');
       ctx = {

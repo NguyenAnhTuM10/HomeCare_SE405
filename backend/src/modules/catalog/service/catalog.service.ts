@@ -3,6 +3,7 @@ import { CatalogSettingKey } from '../../../generated/prisma/client';
 import type {
   BookingChecklistResponse,
   BookingOptionsResponse,
+  InspectionRepairCategory,
   QuoteRequest,
   QuoteResponse,
   RepairOptionsResponse,
@@ -35,8 +36,14 @@ const DEFAULT_RESALE_LISTING_FEE = 10_000;
  */
 @Injectable()
 export class CatalogService {
-  listRepairItems(tx?: DbClient) {
-    return this.repo.listRepairItems(tx);
+  // Spec resale §6.2: mã theo loại máy dành riêng cho sửa trong lượt kiểm định.
+  async listRepairItems(tx?: DbClient, category?: InspectionRepairCategory) {
+    const items = await this.repo.listRepairItems(tx);
+    if (category) {
+      const prefix = category.toLowerCase() + '.';
+      return items.filter(({ code }) => code.startsWith(prefix));
+    }
+    return items.filter(({ code }) => !code.startsWith('washer.') && !code.startsWith('fridge.'));
   }
   constructor(private readonly repo: CatalogRepository) {}
 
