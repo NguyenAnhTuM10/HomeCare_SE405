@@ -36,7 +36,7 @@ export default function NewDispute() {
         key={bookingId}
         bookingId={bookingId}
         warranty={window === 'warranty'}
-        repair={domain === 'REPAIR'}
+        domain={domain}
         code={code}
       />
     </Focused>
@@ -46,15 +46,15 @@ export default function NewDispute() {
 function Form({
   bookingId,
   warranty,
-  repair,
+  domain,
   code,
 }: {
   bookingId: string;
   warranty: boolean;
-  repair: boolean;
+  domain: string;
   code: string;
 }) {
-  const [kind, setKind] = useState<Kind>(warranty ? 'WARRANTY_REDO' : 'SERVICE_QUALITY');
+  const [kind, setKind] = useState<Kind>(kinds(warranty, domain)[0] ?? 'SERVICE_QUALITY');
   const [description, setDescription] = useState('');
   const [uris, setUris] = useState<string[]>([]);
   const [camera, setCamera] = useState(false);
@@ -69,7 +69,7 @@ function Form({
       mounted.current = false;
     };
   }, []);
-  const valid = !!bookingId && validForm(kind, description, uris.length, warranty);
+  const valid = !!bookingId && validForm(kind, description, uris.length, warranty, domain);
   async function send() {
     if (sending.current || !valid) return;
     sending.current = true;
@@ -104,14 +104,14 @@ function Form({
         <View className="gap-2">
           <Text className="font-semibold text-indigo-700">Lịch {code}</Text>
           <Text className="text-sm leading-5 text-slate-600">
-            {repair
+            {domain === 'REPAIR'
               ? 'Trong 24 giờ đầu, bạn có thể chọn mọi loại. Sau đó, chỉ nhận bảo hành / làm lại đến hết 7 ngày kể từ khi hoàn tất.'
               : 'Gửi trong 24 giờ kể từ khi lịch hoàn tất.'}
           </Text>
         </View>
         <Text className="font-bold text-slate-950">Loại khiếu nại</Text>
         <View className="gap-2">
-          {kinds(warranty).map((value) => (
+          {kinds(warranty, domain).map((value) => (
             <Pressable
               key={value}
               accessibilityRole="radio"
