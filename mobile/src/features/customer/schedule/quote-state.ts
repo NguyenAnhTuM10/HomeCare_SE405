@@ -27,5 +27,32 @@ export const inspectionQuoteNotes = [
  * - `voided`: "Sửa chưa đạt, không tính tiền", "Tổng giữ nguyên", total trừ tiền sửa.
  */
 export function quoteView(quote: RepairEstimate, active: boolean, left: number | null): QuoteView {
-  throw new Error('Chưa viết');
+  // Mục 6.2: kiểm lại không đạt thì loại tiền sửa kể cả khi khách đã duyệt.
+  if (quote.voided || quote.approved === false) {
+    return {
+      status: quote.voided ? 'Sửa chưa đạt, không tính tiền' : 'Đã từ chối',
+      canDecide: false,
+      totalLabel: 'Tổng giữ nguyên',
+      total: quote.total - quote.amount,
+      notes: [],
+    };
+  }
+  if (quote.approved === true) {
+    return {
+      status: 'Đã duyệt',
+      canDecide: false,
+      totalLabel: 'Tổng sau khi duyệt',
+      total: quote.total,
+      notes: [],
+    };
+  }
+
+  const canDecide = active && (left === null || left > 0);
+  return {
+    status: canDecide ? 'Chờ bạn duyệt' : 'Đã hết hiệu lực',
+    canDecide,
+    totalLabel: 'Tổng nếu duyệt',
+    total: quote.total,
+    notes: canDecide && left !== null ? inspectionQuoteNotes : [],
+  };
 }

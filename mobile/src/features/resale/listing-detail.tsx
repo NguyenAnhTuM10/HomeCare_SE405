@@ -134,7 +134,10 @@ export function ListingDetail({
       {listing.inspection?.underDispute && (
         <BookingNotice message="Khiếu nại về phiếu kiểm định đang được xử lý. Tin tạm treo cho tới khi có kết quả." />
       )}
-      <InspectionReport inspection={listing.inspection} />
+      <InspectionReport
+        inspection={listing.inspection}
+        repaired={listing.inspection?.repair ?? null}
+      />
       <ListingFacts listing={listing} />
       {secondary.map((action) => (
         <BookingButton
