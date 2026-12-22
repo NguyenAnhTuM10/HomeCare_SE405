@@ -34,7 +34,6 @@ export const deviceTypes: Array<{
   { type: 'Quạt', domain: 'CLEANING', cycleDays: 365, serviceCode: 'cleaning-aircon' },
 ];
 
-
 export const services: Array<{
   code: string;
   domain: ServiceDomain;
@@ -284,7 +283,6 @@ export const services: Array<{
   },
 ];
 
-
 // HC-121: nội dung phiên bản đầu tiên; thay đổi nghiệp vụ cần một phiên bản mới.
 export const checklistTemplates = [
   {
@@ -348,9 +346,14 @@ export const repairUrgencies = [
   { code: 'emergency', label: 'Khẩn cấp', fee: 140_000, etaLabel: '60 phút', sortOrder: 30 },
 ];
 
-export const repairRooms = ['Phòng khách', 'Bếp', 'Nhà tắm', 'Phòng ngủ', 'Ban công', 'Sân thượng'].map(
-  (label, i) => ({ label, sortOrder: (i + 1) * 10 }),
-);
+export const repairRooms = [
+  'Phòng khách',
+  'Bếp',
+  'Nhà tắm',
+  'Phòng ngủ',
+  'Ban công',
+  'Sân thượng',
+].map((label, i) => ({ label, sortOrder: (i + 1) * 10 }));
 
 // Khớp mock: phí sàn F 15.000đ, phí kiểm tra 45.000đ, bảo hành 8% trong 14 ngày (spec mục 10 chỉ là mặc định đề xuất).
 // Rates in basis points (800 = 8%), amounts in VND.

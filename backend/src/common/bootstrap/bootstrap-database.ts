@@ -76,7 +76,9 @@ export async function bootstrapDatabase(
     select: { id: true, role: true },
   });
   if (existing && existing.role !== 'ADMIN') {
-    throw new Error(`BOOTSTRAP_ADMIN_EMAIL ${input.adminEmail} already belongs to a non-admin user`);
+    throw new Error(
+      `BOOTSTRAP_ADMIN_EMAIL ${input.adminEmail} already belongs to a non-admin user`,
+    );
   }
   let adminId = existing?.id ?? '';
   const adminCreated = !existing;
@@ -118,7 +120,8 @@ export async function bootstrapDatabase(
   }
   for (const template of checklistTemplates) {
     const serviceId = serviceByCode.get(template.serviceCode);
-    if (!serviceId) throw new Error(`Checklist template service not found: ${template.serviceCode}`);
+    if (!serviceId)
+      throw new Error(`Checklist template service not found: ${template.serviceCode}`);
     await prisma.checklistTemplate.upsert({
       where: { serviceId_version: { serviceId, version: 1 } },
       update: {},

@@ -19,26 +19,58 @@ describe('db bootstrap (e2e, HC-114)', () => {
   let prisma: PrismaService;
   const email = `bootstrap-${randomUUID()}@homecare.test`;
   const password = 'BootstrapPass123';
-  const input = { adminEmail: email, adminPassword: password, adminName: 'Admin Bootstrap', nodeEnv: 'production' };
+  const input = {
+    adminEmail: email,
+    adminPassword: password,
+    adminName: 'Admin Bootstrap',
+    nodeEnv: 'production',
+  };
 
   const snapshot = async () => {
-    const [users, servicesCount, addOns, urgencies, rooms, settings, deviceTypes, templates, templateItems, audits, bookings, payments, vouchers] =
-      await Promise.all([
-        prisma.user.count(),
-        prisma.service.count(),
-        prisma.addOn.count(),
-        prisma.repairUrgency.count(),
-        prisma.repairRoom.count(),
-        prisma.catalogSetting.count(),
-        prisma.deviceType.count(),
-        prisma.checklistTemplate.count(),
-        prisma.checklistTemplateItem.count(),
-        prisma.auditLog.count(),
-        prisma.booking.count(),
-        prisma.payment.count(),
-        prisma.voucher.count(),
-      ]);
-    return { users, servicesCount, addOns, urgencies, rooms, settings, deviceTypes, templates, templateItems, audits, bookings, payments, vouchers };
+    const [
+      users,
+      servicesCount,
+      addOns,
+      urgencies,
+      rooms,
+      settings,
+      deviceTypes,
+      templates,
+      templateItems,
+      audits,
+      bookings,
+      payments,
+      vouchers,
+    ] = await Promise.all([
+      prisma.user.count(),
+      prisma.service.count(),
+      prisma.addOn.count(),
+      prisma.repairUrgency.count(),
+      prisma.repairRoom.count(),
+      prisma.catalogSetting.count(),
+      prisma.deviceType.count(),
+      prisma.checklistTemplate.count(),
+      prisma.checklistTemplateItem.count(),
+      prisma.auditLog.count(),
+      prisma.booking.count(),
+      prisma.payment.count(),
+      prisma.voucher.count(),
+    ]);
+    return {
+      users,
+      servicesCount,
+      addOns,
+      urgencies,
+      rooms,
+      settings,
+      deviceTypes,
+      templates,
+      templateItems,
+      audits,
+      bookings,
+      payments,
+      vouchers,
+    };
   };
 
   beforeAll(async () => {

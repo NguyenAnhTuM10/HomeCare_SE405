@@ -24,9 +24,9 @@ describe('db bootstrap env (HC-114)', () => {
     expect(() => resolveBootstrapInput({ ...env, BOOTSTRAP_ADMIN_PASSWORD: 'short1' })).toThrow(
       /BOOTSTRAP_ADMIN_PASSWORD/,
     );
-    expect(() => resolveBootstrapInput({ ...env, BOOTSTRAP_ADMIN_PASSWORD: 'onlyletters' })).toThrow(
-      /BOOTSTRAP_ADMIN_PASSWORD/,
-    );
+    expect(() =>
+      resolveBootstrapInput({ ...env, BOOTSTRAP_ADMIN_PASSWORD: 'onlyletters' }),
+    ).toThrow(/BOOTSTRAP_ADMIN_PASSWORD/);
   });
 
   it('refuses default or example admin secrets in production', () => {
