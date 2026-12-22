@@ -905,7 +905,11 @@ describe('Resale moderation (e2e)', () => {
       expect(adminResaleReportDetailSchema.parse(response.body)).toMatchObject({
         id,
         status: 'ACTIONED',
-        listingDetail: { id: item.id, suspended: true, inspection: { invalidated: true } },
+        listingDetail: {
+          id: item.id,
+          suspended: true,
+          inspection: { invalidated: true, grade: 'GOOD' },
+        },
       });
       expect(await reportRow(id)).toMatchObject({ status: 'ACTIONED', resolvedBy: admin.id });
       expect((await reportRow(sibling)).status).not.toBe('OPEN');

@@ -46,6 +46,8 @@ export function Tickets() {
       path={path}
       labels={labels}
       initial="WAITING_STAFF"
+      noun="ticket"
+      prompt="ticket để xem hội thoại"
       summary={(t) => (
         <>
           <div className="flex flex-wrap justify-between gap-1">
