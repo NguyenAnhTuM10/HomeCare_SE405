@@ -1,6 +1,6 @@
 # Spec — Cổng thanh toán thử HomeCare
 
-- Module `payment-sandbox` · Gói 1 · Phạm vi HC-19 và HC-80 đã duyệt.
+- Module `payment-sandbox` · Gói 1 · Phạm vi HC-19, HC-80, HC-127 và phần cổng của HC-128.
 - Liên quan [ADR-0003](../adr/0003-mock-vnpay-gateway.md), [ADR-0009](../adr/0009-thanh-toan-khi-hoan-thanh-va-so-cai-ktv.md), [luồng nghiệp vụ mục 5.6](luong-nghiep-vu.md#56-thanh-toán-và-hoàn-tất) và HC-36.
 
 ## 1. Mục tiêu
@@ -9,15 +9,15 @@ Cho nhóm demo thanh toán ATM và VietQR với tài khoản giả, OTP và thô
 
 ## 2. Phạm vi
 
-- Trong phạm vi gồm cổng HTTP độc lập, xác minh URL VNPay 2.1, thẻ thử, QR động, IPN, URL quay về và helper chữ ký dùng chung.
-- Ngoài phạm vi gồm API thanh toán HC-36, màn hình HomeCare HC-38, hoàn tiền HC-62, lưu thẻ HC-74 và thay đổi Prisma.
+- Trong phạm vi gồm cổng HTTP độc lập, xác minh URL VNPay 2.1, thẻ thử, QR động, IPN, URL quay về, API truy vấn (`querydr`) và hoàn tiền (`refund`) và helper chữ ký dùng chung.
+- Ngoài phạm vi gồm API thanh toán HC-36, màn hình HomeCare HC-38, nghiệp vụ hoàn tiền HC-62, lưu thẻ HC-74 và thay đổi Prisma.
 
 ## 3. Luồng người dùng
 
 1. Khi công việc ở `WORK_DONE`, HomeCare lấy tổng đã tính ở server và mở URL thanh toán đã ký. Sandbox xác minh chữ ký và hiển thị số tiền, nội dung, mã giao dịch cùng hai tab.
 2. Với ATM, khách nhập thẻ thử rồi xác thực OTP nếu được chấp nhận. Khách chọn kịch bản IPN và bấm **Gửi kết quả và quay về HomeCare** trên trang kết quả. Nút **Hủy giao dịch** chốt mã `24` ở các bước trước khi gửi IPN.
 3. Với VietQR, khách xem mã cho đúng tổng tiền, chọn kịch bản IPN rồi bấm **Ngân hàng báo đã nhận đủ tiền** hoặc **Chuyển thiếu tiền**. Hai nút giả lập thông báo ngân hàng ngay.
-4. Sandbox chốt kết quả, gửi IPN và ghi mã phản hồi merchant. Sau các lượt gửi, trình duyệt nhận `302` tới `vnp_ReturnUrl`.
+4. Sandbox chốt kết quả, **lưu xuống đĩa**, rồi gửi IPN và ghi mã phản hồi merchant. Sau các lượt gửi, trình duyệt nhận `302` tới `vnp_ReturnUrl`.
 
 ```mermaid
 sequenceDiagram
@@ -42,13 +42,14 @@ OTP sai có hai lượt thử lại. Lượt sai thứ ba chốt mã `79`. Khi k
 
 ## 4. API (hợp đồng)
 
-| Method | Path                      | Vai trò              | Request                                           | Response                                       | Lỗi                                                                |
-| ------ | ------------------------- | -------------------- | ------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------ |
-| GET    | `/`                       | Trang giới thiệu     | —                                                 | `200` HTML                                     | —                                                                  |
-| GET    | `/paymentv2/vpcpay.html`  | Mở checkout          | Query VNPay đã ký                                 | `200` HTML hoặc `302` nếu đã chốt              | `400` Chữ ký không hợp lệ                                          |
-| GET    | `/checkout/:id?method=qr` | Xem bước hiện tại    | Mã phiên ngẫu nhiên, tham số tùy chọn chọn tab QR | `200` HTML hoặc `302` nếu đã chốt              | `404` Phiên không tồn tại                                          |
-| POST   | `/checkout/:id`           | Gửi biểu mẫu         | Form URL-encoded, `action` và trường theo bước    | `303` sang bước kế tiếp hoặc `302` về HomeCare | `400` Form sai, `404` Phiên không tồn tại, `409` Thao tác sai bước |
-| GET    | `SANDBOX_IPN_URL`         | Sandbox gọi merchant | Query kết quả có chữ ký                           | JSON `RspCode` và `Message` từ merchant        | Sandbox ghi kết quả của lần gửi                                    |
+| Method | Path                               | Vai trò              | Request                                           | Response                                       | Lỗi                                                                |
+| ------ | ---------------------------------- | -------------------- | ------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------ |
+| GET    | `/`                                | Trang giới thiệu     | —                                                 | `200` HTML                                     | —                                                                  |
+| GET    | `/paymentv2/vpcpay.html`           | Mở checkout          | Query VNPay đã ký                                 | `200` HTML hoặc `302` nếu đã chốt              | `400` Chữ ký không hợp lệ                                          |
+| GET    | `/checkout/:id?method=qr`          | Xem bước hiện tại    | Mã phiên ngẫu nhiên, tham số tùy chọn chọn tab QR | `200` HTML hoặc `302` nếu đã chốt              | `404` Phiên không tồn tại                                          |
+| POST   | `/checkout/:id`                    | Gửi biểu mẫu         | Form URL-encoded, `action` và trường theo bước    | `303` sang bước kế tiếp hoặc `302` về HomeCare | `400` Form sai, `404` Phiên không tồn tại, `409` Thao tác sai bước |
+| GET    | `SANDBOX_IPN_URL`                  | Sandbox gọi merchant | Query kết quả có chữ ký                           | JSON `RspCode` và `Message` từ merchant        | Sandbox ghi kết quả của lần gửi                                    |
+| POST   | `/merchant_webapi/api/transaction` | HomeCare gọi cổng    | JSON `querydr` hoặc `refund` có chữ ký (mục 4.1)  | `200` JSON có chữ ký                           | Mã lỗi nằm trong `vnp_ResponseCode`; `405` sai phương thức         |
 
 Các tham số bắt buộc khi mở checkout.
 
@@ -73,16 +74,39 @@ IPN và URL quay về có `vnp_TmnCode`, `vnp_TxnRef`, `vnp_Amount`, `vnp_OrderI
 | `11` | Hết hạn theo bảng mã VNPay dùng chung. HC-36 quản lý hết hạn payment                          |
 | `97` | Chữ ký không hợp lệ. Với URL mở checkout, sandbox trả `400` và dừng trước khi gửi IPN         |
 
-| Kịch bản        | Giá trị form    | Hành vi                                                             |
-| --------------- | --------------- | ------------------------------------------------------------------- |
-| Bình thường     | `normal`        | Một thông báo IPN                                                   |
-| IPN gửi 2 lần   | `duplicate`     | Hai thông báo giống hệt query, chữ ký và số giao dịch               |
-| IPN trễ 30 giây | `delay`         | Chờ `SANDBOX_IPN_DELAY_MS` trước khi gọi merchant, mặc định 30 giây |
-| IPN chữ ký sai  | `bad-signature` | Đổi một ký tự hex của chữ ký IPN. URL quay về vẫn dùng chữ ký đúng  |
+| Kịch bản                     | Giá trị form    | Hành vi                                                                               |
+| ---------------------------- | --------------- | ------------------------------------------------------------------------------------- |
+| Bình thường                  | `normal`        | Một thông báo IPN                                                                     |
+| IPN gửi 2 lần                | `duplicate`     | Hai thông báo giống hệt query, chữ ký và số giao dịch                                 |
+| IPN trễ 30 giây              | `delay`         | Chờ `SANDBOX_IPN_DELAY_MS` trước khi gọi merchant, mặc định 30 giây                   |
+| IPN chữ ký sai               | `bad-signature` | Đổi một ký tự hex của chữ ký IPN. URL quay về vẫn dùng chữ ký đúng                    |
+| Không gửi IPN (thử đối soát) | `none`          | Giao dịch đã chốt ở cổng, không gửi IPN, trình duyệt vẫn quay về. Dùng để demo HC-128 |
+
+### 4.1 Truy vấn và hoàn tiền (VNPay 2.1.0)
+
+Một đường dẫn `POST /merchant_webapi/api/transaction`, `Content-Type: application/json`, phân biệt bằng `vnp_Command`. Chữ ký là HMAC-SHA512 trên giá trị các trường nối bằng `|`, trường vắng mặt là chuỗi rỗng; thứ tự trường của từng lệnh và từng chiều nằm ở `packages/shared/src/vnpay-transaction.ts`, backend dùng chung.
+
+- Trường chung: `vnp_RequestId` (1–32 ký tự chữ, số), `vnp_Version` `2.1.0`, `vnp_Command`, `vnp_TmnCode`, `vnp_TxnRef`, `vnp_OrderInfo`, `vnp_TransactionNo` (tùy chọn), `vnp_TransactionDate` (đúng `vnp_CreateDate` lúc mở checkout), `vnp_CreateDate`, `vnp_IpAddr`, `vnp_SecureHash`.
+- `refund` thêm `vnp_TransactionType` (`02` toàn phần, `03` một phần), `vnp_Amount` (VND × 100), `vnp_CreateBy`.
+- Mọi câu trả lời đều có chữ ký, gồm `vnp_ResponseId`, `vnp_Command`, `vnp_ResponseCode`, `vnp_Message`, `vnp_TmnCode`, `vnp_TxnRef` và các trường giao dịch khi có.
+
+| `vnp_ResponseCode` | `querydr`                                                                                    | `refund`                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `00`               | Tìm thấy. `vnp_TransactionStatus`: `00` đã thu, `01` chưa chốt, `02` từ chối hoặc hủy        | Đã hoàn (`vnp_TransactionStatus` `00`)                          |
+| `02`               | Sai mã merchant                                                                              | Sai mã merchant                                                 |
+| `03`               | Thiếu trường hoặc sai định dạng                                                              | Thiếu trường hoặc sai định dạng                                 |
+| `04`               | —                                                                                            | Hoàn toàn phần sau khi đã hoàn một phần                         |
+| `91`               | Không có giao dịch khớp `vnp_TxnRef`, `vnp_TransactionDate` (và `vnp_TransactionNo` nếu gửi) | Như `querydr`                                                   |
+| `93`               | —                                                                                            | Vượt hạn mức cộng dồn, hoặc loại `02` mà số tiền khác số đã thu |
+| `94`               | —                                                                                            | Dùng lại `vnp_RequestId` cho số tiền hoặc loại khác             |
+| `95`               | —                                                                                            | Giao dịch gốc không thành công                                  |
+| `97`               | Chữ ký sai                                                                                   | Chữ ký sai                                                      |
+
+Gửi lại `refund` đã thành công với cùng `vnp_RequestId`, loại và số tiền trả đúng câu trả lời cũ và không hoàn thêm.
 
 ## 5. Dữ liệu
 
-Phiên nằm trong bộ nhớ một tiến trình sandbox trong 30 phút, hoặc tới khi IPN đang gửi hoàn tất. Mã ngẫu nhiên dùng để truy cập form. Mỗi `vnp_TxnRef` trong bộ nhớ giữ một phiên và một kết quả. Số thẻ nhập chỉ được xử lý khi nhận form. Màn OTP hiển thị bốn số cuối. Prisma của HC-36 ánh xạ `Payment.txnRef` sang `vnp_TxnRef` và `Payment.providerTxnNo` sang `vnp_TransactionNo`. HC-36 sinh mã tham chiếu riêng tối đa 25 ký tự theo trường mục đích VietQR.
+Phiên nằm trong bộ nhớ một tiến trình sandbox trong 30 phút, hoặc tới khi IPN đang gửi hoàn tất. Kết quả cuối của mỗi giao dịch và các khoản đã hoàn được ghi thành một tệp trong `SANDBOX_REFUND_DIRECTORY` (mặc định `.sandbox-refunds`) trước khi gửi IPN, nên `querydr` và `refund` vẫn đúng sau khi khởi động lại; kết quả đã chốt không bị ghi đè. Giao dịch chưa chốt chỉ có trong bộ nhớ, sau khi khởi động lại `querydr` trả `91`. Mã ngẫu nhiên dùng để truy cập form. Mỗi `vnp_TxnRef` trong bộ nhớ giữ một phiên và một kết quả. Số thẻ nhập chỉ được xử lý khi nhận form. Màn OTP hiển thị bốn số cuối. Prisma của HC-36 ánh xạ `Payment.txnRef` sang `vnp_TxnRef` và `Payment.providerTxnNo` sang `vnp_TransactionNo`. HC-36 sinh mã tham chiếu riêng tối đa 25 ký tự theo trường mục đích VietQR.
 
 ### VietQR động
 
@@ -118,7 +142,7 @@ Sandbox phát IPN HTTP theo các kịch bản của ADR-0003. HC-36 xử lý ide
 ## 8. Kiểm thử
 
 - Unit có vector cố định cho HMAC-SHA512, sửa số tiền hoặc chữ ký, và đọc lại TLV VietQR với CRC.
-- Tích hợp HTTP dùng merchant loopback. Các ca bao phủ giao dịch thẻ thành công, từ chối, hủy, OTP sai, VietQR đủ hoặc thiếu tiền, IPN lặp, trễ, sai chữ ký và lỗi kết nối.
+- Tích hợp HTTP dùng merchant loopback. Các ca bao phủ giao dịch thẻ thành công, từ chối, hủy, OTP sai, VietQR đủ hoặc thiếu tiền, IPN lặp, trễ, sai chữ ký, không gửi IPN và lỗi kết nối; `querydr` và `refund` gồm khởi động lại, hạn mức cộng dồn và gửi lại cùng mã. Backend có thêm một ca gọi thật tới máy chủ này (`provider/mock-gateway.http.spec.ts`).
 
 ## 9. Câu hỏi mở
 

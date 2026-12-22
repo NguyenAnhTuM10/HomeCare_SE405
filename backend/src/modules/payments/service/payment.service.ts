@@ -194,7 +194,10 @@ export class PaymentService {
       expiresAt: payment.expiresAt.toISOString(),
       paymentUrl: this.provider.createPaymentUrl(
         { ...payment, bookingCode },
-        mobileReturnUrl ?? this.config.get('VNPAY_RETURN_URL'),
+        // HC-126: VNPay chỉ quay về API HTTPS, kể cả khi app yêu cầu MOBILE.
+        this.provider.name === 'mock-vnpay' && mobileReturnUrl
+          ? mobileReturnUrl
+          : this.config.get('VNPAY_RETURN_URL'),
         ipAddr,
       ),
     };
@@ -204,7 +207,11 @@ export class PaymentService {
     if (!(await this.bookings.isOwnedByCustomer(bookingId, customerId))) {
       throw AppException.notFound('Không tìm thấy lịch đặt');
     }
-    const payment = await this.payments.findLatestByBooking(bookingId);
+    // HC-128: lượt cũ có thể được xác nhận muộn sau khi khách đã mở lượt mới, nên ưu tiên khoản đã thu
+    // (kể cả đã hoàn) rồi mới tới lượt mới nhất.
+    const payment =
+      (await this.payments.findSettledByBooking(bookingId)) ??
+      (await this.payments.findLatestByBooking(bookingId));
     return {
       payment: payment
         ? { paymentId: payment.id, method: payment.method, ...toPaymentDetail(payment) }

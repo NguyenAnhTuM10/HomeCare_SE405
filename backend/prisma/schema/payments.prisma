@@ -25,6 +25,7 @@ model Payment {
   txnRef         String        @unique @map("txn_ref")
   /// Gateway transaction number from the IPN (vnp_TransactionNo)
   providerTxnNo  String?       @unique @map("provider_txn_no")
+  lastQueriedAt  DateTime?     @map("last_queried_at") @db.Timestamptz(3)
   idempotencyKey String?       @map("idempotency_key")
   paidAt         DateTime?     @map("paid_at") @db.Timestamptz(3)
   /// HC-105: với CASH, đây là mốc được tự xác nhận, tính từ lúc KTV báo đã thu.
@@ -113,6 +114,7 @@ model TechnicianTopUp {
   status        TopUpStatus @default(PENDING)
   txnRef        String      @unique @map("txn_ref")
   providerTxnNo String?     @unique @map("provider_txn_no")
+  lastQueriedAt DateTime?   @map("last_queried_at") @db.Timestamptz(3)
   paidAt        DateTime?   @map("paid_at") @db.Timestamptz(3)
   expiresAt     DateTime    @map("expires_at") @db.Timestamptz(3)
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -170,4 +172,23 @@ model TechnicianEarningDispute {
 
   @@index([bookingId, resolvedAt])
   @@map("technician_earning_disputes")
+}
+
+// HC-128: lưu lần phát hiện đầu tiên qua IPN, return hoặc QueryDR. Không lưu payload hay chữ ký.
+// Số tiền nhận sai có thể lẻ đến 1/100 VND hoặc vượt Int, không dùng số này để ghi sổ.
+model PaymentMismatch {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  kind                  String
+  targetType            String   @map("target_type")
+  targetId              String   @map("target_id") @db.Uuid
+  expectedAmount        Int      @map("expected_amount")
+  receivedAmount        Decimal  @map("received_amount") @db.Decimal(12, 2)
+  provider              String
+  providerTransactionNo String   @map("provider_transaction_no")
+  source                String
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([kind, targetType, targetId, providerTransactionNo], map: "payment_mismatches_dedup")
+  @@index([createdAt, id])
+  @@map("payment_mismatches")
 }

@@ -1,3 +1,7 @@
+/**
+ * Unit HC-126/HC-128: Jest kiểm cấu hình của API và worker trước khi tạo kết nối.
+ * ADR-0003 yêu cầu URL HTTPS cho VNPay và vẫn cho phép HTTP khi dùng mock.
+ */
 import { validateEnv } from './env.schema';
 
 const base = {
@@ -99,11 +103,25 @@ describe('validateEnv', () => {
     ).toThrow(/VNPAY_HASH_SECRET/);
   });
 
+  // HC-128: tránh hỏi cổng quá dày khi worker cấu hình nhầm đơn vị.
+  it('validates the reconciliation interval', () => {
+    expect(validateEnv(base).PAYMENT_RECONCILE_INTERVAL_MS).toBe(60000);
+    // Compose truyền chuỗi rỗng khi chưa đặt biến tùy chọn.
+    expect(validateEnv({ ...base, VNPAY_REFUND_URL: '' }).VNPAY_REFUND_URL).toBeUndefined();
+    expect(
+      validateEnv({ ...base, PAYMENT_RECONCILE_INTERVAL_MS: '5000' }).PAYMENT_RECONCILE_INTERVAL_MS,
+    ).toBe(5000);
+    expect(() => validateEnv({ ...base, PAYMENT_RECONCILE_INTERVAL_MS: '4999' })).toThrow(
+      /PAYMENT_RECONCILE_INTERVAL_MS/,
+    );
+  });
+
   // HC-125: cổng VNPay chính thức chỉ khởi động với mã merchant, khóa và URL của chính VNPay, ở mọi môi trường.
   describe('official VNPay gateway', () => {
     const vnpay = {
       ...base,
       VNPAY_PROVIDER: 'vnpay',
+      VNPAY_RETURN_URL: 'https://example.test/api/v1/payments/vnpay/return',
       VNPAY_TMN_CODE: 'TESTVNP1',
       VNPAY_HASH_SECRET: 'unit-test-vnpay-secret',
       VNPAY_PAYMENT_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
@@ -123,7 +141,9 @@ describe('validateEnv', () => {
         'VNPAY_HASH_SECRET',
         'stack-local-only-vnpay-secret-replace-in-real-deploys',
       ],
+      ['a non-HTTPS return URL', 'VNPAY_RETURN_URL', 'http://localhost/return'],
       ['a non-HTTPS payment URL', 'VNPAY_PAYMENT_URL', 'http://127.0.0.1:4100/pay'],
+      ['a non-HTTPS refund URL', 'VNPAY_REFUND_URL', 'http://127.0.0.1:4100/refund'],
       // Chuỗi không phải URL vẫn phải ra lỗi cấu hình nêu tên biến, không phải TypeError trần.
       ['a malformed payment URL', 'VNPAY_PAYMENT_URL', 'not-a-url'],
     ])('refuses %s', (_name, variable, value) => {

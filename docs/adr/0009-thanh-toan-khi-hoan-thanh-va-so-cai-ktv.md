@@ -19,7 +19,7 @@ Các sàn thật giải quyết vấn đề này bằng **ví/sổ cái của đ
 
 1. **Khách trả khi việc xong**, sau khi thấy giá cuối trên app (sửa chữa: sau khi duyệt báo giá tại chỗ). Booking được điều phối ngay khi tạo.
 2. Hai cách trả, cùng một số tiền `T` do server tính:
-   - **Qua app** (cổng giả lập theo ADR-0003): payment tạo từ `T` khi booking ở `WORK_DONE`; chỉ IPN hợp lệ chuyển `SUCCEEDED` → booking `COMPLETED`.
+   - **Qua app** (cổng giả lập theo ADR-0003): payment tạo từ `T` khi booking ở `WORK_DONE`; IPN, trang quay về hoặc QueryDR đã xác minh khoản thu đúng số tiền chuyển payment sang `SUCCEEDED` và booking sang `COMPLETED`.
    - **Tiền mặt cho KTV:** KTV ghi đã thu, khách xác nhận đã trả; hai bên khai lệch thì tự mở khiếu nại.
 3. **Sổ cái KTV** append-only:
    - Job qua app: `+E` ở trạng thái **chờ** 24 giờ (hoặc đến khi khách xác nhận hài lòng), sau đó **khả dụng**; có khiếu nại thì giữ nguyên trạng thái chờ.
@@ -46,3 +46,7 @@ Chủ dự án duyệt thay nhánh tiền mặt tại điểm 2 bằng luồng C
 Nền tảng ghi E − T ngay lúc báo thu. Khi KTV báo thu khống, sổ cái vẫn trừ T vào số dư của KTV, làm tăng khoản KTV phải trả cho nền tảng. Lượt qua cổng còn hạn giữ quyền thanh toán đến khi hết hạn để tránh thu hai lần.
 
 Rủi ro còn lại là khách đã đưa tiền mà KTV chưa ghi nhận rồi báo nợ. Khách nhắn HomeCare trong Chat hỗ trợ và gắn lịch hẹn để được xử lý.
+
+## Bổ sung 2026-12-22 (HC-126, HC-128)
+
+Hạn 15 phút chỉ giới hạn thời gian mở checkout. Kết quả thành công đến muộn vẫn được ghi nhận một lần, kể cả sau job hết hạn. Mọi đường xác nhận đều khóa booking trước payment rồi mới khóa khách khi tất toán nợ. Khoản nạp được ghi có dưới khóa KTV. Nếu lịch đã thu tiền mặt, đã trả qua lượt khác hoặc khoản nợ đã tất toán, hệ thống ghi `DOUBLE_PAYMENT` để admin hoàn thủ công. Không hoàn tất lại lịch hay ghi thêm thu nhập. Lượt đã hủy hoặc thất bại giữ nguyên kết quả.

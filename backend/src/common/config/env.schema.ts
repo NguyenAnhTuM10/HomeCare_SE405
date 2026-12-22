@@ -1,3 +1,7 @@
+/**
+ * Cấu hình HC-126/HC-128: CoreModule kiểm môi trường khi khởi động API và worker.
+ * Cổng chính thức cần HTTPS và worker giới hạn tần suất đối soát theo ADR-0003.
+ */
 import { z } from 'zod';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
@@ -80,7 +84,14 @@ export const envSchema = z
       .refine((value) => value.trim().length > 0, 'Thiếu khóa HMAC VNPay')
       .default('dev-local-vnpay-secret'),
     VNPAY_PAYMENT_URL: httpUrl.default('http://127.0.0.1:4100/paymentv2/vpcpay.html'),
-    VNPAY_REFUND_URL: httpUrl.optional(),
+    // HC-128: giới hạn tần suất quét để các worker không dồn truy vấn lên cổng.
+    PAYMENT_RECONCILE_INTERVAL_MS: z.coerce.number().int().min(5000).max(2147483647).default(60000),
+    // HC-127/HC-128: dùng chung cho hai lệnh refund và querydr; trống thì lấy máy chủ của VNPAY_PAYMENT_URL.
+    // Compose truyền chuỗi rỗng khi chưa đặt nên coi như không có.
+    VNPAY_REFUND_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      httpUrl.optional(),
+    ),
     VNPAY_RETURN_URL: httpUrl.default('http://127.0.0.1:3020/'),
 
     BOOKING_LATE_CANCELLATION_FEE_VND: z.coerce
@@ -142,10 +153,14 @@ export const envSchema = z
           message: 'A sample secret cannot be used with VNPAY_PROVIDER=vnpay',
         });
       }
-      if (!/^https:/i.test(env.VNPAY_PAYMENT_URL.trim())) {
+      // HC-126: cả checkout trên điện thoại cũng phải quay về API qua HTTPS.
+      // HC-127: VNPAY_REFUND_URL là tùy chọn, nhưng đã đặt thì lệnh hoàn tiền không được đi qua HTTP.
+      for (const key of ['VNPAY_PAYMENT_URL', 'VNPAY_RETURN_URL', 'VNPAY_REFUND_URL'] as const) {
+        const url = env[key];
+        if (url === undefined || /^https:/i.test(url.trim())) continue;
         ctx.addIssue({
           code: 'custom',
-          path: ['VNPAY_PAYMENT_URL'],
+          path: [key],
           message: 'Must use HTTPS with VNPAY_PROVIDER=vnpay',
         });
       }

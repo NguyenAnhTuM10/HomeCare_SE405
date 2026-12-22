@@ -1,9 +1,25 @@
 import { Injectable } from '@nestjs/common';
-import type { DbClient } from '../../../common/prisma/prisma.service';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
 
 @Injectable()
 export class RefundRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // HC-127: chờ lâu nhất đứng trước; tiền mặt hoàn bằng voucher ngay nên không bao giờ nằm ở đây.
+  listPending(limit: number) {
+    return this.prisma.refund.findMany({
+      where: { status: 'PENDING' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: limit,
+      include: { payment: { select: { bookingId: true, provider: true, providerTxnNo: true } } },
+    });
+  }
+
+  findOptional(id: string, tx: DbClient) {
+    return tx.refund.findUnique({ where: { id } });
+  }
+
   // HC-130: dùng mốc hoàn tất để tiền hoàn đang chờ không làm giảm doanh thu trong kỳ.
   async succeededTotals(from: Date, to: Date, tx: DbClient) {
     const { _sum, _count } = await tx.refund.aggregate({

@@ -21,6 +21,11 @@ export class SessionStore {
     return this.byId.get(id);
   }
 
+  // HC-128: querydr hỏi theo mã giao dịch của merchant.
+  findByTxnRef(txnRef: string): CheckoutSession | undefined {
+    return this.byTxnRef.get(txnRef);
+  }
+
   open(payment: PaymentRequest): CheckoutSession | undefined {
     const existing = this.byTxnRef.get(payment.txnRef);
     if (existing) {

@@ -3,6 +3,9 @@ import {
   refundDecisionSchema,
   refundFailedSchema,
   refundSucceededSchema,
+  pendingRefundSchema,
+  type ConfirmManualRefund,
+  type PendingRefund,
   type RefundResult,
   type UserRole,
 } from '@homecare/shared';
@@ -12,7 +15,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { IDEMPOTENCY_KEY_REGEX } from '../../../common/http/idempotency/idempotency.interceptor';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
-import type { Payment, Refund } from '../../../generated/prisma/client';
+import { Prisma, type Payment, type Refund } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
 import { CatalogService } from '../../catalog';
 import { fitsRefundLimit } from '../domain/refund.policy';
@@ -32,6 +35,11 @@ export type RefundInput = z.input<typeof refundDecisionSchema> & {
 
 const REFUND_SUCCEEDED = 'refund.succeeded';
 const REFUND_FAILED = 'refund.failed';
+// HC-127: tiền tố phân biệt mã chuyển khoản do admin nhập với mã hoàn của cổng, DB chặn trùng theo tiền tố này.
+const MANUAL_PREFIX = 'manual:';
+// Lời gọi cổng chờ tối đa 10 giây; chưa qua mốc này thì cổng còn có thể trả lời.
+const MANUAL_MIN_AGE_MS = 60_000;
+const PENDING_LIST_LIMIT = 100;
 
 const rejectedByGateway = () =>
   AppException.conflict('REFUND_NOT_ALLOWED', 'Cổng thanh toán từ chối khoản hoàn này');
@@ -92,6 +100,15 @@ export class RefundService {
     });
 
     if (refund.succeededAt) return this.result(payment, refund, refund.succeededAt);
+    // HC-127: khoản đang PENDING có thể đã gửi sang cổng cũ trước khi đổi VNPAY_PROVIDER. Hỏi nhầm cổng sẽ nhận
+    // "không có giao dịch" rồi đóng khoản và nhả hạn mức, nên giữ PENDING đến khi đúng cổng chạy lại.
+    if (payment.provider !== this.provider.name) {
+      throw new AppException(
+        'DEPENDENCY_UNAVAILABLE',
+        'Khoản hoàn thuộc cổng thanh toán khác, chưa thể xác nhận kết quả',
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
     // Giải phóng transaction trước khi gọi cổng. Mã hoàn đã commit cho phép thử lại sau timeout hoặc rollback.
     let providerRefundRef: string;
     try {
@@ -101,6 +118,8 @@ export class RefundService {
         providerTxnNo: payment.providerTxnNo!,
         amount: refund.amount,
         paidAmount: payment.amount,
+        transactionDate: payment.createdAt,
+        createBy: actor.id,
       });
     } catch (error) {
       // Lỗi khác (timeout, mất mạng) chưa biết cổng đã hoàn hay chưa: ném tiếp, khoản giữ PENDING.
@@ -118,6 +137,72 @@ export class RefundService {
         : await this.complete(locked, current, booking.customerId, providerRefundRef, tx);
       return this.result(locked, result, result.succeededAt!);
     });
+  }
+
+  async listPending(): Promise<PendingRefund[]> {
+    const rows = await this.refunds.listPending(PENDING_LIST_LIMIT);
+    return rows.map(({ id, paymentId, amount, reason, createdAt, payment }) =>
+      pendingRefundSchema.parse({
+        refundId: id,
+        paymentId,
+        bookingId: payment.bookingId,
+        amount,
+        reason,
+        provider: payment.provider,
+        providerTransactionNo: payment.providerTxnNo,
+        createdAt: createdAt.toISOString(),
+      }),
+    );
+  }
+
+  // HC-127: cổng không bao giờ xác nhận thì admin chuyển khoản trả khách rồi đóng khoản hoàn bằng mã chuyển khoản.
+  // Đi qua cùng complete() với cổng nên sổ cái, trạng thái payment và sự kiện không khác nhau. Không gọi cổng.
+  async confirmManually(
+    id: string,
+    { reference, note }: ConfirmManualRefund,
+    adminId: string,
+  ): Promise<RefundResult> {
+    const manualRef = MANUAL_PREFIX + reference;
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const found = await this.refunds.findOptional(id, tx);
+        const target = found && (await this.payments.findById(found.paymentId, tx));
+        if (!target) throw AppException.notFound('Không tìm thấy khoản hoàn');
+        // Cùng thứ tự khóa booking rồi payment với luồng hoàn qua cổng, sau đó đọc lại khoản hoàn dưới khóa.
+        const booking = await this.bookings.getWorkflowContext(target.bookingId, tx);
+        const payment = await this.payments.lockById(target.id, tx);
+        const refund = await this.refunds.findById(id, tx);
+        if (!payment) throw AppException.notFound('Không tìm thấy khoản hoàn');
+        if (refund.succeededAt && refund.providerRefundRef === manualRef) {
+          return this.result(payment, refund, refund.succeededAt);
+        }
+        if (refund.status !== 'PENDING' || payment.method !== 'GATEWAY') {
+          throw AppException.conflict('REFUND_NOT_ALLOWED', 'Khoản hoàn không còn chờ xác nhận');
+        }
+        if (Date.now() - refund.createdAt.getTime() < MANUAL_MIN_AGE_MS) {
+          throw AppException.conflict('CONFLICT', 'Cổng còn có thể trả lời, thử lại sau một phút');
+        }
+        const succeeded = await this.complete(payment, refund, booking.customerId, manualRef, tx);
+        // Người xác nhận có thể khác người yêu cầu hoàn nên ghi riêng, kèm mã chuyển khoản để đối chiếu.
+        await this.audit.record(
+          {
+            action: 'refund.manually_confirmed',
+            entityType: 'refund',
+            entityId: id,
+            actorId: adminId,
+            actorRole: 'ADMIN',
+            metadata: { paymentId: payment.id, amount: refund.amount, reference, note },
+          },
+          tx,
+        );
+        return this.result(payment, succeeded, succeeded.succeededAt!);
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw AppException.conflict('CONFLICT', 'Mã chuyển khoản đã dùng cho khoản hoàn khác');
+      }
+      throw error;
+    }
   }
 
   // Đóng khoản hoàn bị cổng từ chối. Trạng thái, audit và outbox cùng transaction; khóa booking
@@ -310,7 +395,12 @@ export class RefundService {
       refundId: refund.id,
       paymentId: payment.id,
       bookingId: payment.bookingId,
-      destination: payment.method === 'CASH' ? 'VOUCHER' : 'GATEWAY',
+      destination:
+        payment.method === 'CASH'
+          ? 'VOUCHER'
+          : refund.providerRefundRef?.startsWith(MANUAL_PREFIX)
+            ? 'BANK_TRANSFER'
+            : 'GATEWAY',
       amount: refund.amount,
       voucherCode: refund.voucherCode,
       succeededAt: succeededAt.toISOString(),

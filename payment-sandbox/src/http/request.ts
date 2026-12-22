@@ -11,6 +11,7 @@ const MAX_AMOUNT_VND = 2_147_483_647;
 const MAX_ORDER_INFO_LENGTH = 255;
 const MAX_FORM_BYTES = 4_096;
 const FORM_MEDIA_TYPE = 'application/x-www-form-urlencoded';
+const JSON_MEDIA_TYPE = 'application/json';
 
 export function readPaymentRequest(
   query: URLSearchParams,
@@ -62,9 +63,9 @@ export function readPaymentRequest(
   return { tmnCode, txnRef, vnpAmount, amountVnd, returnUrl, orderInfo, createDate };
 }
 
-// Giới hạn lượng dữ liệu nhận vào và chỉ đọc biểu mẫu do sandbox cung cấp.
-export async function readForm(request: IncomingMessage): Promise<URLSearchParams | undefined> {
-  if (request.headers['content-type']?.split(';')[0]?.trim() !== FORM_MEDIA_TYPE) {
+// Giới hạn lượng dữ liệu nhận vào và chỉ đọc đúng kiểu nội dung mong đợi.
+async function readBody(request: IncomingMessage, mediaType: string): Promise<string | undefined> {
+  if (request.headers['content-type']?.split(';')[0]?.trim() !== mediaType) {
     request.resume();
     return undefined;
   }
@@ -78,5 +79,21 @@ export async function readForm(request: IncomingMessage): Promise<URLSearchParam
     }
     chunks.push(chunk);
   }
-  return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+// Biểu mẫu trình duyệt do sandbox cung cấp.
+export async function readForm(request: IncomingMessage): Promise<URLSearchParams | undefined> {
+  const body = await readBody(request, FORM_MEDIA_TYPE);
+  return body === undefined ? undefined : new URLSearchParams(body);
+}
+
+// Yêu cầu máy chủ tới máy chủ của API querydr/refund; nội dung hỏng được coi như không có.
+export async function readJson(request: IncomingMessage): Promise<unknown> {
+  const body = await readBody(request, JSON_MEDIA_TYPE);
+  try {
+    return JSON.parse(body ?? '') as unknown;
+  } catch {
+    return undefined;
+  }
 }

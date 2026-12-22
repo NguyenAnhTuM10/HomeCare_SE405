@@ -25,5 +25,6 @@ export * from './finance';
 export * from './disputes';
 // HC-19 và HC-36 dùng chung chữ ký VNPay theo ADR-0003.
 export * from './vnpay';
+export * from './vnpay-transaction';
 
 export * from './repair-quote';

@@ -1,6 +1,6 @@
 /**
  * Layer domain HC-36/HC-105: policy thuần cho IPN, chỉ cổng được quyết định kết quả theo ADR-0003.
- * PaymentIpnService truyền snapshot đã khóa cùng kết quả xác minh từ provider.
+ * PaymentSettlementService truyền snapshot đã khóa cùng kết quả xác minh từ provider.
  */
 import {
   VNP_AMOUNT_MULTIPLIER,
@@ -31,12 +31,13 @@ interface IpnPayment {
 }
 
 type IpnDecision =
+  | { code: '00'; review: true }
   | { code: Exclude<VnpIpnResponseCode, '00'> }
   | { code: typeof VNP_IPN_RESPONSE_CODE.CONFIRMED; status: 'SUCCEEDED' | 'CANCELLED' | 'FAILED' };
 
 export function decideIpn(
   payment: IpnPayment | null,
-  params: IpnParams | null,
+  params: Omit<IpnParams, 'vnp_TmnCode'> | null,
   signatureValid: boolean,
   now: Date,
 ): IpnDecision {
@@ -52,8 +53,26 @@ export function decideIpn(
     return { code: VNP_IPN_RESPONSE_CODE.INVALID_AMOUNT };
   }
 
-  // [QUAN TRỌNG] ADR-0003: IPN lặp không ghi lại trạng thái. Hạn 15 phút có hiệu lực kể cả khi job chạy trễ.
-  if (payment.status !== 'PENDING' || payment.expiresAt <= now) {
+  // ADR-0003: 07 (nghi ngờ gian lận) và trạng thái 04 (ngân hàng đã trừ tiền nhưng VNPay chưa hoàn tất) đều có
+  // thể đã trừ tiền của khách nên chuyển admin kiểm tra, không kết luận thất bại.
+  if (
+    params.vnp_ResponseCode === '07' ||
+    params.vnp_TransactionStatus === '07' ||
+    params.vnp_TransactionStatus === '04'
+  ) {
+    return { code: '00', review: true };
+  }
+  // PAY-7: lượt đã ghi hủy hoặc thất bại mà cổng lại báo đã thu là tiền thật chưa được ghi nhận:
+  // không tự hoàn tất lịch (khách có thể đã trả lượt khác), chuyển admin kiểm tra thay vì bỏ qua.
+  if (
+    (payment.status === 'FAILED' || payment.status === 'CANCELLED') &&
+    params.vnp_ResponseCode === VNP_RESPONSE_CODE.SUCCESS &&
+    params.vnp_TransactionStatus === VNP_RESPONSE_CODE.SUCCESS
+  ) {
+    return { code: '00', review: true };
+  }
+  // PAY-7: hết hạn chỉ đóng checkout. Các kết quả cuối khác vẫn chặn gửi lặp.
+  if (payment.status !== 'PENDING' && payment.status !== 'EXPIRED') {
     return { code: VNP_IPN_RESPONSE_CODE.ALREADY_CONFIRMED };
   }
 
@@ -64,6 +83,10 @@ export function decideIpn(
   ) {
     return { code: VNP_IPN_RESPONSE_CODE.CONFIRMED, status: 'SUCCEEDED' };
   }
+
+  // Chỉ xác nhận đã thu mới được vượt hạn, job hết hạn vẫn là nơi đóng lượt chờ.
+  if (payment.status === 'EXPIRED' || payment.expiresAt <= now)
+    return { code: VNP_IPN_RESPONSE_CODE.ALREADY_CONFIRMED };
 
   // Cổng vẫn nhận 00 (đã ghi nhận IPN) khi khách hủy hoặc ngân hàng từ chối giao dịch.
   return {

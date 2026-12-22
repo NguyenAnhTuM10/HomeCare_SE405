@@ -28,6 +28,15 @@ import { EarningService } from './service/earning.service';
 // HC-130: báo cáo tài chính chỉ phục vụ tiến trình API.
 import { FinanceSummaryService } from './service/finance-summary.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
+import { PaymentReconcileRepository } from './repository/payment-reconcile.repository';
+import { PaymentSettlementService } from './service/payment-settlement.service';
+import { PaymentReturnService } from './service/payment-return.service';
+import { PaymentReconcileService } from './service/payment-reconcile.service';
+import {
+  PAYMENT_RECONCILE,
+  PaymentReconcileProcessor,
+  PaymentReconcileScheduler,
+} from './processor/payment-reconcile.processor';
 import { PaymentIpnService } from './service/payment-ipn.service';
 import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
@@ -40,7 +49,14 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
 @Module({
   imports: [BookingModule, CatalogModule, CustomerDebtsModule],
   controllers: [PaymentsController],
-  exports: [RefundService],
+  exports: [
+    RefundService,
+    PaymentReconcileService,
+    PaymentRepository,
+    LedgerRepository,
+    DispatchLimitService,
+    EarningService,
+  ],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,
@@ -57,6 +73,10 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     FinanceSummaryService,
     RefundRepository,
     PaymentIpnService,
+    PaymentSettlementService,
+    PaymentReturnService,
+    PaymentReconcileRepository,
+    PaymentReconcileService,
     CashPaymentService,
     TechnicianCollectionService,
     MockVnpayProvider,
@@ -78,19 +98,18 @@ export class PaymentsModule {}
 // HC-105/HC-57: worker dùng service chung với API; HC-86 giao queue riêng cho mỗi processor.
 @Module({
   imports: [
-    BookingModule,
-    CatalogModule,
+    // HC-128: cùng provider và service tất toán với API, chỉ worker đăng ký queue và timer.
+    PaymentsModule,
+    QueueModule.registerQueue({ name: PAYMENT_RECONCILE.queueName }),
     QueueModule.registerQueue({ name: PAYMENT_EXPIRY.queueName }),
     QueueModule.registerQueue({ name: EARNING_RELEASE.queueName }),
   ],
   providers: [
-    PaymentRepository,
+    PaymentReconcileProcessor,
+    PaymentReconcileScheduler,
     PaymentCreatedListener,
     PaymentExpiryService,
     PaymentExpiryProcessor,
-    LedgerRepository,
-    DispatchLimitService,
-    EarningService,
     DispatchLimitBootstrapService,
     EarningEventsListener,
     EarningReleaseProcessor,

@@ -2,9 +2,9 @@
  * Điểm vào tạo server. Router gọi domain thuần, HTML và IPN theo ADR-0003. */
 import {
   isMobilePaymentReturnUrl,
-  SANDBOX_REFUND_PATH,
   VNP_RESPONSE_CODE,
   VNP_RESPONSE_MESSAGE,
+  VNPAY_TRANSACTION_PATH,
 } from '@homecare/shared';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { SandboxConfig } from '../config';
@@ -19,9 +19,10 @@ import { isIpnScenario, type IpnScenario } from '../domain/scenario';
 import { buildSignedCallback, callbackUrl, sendIpn, type SandboxLog } from '../ipn/sender';
 import { escapeHtml, layout } from './layout';
 import { checkoutPage, checkoutPath } from './pages';
-import { refundHandler } from './refund';
 import { readForm, readPaymentRequest } from './request';
 import { SessionStore, type CheckoutSession } from './session-store';
+import { transactionHandler } from './transaction-api';
+import { TransactionStore } from './transaction-store';
 
 const PAYMENT_PATH = '/paymentv2/vpcpay.html';
 const CHECKOUT_PATH = /^\/checkout\/([a-f0-9-]{36})$/;
@@ -37,8 +38,14 @@ function redirect(response: ServerResponse, url: URL | string, status = 302): vo
 
 export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
   const sessions = new SessionStore();
-  const handleRefund = refundHandler(config);
+  const transactions = new TransactionStore(config.refundDirectory ?? '.sandbox-refunds');
   let lastTransactionNo = 0;
+  // Mã giao dịch VNPay tối đa 15 chữ số, dùng chung cho khoản thu và khoản hoàn.
+  const nextTransactionNo = () => {
+    lastTransactionNo = Math.max(Date.now() * TXN_NUMBERS_PER_MILLISECOND, lastTransactionNo + 1);
+    return String(lastTransactionNo);
+  };
+  const handleTransaction = transactionHandler(config, transactions, sessions, nextTransactionNo);
 
   function finish(
     session: CheckoutSession,
@@ -47,13 +54,16 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
   ): Promise<URL> {
     // Một phiên chỉ chốt một kết quả. Hai POST đồng thời dùng chung lần gửi đã bắt đầu.
     if (!session.completion) {
-      lastTransactionNo = Math.max(Date.now() * TXN_NUMBERS_PER_MILLISECOND, lastTransactionNo + 1);
-      const params = buildSignedCallback(
-        session.payment,
-        outcome,
-        String(lastTransactionNo),
-        new Date(),
-        config.hashSecret,
+      // HC-128: lưu kết quả TRƯỚC khi gửi IPN để querydr đúng kể cả khi IPN mất hay tiến trình tắt giữa chừng.
+      const { callback: params } = transactions.finalize(
+        session.payment.createDate,
+        buildSignedCallback(
+          session.payment,
+          outcome,
+          nextTransactionNo(),
+          new Date(),
+          config.hashSecret,
+        ),
       );
       // ADR-0009: trình duyệt nhận tham số để hiển thị, chỉ IPN hợp lệ mới cập nhật HomeCare.
       session.completion = sendIpn(config, params, scenario, log).then(() =>
@@ -160,12 +170,12 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
     );
     const url = new URL(request.url ?? '/', 'http://localhost');
 
-    if (url.pathname === SANDBOX_REFUND_PATH) {
+    if (url.pathname === VNPAY_TRANSACTION_PATH) {
       if (request.method !== 'POST') {
         response.writeHead(405, { Allow: 'POST' }).end();
         return;
       }
-      return handleRefund(request, response);
+      return handleTransaction(request, response);
     }
 
     if (request.method === 'GET' && url.pathname === '/') {

@@ -41,9 +41,36 @@ describe('decideIpn', () => {
     expect(decideIpn(succeeded, params, true, now)).toEqual({ code: '02' });
   });
 
-  // Hạn tuyệt đối vẫn có hiệu lực khi job nền chưa cập nhật EXPIRED.
-  it('ignores an attempt at the expiry boundary while it is still stored as PENDING', () => {
-    expect(decideIpn({ ...pending, expiresAt: now }, params, true, now)).toEqual({ code: '02' });
+  // PAY-7: hết hạn chỉ đóng checkout, kể cả khi job đã chuyển EXPIRED.
+  it.each(['PENDING', 'EXPIRED'] as const)('accepts a late debit for %s', (status) => {
+    const late = { ...pending, status, expiresAt: now };
+    expect(decideIpn(late, params, true, now)).toEqual({ code: '00', status: 'SUCCEEDED' });
+    expect(decideIpn(late, { ...params, vnp_ResponseCode: '24' }, true, now)).toEqual({
+      code: '02',
+    });
+  });
+
+  // ADR-0003: ngân hàng báo nghi ngờ ở một trong hai trường thì phải chờ đối soát.
+  it.each(['vnp_ResponseCode', 'vnp_TransactionStatus'])('holds a debit flagged by %s', (field) => {
+    expect(decideIpn(pending, { ...params, [field]: '07' }, true, now)).toEqual({
+      code: '00',
+      review: true,
+    });
+  });
+
+  // VNPay: trạng thái 04 là ngân hàng đã trừ tiền nhưng giao dịch chưa hoàn tất.
+  it('holds a debit that VNPay reports as reversed', () => {
+    const reversed = { ...params, vnp_ResponseCode: '99', vnp_TransactionStatus: '04' };
+    expect(decideIpn(pending, reversed, true, now)).toEqual({ code: '00', review: true });
+  });
+
+  // PAY-7: gửi lại kết quả không mở lại giao dịch đã từ chối hoặc đã hủy. Nếu cổng lại báo đã thu thì
+  // đó là tiền thật nên chuyển admin kiểm tra, không bỏ qua và không tự hoàn tất lịch.
+  it.each(['FAILED', 'CANCELLED'] as const)('preserves final %s but flags a debit', (status) => {
+    const final = { ...pending, status };
+    const declined = { ...params, vnp_ResponseCode: '51', vnp_TransactionStatus: '02' };
+    expect(decideIpn(final, declined, true, now)).toEqual({ code: '02' });
+    expect(decideIpn(final, params, true, now)).toEqual({ code: '00', review: true });
   });
 
   // Cả mã phản hồi và trạng thái cổng phải xác nhận thành công theo ADR-0003.
