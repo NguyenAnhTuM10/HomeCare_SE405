@@ -21,6 +21,7 @@ import { itemSnapshot, toListing } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
 import { ReportExpiryService } from './report-expiry.service';
 import { ResaleHistoryService } from './resale-history.service';
+import { ResaleOfferService } from './resale-offer.service';
 import { ResalePhotoService } from './resale-photo.service';
 
 type ListingRow = NonNullable<Awaited<ReturnType<ResaleRepository['findOwnedById']>>>;
@@ -39,6 +40,7 @@ export class ResaleListingService {
     private readonly catalog: CatalogService,
     private readonly accounts: IdentityAccountService,
     private readonly expiry: ReportExpiryService,
+    private readonly offers: ResaleOfferService,
   ) {}
 
   async list(sellerId: string): Promise<ResaleListing[]> {
@@ -167,6 +169,9 @@ export class ResaleListingService {
       if (papersChanged || identityChanged)
         Object.assign(data, { invoiceVerified: false, warrantyVerified: false });
       const updated = await this.resale.updateListing(id, data, tx);
+      // §6.9: đóng giá cũ cùng giao dịch khi đổi giá hoặc bỏ phiếu hiện tại.
+      if (priceChanged || (identityChanged && current.currentInspectionId))
+        await this.offers.closeForListing(id, tx);
       await this.history.record(
         {
           listingId: id,
@@ -218,6 +223,7 @@ export class ResaleListingService {
         );
 
       await this.releaseExpiredSerial(current, tx);
+      if (current.askingPrice !== askingPrice) await this.offers.closeForListing(id, tx);
 
       // §6.7: index duy nhất phân xử cả hai transaction đăng hai tin khác nhau cùng lúc.
       let updated: ListingRow;
@@ -282,6 +288,7 @@ export class ResaleListingService {
         { status: 'HIDDEN', hiddenReason: reason },
         tx,
       );
+      await this.offers.closeForListing(id, tx);
       await this.history.record(
         {
           listingId: id,

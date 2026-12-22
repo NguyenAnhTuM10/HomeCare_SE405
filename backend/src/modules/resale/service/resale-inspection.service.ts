@@ -31,6 +31,7 @@ import {
 } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
 import { ResaleHistoryService } from './resale-history.service';
+import { ResaleOfferService } from './resale-offer.service';
 import { ResalePhotoService } from './resale-photo.service';
 
 const publicArea = z.object({
@@ -56,6 +57,7 @@ export class ResaleInspectionService {
     private readonly catalog: CatalogService,
     private readonly history: ResaleHistoryService,
     private readonly photos: ResalePhotoService,
+    private readonly offers: ResaleOfferService,
   ) {}
 
   async options(): Promise<ResaleOption[]> {
@@ -255,6 +257,9 @@ export class ResaleInspectionService {
       const inspection = await this.lockInspection(bookingId, tx);
       if (!inspection || (inspection.disputeId && disputeId <= inspection.disputeId)) return;
       await this.resale.updateInspection(inspection.id, { disputeId, disputeOpen: true }, tx);
+      // §6.9: khiếu nại của lượt cũ không ảnh hưởng đề nghị của phiếu hiện tại.
+      if (inspection.listing.currentInspectionId === inspection.id)
+        await this.offers.closeForListing(inspection.listingId, tx);
     });
   }
 
@@ -278,6 +283,7 @@ export class ResaleInspectionService {
       const { listing } = inspection;
       // Lượt cũ hoặc phiếu chưa phát hành: chỉ đánh dấu phiếu, không đụng trạng thái tin.
       if (listing.currentInspectionId !== inspection.id || listing.status === 'INSPECTING') return;
+      await this.offers.closeForListing(listing.id, tx);
       const to = listing.status === 'PUBLISHED' ? 'HIDDEN' : 'DRAFT';
       assertListingTransition(listing.status, to);
       await this.resale.updateListing(

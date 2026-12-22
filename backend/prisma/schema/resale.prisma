@@ -29,6 +29,13 @@ enum InspectionGrade {
   INCONCLUSIVE
 }
 
+enum ResaleOfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CLOSED
+}
+
 model ResaleListing {
   id                  String               @id @default(uuid(7)) @db.Uuid
   sellerId            String               @map("seller_id") @db.Uuid
@@ -57,6 +64,7 @@ model ResaleListing {
   currentInspection ResaleInspection?      @relation("CurrentResaleInspection", fields: [currentInspectionId], references: [id])
   inspections       ResaleInspection[]     @relation("ResaleInspectionHistory")
   history           ResaleListingHistory[]
+  threads           ResaleThread[]
 
   @@index([sellerId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([status, publishedAt(sort: Desc), id(sort: Desc)])
@@ -105,4 +113,66 @@ model ResaleListingHistory {
 
   @@index([listingId, createdAt])
   @@map("resale_listing_history")
+}
+
+// Spec §6.8: mỗi cặp (tin, người mua) có đúng một cuộc trò chuyện. `sellerId` chép từ tin để lọc theo hai bên
+// mà không phải join.
+model ResaleThread {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  listingId     String    @map("listing_id") @db.Uuid
+  buyerId       String    @map("buyer_id") @db.Uuid
+  sellerId      String    @map("seller_id") @db.Uuid
+  // Trống khi mới mở mà chưa ai nhắn: người bán chưa thấy cuộc trò chuyện này.
+  lastMessageAt DateTime? @map("last_message_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  listing  ResaleListing   @relation(fields: [listingId], references: [id])
+  messages ResaleMessage[]
+  offers   ResaleOffer[]
+
+  @@unique([listingId, buyerId])
+  @@index([buyerId, lastMessageAt(sort: Desc), id(sort: Desc)])
+  @@index([sellerId, lastMessageAt(sort: Desc), id(sort: Desc)])
+  @@map("resale_threads")
+}
+
+// Thẻ trả giá cũng là một dòng ở đây (`offerId`), để chữ và thẻ chung một dòng thời gian.
+model ResaleMessage {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  threadId        String    @map("thread_id") @db.Uuid
+  senderId        String    @map("sender_id") @db.Uuid
+  clientMessageId String    @map("client_message_id") @db.Uuid
+  body            String    @db.VarChar(1000)
+  offerId         String?   @unique @map("offer_id") @db.Uuid
+  readAt          DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  thread ResaleThread @relation(fields: [threadId], references: [id])
+  offer  ResaleOffer? @relation(fields: [offerId], references: [id])
+
+  @@unique([threadId, senderId, clientMessageId])
+  @@index([threadId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("resale_messages")
+}
+
+// Spec §6.9. Partial unique (listing_id, buyer_id) cho PENDING, ACCEPTED nằm ở migration vì Prisma chưa mô tả được.
+model ResaleOffer {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  threadId     String            @map("thread_id") @db.Uuid
+  listingId    String            @map("listing_id") @db.Uuid
+  buyerId      String            @map("buyer_id") @db.Uuid
+  amount       Int
+  // Giá đăng lúc trả giá: người bán đổi giá thì đề nghị này không được đồng ý nữa.
+  listingPrice Int               @map("listing_price")
+  message      String?           @db.VarChar(50)
+  status       ResaleOfferStatus @default(PENDING)
+  respondedAt  DateTime?         @map("responded_at") @db.Timestamptz(3)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  thread     ResaleThread   @relation(fields: [threadId], references: [id])
+  chatCard   ResaleMessage?
+
+  @@index([listingId, status])
+  @@index([listingId, buyerId, createdAt])
+  @@map("resale_offers")
 }

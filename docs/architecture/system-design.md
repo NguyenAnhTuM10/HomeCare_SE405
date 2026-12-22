@@ -156,6 +156,8 @@ flowchart LR
   booking -. booking.status_changed .-> resale
   support[support\ngói 3] -. dispute.opened, dispute.resolved .-> resale
   payments -. refund.succeeded .-> resale
+  resale -. resale.offer_created, resale.offer_answered .-> notifications
+  resale -->|tin nhắn và trạng thái đề nghị sau commit| realtime[realtime]
 ```
 
 Mũi tên liền = gọi đồng bộ qua service đã export. Mũi tên đứt = domain event qua **outbox**.
@@ -190,6 +192,10 @@ erDiagram
   users ||--o{ resale_listings : "rao bán"
   resale_listings ||--o{ resale_inspections : "được kiểm định"
   bookings ||--o| resale_inspections : "lịch kiểm định"
+  resale_listings ||--o{ resale_threads : "cuộc trò chuyện"
+  resale_threads ||--o{ resale_offers : "đề nghị giá"
+  resale_threads ||--o{ resale_messages : "tin nhắn"
+  resale_offers o|--o| resale_messages : "thẻ trả giá"
 ```
 
 ### 4.2 Quy ước
