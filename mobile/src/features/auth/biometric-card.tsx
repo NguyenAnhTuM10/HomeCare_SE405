@@ -23,10 +23,7 @@ export function BiometricCard() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [available, current] = await Promise.all([
-        biometricAvailable(),
-        isBiometricEnabled(),
-      ]);
+      const [available, current] = await Promise.all([biometricAvailable(), isBiometricEnabled()]);
       if (!active) return;
       setSupported(available);
       setEnabled(current);
@@ -75,8 +72,8 @@ export function BiometricCard() {
         <View className="min-w-0 flex-1">
           <Text className="text-lg font-bold text-slate-950">Mở khóa bằng vân tay / Face ID</Text>
           <Text className="text-sm text-slate-500">
-            Mở app lại mà không phải gõ mật khẩu. Hoạt động trên Android; iPhone cần bản build
-            riêng (Expo Go không có Face ID).
+            Mở app lại mà không phải gõ mật khẩu. Hoạt động trên Android; iPhone cần bản build riêng
+            (Expo Go không có Face ID).
           </Text>
         </View>
         {supported === null ? (
@@ -104,7 +101,10 @@ export function BiometricCard() {
         </Text>
       )}
       {!!error && (
-        <Text accessibilityRole="alert" className="mt-3 rounded-2xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">
+        <Text
+          accessibilityRole="alert"
+          className="mt-3 rounded-2xl bg-rose-50 p-3 text-sm font-semibold text-rose-800"
+        >
           {error}
         </Text>
       )}

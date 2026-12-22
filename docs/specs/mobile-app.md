@@ -19,7 +19,7 @@ mỗi người có sẵn chỗ để làm màn của mình mà không sửa file
 |                   |                                                                                                                                                                                     |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Trong phạm vi** | Expo Router + NativeWind (đã có); API client; đăng nhập + lưu phiên SecureStore; chặn ADMIN trên app; tab khách (5 tab) và tab thợ (5 tab); một thư mục rỗng cho mỗi màn; CI mobile |
-| **Chưa làm**      | Nội dung thật của từng màn, push (HC-93), socket (HC-87); đăng ký (HC-88), quên/đổi mật khẩu (HC-89), vân tay/Face ID (HC-46) đã xong |
+| **Chưa làm**      | Nội dung thật của từng màn, push (HC-93), socket (HC-87); đăng ký (HC-88), quên/đổi mật khẩu (HC-89), vân tay/Face ID (HC-46) đã xong                                               |
 | **Sau này**       | Điều hướng sâu (deep link theo booking), offline, EAS Update                                                                                                                        |
 
 ## 3. Luồng người dùng
