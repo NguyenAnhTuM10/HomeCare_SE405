@@ -206,3 +206,18 @@ Tổng số dư khả dụng là tổng các dòng `AVAILABLE`. Thu nhập `PEND
 ### Kiểm thử
 
 Unit kiểm công thức từng khoản, làm tròn, chia từng phần hoàn và mốc đầu tuần. E2E kiểm giao dịch có voucher, KTV xác nhận thu tiền mặt, phí hủy đã thu, thu hồi trước và sau giải ngân, số dư tổng hợp sau chi trả và sau khoản hoàn. E2E kiểm phân quyền, body strict, số dư đã thay đổi, cùng tuần gửi đồng thời và rollback khi Outbox lỗi.
+
+## 13. Tổng hợp tài chính cho admin (HC-130)
+
+`GET /api/v1/payments/finance/summary?from=&to=` yêu cầu JWT vai trò `ADMIN`. Hai mốc ISO 8601 xác định khoảng `[from, to)`, với `to > from` và độ dài tối đa 366 ngày. Khoảng sai trả `400 VALIDATION_FAILED`. Phản hồi giữ nguyên hai mốc, trả tiền theo số nguyên VND và ghi thời điểm tạo tại `generatedAt`. Toàn bộ chỉ số đọc từ cùng một snapshot.
+
+- `from` và `to` chấp nhận hậu tố UTC `Z` hoặc độ lệch múi giờ như `+07:00`. Các mốc biểu diễn cùng thời điểm cho cùng một kỳ báo cáo.
+
+- `collected` gồm tổng tiền, tiền qua cổng, tiền mặt và số giao dịch `SUCCEEDED` hoặc `REFUNDED` có `paidAt` trong kỳ. Tính cả tiền lịch và lượt trả nợ, loại khoản nạp của KTV.
+- `refunded` gồm tổng tiền và số khoản hoàn `SUCCEEDED` có `succeededAt` trong kỳ.
+- `technicianShare` tính bút toán ở mọi trạng thái. Cộng `EARNING.amount`, `CASH_SETTLEMENT.originalAmount` và `CANCELLATION_FEE.amount` theo `paidAt` của giao dịch liên kết. Cộng `REFUND_RECOVERY.amount` (giá trị âm) theo `succeededAt` của khoản hoàn liên kết qua `sourceKey`. Cả hai mốc đều được xét trong kỳ `[from, to)`.
+- `platformCommission` bằng `collected.total` trừ `refunded.total` và `technicianShare`.
+- `payoutsPending` gồm tổng số dư `AVAILABLE` dương và số KTV có số dư đó tại thời điểm báo cáo, sau khi loại KTV đã được chi trong tuần hiện tại theo giờ Việt Nam.
+- `technicianDebt` gồm tổng trị tuyệt đối của số dư `AVAILABLE` âm và số KTV có số dư âm tại thời điểm báo cáo.
+- `customerDebt` gồm tổng tiền và số khoản nợ `OPEN` tại thời điểm báo cáo.
+- `invalidCallbacks` là số sự kiện thanh toán có `signatureValid = false` và `createdAt` trong kỳ. HC-128 sẽ bổ sung số liệu giao dịch lệch từ worker đối soát.

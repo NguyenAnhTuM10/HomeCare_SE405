@@ -10,6 +10,23 @@ import type { Prisma } from '../../../generated/prisma/client';
 export class PaymentRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  // HC-130: gộp tiền lịch và trả nợ theo phương thức, giữ cả khoản thu đã hoàn tiền.
+  collectedByMethod(from: Date, to: Date, tx: DbClient) {
+    return tx.payment.groupBy({
+      by: ['method'],
+      where: { status: { in: ['SUCCEEDED', 'REFUNDED'] }, paidAt: { gte: from, lt: to } },
+      _sum: { amount: true },
+      _count: { _all: true },
+    });
+  }
+
+  // Đếm cả callback sai chữ ký không gắn giao dịch để admin thấy đủ số lượt bị từ chối.
+  countInvalidCallbacks(from: Date, to: Date, tx: DbClient) {
+    return tx.paymentEvent.count({
+      where: { signatureValid: false, createdAt: { gte: from, lt: to } },
+    });
+  }
+
   findById(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).payment.findUnique({ where: { id } });
   }
