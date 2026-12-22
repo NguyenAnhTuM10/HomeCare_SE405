@@ -16,7 +16,7 @@ export class BookingReviewService {
     private readonly outbox: OutboxService,
   ) {}
 
-  submit(bookingId: string, customerId: string, { stars, comment }: BookingReview) {
+  submit(bookingId: string, customerId: string, { stars, comment, details }: BookingReview) {
     return this.prisma.$transaction(async (tx) => {
       await this.bookings.lockOwnedById(bookingId, customerId, tx);
       const booking = await this.bookings.findOwnedById(bookingId, customerId, tx);
@@ -36,7 +36,7 @@ export class BookingReviewService {
       const { lockTechnicianRating, setTechnicianRating } = await import('../../technician');
       await lockTechnicianRating(tx, technicianId);
       await tx.bookingReview.create({
-        data: { bookingId, technicianId, stars, comment: comment || null },
+        data: { bookingId, technicianId, stars, details, comment: comment || null },
       });
       const { _avg } = await tx.bookingReview.aggregate({
         where: { technicianId },
@@ -63,7 +63,7 @@ export class BookingReviewService {
         aggregateId: bookingId,
         payload: metadata,
       });
-      return { stars, comment: comment || undefined };
+      return { stars, details, comment: comment || undefined };
     });
   }
 }

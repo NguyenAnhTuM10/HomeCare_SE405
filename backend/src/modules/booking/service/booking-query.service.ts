@@ -87,6 +87,10 @@ export interface BookingDisputeContext {
 
 @Injectable()
 export class BookingQueryService {
+  liveAssignments() {
+    return this.bookings.liveAssignments();
+  }
+
   async onsite(id: string, repair: boolean, contactAt: Date | undefined, tx: DbClient) {
     const arrival = contactAt ? await this.bookings.findLatestArrival(id, tx) : null;
     const now = new Date();

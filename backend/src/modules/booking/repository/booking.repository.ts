@@ -14,7 +14,7 @@ import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES, type ActorKind } from '../domain
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 
 const detailRelations = {
-  review: { select: { stars: true, comment: true } },
+  review: { select: { stars: true, details: true, comment: true } },
   addOns: { orderBy: { addOnId: 'asc' } },
 } as const satisfies Prisma.BookingInclude;
 export type BookingDetailRow = Prisma.BookingGetPayload<{ include: typeof detailRelations }>;
@@ -63,6 +63,18 @@ type BookingPageCriteria = {
 
 @Injectable()
 export class BookingRepository {
+  liveAssignments() {
+    return this.prisma.booking.findMany({
+      where: { status: { in: ['EN_ROUTE', 'IN_PROGRESS'] }, technicianId: { not: null } },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        technician: { select: { userId: true, user: { select: { fullName: true } } } },
+      },
+    });
+  }
+
   readonly decisions = new EventEmitter();
   latestQuote(bookingId: string, tx: DbClient) {
     return tx.repairQuote.findFirst({

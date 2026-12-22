@@ -5,6 +5,24 @@ import { BookingReviewService } from './booking-review.service';
 describe('HC-101', () => {
   it.each([
     { stars: 0 },
+    {
+      stars: 4,
+      details: {
+        checklist: { scope: true, result: false },
+        punctuality: 5,
+        quality: 4,
+        attitude: 3,
+      },
+    },
+    {
+      stars: 4,
+      details: {
+        checklist: { scope: true, result: false, cleanup: true },
+        punctuality: 0,
+        quality: 4,
+        attitude: 3,
+      },
+    },
     { stars: 6 },
     { stars: 2.5 },
     { stars: '5' },
