@@ -145,7 +145,7 @@ export const decisions: Record<
     title: 'Treo tin theo báo cáo',
     confirm: 'Xác nhận treo tin',
     consequence:
-      'Tin bị treo như trên và mọi báo cáo đang chờ của tin này cũng được đóng. Người bán không biết ai đã báo.',
+      'Tin biến khỏi trang mua, đề nghị trả giá bị đóng, các cuộc chat về tin chỉ còn xem lại. Mọi báo cáo đang chờ của tin này cũng được đóng. Người bán nhận thông báo nhưng không biết ai đã báo.',
     danger: true,
     canInvalidate: true,
   },
