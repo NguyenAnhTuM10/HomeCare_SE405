@@ -71,10 +71,20 @@ describe('Customer home overview API (e2e, HC-98)', () => {
 
     const [customer, other, technician, admin] = await Promise.all([
       prisma.user.create({
-        data: { email: `home-${unique()}@example.com`, fullName: 'Khách A', role: 'CUSTOMER', passwordHash },
+        data: {
+          email: `home-${unique()}@example.com`,
+          fullName: 'Khách A',
+          role: 'CUSTOMER',
+          passwordHash,
+        },
       }),
       prisma.user.create({
-        data: { email: `home-${unique()}@example.com`, fullName: 'Khách B', role: 'CUSTOMER', passwordHash },
+        data: {
+          email: `home-${unique()}@example.com`,
+          fullName: 'Khách B',
+          role: 'CUSTOMER',
+          passwordHash,
+        },
       }),
       prisma.user.create({
         data: {
@@ -86,15 +96,26 @@ describe('Customer home overview API (e2e, HC-98)', () => {
         },
       }),
       prisma.user.create({
-        data: { email: `home-admin-${unique()}@homecare.test`, fullName: 'Admin', role: 'ADMIN', passwordHash },
+        data: {
+          email: `home-admin-${unique()}@homecare.test`,
+          fullName: 'Admin',
+          role: 'ADMIN',
+          passwordHash,
+        },
       }),
     ]);
     customerId = customer.id;
     otherId = other.id;
     const tokens = app.get(TokenService);
-    customerToken = await tokens.signAccessToken({ id: customer.id, role: 'CUSTOMER' }, randomUUID());
+    customerToken = await tokens.signAccessToken(
+      { id: customer.id, role: 'CUSTOMER' },
+      randomUUID(),
+    );
     otherToken = await tokens.signAccessToken({ id: other.id, role: 'CUSTOMER' }, randomUUID());
-    technicianToken = await tokens.signAccessToken({ id: technician.id, role: 'TECHNICIAN' }, randomUUID());
+    technicianToken = await tokens.signAccessToken(
+      { id: technician.id, role: 'TECHNICIAN' },
+      randomUUID(),
+    );
     adminToken = await tokens.signAccessToken({ id: admin.id, role: 'ADMIN' }, randomUUID());
 
     const pricingSettings = {
@@ -106,12 +127,21 @@ describe('Customer home overview API (e2e, HC-98)', () => {
     for (const [key, value] of Object.entries(pricingSettings) as Array<
       [keyof typeof pricingSettings, number]
     >) {
-      await prisma.catalogSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+      await prisma.catalogSetting.upsert({
+        where: { key },
+        update: { value },
+        create: { key, value },
+      });
     }
     await prisma.deviceType.upsert({
       where: { type: 'Máy lạnh' },
       update: {},
-      create: { type: 'Máy lạnh', domain: 'CLEANING', cycleDays: 90, serviceCode: 'cleaning-aircon' },
+      create: {
+        type: 'Máy lạnh',
+        domain: 'CLEANING',
+        cycleDays: 90,
+        serviceCode: 'cleaning-aircon',
+      },
     });
     const service = await prisma.service.create({
       data: {
@@ -231,10 +261,16 @@ describe('Customer home overview API (e2e, HC-98)', () => {
   });
 
   it('cập nhật số liệu ngay sau khi đặt lịch mới', async () => {
-    const before = await request(http).get(`${API}/home/overview`).set(auth(customerToken)).expect(200);
+    const before = await request(http)
+      .get(`${API}/home/overview`)
+      .set(auth(customerToken))
+      .expect(200);
     expect((before.body as CustomerHomeOverview).stats.upcomingBookings).toBe(1);
     await createBooking(customerToken, addressId).expect(201);
-    const after = await request(http).get(`${API}/home/overview`).set(auth(customerToken)).expect(200);
+    const after = await request(http)
+      .get(`${API}/home/overview`)
+      .set(auth(customerToken))
+      .expect(200);
     const overview = after.body as CustomerHomeOverview;
     expect(overview.stats.upcomingBookings).toBe(2);
     expect(overview.upcomingBookings).toHaveLength(2);

@@ -16,10 +16,7 @@ export class RecentPaymentService {
     private readonly catalog: CatalogService,
   ) {}
 
-  async getRecentForCustomer(
-    customerId: string,
-    limit = 3,
-  ): Promise<CustomerRecentPaymentPage> {
+  async getRecentForCustomer(customerId: string, limit = 3): Promise<CustomerRecentPaymentPage> {
     const bookingRefs = await this.bookings.getCustomerPaymentBookings(customerId);
     if (bookingRefs.length === 0) return { total: 0, items: [] };
     const bookingIds = bookingRefs.map((booking) => booking.id);
@@ -37,7 +34,9 @@ export class RecentPaymentService {
       return {
         id: row.id,
         bookingId: row.bookingId,
-        serviceTitle: booking ? (titleByServiceId.get(booking.serviceId) ?? 'Dịch vụ HomeCare') : 'Dịch vụ HomeCare',
+        serviceTitle: booking
+          ? (titleByServiceId.get(booking.serviceId) ?? 'Dịch vụ HomeCare')
+          : 'Dịch vụ HomeCare',
         amount: row.amount,
         status: row.status,
         method: row.method,

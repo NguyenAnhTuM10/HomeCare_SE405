@@ -30,14 +30,7 @@ import {
   Wrench,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
 import { NotificationBell } from '@/features/notifications/notification-bell';
@@ -239,15 +232,13 @@ function DeviceRow({ device, onPress }: { device: HomeOverviewDevice; onPress: (
   );
 }
 
-function BookingCard({
-  booking,
-  onPress,
-}: {
-  booking: HomeOverviewBooking;
-  onPress: () => void;
-}) {
+function BookingCard({ booking, onPress }: { booking: HomeOverviewBooking; onPress: () => void }) {
   const domainLabel =
-    booking.domain === 'CLEANING' ? 'Cleaning' : booking.domain === 'REPAIR' ? 'Repair' : 'Appliance';
+    booking.domain === 'CLEANING'
+      ? 'Cleaning'
+      : booking.domain === 'REPAIR'
+        ? 'Repair'
+        : 'Appliance';
   const statusText = statusLabels[booking.status] ?? booking.status;
   return (
     <Pressable
@@ -682,9 +673,7 @@ export default function CustomerHomeScreen() {
                 </View>
                 <View className="min-w-0 flex-1">
                   <Text className="font-bold text-slate-950">Chưa phân công kỹ thuật viên</Text>
-                  <Text className="mt-1 text-sm text-slate-600">
-                    Chưa có cập nhật điều phối
-                  </Text>
+                  <Text className="mt-1 text-sm text-slate-600">Chưa có cập nhật điều phối</Text>
                 </View>
                 <ChevronRight size={19} color="#0369a1" />
               </Pressable>
@@ -695,11 +684,7 @@ export default function CustomerHomeScreen() {
                 <Text className="text-sm text-slate-500">Không có cảnh báo nào.</Text>
               ) : (
                 overview.alerts.map((alert) => (
-                  <AlertItem
-                    key={alert.id}
-                    alert={alert}
-                    onPress={() => router.push('/devices')}
-                  />
+                  <AlertItem key={alert.id} alert={alert} onPress={() => router.push('/devices')} />
                 ))
               )}
             </Panel>
@@ -822,8 +807,8 @@ export default function CustomerHomeScreen() {
         <View className="items-center gap-1 border-t border-slate-200 pt-4">
           <Text className="font-bold text-slate-700">HomeCare Super App</Text>
           <Text className="text-center text-xs leading-5 text-slate-500">
-            Kết nối dịch vụ vệ sinh, sửa chữa, theo dõi kỹ thuật viên và thanh toán trong một hệ sinh
-            thái.
+            Kết nối dịch vụ vệ sinh, sửa chữa, theo dõi kỹ thuật viên và thanh toán trong một hệ
+            sinh thái.
           </Text>
           <Text className="text-xs font-semibold text-slate-500">
             © {new Date().getFullYear()} HomeCare · Hỗ trợ 24/7
