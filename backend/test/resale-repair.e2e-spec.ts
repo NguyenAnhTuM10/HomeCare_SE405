@@ -546,6 +546,40 @@ describe('Resale repair during inspection (e2e)', () => {
     });
   });
 
+  // §6.2, §11: hai app đếm ngược theo số giây server trả, và khách thấy tiền sửa đã được bỏ.
+  it('M8b hai bên thấy thời gian còn lại khi chờ duyệt, và khách thấy tiền sửa bị bỏ', async () => {
+    const v = await visit();
+    await submit(v, BROKEN);
+    const quoteId = await quoted(v);
+    const read = async (who: Actor, path: string) =>
+      (
+        await request(http)
+          .get(API + path)
+          .auth(who.token, { type: 'bearer' })
+          .expect(200)
+      ).body as unknown;
+    const forSeller = async () =>
+      ((await read(v.seller, `/bookings/${v.bookingId}/quotes`)) as Record<string, unknown>[])[0];
+    const forTechnician = async () =>
+      ((await read(v.tech, `${v.job}/onsite`)) as { quote: Record<string, unknown> }).quote;
+
+    await prisma.repairQuote.update({
+      where: { id: quoteId },
+      data: { createdAt: new Date(Date.now() - 5 * 60_000) },
+    });
+    for (const quote of [await forSeller(), await forTechnician()]) {
+      expect(quote).toMatchObject({ id: quoteId, approved: null });
+      expect(quote.expiresInSec).toBeGreaterThan(580);
+      expect(quote.expiresInSec).toBeLessThanOrEqual(600);
+    }
+    await decide(v, quoteId, true).expect(200);
+    expect(await forSeller()).toMatchObject({ approved: true, voided: false });
+    expect(await forSeller()).not.toHaveProperty('expiresInSec');
+    expect(await forTechnician()).not.toHaveProperty('expiresInSec');
+    await recheck(v, await recheckBody(v, BROKEN)).expect(201);
+    expect(await forSeller()).toMatchObject({ approved: true, voided: true });
+  });
+
   // §6.2 "Khi nào báo giá được", "Số lần", "Giá": mỗi ca không được thêm dòng báo giá hay đổi tiền.
   async function expectQuoteRejected(
     v: Visit,
@@ -768,6 +802,16 @@ describe('Resale repair during inspection (e2e)', () => {
       .send({ to: 'IN_PROGRESS' })
       .expect(200);
     const extra = await propose(v, line).expect(201);
+    // Báo giá thường không có hạn, phản hồi giữ nguyên như trước.
+    const [pending] = (
+      await request(http)
+        .get(API + `/bookings/${v.bookingId}/quotes`)
+        .auth(v.seller.token, { type: 'bearer' })
+        .expect(200)
+    ).body as Record<string, unknown>[];
+    expect(pending).toMatchObject({ approved: null });
+    expect(pending).not.toHaveProperty('expiresInSec');
+    expect(pending).not.toHaveProperty('voided');
     await decide(v, (extra.body as { id: string }).id, false).expect(200);
     const again = await propose(v, line).expect(201);
     expect(again.body).toMatchObject({ amount: 100_000, total: total + 200_000 });

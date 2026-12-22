@@ -7,7 +7,6 @@ import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { StorageService } from '../../../infra/storage';
 import {
-  INSPECTION_QUOTE_TTL_MIN,
   technicianReportPhotoContentTypeSchema,
   technicianReportPhotoMaxBytes,
 } from '@homecare/shared';
@@ -21,15 +20,12 @@ import { PrismaService, type DbClient } from '../../../common/prisma/prisma.serv
 import { CatalogService } from '../../catalog';
 import { InspectionQuoteGate } from '../client/inspection-quote.gate';
 import { isFreeRedo } from '../domain/booking.state';
+import { isQuoteExpired, quoteSecondsLeft } from '../domain/quote-deadline';
 import { priceRepair } from '../domain/repair-price';
 import { BookingRepository } from '../repository/booking.repository';
 
 function invalid() {
   return AppException.conflict('BOOKING_GUARD_FAILED', 'Không thể thay đổi báo giá này');
-}
-
-function isExpired(createdAt: Date, now: Date): boolean {
-  return now.getTime() - createdAt.getTime() >= INSPECTION_QUOTE_TTL_MIN * 60_000;
 }
 
 @Injectable()
@@ -99,15 +95,24 @@ export class RepairQuoteService {
     return this.storage.read(key);
   }
   async list(bookingId: string, customerId: string) {
-    if (!(await this.bookings.findOwnedById(bookingId, customerId)))
-      throw AppException.notFound('Không tìm thấy lịch đặt');
+    const booking = await this.bookings.findOwnedById(bookingId, customerId);
+    if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
     const quotes = await this.prisma.repairQuote.findMany({
       where: { bookingId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      omit: { decidedAt: true, voidedAt: true },
+      omit: { decidedAt: true },
     });
-    return quotes.map((quote) => ({
+    const inspection =
+      quotes.length > 0 &&
+      (await this.catalog.getServiceSummary(booking.serviceId)).domain === 'INSPECTION';
+    const now = new Date();
+    return quotes.map(({ voidedAt, ...quote }) => ({
       ...quote,
+      // Spec resale §6.2: báo giá sửa chữa thường không có hạn, nên không thêm trường nào vào đó.
+      ...(inspection && {
+        voided: voidedAt !== null,
+        ...(quote.approved === null && { expiresInSec: quoteSecondsLeft(quote.createdAt, now) }),
+      }),
       photos: quote.photos.map((key) => key.slice(key.lastIndexOf('/') + 1)),
     }));
   }
@@ -192,7 +197,7 @@ export class RepairQuoteService {
       // Spec resale §6.2: kiểm hạn sau khi khóa lịch để quyết định và job không thể chen nhau.
       if (
         service?.domain === 'INSPECTION' &&
-        (booking.status !== 'IN_PROGRESS' || isExpired(current.createdAt, decidedAt))
+        (booking.status !== 'IN_PROGRESS' || isQuoteExpired(current.createdAt, decidedAt))
       )
         throw invalid();
       const quote = await tx.repairQuote.update({
@@ -214,7 +219,7 @@ export class RepairQuoteService {
       if (
         current?.id !== quoteId ||
         current.approved !== null ||
-        !isExpired(current.createdAt, now) ||
+        !isQuoteExpired(current.createdAt, now) ||
         (await this.catalog.getServiceSummary(booking.serviceId, tx))?.domain !== 'INSPECTION'
       )
         return false;

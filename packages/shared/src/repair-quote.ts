@@ -33,6 +33,10 @@ export type RepairEstimate = Omit<RepairProposal, 'lines'> & {
   amount: number;
   total: number;
   approved: boolean | null;
+  // Chỉ có ở báo giá trong lượt kiểm định đồ cũ (spec resale §6.2). `expiresInSec` do server tính lúc trả lời, có khi
+  // đang chờ duyệt. `voided`: sửa xong kiểm lại vẫn không đạt nên tiền sửa đã được bỏ khỏi hóa đơn.
+  expiresInSec?: number;
+  voided?: boolean;
 };
 
 export const repairItemsSchema = z.array(
@@ -51,7 +55,13 @@ export const onsiteSchema = z
     repair: z.boolean(),
     canReportNoShow: z.boolean(),
     quote: z
-      .object({ id: z.string().uuid(), approved: z.boolean().nullable(), amount: z.number().int() })
+      .object({
+        id: z.string().uuid(),
+        approved: z.boolean().nullable(),
+        amount: z.number().int(),
+        // Chỉ có khi báo giá trong lượt kiểm định đang chờ duyệt (spec resale §6.2).
+        expiresInSec: z.number().int().nonnegative().optional(),
+      })
       .strict()
       .nullable(),
   })

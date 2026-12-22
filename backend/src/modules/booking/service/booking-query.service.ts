@@ -9,6 +9,7 @@
  * HC-118: KTV đọc danh sách, chi tiết và offer kèm ca gốc qua cổng Booking.
  */
 import { hasWaitedForNoShow } from '../domain/booking-change.policy';
+import { quoteSecondsLeft } from '../domain/quote-deadline';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   ErrorCode,
@@ -104,7 +105,16 @@ export class BookingQueryService {
     const quote = repair || inspection ? await this.bookings.latestQuote(id, tx) : null;
     return {
       repair,
-      quote: quote ? { id: quote.id, amount: quote.amount, approved: quote.approved } : null,
+      quote: quote
+        ? {
+            id: quote.id,
+            amount: quote.amount,
+            approved: quote.approved,
+            ...(inspection && quote.approved === null
+              ? { expiresInSec: quoteSecondsLeft(quote.createdAt, now) }
+              : {}),
+          }
+        : null,
       canReportNoShow: !!(
         arrival &&
         contactAt &&
