@@ -1,9 +1,10 @@
 /**
- * Layer service (HC-63): luồng khiếu nại phía khách. Xin URL tải ảnh, mở khiếu nại, xem danh sách và chi tiết.
+ * Layer service (HC-63): luồng khiếu nại phía khách. Tải ảnh, mở khiếu nại, xem danh sách và chi tiết.
  * Luật: docs/specs/luong-nghiep-vu.md mục 5.8. Đọc ngữ cảnh booking qua BookingQueryService (quy tắc 1),
  * kiểm ảnh qua StorageService. Mọi truy vấn lọc theo chủ sở hữu; sai chủ trả 404 để không lộ id tồn tại (IDOR).
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
+import sharp from 'sharp';
 import {
   ErrorCode,
   type CreateDisputeInput,
@@ -20,7 +21,7 @@ import { StorageService } from '../../../infra/storage';
 import { BookingQueryService } from '../../booking';
 import { assertCanOpenDispute } from '../domain/dispute-window.policy';
 import { uuidV7 } from '../domain/uuid-v7';
-import { toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
+import { findPhotoKey, toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
 import { DisputeRepository } from '../repository/dispute.repository';
 import { DisputeOpenerService } from './dispute-opener.service';
 
@@ -55,10 +56,27 @@ export class DisputeService {
   ) {}
 
   // Khóa object do server đặt theo id khách (không nhận tên từ client), nên tiền tố `disputes/<customerId>/`
-  // là bằng chứng ảnh thuộc về khách này. URL PUT ký sẵn, hết hạn ngắn (StorageService.presignPut).
-  async createPhotoUpload(customerId: string): Promise<DisputePhotoUpload> {
+  // là bằng chứng ảnh thuộc về khách này. Ảnh đi qua API (HC-115) vì điện thoại ngoài mạng không tới được
+  // MinIO; xử lý giống ảnh báo giá: xoay theo EXIF, thu về tối đa 1920px và lưu JPEG.
+  // Giới hạn 4 MP (app gửi tối đa 1600x1600) vì khách nào cũng gọi được: giải mã vài ảnh lớn cùng lúc là hết RAM.
+  async uploadPhoto(customerId: string, bytes?: Buffer): Promise<DisputePhotoUpload> {
+    if (!bytes?.length) throw photoMissing();
+    let jpeg: Buffer;
+    try {
+      const image = sharp(bytes, { limitInputPixels: 4_000_000, failOn: 'warning' });
+      const { format } = await image.metadata();
+      if (!['jpeg', 'webp', 'png'].includes(format)) throw photoMissing();
+      jpeg = await image
+        .rotate()
+        .resize(1920, 1920, { fit: 'inside', withoutEnlargement: true })
+        .jpeg()
+        .toBuffer();
+    } catch {
+      throw photoMissing();
+    }
     const photoKey = `disputes/${customerId}/${uuidV7()}.jpg`;
-    return { photoKey, uploadUrl: await this.storage.presignPut(photoKey) };
+    await this.storage.putOnce(photoKey, 'image/jpeg', jpeg);
+    return { photoKey };
   }
 
   async open(customerId: string, input: CreateDisputeInput): Promise<Dispute> {
@@ -120,10 +138,18 @@ export class DisputeService {
   }
 
   async getMine(customerId: string, id: string): Promise<DisputeDetail> {
-    // Sai chủ cũng trả 404 trước khi ký URL để không tiết lộ khiếu nại có tồn tại.
+    // Sai chủ cũng trả 404 để không tiết lộ khiếu nại có tồn tại.
     const row = await this.disputes.findOwned(id, customerId);
     if (!row) throw AppException.notFound('Không tìm thấy khiếu nại');
-    return toDisputeDetail(row, this.storage);
+    return toDisputeDetail(row);
+  }
+
+  // HC-115: đọc ảnh qua API. Sai chủ, sai khiếu nại hay sai ảnh đều trả 404 trước khi chạm kho ảnh.
+  async photo(customerId: string, id: string, photoId: string): Promise<Buffer> {
+    const row = await this.disputes.findOwned(id, customerId);
+    const key = row && findPhotoKey(row, photoId);
+    if (!key) throw AppException.notFound('Không tìm thấy ảnh');
+    return this.storage.read(key);
   }
 
   // Ảnh phải nằm đúng thư mục của khách (chặn dùng ảnh của người khác) và đã được tải lên thật (head).

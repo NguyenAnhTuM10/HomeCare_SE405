@@ -82,7 +82,7 @@ function Form({
       if (mounted.current) router.replace('/customer/disputes');
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.code : undefined;
-      // Khóa ảnh bị từ chối không thể dùng lại, lần sau phải xin URL mới.
+      // Khóa ảnh bị từ chối không thể dùng lại, lần sau phải tải lại ảnh.
       if (code === 'DISPUTE_PHOTO_MISSING') attempt.current = null;
       setError(disputeError(code));
     } finally {
@@ -157,7 +157,7 @@ function Form({
           Ảnh minh chứng ({uris.length}/6) · Tối thiểu 1 ảnh
         </Text>
         <Photos
-          uris={uris}
+          sources={uris.map((uri) => ({ uri }))}
           remove={
             busy
               ? undefined
