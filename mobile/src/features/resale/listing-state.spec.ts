@@ -21,6 +21,7 @@ const inspection = {
   serial: null,
   listingFee: 0,
   underDispute: false,
+  repair: null,
   expiresAt: '2099-01-01T00:00:00.000Z',
 } as const satisfies Omit<NonNullable<ResaleListing['inspection']>, 'items'> & { items: [] };
 

@@ -5,6 +5,9 @@
 import type { InspectionGrade, InspectionResult } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 
+// §6.2: hạn phiếu tính từ lần nộp cuối cùng.
+export const REPORT_TTL_MS = 30 * 86_400_000;
+
 // Nhóm mục suy ra từ tiền tố mã (identity., safety., operation., condition., papers.).
 const inGroup = (code: string, group: string) => code.startsWith(`${group}.`);
 

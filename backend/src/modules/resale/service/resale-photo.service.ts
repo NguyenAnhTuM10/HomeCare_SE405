@@ -117,11 +117,10 @@ export class ResalePhotoService {
         viewer.role === 'TECHNICIAN' ? await this.bookings.getChatContext(bookingId) : null;
       if (booking?.technicianId !== viewer.id) throw missingPhoto();
     }
-    const keys = readItemSnapshot(inspection).photoKeys;
-    return this.readPhoto(
-      inspection.labelPhotoKey ? [...keys, inspection.labelPhotoKey] : keys,
-      photoId,
-    );
+    // §6.2, §6.5: ảnh kiểm lại dùng cùng quyền đọc với ảnh nhãn của lượt kiểm định.
+    const keys = [...readItemSnapshot(inspection).photoKeys, ...inspection.recheckPhotoKeys];
+    if (inspection.labelPhotoKey) keys.push(inspection.labelPhotoKey);
+    return this.readPhoto(keys, photoId);
   }
 
   private async readPhoto(keys: string[], photoId: string): Promise<Buffer> {

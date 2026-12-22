@@ -15,15 +15,19 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Idempotent } from '../../../common/http/idempotency';
 import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
-import { SubmitInspectionReportDto } from '../dto/resale.dto';
+import { RecheckInspectionDto, SubmitInspectionReportDto } from '../dto/resale.dto';
 import { ResaleInspectionService } from '../service/resale-inspection.service';
 import { RESALE_MAX_PHOTO_BYTES } from '../service/resale-photo.service';
+import { ResaleRepairService } from '../service/resale-repair.service';
 
 @ApiTags('resale')
 @ApiBearerAuth()
 @Controller('resale/inspections/:bookingId')
 export class ResaleInspectionController {
-  constructor(private readonly inspections: ResaleInspectionService) {}
+  constructor(
+    private readonly inspections: ResaleInspectionService,
+    private readonly repairs: ResaleRepairService,
+  ) {}
 
   @Post('photos')
   @Roles('TECHNICIAN')
@@ -51,5 +55,18 @@ export class ResaleInspectionController {
     @Body() body: SubmitInspectionReportDto,
   ) {
     return this.inspections.submitReport(user.id, bookingId, body);
+  }
+
+  // §6.2: nộp kết quả lần hai sau khi người bán duyệt sửa; mỗi lượt chỉ một lần.
+  @Post('recheck')
+  @Roles('TECHNICIAN')
+  @Idempotent('resale:recheck')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  recheck(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('bookingId', new ParseUUIDPipe()) bookingId: string,
+    @Body() body: RecheckInspectionDto,
+  ) {
+    return this.repairs.recheck(user.id, bookingId, body);
   }
 }

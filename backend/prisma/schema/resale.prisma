@@ -81,6 +81,13 @@ model ResaleInspection {
   issuedAt            DateTime?        @map("issued_at") @db.Timestamptz(3)
   expiresAt           DateTime?        @map("expires_at") @db.Timestamptz(3)
   invalidatedAt       DateTime?        @map("invalidated_at") @db.Timestamptz(3)
+  // Spec §6.2: kiểm lại sau khi sửa. `results` là lần một và không bao giờ bị ghi đè; `grade`, `expiresAt` là kết quả sau
+  // cùng. Tên hạng mục chép lại lúc kiểm lại để người mua đọc được mà không phải hỏi module booking.
+  recheckResults      Json?            @map("recheck_results")
+  recheckPhotoKeys    String[]         @default([]) @map("recheck_photo_keys")
+  recheckedAt         DateTime?        @map("rechecked_at") @db.Timestamptz(3)
+  repairQuoteId       String?          @map("repair_quote_id") @db.Uuid
+  repairedItems       String[]         @default([]) @map("repaired_items")
   // Spec §6.1: khiếu nại mới nhất về lượt kiểm định; đang mở thì không được đăng tin.
   disputeId           String?          @map("dispute_id") @db.Uuid
   disputeOpen         Boolean          @default(false) @map("dispute_open")

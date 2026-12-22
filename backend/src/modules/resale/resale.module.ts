@@ -14,7 +14,10 @@ import { ResaleController } from './controller/resale.controller';
 import { BookingStatusListener } from './listener/booking-status.listener';
 import { ComplaintListener } from './listener/complaint.listener';
 import { ListingPublishedListener } from './listener/listing-published.listener';
+import { QuoteProposedListener } from './listener/quote-proposed.listener';
 import { REPORT_EXPIRY } from './processor/report-expiry.job';
+import { REPAIR_QUOTE_EXPIRY } from './processor/repair-quote-expiry.job';
+import { RepairQuoteExpiryProcessor } from './processor/repair-quote-expiry.processor';
 import { ReportExpiryProcessor } from './processor/report-expiry.processor';
 import { ReportExpiryService } from './service/report-expiry.service';
 import { ResaleMarketService } from './service/resale-market.service';
@@ -23,6 +26,7 @@ import { ResaleHistoryService } from './service/resale-history.service';
 import { ResaleInspectionService } from './service/resale-inspection.service';
 import { ResaleListingService } from './service/resale-listing.service';
 import { ResalePhotoService } from './service/resale-photo.service';
+import { ResaleRepairService } from './service/resale-repair.service';
 
 const inspectionProviders = [
   ResaleRepository,
@@ -30,6 +34,7 @@ const inspectionProviders = [
   ResaleInspectionService,
   ResalePhotoService,
   ReportExpiryService,
+  ResaleRepairService,
 ];
 
 @Module({
@@ -46,6 +51,7 @@ export class ResaleModule {}
     CatalogModule,
     StorageModule,
     QueueModule.registerQueue({ name: REPORT_EXPIRY.queueName }),
+    QueueModule.registerQueue({ name: REPAIR_QUOTE_EXPIRY.queueName }),
   ],
   providers: [
     ...inspectionProviders,
@@ -53,6 +59,8 @@ export class ResaleModule {}
     ComplaintListener,
     ListingPublishedListener,
     ReportExpiryProcessor,
+    QuoteProposedListener,
+    RepairQuoteExpiryProcessor,
   ],
 })
 export class ResaleWorkerModule {}

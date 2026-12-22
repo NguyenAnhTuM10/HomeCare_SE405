@@ -9,6 +9,8 @@ import type {
   ResaleInspection,
   ResaleListing as ListingRow,
 } from '../../../generated/prisma/client';
+import { canPublish, gradeInspection } from '../domain/inspection-grade';
+import { mergeRecheck } from '../domain/recheck';
 
 export function photoIdOf(key: string): string {
   return key.slice(key.lastIndexOf('/') + 1, -'.jpg'.length);
@@ -38,8 +40,23 @@ export function readItemSnapshot(row: ResaleInspection): ItemSnapshot {
   return row.itemSnapshot as ItemSnapshot;
 }
 
-export function inspectionResults(row: ResaleInspection) {
+export function firstInspectionResults(row: ResaleInspection) {
   return z.array(inspectionResultSchema).parse(row.results ?? []);
+}
+
+// §6.2: lần hai chỉ thay an toàn và vận hành; giữ ngoại hình và giấy tờ của lần một.
+export function inspectionResults(row: ResaleInspection) {
+  const first = firstInspectionResults(row);
+  return row.recheckResults === null ? first : mergeRecheck(first, recheckResults(row));
+}
+
+function recheckResults(row: ResaleInspection) {
+  return z.array(inspectionResultSchema).parse(row.recheckResults ?? []);
+}
+
+// §6.2: chỉ đưa tên hạng mục đã chốt và thời điểm kiểm lại vào phần mô tả sửa.
+export function repairSummary(row: ResaleInspection) {
+  return row.recheckedAt ? { items: row.repairedItems, at: row.recheckedAt.toISOString() } : null;
 }
 
 export function toListing(
@@ -51,6 +68,7 @@ export function toListing(
   let inspection: SellerInspection | null = null;
   if (currentInspection) {
     const issued = currentInspection.issuedAt !== null;
+    const repair = issued ? repairSummary(currentInspection) : null;
     inspection = {
       bookingId: currentInspection.bookingId,
       grade: issued ? currentInspection.grade : null,
@@ -58,6 +76,10 @@ export function toListing(
       expiresAt: issued ? (currentInspection.expiresAt?.toISOString() ?? null) : null,
       listingFee: currentInspection.listingFee,
       underDispute: currentInspection.disputeOpen,
+      repair:
+        repair && currentInspection.grade
+          ? { ...repair, passed: canPublish(currentInspection.grade) }
+          : null,
       items: issued
         ? inspectionResults(currentInspection).map(({ code, answer, note }) => ({
             code,
@@ -95,19 +117,32 @@ export function toTechnicianInspection(
 ): TechnicianInspection {
   const { photoKeys, ...item } = readItemSnapshot(row);
   const { bookingId, grade, serial, labelPhotoKey, submittedAt, expiresAt } = row;
+  const results = firstInspectionResults(row);
+  const report =
+    grade && labelPhotoKey && submittedAt && expiresAt
+      ? {
+          grade: gradeInspection(results),
+          serial,
+          labelPhoto: photoIdOf(labelPhotoKey),
+          results,
+          submittedAt: submittedAt.toISOString(),
+          expiresAt: expiresAt.toISOString(),
+        }
+      : null;
+  // §6.2: hiển thị riêng lần hai; service còn kiểm trạng thái lịch và lịch sử báo giá.
   return {
     bookingId,
     item: { ...item, photos: photoKeys.map(photoIdOf) },
     checklist,
-    report:
-      grade && labelPhotoKey && submittedAt && expiresAt
+    report,
+    canQuote: report?.grade === 'FAILED' && !row.recheckedAt && !row.repairQuoteId,
+    recheck:
+      grade && row.recheckedAt
         ? {
             grade,
-            serial,
-            labelPhoto: photoIdOf(labelPhotoKey),
-            results: inspectionResults(row),
-            submittedAt: submittedAt.toISOString(),
-            expiresAt: expiresAt.toISOString(),
+            results: recheckResults(row),
+            photos: row.recheckPhotoKeys.map(photoIdOf),
+            at: row.recheckedAt.toISOString(),
           }
         : null,
   };
