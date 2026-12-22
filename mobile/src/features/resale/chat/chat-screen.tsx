@@ -4,7 +4,7 @@
  */
 import { RESALE_MESSAGE_MAX_LENGTH, type ResaleThread } from '@homecare/shared';
 import { router } from 'expo-router';
-import { ArrowLeft, Send, WashingMachine } from 'lucide-react-native';
+import { ArrowLeft, Flag, Send, WashingMachine } from 'lucide-react-native';
 import { useState } from 'react';
 import {
   FlatList,
@@ -172,41 +172,57 @@ function PinnedListing({ thread }: { thread: ResaleThread }) {
   const name = listing.brand + ' ' + listing.model;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={'Xem tin ' + name}
-      disabled={!listing.available}
-      onPress={() =>
-        router.push({ pathname: '/customer/resale/item/[id]', params: { id: listing.id } })
-      }
-      className="flex-row items-center gap-3 border-b border-slate-200 bg-white px-4 py-3"
-    >
-      {listing.photo ? (
-        <Image
-          source={listingPhotoSource(listing.id, listing.photo)}
-          className="h-14 w-14 rounded-2xl bg-slate-100"
-        />
-      ) : (
-        <View className="h-14 w-14 items-center justify-center rounded-2xl bg-slate-100">
-          <WashingMachine size={22} color="#334155" />
-        </View>
-      )}
-      <View className="flex-1 gap-0.5">
-        <Text numberOfLines={1} className="text-sm font-bold text-slate-950">
-          {name}
-        </Text>
-        <Text className="text-sm font-bold text-slate-950">
-          {listing.askingPrice === null ? 'Chưa có giá' : resaleAmount(listing.askingPrice)}
-        </Text>
-        {!listing.available && <Text className="text-xs text-slate-500">Tin đã ẩn</Text>}
-        {!!activeOffer && (
-          <Text className="text-xs text-slate-500">
-            Đề nghị {resaleAmount(activeOffer.amount)} ·{' '}
-            {offerStatusLabel(activeOffer.status, thread.side)}
-          </Text>
+    <View className="border-b border-slate-200 bg-white px-4 py-3">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={'Xem tin ' + name}
+        disabled={!listing.available}
+        onPress={() =>
+          router.push({ pathname: '/customer/resale/item/[id]', params: { id: listing.id } })
+        }
+        className="flex-row items-center gap-3"
+      >
+        {listing.photo ? (
+          <Image
+            source={listingPhotoSource(listing.id, listing.photo)}
+            className="h-14 w-14 rounded-2xl bg-slate-100"
+          />
+        ) : (
+          <View className="h-14 w-14 items-center justify-center rounded-2xl bg-slate-100">
+            <WashingMachine size={22} color="#334155" />
+          </View>
         )}
-      </View>
-    </Pressable>
+        <View className="flex-1 gap-0.5">
+          <Text numberOfLines={1} className="text-sm font-bold text-slate-950">
+            {name}
+          </Text>
+          <Text className="text-sm font-bold text-slate-950">
+            {listing.askingPrice === null ? 'Chưa có giá' : resaleAmount(listing.askingPrice)}
+          </Text>
+          {!listing.available && <Text className="text-xs text-slate-500">Tin đã ẩn</Text>}
+          {!!activeOffer && (
+            <Text className="text-xs text-slate-500">
+              Đề nghị {resaleAmount(activeOffer.amount)} ·{' '}
+              {offerStatusLabel(activeOffer.status, thread.side)}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+      {/* Mục 6.6: người mua báo được cả khi tin đã ẩn. Nút nằm ngoài vùng mở tin để bấm không mở chi tiết. */}
+      {thread.side === 'BUYER' && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Báo cáo tin"
+          onPress={() =>
+            router.push({ pathname: '/customer/resale/report/[id]', params: { id: listing.id } })
+          }
+          className="-mb-2 mt-1 min-h-11 flex-row items-center gap-1 self-end px-2"
+        >
+          <Flag size={14} color="#475569" />
+          <Text className="text-xs font-bold text-slate-600">Báo cáo tin</Text>
+        </Pressable>
+      )}
+    </View>
   );
 }
 

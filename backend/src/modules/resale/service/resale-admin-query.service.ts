@@ -15,12 +15,14 @@ import type {
 import { AppException } from '../../../common/http/app.exception';
 import { decodeMarketCursor, encodeMarketCursor } from '../domain/market-cursor';
 import {
+  firstInspectionResults,
   gradedRepair,
   inspectionResults,
   listingSummary,
   photoIdOf,
   readItemSnapshot,
   reportSummary,
+  toInspectionItems,
   unknownName,
 } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
@@ -146,15 +148,15 @@ export class ResaleAdminQueryService {
                   name: names.get(inspection.technicianId) ?? unknownName,
                 }
               : null,
+            grade: inspection.grade,
             serial: inspection.serial,
             labelPhoto: inspection.labelPhotoKey ? photoIdOf(inspection.labelPhotoKey) : null,
             snapshotPhotos: readItemSnapshot(inspection).photoKeys.map(photoIdOf),
-            items: inspectionResults(inspection).map(({ code, answer, note }) => ({
-              code,
-              label: labels.get(code) ?? code,
-              answer,
-              note: note ?? null,
-            })),
+            items: toInspectionItems(inspectionResults(inspection), labels),
+            // §6.2: giữ kết quả gốc để admin đối chiếu sau khi đã kiểm lại.
+            firstItems: inspection.recheckedAt
+              ? toInspectionItems(firstInspectionResults(inspection), labels)
+              : null,
             repair: gradedRepair(inspection),
             recheckPhotos: inspection.recheckPhotoKeys.map(photoIdOf),
             submittedAt: inspection.submittedAt?.toISOString() ?? null,

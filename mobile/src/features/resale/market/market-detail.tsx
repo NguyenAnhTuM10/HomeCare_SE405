@@ -143,6 +143,16 @@ function ListingBody({ listing }: { listing: ResaleMarketDetail }) {
       <View className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3">
         <Text className="text-sm font-bold text-amber-800">Đừng chuyển tiền trước khi xem máy</Text>
       </View>
+      {/* Mục 6.6: ai đã đăng nhập cũng báo được, trừ tin của chính mình. */}
+      {!listing.isMine && (
+        <BookingButton
+          label="Báo cáo tin"
+          variant="secondary"
+          onPress={() =>
+            router.push({ pathname: '/customer/resale/report/[id]', params: { id: listing.id } })
+          }
+        />
+      )}
     </>
   );
 }

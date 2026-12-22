@@ -96,6 +96,8 @@ export const adminResaleListingDetailSchema = adminResaleListingSchema
       .object({
         bookingId: z.uuid(),
         technician: z.object({ id: z.uuid(), name: z.string() }).strict().nullable(),
+        // Kết luận của đúng phiếu này; `grade` ở trên là của phiếu hiện tại, có thể đã kiểm định lại sau khi bị báo.
+        grade: inspectionGradeSchema.nullable(),
         serial: z.string().nullable(),
         // Đọc ở `/resale/media/inspection/:bookingId/:photoId`.
         labelPhoto: z.uuid().nullable(),
@@ -104,6 +106,8 @@ export const adminResaleListingDetailSchema = adminResaleListingSchema
         items: sellerInspectionSchema.shape.items,
         // Sửa trong lượt kiểm định (mục 6.2): `items` ở trên là kết quả sau khi kiểm lại.
         repair: sellerInspectionSchema.shape.repair,
+        // Kết quả lần đầu, trước khi sửa; null khi chưa kiểm lại. Để admin so hai lần và phát hiện báo lỗi khống.
+        firstItems: sellerInspectionSchema.shape.items.nullable(),
         recheckPhotos: z.array(z.uuid()),
         submittedAt: z.iso.datetime().nullable(),
         expiresAt: z.iso.datetime().nullable(),

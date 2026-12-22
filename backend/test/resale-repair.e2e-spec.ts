@@ -5,6 +5,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import {
+  adminResaleListingDetailSchema,
   signVnpParams,
   type CreatePaymentResponse,
   type InspectionAnswer,
@@ -456,7 +457,9 @@ describe('Resale repair during inspection (e2e)', () => {
       const queued = await worker
         .get<Queue>(getQueueToken(REPAIR_QUOTE_EXPIRY.queueName))
         .getJob(jobIdOf(REPAIR_QUOTE_EXPIRY.name, quoteId));
-      expect(queued?.delay).toBe(15 * 60_000);
+      // Đếm từ lúc báo giá, nên luôn ngắn hơn 15 phút một chút.
+      expect(queued?.delay).toBeGreaterThan(14 * 60_000);
+      expect(queued?.delay).toBeLessThanOrEqual(15 * 60_000);
 
       await decide(v, quoteId, true).expect(200);
       expect(await money(v.bookingId)).toEqual(APPROVED);
@@ -524,6 +527,27 @@ describe('Resale repair during inspection (e2e)', () => {
     expect(await money(v.bookingId)).toEqual(UNREPAIRED);
     await payAndComplete(v, 'gateway', 165_000, 120_000);
     await expectBlocked(v);
+  });
+
+  // §10: worker nhận sự kiện trễ thì hạn vẫn tính từ lúc báo giá, không cộng thêm 15 phút.
+  it.each([
+    ['trễ 10 phút', 10, 4 * 60_000, 5 * 60_000],
+    ['trễ quá hạn', 20, 0, 0],
+  ])('M7.2 sự kiện báo giá tới %s: job hẹn theo thời gian còn lại', async (_, late, min, max) => {
+    const v = await visit();
+    await submit(v, BROKEN);
+    const quoteId = await quoted(v);
+    await prisma.repairQuote.update({
+      where: { id: quoteId },
+      data: { createdAt: new Date(Date.now() - late * 60_000) },
+    });
+    await deliver(v.bookingId, 'booking.quote_proposed');
+    const queued = await worker
+      .get<Queue>(getQueueToken(REPAIR_QUOTE_EXPIRY.queueName))
+      .getJob(jobIdOf(REPAIR_QUOTE_EXPIRY.name, quoteId));
+    expect(queued).toBeDefined();
+    expect(queued?.delay).toBeGreaterThanOrEqual(min);
+    expect(queued?.delay).toBeLessThanOrEqual(max);
   });
 
   it('M7.2 duyệt nhưng kiểm lại vẫn lỗi: bỏ tiền sửa khỏi hóa đơn', async () => {
@@ -716,6 +740,8 @@ describe('Resale repair during inspection (e2e)', () => {
       { ...good, results: [...good.results, answer('condition.body', 'OK')] },
       { ...good, photoKeys: [] },
       { ...good, photoKeys: [foreignKey] },
+      // Ảnh nhãn của lần nộp đầu chụp trước khi sửa, không phải bằng chứng đã sửa.
+      { ...good, photoKeys: [...good.photoKeys, (await getReport(v.bookingId)).labelPhotoKey!] },
     ]) {
       await recheck(v, body).expect(400);
       expect(await money(v.bookingId)).toEqual(APPROVED);
@@ -886,6 +912,18 @@ describe('Resale repair during inspection (e2e)', () => {
     expect(after.recheckPhotoKeys).toEqual(body.photoKeys);
     const technician = await detail(v);
     expect(technician.report).toMatchObject({ grade: 'FAILED' });
+    // §6.2: admin thấy cả hai lần để so, mục đã sửa còn nguyên câu trả lời cũ.
+    const { inspection } = adminResaleListingDetailSchema.parse(
+      (
+        await call(await actor('ADMIN'), 'get', `/admin/resale/listings/${v.listing.id}`).expect(
+          200,
+        )
+      ).body,
+    );
+    const spin = (items?: { code: string; answer: string }[] | null) =>
+      items?.find(({ code }) => code === 'operation.spin')?.answer;
+    expect([spin(inspection?.firstItems), spin(inspection?.items)]).toEqual(['DEFECT', 'OK']);
+    expect(inspection?.repair).toMatchObject({ passed: true });
     expect(technician.recheck).toMatchObject({ grade: 'FAIR', photos: [expect.any(String)] });
 
     await payAndComplete(v, 'gateway', 475_000, 360_000);
