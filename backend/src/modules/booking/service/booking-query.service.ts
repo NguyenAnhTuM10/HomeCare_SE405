@@ -305,6 +305,15 @@ export class BookingQueryService {
     }));
   }
 
+  /** HC-79: các lịch đã hoàn tất trong `days` ngày gần nhất cho bản đồ nhiệt nhu cầu của admin. */
+  async getCompletedDemandRows(
+    days: number,
+    serviceId?: string,
+  ): Promise<Array<{ serviceId: string; lat: number; lng: number; scheduledStart: Date }>> {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    return this.bookings.findCompletedDemandRows(since, serviceId);
+  }
+
   async listOwned(customerId: string, query: ListBookingsQuery): Promise<BookingListResponse> {
     // Tab đang xử lý ưu tiên giờ hẹn sớm nhất; tab đã kết thúc ưu tiên lịch gần đây nhất.
     const order = query.tab === 'upcoming' || query.tab === 'active' ? 'asc' : 'desc';
