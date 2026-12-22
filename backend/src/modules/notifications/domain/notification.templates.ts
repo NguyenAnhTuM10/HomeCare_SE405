@@ -84,6 +84,11 @@ const TEMPLATES: {
     title: 'Đến hạn bảo trì',
     body: `${deviceName} đã đến hạn bảo trì.`,
   }),
+  // HC-48: nội dung đã dựng từ dữ liệu thật lúc gửi (nhiệt độ, số ngày quá hạn, số KTV).
+  'recommendation.suggested': ({ message }) => ({
+    title: 'Gợi ý chăm sóc nhà',
+    body: message,
+  }),
   'dispatch.offer_created': ({ expiresAt }) => ({
     title: 'Có việc mới',
     body: `Bạn có lời mời nhận việc mới. Nhận hoặc từ chối trước ${formatTime.format(new Date(expiresAt))}.`,

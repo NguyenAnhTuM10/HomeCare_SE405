@@ -14,6 +14,8 @@ export const NotificationTemplate = {
   PAYMENT_CASH_COLLECTED: 'payment.cash_collected',
   DEVICE_MAINTENANCE_DUE: 'device.maintenance_due',
   DISPATCH_OFFER_CREATED: 'dispatch.offer_created',
+  /** HC-48: gợi ý chủ động (push + in-app), nội dung dựng từ dữ liệu thật lúc gửi. */
+  RECOMMENDATION_SUGGESTED: 'recommendation.suggested',
 } as const;
 export type NotificationTemplate = (typeof NotificationTemplate)[keyof typeof NotificationTemplate];
 
@@ -38,6 +40,14 @@ export type NotificationData = {
   'device.maintenance_due': { deviceId: string; deviceName: string };
   /** HC-97: an offer for the technician; the push has Nhận / Từ chối buttons */
   'dispatch.offer_created': { bookingId: string; offerId: string; expiresAt: string };
+  /** HC-48: gợi ý dịch vụ kèm lý do; `message` chứa số liệu thật tại thời điểm gửi. */
+  'recommendation.suggested': {
+    serviceId: string;
+    serviceCode: string;
+    serviceTitle: string;
+    message: string;
+    deviceId: string | null;
+  };
 };
 
 /**

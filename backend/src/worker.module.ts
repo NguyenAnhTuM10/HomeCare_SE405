@@ -5,6 +5,7 @@ import { AssistantWorkerModule } from './modules/assistant';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
 import { QueueDemoModule } from './modules/queue-demo';
+import { RecommendationWorkerModule } from './modules/recommendation';
 import { TechnicianModule } from './modules/technician';
 import { QueueModule } from './infra/queue';
 import { BookingModule } from './modules/booking';
@@ -29,6 +30,8 @@ import { DispatchHandler, DispatchProcessor, DISPATCH_QUEUE } from './modules/di
     PaymentsWorkerModule,
     // HC-95: support bot (outbox listener + queue processor)
     AssistantWorkerModule,
+    // HC-48: gợi ý chủ động (push + in-app) mỗi ngày
+    RecommendationWorkerModule,
   ],
   providers: [OutboxRelay, DispatchHandler, DispatchProcessor],
 })
