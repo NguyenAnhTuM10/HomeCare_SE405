@@ -31,6 +31,28 @@ export class PaymentRepository {
     return (tx ?? this.prisma).payment.findUnique({ where: { id } });
   }
 
+  // HC-98: giao dịch gần đây của các lịch thuộc đúng khách (bookingIds đã lọc theo chủ sở hữu).
+  countByBookingIds(bookingIds: string[]): Promise<number> {
+    return this.prisma.payment.count({ where: { bookingId: { in: bookingIds } } });
+  }
+
+  findRecentByBookingIds(bookingIds: string[], limit: number) {
+    return this.prisma.payment.findMany({
+      where: { bookingId: { in: bookingIds } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: {
+        id: true,
+        bookingId: true,
+        amount: true,
+        status: true,
+        method: true,
+        paidAt: true,
+        createdAt: true,
+      },
+    });
+  }
+
   findLatestByBooking(bookingId: string) {
     return this.prisma.payment.findFirst({
       where: { bookingId },

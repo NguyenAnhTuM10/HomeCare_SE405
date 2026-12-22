@@ -40,6 +40,7 @@ import {
 import { PaymentIpnService } from './service/payment-ipn.service';
 import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
+import { RecentPaymentService } from './service/recent-payment.service';
 import { RefundService } from './service/refund.service';
 import { RefundLedgerService } from './service/refund-ledger.service';
 import { DispatchLimitService } from './service/dispatch-limit.service';
@@ -51,6 +52,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
   controllers: [PaymentsController],
   exports: [
     RefundService,
+    RecentPaymentService,
     PaymentReconcileService,
     PaymentRepository,
     LedgerRepository,
@@ -67,6 +69,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     DebtCollectionService,
     PaymentService,
     RefundService,
+    RecentPaymentService,
     RefundLedgerService,
     PayoutService,
     // HC-130: đăng ký service cho route tổng hợp của admin.

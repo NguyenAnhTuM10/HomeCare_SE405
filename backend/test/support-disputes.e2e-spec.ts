@@ -2,6 +2,7 @@
  * E2E HC-63: khiếu nại của khách và xử lý của admin (module support) trên HTTP, PostgreSQL thật, Outbox và sổ cái.
  * Ảnh bằng chứng: StorageService được giả lập (không cần MinIO). Outbox được giao thủ công cho worker thử
  * nghiệm, giống payments.e2e-spec, vì OutboxRelay không chạy trong bộ e2e.
+ * HC-119: thêm luồng REDO -> ca làm lại -> điều phối, dùng WorkerModule thật để kiểm cả việc nạp listener.
  */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
@@ -22,7 +23,7 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
-import { CoreModule } from '../src/common/core.module';
+import { OutboxRelay } from '../src/common/outbox/outbox.relay';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { getQueueToken, jobIdOf, WorkerHost } from '../src/infra/queue';
 import { StorageService } from '../src/infra/storage';
@@ -30,8 +31,9 @@ import { TokenService } from '../src/modules/identity';
 import { EARNING_RELEASE } from '../src/modules/payments/processor/earning-release.job';
 import { MockVnpayProvider } from '../src/modules/payments/provider/mock-vnpay.provider';
 import { GatewayRefundRejectedError } from '../src/modules/payments/provider/payment-provider';
-import { PaymentsWorkerModule } from '../src/modules/payments';
+import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
 import { DisputeRepository } from '../src/modules/support/repository/dispute.repository';
+import { WorkerModule } from '../src/worker.module';
 
 const API = '/api/v1';
 const HOUR_MS = 3_600_000;
@@ -68,14 +70,15 @@ describe('Disputes (e2e)', () => {
         Promise.resolve(uploaded.has(key) ? { size: 1024, contentType: 'image/jpeg' } : null),
       );
 
-    // Worker thử nghiệm: giữ listener thật của payments (thu nhập), bỏ WorkerHost.
-    worker = await Test.createTestingModule({
-      imports: [CoreModule, PaymentsWorkerModule],
-    })
+    // Worker thử nghiệm: đủ listener như khi chạy thật, bỏ WorkerHost và tắt các bộ hẹn giờ.
+    worker = await Test.createTestingModule({ imports: [WorkerModule] })
       .overrideProvider(WorkerHost)
       .useValue({})
       .compile();
+    worker.useLogger(false);
     await worker.init();
+    worker.get(OutboxRelay).onApplicationShutdown();
+    worker.get(NotificationDispatcher).onApplicationShutdown();
     queue = worker.get<Queue>(getQueueToken(EARNING_RELEASE.queueName));
 
     const service = (domain: 'REPAIR' | 'CLEANING') =>
@@ -139,10 +142,12 @@ describe('Disputes (e2e)', () => {
       hoursAgo = 1,
       domain = 'REPAIR',
       status = 'COMPLETED',
+      address = {},
     }: {
       hoursAgo?: number;
       domain?: 'REPAIR' | 'CLEANING';
       status?: BookingStatus;
+      address?: Record<string, string>;
     } = {},
   ) => {
     const row = await prisma.booking.create({
@@ -151,7 +156,7 @@ describe('Disputes (e2e)', () => {
         customerId: customer.id,
         technicianId: technician?.id,
         serviceId: domain === 'REPAIR' ? repairId : cleaningId,
-        addressSnapshot: {},
+        addressSnapshot: address,
         lat: 10.78,
         lng: 106.7,
         scheduledStart: new Date(Date.now() - 48 * HOUR_MS),
@@ -859,5 +864,101 @@ describe('Disputes (e2e)', () => {
     expect(
       (await prisma.technicianLedgerEntry.findUniqueOrThrow({ where: { id: entry.id } })).status,
     ).not.toBe('HELD');
+  });
+
+  // HC-119: admin chốt REDO -> worker tạo ca làm lại liên kết ca gốc và đưa vào điều phối.
+  describe('redo outcome', () => {
+    /** Giao một sự kiện outbox đã commit cho worker, như OutboxRelay làm. */
+    const deliver = async (aggregateId: string, type: string) => {
+      const [event] = await events(aggregateId, type);
+      await worker.get(EventEmitter2).emitAsync(event.type, event.payload, { eventId: event.id });
+    };
+
+    /** Khiếu nại đã chốt REDO, ca gốc nằm ở một quận riêng để chỉ thợ của test này là ứng viên. */
+    const redoResolved = async () => {
+      const district = `HC119-${randomUUID()}`;
+      const s = await opened({ address: { line1: '12 Nguyễn Du', district, city: 'HC119' } });
+      await admin_(`/${s.dispute.id}/review`, 'post').expect(200);
+      await resolve(s.dispute.id, { outcome: 'REDO', note: 'Cử thợ làm lại' }).expect(200);
+      return { ...s, district };
+    };
+    const redosOf = (parentBookingId: string) =>
+      prisma.booking.findMany({ where: { parentBookingId } });
+    const goOnline = (technician: Actor, district: string, rating: number) =>
+      prisma.technicianProfile.update({
+        where: { userId: technician.id },
+        data: { isOnline: true, serviceAreas: [district], rating },
+      });
+
+    // AC1 của HC-119.
+    it('creates exactly one free redo waiting for dispatch', async () => {
+      const s = await redoResolved();
+      expect(await redosOf(s.bookingId)).toEqual([]);
+
+      await deliver(s.dispute.id, 'dispute.resolved');
+
+      expect(await redosOf(s.bookingId)).toMatchObject([
+        {
+          sourceDisputeId: s.dispute.id,
+          customerId: s.customer.id,
+          status: 'PENDING_DISPATCH',
+          technicianId: null,
+          preferredTechnicianId: s.technician.id,
+          total: 0,
+        },
+      ]);
+    });
+
+    // AC2 của HC-119: giao lại ngay, rồi giao lại khi ca làm lại đã có thợ.
+    // Hai lần tạo tranh nhau cùng lúc: main-flow.e2e-spec (HC-118).
+    it('creates no second redo when the event is delivered again', async () => {
+      const s = await redoResolved();
+      await deliver(s.dispute.id, 'dispute.resolved');
+      await deliver(s.dispute.id, 'dispute.resolved');
+      const [redo] = await redosOf(s.bookingId);
+      await prisma.booking.update({
+        where: { id: redo.id },
+        data: { status: 'ASSIGNED', technicianId: s.technician.id },
+      });
+      await deliver(s.dispute.id, 'dispute.resolved');
+
+      expect(await redosOf(s.bookingId)).toMatchObject([{ id: redo.id, status: 'ASSIGNED' }]);
+      expect(await events(redo.id, 'booking.created')).toHaveLength(1);
+    });
+
+    it.each(['NO_ACTION', 'REJECTED'])('creates no redo for outcome %s', async (outcome) => {
+      const s = await opened();
+      if (outcome === 'REJECTED') {
+        await admin_(`/${s.dispute.id}/reject`, 'post')
+          .send({ note: 'Không đủ căn cứ' })
+          .expect(200);
+      } else {
+        await admin_(`/${s.dispute.id}/review`, 'post').expect(200);
+        await resolve(s.dispute.id, { outcome, note: 'Đã liên hệ khách' }).expect(200);
+      }
+
+      await deliver(s.dispute.id, 'dispute.resolved');
+
+      expect(await redosOf(s.bookingId)).toEqual([]);
+    });
+
+    // Thợ khác điểm cao hơn: offer chỉ đến thợ cũ khi đúng là được ưu tiên.
+    it.each([
+      ['the original technician first', true],
+      ['another technician when the original one is offline', false],
+    ])('offers the redo to %s', async (_case, originalOnline) => {
+      const s = await redoResolved();
+      const rival = await actor('TECHNICIAN');
+      await goOnline(rival, s.district, 5);
+      if (originalOnline) await goOnline(s.technician, s.district, 1);
+
+      await deliver(s.dispute.id, 'dispute.resolved');
+      const [redo] = await redosOf(s.bookingId);
+      await deliver(redo.id, 'booking.created');
+
+      expect(await prisma.dispatchOffer.findMany({ where: { bookingId: redo.id } })).toMatchObject([
+        { technicianId: originalOnline ? s.technician.id : rival.id, status: 'PENDING' },
+      ]);
+    });
   });
 });

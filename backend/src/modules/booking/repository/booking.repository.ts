@@ -255,6 +255,46 @@ export class BookingRepository {
     return this.prisma.booking.findUnique({ where, select: { checklistTemplateId: true } });
   }
 
+  countOwned(customerId: string, statuses: readonly BookingStatus[]): Promise<number> {
+    return this.prisma.booking.count({
+      where: { customerId, status: { in: [...statuses] } },
+    });
+  }
+
+  findCustomerBookingRefs(
+    customerId: string,
+  ): Promise<Array<{ id: string; code: string; serviceId: string }>> {
+    return this.prisma.booking.findMany({
+      where: { customerId },
+      select: { id: true, code: true, serviceId: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
+  // HC-129: dữ liệu KPI vận hành — đơn tạo trong khoảng, kèm mốc nhận ca/đến nơi và đánh giá.
+  findAdminKpiRows(from: Date, to: Date) {
+    return this.prisma.booking.findMany({
+      where: { createdAt: { gte: from, lt: to } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        code: true,
+        customerId: true,
+        serviceId: true,
+        status: true,
+        parentBookingId: true,
+        scheduledStart: true,
+        createdAt: true,
+        statusHistory: {
+          where: { to: { in: ['ASSIGNED', 'ARRIVED'] } },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { to: true, createdAt: true },
+        },
+        review: { select: { stars: true } },
+      },
+    });
+  }
+
   async findOwnedPage(
     customerId: string,
     { statuses, order, limit, cursor }: BookingPageCriteria,
@@ -643,6 +683,21 @@ export class BookingRepository {
         lng: { gte: bounds.minLng, lte: bounds.maxLng },
       },
       select: { serviceId: true, lat: true, lng: true },
+    });
+  }
+
+  // HC-79: lịch đã hoàn tất để recommendation gom bản đồ nhiệt theo khu vực/giờ cho admin.
+  findCompletedDemandRows(
+    since: Date,
+    serviceId?: string,
+  ): Promise<Array<{ serviceId: string; lat: number; lng: number; scheduledStart: Date }>> {
+    return this.prisma.booking.findMany({
+      where: {
+        status: 'COMPLETED',
+        scheduledStart: { gte: since },
+        ...(serviceId ? { serviceId } : {}),
+      },
+      select: { serviceId: true, lat: true, lng: true, scheduledStart: true },
     });
   }
 
