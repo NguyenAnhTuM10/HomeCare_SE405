@@ -93,6 +93,8 @@ export const envSchema = z
     THROTTLE_DISABLED: bool.default(false),
     /** Worker: how often the outbox relay polls, in ms */
     OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1000),
+    /** HC-70: worker quét thiết bị đến hạn bảo trì theo chu kỳ, tính bằng ms. */
+    MAINTENANCE_REMINDER_POLL_MS: z.coerce.number().int().positive().default(3_600_000),
     /** Redis key prefix of every BullMQ queue (separates environments sharing one Redis) */
     // Hai biến của hàng đợi job (HC-86): tiền tố khóa Redis và số lần thử mặc định. Cả hai có mặc định nên không bắt buộc cấu hình.
     QUEUE_PREFIX: z.string().min(1).default('homecare'),

@@ -4,6 +4,7 @@ import { OutboxRelay } from './common/outbox/outbox.relay';
 import { AssistantWorkerModule } from './modules/assistant';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
+import { ProfileWorkerModule } from './modules/profile';
 import { QueueDemoModule } from './modules/queue-demo';
 import { TechnicianModule } from './modules/technician';
 import { QueueModule } from './infra/queue';
@@ -27,6 +28,8 @@ import { DispatchHandler, DispatchProcessor, DISPATCH_QUEUE } from './modules/di
     TechnicianModule,
     NotificationsWorkerModule,
     PaymentsWorkerModule,
+    // HC-70: job tạo nhắc bảo trì định kỳ theo chu kỳ thiết bị.
+    ProfileWorkerModule,
     // HC-95: support bot (outbox listener + queue processor)
     AssistantWorkerModule,
   ],

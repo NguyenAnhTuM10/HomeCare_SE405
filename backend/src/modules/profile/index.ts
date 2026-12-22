@@ -3,5 +3,7 @@
  *   import { ProfileService } from '../profile';
  */
 export { ProfileModule } from './profile.module';
+export { ProfileWorkerModule } from './profile-worker.module';
 export { ProfileService } from './service/profile.service';
+export { MaintenanceReminderService } from './service/maintenance-reminder.service';
 export type { DeviceFact, OwnedAddressSnapshot, ReminderFact } from './service/profile.service';

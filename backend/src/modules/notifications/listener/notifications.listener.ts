@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
+  deviceMaintenanceDueSchema,
   paymentCashCollectedSchema,
   type BookingStatusChanged,
   type DispatchOfferCreated,
@@ -34,6 +35,18 @@ export class NotificationsListener {
       'payment.cash_collected',
       { bookingId, amount },
       { dedupeKey: `${eventId}:${customerId}` },
+    );
+  }
+
+  // HC-70: nhắc bảo trì tự động sinh từ worker; gửi đúng mẫu device.maintenance_due và tôn trọng tùy chọn nhận.
+  @OnEvent('device.maintenance_due', { suppressErrors: false })
+  async onDeviceMaintenanceDue(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { userId, deviceId, deviceName } = deviceMaintenanceDueSchema.parse(event);
+    await this.notifications.send(
+      userId,
+      'device.maintenance_due',
+      { deviceId, deviceName },
+      { dedupeKey: `${eventId}:${userId}` },
     );
   }
 
