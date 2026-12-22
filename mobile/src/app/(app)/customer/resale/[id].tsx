@@ -20,7 +20,7 @@ export default function ResaleListingRoute() {
         <BookingNotice message="Không tìm thấy hồ sơ máy." error />
         <BookingButton
           label="Về danh sách tin"
-          onPress={() => router.replace('/customer/resale')}
+          onPress={() => router.replace('/customer/resale/mine')}
         />
       </ResaleScreen>
     );

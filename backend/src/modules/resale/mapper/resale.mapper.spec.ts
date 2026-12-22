@@ -66,6 +66,8 @@ const listing: ResaleListing & { currentInspection: ResaleInspection } = {
   city: null,
   status: 'PUBLISHED',
   hiddenReason: null,
+  suspended: false,
+  suspendReason: null,
   currentInspectionId: id,
   serialKey: 'LG:AB123456',
   version: 1,

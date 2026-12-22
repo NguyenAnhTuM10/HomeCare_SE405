@@ -20,7 +20,9 @@ import { assertListingTransition } from '../domain/listing.state';
 import { itemSnapshot, toListing } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
 import { ReportExpiryService } from './report-expiry.service';
+import { ResaleAccessService } from './resale-access.service';
 import { ResaleHistoryService } from './resale-history.service';
+import { ResaleOfferService } from './resale-offer.service';
 import { ResalePhotoService } from './resale-photo.service';
 
 type ListingRow = NonNullable<Awaited<ReturnType<ResaleRepository['findOwnedById']>>>;
@@ -39,6 +41,8 @@ export class ResaleListingService {
     private readonly catalog: CatalogService,
     private readonly accounts: IdentityAccountService,
     private readonly expiry: ReportExpiryService,
+    private readonly offers: ResaleOfferService,
+    private readonly access: ResaleAccessService,
   ) {}
 
   async list(sellerId: string): Promise<ResaleListing[]> {
@@ -69,6 +73,7 @@ export class ResaleListingService {
   async create(sellerId: string, input: CreateResaleListingInput): Promise<ResaleListing> {
     await this.photos.assertPhotosUploaded(sellerId, input.photoKeys);
     return this.prisma.$transaction(async (tx) => {
+      await this.access.assertAllowed(sellerId, tx);
       const row = await this.resale.createListing(
         {
           ...input,
@@ -97,6 +102,7 @@ export class ResaleListingService {
     input: UpdateResaleListingInput,
   ): Promise<ResaleListing> {
     const row = await this.prisma.$transaction(async (tx) => {
+      await this.access.assertAllowed(sellerId, tx);
       // §6.7: khóa tin trước, nên sửa hồ sơ và đặt kiểm định không thể xen vào nhau.
       if (!(await this.resale.lockListing(id, sellerId, tx))) throw missingListing();
       const current = await this.resale.findOwnedById(id, sellerId, tx);
@@ -167,6 +173,9 @@ export class ResaleListingService {
       if (papersChanged || identityChanged)
         Object.assign(data, { invoiceVerified: false, warrantyVerified: false });
       const updated = await this.resale.updateListing(id, data, tx);
+      // §6.9: đóng giá cũ cùng giao dịch khi đổi giá hoặc bỏ phiếu hiện tại.
+      if (priceChanged || (identityChanged && current.currentInspectionId))
+        await this.offers.closeForListing(id, tx);
       await this.history.record(
         {
           listingId: id,
@@ -187,10 +196,13 @@ export class ResaleListingService {
     // hai kết nối cùng lúc và dễ cạn pool khi nhiều người đăng tin.
     const { phone } = await this.accounts.getAccount(sellerId);
     const row = await this.prisma.$transaction(async (tx) => {
+      await this.access.assertAllowed(sellerId, tx);
       // §5, §7: khóa tin của đúng chủ trước, rồi kiểm trạng thái, hạn phiếu và số liên hệ.
       if (!(await this.resale.lockListing(id, sellerId, tx))) throw missingListing();
       const current = await this.resale.findOwnedById(id, sellerId, tx);
       if (!current) throw missingListing();
+      if (current.suspended)
+        throw AppException.conflict('RESALE_SUSPENDED', 'Tin đang bị tạm treo');
       assertListingTransition(current.status, 'PUBLISHED');
       const report = current.currentInspection;
       if (
@@ -218,6 +230,7 @@ export class ResaleListingService {
         );
 
       await this.releaseExpiredSerial(current, tx);
+      if (current.askingPrice !== askingPrice) await this.offers.closeForListing(id, tx);
 
       // §6.7: index duy nhất phân xử cả hai transaction đăng hai tin khác nhau cùng lúc.
       let updated: ListingRow;
@@ -272,6 +285,7 @@ export class ResaleListingService {
 
   async hide(sellerId: string, id: string, { reason }: HideResaleListingInput) {
     const row = await this.prisma.$transaction(async (tx) => {
+      await this.access.assertAllowed(sellerId, tx);
       // §5, §6.7: khóa tin trước khi ẩn; giữ phiếu để người bán có thể đăng lại.
       if (!(await this.resale.lockListing(id, sellerId, tx))) throw missingListing();
       const current = await this.resale.findOwnedById(id, sellerId, tx);
@@ -282,6 +296,7 @@ export class ResaleListingService {
         { status: 'HIDDEN', hiddenReason: reason },
         tx,
       );
+      await this.offers.closeForListing(id, tx);
       await this.history.record(
         {
           listingId: id,

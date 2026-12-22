@@ -33,13 +33,13 @@ it.each([
   ['PUBLISHED', 'Đang đăng', ['hide', 'edit']],
   ['HIDDEN', 'Đã ẩn', ['publish', 'inspect', 'edit']],
 ] as const)('hiện nhãn và thao tác cho %s', (status, label, actions) => {
-  const listing = { status, hiddenReason: null, inspection };
+  const listing = { status, hiddenReason: null, suspended: false, inspection };
   expect(listingStatusLabel(listing)).toBe(label);
   expect(listingActions(listing)).toEqual(actions);
 });
 
 it('hiện đã bán và chỉ cho đăng lại khi phiếu đạt còn hạn', () => {
-  const sold = { status: 'HIDDEN', hiddenReason: 'SOLD', inspection } as const;
+  const sold = { status: 'HIDDEN', hiddenReason: 'SOLD', suspended: false, inspection } as const;
   expect(listingStatusLabel(sold)).toBe('Đã bán');
   expect(listingActions(sold)).toContain('publish');
   expect(listingActions({ ...sold, inspection: { ...inspection, grade: 'FAILED' } })).not.toContain(
@@ -108,8 +108,10 @@ it('tính tổng phải trả cho máy đạt và không đạt', () => {
 // Mục 6.1, 5: phiếu bị khiếu nại hoặc hết hạn thì không mời đăng, và nhãn không còn là "Đang đăng".
 it('treo tin khi phiếu bị khiếu nại và báo khi phiếu hết hạn', () => {
   const disputed = { ...inspection, underDispute: true };
-  const published = { status: 'PUBLISHED', hiddenReason: null } as const;
-  expect(listingActions({ status: 'READY', inspection: disputed })).not.toContain('publish');
+  const published = { status: 'PUBLISHED', hiddenReason: null, suspended: false } as const;
+  expect(listingActions({ status: 'READY', suspended: false, inspection: disputed })).not.toContain(
+    'publish',
+  );
   expect(listingStatusLabel({ ...published, inspection })).toBe('Đang đăng');
   expect(listingStatusLabel({ ...published, inspection: disputed })).toBe('Tạm treo');
   expect(
@@ -118,4 +120,11 @@ it('treo tin khi phiếu bị khiếu nại và báo khi phiếu hết hạn', (
       inspection: { ...inspection, expiresAt: '2000-01-01T00:00:00.000Z' },
     }),
   ).toBe('Phiếu hết hạn');
+});
+
+// Mục 5: admin treo tin thì nhãn nói thật ở mọi trạng thái và không mời đăng.
+it.each(['READY', 'PUBLISHED', 'HIDDEN'] as const)('tin %s bị admin treo', (status) => {
+  const listing = { status, hiddenReason: null, suspended: true, inspection };
+  expect(listingStatusLabel(listing)).toBe('Tạm treo');
+  expect(listingActions(listing)).not.toContain('publish');
 });

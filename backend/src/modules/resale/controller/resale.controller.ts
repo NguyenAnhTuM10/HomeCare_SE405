@@ -145,6 +145,19 @@ export class ResaleController {
     });
   }
 
+  @Get('media/report/:reportId/:photoId')
+  @Roles('ADMIN')
+  @Header('Cache-Control', 'private, no-store')
+  async reportPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('reportId', new ParseUUIDPipe()) reportId: string,
+    @Param('photoId', new ParseUUIDPipe()) photoId: string,
+  ) {
+    return new StreamableFile(await this.photos.reportPhoto(user, reportId, photoId), {
+      type: 'image/jpeg',
+    });
+  }
+
   @Get('media/inspection/:bookingId/:photoId')
   @Authenticated()
   @Header('Cache-Control', 'private, no-store')

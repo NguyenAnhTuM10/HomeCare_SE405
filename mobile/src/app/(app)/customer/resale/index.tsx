@@ -1,5 +1,4 @@
 /**
- * Đích của lối vào Đồ cũ trên Tổng quan (spec mục 11).
- * Danh sách tự tải lại sau khi người bán đổi hồ sơ.
+ * Lối vào Đồ cũ từ Tổng quan: trang mua (spec mục 4.2 và 11).
  */
-export { default } from '@/features/resale/my-listings';
+export { default } from '@/features/resale/market/market-screen';

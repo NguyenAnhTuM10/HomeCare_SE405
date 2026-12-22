@@ -15,6 +15,9 @@ export const NotificationTemplate = {
   DEVICE_MAINTENANCE_DUE: 'device.maintenance_due',
   DISPATCH_OFFER_CREATED: 'dispatch.offer_created',
   RESALE_LISTING_EXPIRED: 'resale.listing_expired',
+  RESALE_OFFER_CREATED: 'resale.offer_created',
+  RESALE_OFFER_ANSWERED: 'resale.offer_answered',
+  RESALE_LISTING_SUSPENDED: 'resale.listing_suspended',
 } as const;
 export type NotificationTemplate = (typeof NotificationTemplate)[keyof typeof NotificationTemplate];
 
@@ -41,6 +44,11 @@ export type NotificationData = {
   'dispatch.offer_created': { bookingId: string; offerId: string; expiresAt: string };
   /** Sàn đồ cũ mục 10: phiếu kiểm định hết hạn nên tin đã ẩn, báo người bán */
   'resale.listing_expired': { listingId: string };
+  /** Mục 10: người bán có đề nghị giá mới; người mua được trả lời. Bấm vào mở cuộc trò chuyện */
+  'resale.offer_created': { threadId: string; amount: number };
+  'resale.offer_answered': { threadId: string; accepted: boolean };
+  /** Mục 10: admin treo tin. Không nêu ai báo cáo */
+  'resale.listing_suspended': { listingId: string };
 };
 
 /**

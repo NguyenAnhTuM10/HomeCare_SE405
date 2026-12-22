@@ -147,6 +147,15 @@ export class UsersAdminService {
         status === 'LOCKED'
           ? await this.tokens.revokeAllSessionsInTx(tx, userId, 'account_locked')
           : [];
+      // Spec resale §10: worker ẩn tin sau khi khóa tài khoản đã commit.
+      if (status === 'LOCKED') {
+        await this.outbox.enqueue(tx, {
+          type: 'identity.user_locked',
+          aggregateType: 'user',
+          aggregateId: userId,
+          payload: { userId },
+        });
+      }
       return { user, revokedSessionIds: revoked };
     });
 
