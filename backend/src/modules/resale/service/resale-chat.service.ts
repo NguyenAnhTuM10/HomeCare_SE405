@@ -192,11 +192,11 @@ export class ResaleChatService {
       this.chats.lastMessages(ids),
       this.chats.countUnread(userId, ids),
       this.chats.activeOffers(ids),
-      this.moderation.blockedAmong(rows.flatMap(({ buyerId, sellerId }) => [buyerId, sellerId])),
       this.resale.marketListingIds(
         rows.map((row) => row.listingId),
         new Date(),
       ),
+      this.moderation.blockedAmong(rows.flatMap(({ buyerId, sellerId }) => [buyerId, sellerId])),
     ]);
     return rows.map((row) =>
       toThread(row, userId, {

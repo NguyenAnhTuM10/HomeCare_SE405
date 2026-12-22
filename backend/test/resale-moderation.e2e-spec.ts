@@ -732,12 +732,21 @@ describe('Resale moderation (e2e)', () => {
           code: 'CHAT_READ_ONLY',
         });
         await call(other, 'get', `/resale/threads/${threadId}/messages`).expect(200);
+        // App dựa vào `mode` để bỏ ô nhập, nên cả hai bên phải đọc được chế độ chỉ xem.
+        for (const who of [other, blocked])
+          expect(
+            (await call(who, 'get', `/resale/threads/${threadId}`).expect(200)).body,
+          ).toMatchObject({ mode: 'READ_ONLY' });
       }
 
       await unblockRaw(admin, blocked.id).expect(204);
       expect(
         await prisma.resaleUserBlock.count({ where: { userId: blocked.id, liftedAt: null } }),
       ).toBe(0);
+      // Tin của người kia vẫn đang hiện, nên mở khóa xong là nhắn tiếp được.
+      expect(
+        (await call(other, 'get', `/resale/threads/${asBuyer.id}`).expect(200)).body,
+      ).toMatchObject({ mode: 'OPEN', listing: { available: true } });
       // Mở khóa không tự đăng lại; người bán tự bấm thì được.
       expect((await row(own.id)).status).toBe('HIDDEN');
       await expectOnMarket(other, own, false);
