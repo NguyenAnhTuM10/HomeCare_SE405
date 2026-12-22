@@ -4,6 +4,8 @@
  * HC-118: dữ liệu công việc của KTV đánh dấu ca bảo hành làm lại.
  */
 import { z } from 'zod';
+import { passwordSchema, phoneSchema } from './auth';
+import { ServiceDomain } from './enums';
 
 export const technicianOnlineSchema = z.object({ isOnline: z.boolean() }).strict();
 export const technicianOverviewSchema = technicianOnlineSchema
@@ -289,6 +291,81 @@ export const technicianPublicSchema = z
   })
   .strict();
 export type TechnicianPublic = z.infer<typeof technicianPublicSchema>;
+
+/** HC-42: admin creates technician accounts and manages their skills and service areas. */
+export const adminTechniciansQuerySchema = z
+  .object({
+    status: z.enum(['ACTIVE', 'LOCKED']).optional(),
+    /** "true"/"false" from a query string; omitted = both. */
+    dispatchSuspended: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+    q: z.string().trim().max(100).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .strict();
+export type AdminTechniciansQuery = z.infer<typeof adminTechniciansQuerySchema>;
+
+const serviceDomainSchema = z.enum([
+  ServiceDomain.CLEANING,
+  ServiceDomain.REPAIR,
+  ServiceDomain.APPLIANCE,
+]);
+const serviceAreaSchema = z.string().trim().min(1, 'Khu vực không được để trống').max(120);
+
+/** HC-42: admin tạo tài khoản KTV (mã TECH tự sinh ở server). Email/SĐT không trùng tài khoản khác. */
+export const createTechnicianSchema = z
+  .object({
+    fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .pipe(z.email({ message: 'Email không hợp lệ' }))
+      .optional(),
+    phone: phoneSchema.optional(),
+    password: passwordSchema,
+    skills: z.array(serviceDomainSchema).min(1, 'Chọn ít nhất một kỹ năng').max(3),
+    serviceAreas: z.array(serviceAreaSchema).min(1, 'Nhập ít nhất một khu vực').max(30),
+    experienceYears: z.coerce.number().int().min(0).max(60).default(0),
+  })
+  .strict();
+export type CreateTechnicianInput = z.infer<typeof createTechnicianSchema>;
+
+/** HC-42: admin sửa kỹ năng/khu vực/kinh nghiệm của KTV. */
+export const updateTechnicianSchema = z
+  .object({
+    skills: z.array(serviceDomainSchema).min(1, 'Chọn ít nhất một kỹ năng').max(3),
+    serviceAreas: z.array(serviceAreaSchema).min(1, 'Nhập ít nhất một khu vực').max(30),
+    experienceYears: z.coerce.number().int().min(0).max(60),
+    reason: z.string().trim().min(3).max(300),
+  })
+  .strict();
+export type UpdateTechnicianInput = z.infer<typeof updateTechnicianSchema>;
+
+/** HC-42: admin thấy cả hai trạng thái: khóa đăng nhập (identity) và tạm ngưng nhận việc (sổ cái). */
+export interface AdminTechnicianView {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  technicianCode: string;
+  status: 'ACTIVE' | 'LOCKED';
+  /** Khóa tạm 15 phút do nhập sai mật khẩu nhiều lần. */
+  loginLocked: boolean;
+  /** Tạm ngưng nhận việc do nợ vượt hạn mức (chỉ xem ở màn quản lý). */
+  dispatchSuspended: boolean;
+  isOnline: boolean;
+  skills: ServiceDomain[];
+  serviceAreas: string[];
+  experienceYears: number;
+  rating: number;
+  completedJobs: number;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
 
 export const technicianAvailabilitySchema = z
   .object({

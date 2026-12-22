@@ -5,6 +5,8 @@ import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
 import { ChatContactModule } from '../support';
+import { AdminTechniciansController } from './controller/admin-technicians.controller';
+import { AdminTechnicianService } from './service/admin-technician.service';
 import { TechnicianAvailabilityController } from './controller/technician-availability.controller';
 import { TechniciansController } from './controller/technicians.controller';
 import { TechnicianController } from './technician.controller';
@@ -31,8 +33,10 @@ import { StorageModule } from '../../infra/storage';
     TechnicianController,
     TechniciansController,
     TechnicianAvailabilityController,
+    AdminTechniciansController,
   ],
   providers: [
+    AdminTechnicianService,
     TrackingService,
     LocationGateway,
     TechnicianService,
