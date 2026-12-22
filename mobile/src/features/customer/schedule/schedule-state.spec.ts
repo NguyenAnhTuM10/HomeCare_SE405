@@ -2,6 +2,7 @@ import { TAB_STATUSES, type BookingDetail } from '@homecare/shared';
 import {
   allowedActions,
   bookingDetailDisplay,
+  canRebookTechnician,
   disputeWindow,
   mergeBookingPage,
   nextScheduleAttempt,
@@ -150,4 +151,21 @@ it('labels the payment button by the latest cash payment', () => {
   expect(paymentButton({ method: 'CASH', status: 'FAILED' })).toEqual({
     label: 'Xem trạng thái thanh toán',
   });
+});
+
+// Spec mục 6.1: lịch kiểm định mới luôn xuất phát từ hồ sơ máy.
+it('chỉ cho đặt lại thợ đã làm dịch vụ thường', () => {
+  const technician = { id: 'tech', name: 'Kỹ thuật viên' };
+  expect(
+    canRebookTechnician({ status: 'COMPLETED', technician, service: { domain: 'INSPECTION' } }),
+  ).toBe(false);
+  expect(
+    canRebookTechnician({ status: 'COMPLETED', technician, service: { domain: 'CLEANING' } }),
+  ).toBe(true);
+  expect(
+    canRebookTechnician({ status: 'COMPLETED', technician, service: { domain: 'REPAIR' } }),
+  ).toBe(true);
+  expect(
+    canRebookTechnician({ status: 'CANCELLED', technician, service: { domain: 'REPAIR' } }),
+  ).toBe(false);
 });

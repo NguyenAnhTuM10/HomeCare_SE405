@@ -153,6 +153,7 @@ function ActionCard({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
       onPress={onPress}
       className="min-w-0 flex-1 basis-[45%] gap-2 rounded-2xl border border-slate-200 bg-white p-4 active:bg-slate-50"
     >
@@ -234,11 +235,13 @@ function DeviceRow({ device, onPress }: { device: HomeOverviewDevice; onPress: (
 
 function BookingCard({ booking, onPress }: { booking: HomeOverviewBooking; onPress: () => void }) {
   const domainLabel =
-    booking.domain === 'CLEANING'
-      ? 'Cleaning'
-      : booking.domain === 'REPAIR'
-        ? 'Repair'
-        : 'Appliance';
+    booking.domain === 'INSPECTION'
+      ? 'Kiểm định'
+      : booking.domain === 'CLEANING'
+        ? 'Cleaning'
+        : booking.domain === 'REPAIR'
+          ? 'Repair'
+          : 'Appliance';
   const statusText = statusLabels[booking.status] ?? booking.status;
   return (
     <Pressable
@@ -611,6 +614,14 @@ export default function CustomerHomeScreen() {
                 detail="Payment"
                 tone="violet"
                 onPress={() => router.push('/customer/payment')}
+              />
+              {/* Spec đồ cũ mục 11: lối vào màn người bán dùng thẻ lối tắt của Tổng quan. */}
+              <ActionCard
+                icon={<PackageCheck size={20} color="#4338ca" />}
+                title="Đồ cũ"
+                detail="Kiểm định và đăng bán máy"
+                tone="indigo"
+                onPress={() => router.push('/customer/resale')}
               />
             </View>
 

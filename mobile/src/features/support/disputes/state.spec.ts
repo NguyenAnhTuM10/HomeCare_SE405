@@ -49,3 +49,11 @@ it('phân biệt thử lại với sửa nội dung', () => {
   );
   expect(uuid).toHaveBeenCalledTimes(3);
 });
+
+// Spec đồ cũ mục 6.1: lịch kiểm định vẫn nhận khiếu nại chất lượng trong 24 giờ.
+it('lọc bảo hành và làm lại riêng cho lịch kiểm định', () => {
+  expect(validForm('WARRANTY_REDO', 'Kết quả chưa đúng', 1, false, 'INSPECTION')).toBe(false);
+  expect(validForm('SERVICE_QUALITY', 'Kết quả chưa đúng', 1, false, 'INSPECTION')).toBe(true);
+  expect(validForm('WARRANTY_REDO', 'Kết quả chưa đúng', 1, true, 'INSPECTION')).toBe(false);
+  expect(validForm('WARRANTY_REDO', 'Kết quả chưa đúng', 1, true, 'REPAIR')).toBe(true);
+});
