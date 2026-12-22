@@ -45,6 +45,7 @@ const context: TransitionContext = {
   serviceDomain: 'REPAIR',
   quoteDecided: true,
   inspectionOnly: true,
+  checkedItems: ['scope', 'result', 'cleanup'],
   photosComplete: true,
   paymentConfirmed: true,
 };
@@ -213,6 +214,22 @@ describe('booking transition matrix', () => {
       {},
       { serviceDomain: undefined },
       'BOOKING_GUARD_FAILED',
+    ],
+    [
+      'IN_PROGRESS',
+      'WORK_DONE',
+      'TECHNICIAN',
+      {},
+      { checkedItems: ['scope', 'scope', 'result'] },
+      'TECHNICIAN_CHECKLIST_INCOMPLETE',
+    ],
+    [
+      'ARRIVED',
+      'WORK_DONE',
+      'TECHNICIAN',
+      {},
+      { checkedItems: undefined },
+      'TECHNICIAN_CHECKLIST_INCOMPLETE',
     ],
     [
       'IN_PROGRESS',

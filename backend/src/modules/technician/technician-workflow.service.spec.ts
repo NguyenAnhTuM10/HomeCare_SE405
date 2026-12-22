@@ -280,7 +280,11 @@ describe('TechnicianWorkflowService', () => {
     transitions.transition.mockResolvedValue({ id: bookingId, status: 'WORK_DONE', version: 4 });
 
     await expect(
-      service.submitReport(technicianId, bookingId, { ...photoKeys, note: 'Ghi chú' }),
+      service.submitReport(technicianId, bookingId, {
+        ...photoKeys,
+        checkedItems: ['scope', 'result', 'cleanup'],
+        note: 'Ghi chú',
+      }),
     ).resolves.toMatchObject({ bookingId, status: 'WORK_DONE', version: 4, ...photoKeys });
     expect(tx.jobReport.create).toHaveBeenCalledWith({
       data: { bookingId, technicianId, ...photoKeys, note: 'Ghi chú' },
@@ -289,7 +293,11 @@ describe('TechnicianWorkflowService', () => {
       bookingId,
       'WORK_DONE',
       { kind: 'TECHNICIAN', id: technicianId },
-      { photosComplete: true, serviceDomain: 'CLEANING' },
+      {
+        checkedItems: ['scope', 'result', 'cleanup'],
+        photosComplete: true,
+        serviceDomain: 'CLEANING',
+      },
       tx,
     );
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
