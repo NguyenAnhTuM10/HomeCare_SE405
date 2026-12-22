@@ -60,7 +60,7 @@ export class DisputeAdminService {
   }
 
   async get(id: string): Promise<DisputeDetail> {
-    return toDisputeDetail(await this.find(id), this.storage);
+    return toDisputeDetail(await this.find(id));
   }
 
   async photo(id: string, photoId: string): Promise<Buffer> {

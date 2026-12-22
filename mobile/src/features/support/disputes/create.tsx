@@ -157,7 +157,7 @@ function Form({
           Ảnh minh chứng ({uris.length}/6) · Tối thiểu 1 ảnh
         </Text>
         <Photos
-          uris={uris}
+          sources={uris.map((uri) => ({ uri }))}
           remove={
             busy
               ? undefined

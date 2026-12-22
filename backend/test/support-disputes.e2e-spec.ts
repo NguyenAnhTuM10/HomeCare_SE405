@@ -94,12 +94,6 @@ describe('Disputes (e2e)', () => {
     admin = await actor('ADMIN');
   });
 
-  beforeEach(() => {
-    jest
-      .spyOn(app.get(StorageService, { strict: false }), 'presignGet')
-      .mockImplementation((key) => Promise.resolve(`https://photos.test/${key}`));
-  });
-
   afterEach(async () => {
     jest.restoreAllMocks();
     jest
@@ -188,6 +182,8 @@ describe('Disputes (e2e)', () => {
     uploaded.add(key);
     return key;
   };
+
+  const photoIdOf = (key: string) => key.slice(key.lastIndexOf('/') + 1, -'.jpg'.length);
 
   const body = (customerId: string, bookingId: string, extra: Record<string, unknown> = {}) => ({
     bookingId,
@@ -409,7 +405,7 @@ describe('Disputes (e2e)', () => {
     });
   });
 
-  // Chỉ trả URL của đúng các ảnh đã gắn với khiếu nại, theo thứ tự khách gửi.
+  // Chỉ trả photoId của đúng các ảnh đã gắn với khiếu nại, theo thứ tự khách gửi.
   it.each(['admin', 'owner'])('returns dispute photos to the %s', async (role) => {
     const { customer, bookingId } = await scenario();
     const photoKeys = [photo(customer.id), photo(customer.id)];
@@ -422,16 +418,13 @@ describe('Disputes (e2e)', () => {
     const res = await detail.expect(200);
     const dispute = disputeDetailSchema.parse(res.body);
     expect(dispute.photoKeys).toEqual(photoKeys);
-    expect(dispute.photos).toEqual(
-      photoKeys.map((key) => ({ key, url: `https://photos.test/${key}` })),
-    );
+    expect(dispute.photos).toEqual(photoKeys.map(photoIdOf));
   });
 
   // HC-115: ảnh được đọc qua API, chỉ chủ khiếu nại và admin xem được, và chỉ ảnh gắn với đúng khiếu nại đó.
   describe('photo download', () => {
     const image = (path: string, who: Actor) =>
       http_().get(`${API}${path}`).set('Authorization', `Bearer ${who.token}`);
-    const photoId = (key: string) => key.slice(key.lastIndexOf('/') + 1, -'.jpg'.length);
 
     it('streams the photo to the owner and to admin', async () => {
       const { customer, dispute } = await opened();
@@ -439,7 +432,7 @@ describe('Disputes (e2e)', () => {
       const read = jest
         .spyOn(app.get(StorageService, { strict: false }), 'read')
         .mockResolvedValue(bytes);
-      const path = `/${dispute.id}/photos/${photoId(dispute.photoKeys[0])}`;
+      const path = `/${dispute.id}/photos/${photoIdOf(dispute.photoKeys[0])}`;
       for (const res of [
         await image(`/disputes${path}`, customer).expect(200),
         await image(`/admin/disputes${path}`, admin).expect(200),
@@ -455,7 +448,7 @@ describe('Disputes (e2e)', () => {
       const s = await opened();
       const other = await opened();
       const read = jest.spyOn(app.get(StorageService, { strict: false }), 'read');
-      const mine = photoId(s.dispute.photoKeys[0]);
+      const mine = photoIdOf(s.dispute.photoKeys[0]);
       const path = `/disputes/${s.dispute.id}/photos`;
       for (const who of [other.customer, s.technician]) {
         await image(`${path}/${mine}`, who).expect(404);
@@ -464,7 +457,7 @@ describe('Disputes (e2e)', () => {
       await image(`/admin${path}/${mine}`, s.customer).expect(403);
       await image(`${path}/not-a-uuid`, s.customer).expect(400);
       // Ảnh của khiếu nại khác không đọc được qua khiếu nại này, kể cả với admin.
-      const foreign = photoId(other.dispute.photoKeys[0]);
+      const foreign = photoIdOf(other.dispute.photoKeys[0]);
       await image(`${path}/${foreign}`, s.customer).expect(404);
       await image(`/admin${path}/${foreign}`, admin).expect(404);
       expect(read).not.toHaveBeenCalled();
@@ -485,8 +478,6 @@ describe('Disputes (e2e)', () => {
           .set('Authorization', `Bearer ${who.token}`)
           .expect(404);
       }
-      // Trả 404 phải chặn cả việc ký URL để không cấp quyền đọc ảnh cho người khác.
-      expect(app.get(StorageService, { strict: false }).presignGet).not.toHaveBeenCalled();
       // Danh sách của người khác không chứa khiếu nại này.
       const list = await http_()
         .get(`${API}/disputes/me`)

@@ -138,10 +138,10 @@ export class DisputeService {
   }
 
   async getMine(customerId: string, id: string): Promise<DisputeDetail> {
-    // Sai chủ cũng trả 404 trước khi ký URL để không tiết lộ khiếu nại có tồn tại.
+    // Sai chủ cũng trả 404 để không tiết lộ khiếu nại có tồn tại.
     const row = await this.disputes.findOwned(id, customerId);
     if (!row) throw AppException.notFound('Không tìm thấy khiếu nại');
-    return toDisputeDetail(row, this.storage);
+    return toDisputeDetail(row);
   }
 
   // HC-115: đọc ảnh qua API. Sai chủ, sai khiếu nại hay sai ảnh đều trả 404 trước khi chạm kho ảnh.
