@@ -15,8 +15,7 @@ type Tab = 'payments' | 'events' | 'refunds' | 'ledger' | 'payouts';
 
 const PAGE_SIZE = 20;
 const money = (value: number) => `${value.toLocaleString('vi-VN')} đ`;
-const dateTime = (value: string | null) =>
-  value ? new Date(value).toLocaleString('vi-VN') : '—';
+const dateTime = (value: string | null) => (value ? new Date(value).toLocaleString('vi-VN') : '—');
 
 const paymentStatusLabel: Record<string, string> = {
   PENDING: 'Chờ thanh toán',
@@ -204,7 +203,12 @@ export function AdminPaymentsPage() {
   });
 
   const ledger = useQuery({
-    queryKey: ['admin', 'reconcile', 'ledger', { ledgerStatus, ledgerKind, ledgerTechnician, page }],
+    queryKey: [
+      'admin',
+      'reconcile',
+      'ledger',
+      { ledgerStatus, ledgerKind, ledgerTechnician, page },
+    ],
     queryFn: () =>
       api<AdminPage<AdminLedgerItem>>('/payments/admin/ledger', {
         query: {
@@ -324,7 +328,9 @@ export function AdminPaymentsPage() {
       )}
       {transfer.error && (
         <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          {transfer.error instanceof ApiError ? transfer.error.message : 'Không chuyển được khoản chi trả'}
+          {transfer.error instanceof ApiError
+            ? transfer.error.message
+            : 'Không chuyển được khoản chi trả'}
         </p>
       )}
 
@@ -363,7 +369,15 @@ export function AdminPaymentsPage() {
             </p>
           ) : (
             <TableShell
-              headers={['Tạo lúc', 'Mã giao dịch', 'Booking', 'Số tiền', 'Phương thức', 'Trạng thái', '']}
+              headers={[
+                'Tạo lúc',
+                'Mã giao dịch',
+                'Booking',
+                'Số tiền',
+                'Phương thức',
+                'Trạng thái',
+                '',
+              ]}
             >
               {loading ? (
                 <tr>
@@ -380,7 +394,9 @@ export function AdminPaymentsPage() {
                     <td className="px-4 py-3 font-semibold">{money(item.amount)}</td>
                     <td className="px-4 py-3">{item.method === 'CASH' ? 'Tiền mặt' : 'Cổng'}</td>
                     <td className="px-4 py-3">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${statusTone(item.status)}`}>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-bold ${statusTone(item.status)}`}
+                      >
                         {paymentStatusLabel[item.status] ?? item.status}
                       </span>
                     </td>
@@ -412,7 +428,9 @@ export function AdminPaymentsPage() {
               )}
             </TableShell>
           )}
-          {payments.data && <Pagination page={page} total={payments.data.total} onChange={setPage} />}
+          {payments.data && (
+            <Pagination page={page} total={payments.data.total} onChange={setPage} />
+          )}
         </>
       )}
 
@@ -495,7 +513,9 @@ export function AdminPaymentsPage() {
               Không tải được khoản hoàn.
             </p>
           ) : (
-            <TableShell headers={['Tạo lúc', 'Payment', 'Số tiền', 'Lý do', 'Trạng thái', 'Hoàn tất lúc']}>
+            <TableShell
+              headers={['Tạo lúc', 'Payment', 'Số tiền', 'Lý do', 'Trạng thái', 'Hoàn tất lúc']}
+            >
               {loading ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center">
@@ -510,7 +530,9 @@ export function AdminPaymentsPage() {
                     <td className="px-4 py-3 font-semibold">{money(item.amount)}</td>
                     <td className="max-w-sm px-4 py-3">{item.reason}</td>
                     <td className="px-4 py-3">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${statusTone(item.status)}`}>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-bold ${statusTone(item.status)}`}
+                      >
                         {refundStatusLabel[item.status] ?? item.status}
                       </span>
                     </td>
@@ -567,7 +589,9 @@ export function AdminPaymentsPage() {
               Không tải được sổ cái.
             </p>
           ) : (
-            <TableShell headers={['Tạo lúc', 'Kỹ thuật viên', 'Loại', 'Số tiền', 'Trạng thái', 'Nguồn']}>
+            <TableShell
+              headers={['Tạo lúc', 'Kỹ thuật viên', 'Loại', 'Số tiền', 'Trạng thái', 'Nguồn']}
+            >
               {loading ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center">
@@ -579,7 +603,9 @@ export function AdminPaymentsPage() {
                   <tr key={item.id}>
                     <td className="px-4 py-3 text-slate-500">{dateTime(item.createdAt)}</td>
                     <td className="px-4 py-3">
-                      <span className="block font-semibold">{item.technicianName ?? 'Không rõ'}</span>
+                      <span className="block font-semibold">
+                        {item.technicianName ?? 'Không rõ'}
+                      </span>
                       <span className="text-xs text-slate-500">
                         {item.technicianCode ?? item.technicianId}
                       </span>
@@ -593,7 +619,9 @@ export function AdminPaymentsPage() {
                       {money(item.amount)}
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${statusTone(item.status)}`}>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-bold ${statusTone(item.status)}`}
+                      >
                         {ledgerStatusLabel[item.status] ?? item.status}
                       </span>
                     </td>
@@ -632,7 +660,9 @@ export function AdminPaymentsPage() {
                         className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
                         <div>
-                          <p className="font-semibold">{item.technicianName ?? item.technicianId}</p>
+                          <p className="font-semibold">
+                            {item.technicianName ?? item.technicianId}
+                          </p>
                           <p className="text-xs text-slate-500">
                             {item.technicianCode ?? item.technicianId}
                           </p>
@@ -670,9 +700,12 @@ export function AdminPaymentsPage() {
                         className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
                         <div>
-                          <p className="font-semibold">{item.technicianName ?? item.technicianId}</p>
+                          <p className="font-semibold">
+                            {item.technicianName ?? item.technicianId}
+                          </p>
                           <p className="text-xs text-slate-500">
-                            {item.technicianCode ?? item.technicianId} · {dateTime(item.transferredAt)}
+                            {item.technicianCode ?? item.technicianId} ·{' '}
+                            {dateTime(item.transferredAt)}
                           </p>
                         </div>
                         <p className="font-bold">{money(item.amount)}</p>

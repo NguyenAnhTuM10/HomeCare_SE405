@@ -41,7 +41,9 @@ export class ReconcileService {
     return { items: rows.map(toAdminPayment), page: query.page, pageSize: query.pageSize, total };
   }
 
-  async listPaymentEvents(query: AdminPaymentEventsQuery): Promise<AdminPage<ReturnType<typeof toAdminPaymentEvent>>> {
+  async listPaymentEvents(
+    query: AdminPaymentEventsQuery,
+  ): Promise<AdminPage<ReturnType<typeof toAdminPaymentEvent>>> {
     const [rows, total] = await this.payments.findAdminEventsPage(query);
     return {
       items: rows.map(toAdminPaymentEvent),
@@ -92,8 +94,14 @@ export class ReconcileService {
 
   private async technicianNames(ids: string[]) {
     const unique = [...new Set(ids)];
-    if (unique.length === 0) return new Map<string, { fullName: string; technicianCode: string | null }>();
+    if (unique.length === 0)
+      return new Map<string, { fullName: string; technicianCode: string | null }>();
     const users = await this.directory.techniciansByIds(unique);
-    return new Map(users.map((user) => [user.id, { fullName: user.fullName, technicianCode: user.technicianCode }]));
+    return new Map(
+      users.map((user) => [
+        user.id,
+        { fullName: user.fullName, technicianCode: user.technicianCode },
+      ]),
+    );
   }
 }

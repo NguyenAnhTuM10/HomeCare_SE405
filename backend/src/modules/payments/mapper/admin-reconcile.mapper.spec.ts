@@ -1,4 +1,9 @@
-import type { Payment, PaymentEvent, Refund, TechnicianLedgerEntry } from '../../../generated/prisma/client';
+import type {
+  Payment,
+  PaymentEvent,
+  Refund,
+  TechnicianLedgerEntry,
+} from '../../../generated/prisma/client';
 import {
   toAdminLedgerItem,
   toAdminPayment,
@@ -107,7 +112,9 @@ describe('admin reconcile mapper', () => {
       createdAt: now,
       updatedAt: now,
     } as TechnicianLedgerEntry;
-    expect(toAdminLedgerItem(row, { fullName: 'Nguyễn Văn A', technicianCode: 'TECH-001' })).toMatchObject({
+    expect(
+      toAdminLedgerItem(row, { fullName: 'Nguyễn Văn A', technicianCode: 'TECH-001' }),
+    ).toMatchObject({
       technicianName: 'Nguyễn Văn A',
       technicianCode: 'TECH-001',
       amount: -100_000,

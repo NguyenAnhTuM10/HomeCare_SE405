@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
-import type { AdminPage, AdminPaymentEventItem, AdminPaymentItem, AdminLedgerItem, AdminWeeklyPayouts } from '@homecare/shared';
+import type {
+  AdminPage,
+  AdminPaymentEventItem,
+  AdminPaymentItem,
+  AdminLedgerItem,
+  AdminWeeklyPayouts,
+} from '@homecare/shared';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -24,7 +30,11 @@ describe('Admin reconciliation (e2e, HC-61)', () => {
   let techWithBalance: { id: string; token: string };
   let techOnlyHeld: { id: string; token: string };
 
-  const seedActor = async (role: 'ADMIN' | 'CUSTOMER' | 'TECHNICIAN', fullName: string, code?: string) => {
+  const seedActor = async (
+    role: 'ADMIN' | 'CUSTOMER' | 'TECHNICIAN',
+    fullName: string,
+    code?: string,
+  ) => {
     const { id } = await prisma.user.create({
       data: {
         email: `reconcile-${randomUUID()}@homecare.test`,
@@ -75,7 +85,12 @@ describe('Admin reconciliation (e2e, HC-61)', () => {
         code: `BK-RC-${randomUUID().slice(0, 8)}`,
         customerId: customer.id,
         serviceId: service.id,
-        addressSnapshot: { label: 'Nhà', line1: '1 Đường Test', district: 'Quận 1', city: 'TP.HCM' },
+        addressSnapshot: {
+          label: 'Nhà',
+          line1: '1 Đường Test',
+          district: 'Quận 1',
+          city: 'TP.HCM',
+        },
         lat: 10.77,
         lng: 106.7,
         scheduledStart: start,
@@ -180,8 +195,14 @@ describe('Admin reconciliation (e2e, HC-61)', () => {
     const routes = ['payments', 'payment-events', 'refunds', 'ledger', 'payouts'];
     for (const route of routes) {
       await request(http).get(`${API}/payments/admin/${route}`).expect(401);
-      await request(http).get(`${API}/payments/admin/${route}`).set(auth(customerToken)).expect(403);
-      await request(http).get(`${API}/payments/admin/${route}`).set(auth(technicianToken)).expect(403);
+      await request(http)
+        .get(`${API}/payments/admin/${route}`)
+        .set(auth(customerToken))
+        .expect(403);
+      await request(http)
+        .get(`${API}/payments/admin/${route}`)
+        .set(auth(technicianToken))
+        .expect(403);
     }
     await request(http)
       .get(`${API}/payments/admin/payments?amount=1`)

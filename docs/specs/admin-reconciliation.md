@@ -12,13 +12,13 @@ Admin đối soát được toàn bộ dòng tiền trên một màn hình: giao
 
 Mọi route yêu cầu JWT vai trò `ADMIN`; thiếu token trả `401 UNAUTHENTICATED`, vai trò khác trả `403 FORBIDDEN`. Query dùng schema `.strict()` nên tham số lạ trả `400 VALIDATION_FAILED`.
 
-| Method | Path | Query | Kết quả |
-| --- | --- | --- | --- |
-| GET | `/api/v1/payments/admin/payments` | `status?`, `method?`, `page`, `pageSize` | Phân trang giao dịch, mới nhất trước |
-| GET | `/api/v1/payments/admin/payment-events` | `paymentId?`, `signatureValid?` (`true`/`false`), `page`, `pageSize` | Nhật ký IPN, gồm cả bản ghi sai chữ ký chưa gắn giao dịch |
-| GET | `/api/v1/payments/admin/refunds` | `status?`, `paymentId?`, `page`, `pageSize` | Phân trang khoản hoàn kèm lý do |
-| GET | `/api/v1/payments/admin/ledger` | `technicianId?`, `status?`, `kind?`, `page`, `pageSize` | Bút toán sổ cái KTV kèm tên/mã KTV, gồm `PENDING`/`HELD` |
-| GET | `/api/v1/payments/admin/payouts` | | Đợt chi trả tuần hiện tại kèm tên/mã KTV |
+| Method | Path                                    | Query                                                                | Kết quả                                                   |
+| ------ | --------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------- |
+| GET    | `/api/v1/payments/admin/payments`       | `status?`, `method?`, `page`, `pageSize`                             | Phân trang giao dịch, mới nhất trước                      |
+| GET    | `/api/v1/payments/admin/payment-events` | `paymentId?`, `signatureValid?` (`true`/`false`), `page`, `pageSize` | Nhật ký IPN, gồm cả bản ghi sai chữ ký chưa gắn giao dịch |
+| GET    | `/api/v1/payments/admin/refunds`        | `status?`, `paymentId?`, `page`, `pageSize`                          | Phân trang khoản hoàn kèm lý do                           |
+| GET    | `/api/v1/payments/admin/ledger`         | `technicianId?`, `status?`, `kind?`, `page`, `pageSize`              | Bút toán sổ cái KTV kèm tên/mã KTV, gồm `PENDING`/`HELD`  |
+| GET    | `/api/v1/payments/admin/payouts`        |                                                                      | Đợt chi trả tuần hiện tại kèm tên/mã KTV                  |
 
 - `page` mặc định 1, `pageSize` mặc định 20, tối đa 100. Phản hồi có dạng `{ items, page, pageSize, total }` (trừ payouts).
 - Tiền là số nguyên VND; thời gian là ISO 8601 UTC. Tên KTV lấy qua `UserDirectoryService`, không trả email/SĐT.
