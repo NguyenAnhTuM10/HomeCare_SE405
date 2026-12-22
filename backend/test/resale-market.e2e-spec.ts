@@ -218,6 +218,11 @@ describe('Resale market (e2e)', () => {
             answer: 'DEFECT',
             note: `Xước cạnh tem ${SERIAL.toLowerCase().split('').join(' ')}`,
           },
+          {
+            code: 'condition.door',
+            answer: 'DEFECT',
+            note: 'Móp 12 cm từ 2022, hỏi chủ 0912 345 678, +84.912.345.678 hoặc 0283-822-1234',
+          },
         ],
       },
     });
@@ -229,13 +234,22 @@ describe('Resale market (e2e)', () => {
       expect.objectContaining({ code: 'identity.serial', note: null }),
       expect.objectContaining({ code: 'papers.warranty', answer: 'OK', note: null }),
       expect.objectContaining({ code: 'condition.body', note: 'Xước cạnh tem •••••' }),
+      // Che số điện thoại, giữ nguyên số đo và năm.
+      expect.objectContaining({
+        code: 'condition.door',
+        note: 'Móp 12 cm từ 2022, hỏi chủ •••••, ••••• hoặc •••••',
+      }),
     ]);
 
     await prisma.resaleListing.update({
       where: { id: item.id },
       data: { warrantyUntil: new Date('2031-01-01') },
     });
-    expect((await items()).map(({ code }) => code)).toEqual(['identity.serial', 'condition.body']);
+    expect((await items()).map(({ code }) => code)).toEqual([
+      'identity.serial',
+      'condition.body',
+      'condition.door',
+    ]);
   });
 
   it.each(['expired', 'invalidated', 'disputed', 'hidden', 'unissued', 'unpriced'] as const)(

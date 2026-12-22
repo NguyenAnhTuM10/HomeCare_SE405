@@ -130,6 +130,8 @@ export class ResaleModerationService {
   async hideListingsOfLockedAccount(userId: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await this.access.lockUsers([userId], tx);
+      // §10: sự kiện giao lại sau khi mở khóa không được gỡ tin mới đăng.
+      if (!(await this.people.isAccountLocked(userId, tx))) return;
       await this.takeDown(userId.toLowerCase(), tx);
     });
   }
