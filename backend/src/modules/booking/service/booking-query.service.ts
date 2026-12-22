@@ -5,6 +5,7 @@
  * trạng thái trong CÙNG transaction; support (HC-45: chat); technician availability (HC-31) đọc lịch bận của KTV.
  * HC-36/HC-105: payments đọc tổng, chính chủ và KTV được gán qua khóa dòng booking; HC-57 đọc G để ghi sổ.
  * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết).
+ * HC-118: KTV đọc danh sách, chi tiết và offer kèm ca gốc qua cổng Booking.
  */
 import { hasWaitedForNoShow } from '../domain/booking-change.policy';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -16,6 +17,7 @@ import {
   type BookingStatus,
   type ListBookingsQuery,
   type ServiceDomain,
+  type TechnicianJobsQuery,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
@@ -94,6 +96,31 @@ export class BookingQueryService {
       this.bookings.decisions.once(id, done);
     });
   }
+
+  // Cấp nhãn trạng thái cho module KTV đối chiếu bộ lọc với enum hiện có trong DB.
+  technicianJobStatusLabels() {
+    return this.bookings.technicianJobStatusLabels();
+  }
+
+  // HC-118: giới hạn đọc ca làm lại theo quyền xem công việc của KTV.
+  async technicianJobs(
+    technicianId: string,
+    query: TechnicianJobsQuery,
+    statuses: BookingStatus[],
+    includeOffers: boolean,
+    bookingId?: string,
+  ) {
+    const jobs = await this.bookings.findTechnicianJobs(
+      technicianId,
+      query,
+      statuses,
+      includeOffers,
+      bookingId,
+    );
+    if (!jobs) throw AppException.notFound('Không tìm thấy vị trí phân trang');
+    return jobs;
+  }
+
   async technicianOverview(technicianId: string) {
     // Vietnam local midnight, independent of the server timezone.
     const day = 86400000;

@@ -7,6 +7,7 @@ import {
   type BookingDetail,
   type BookingListItem,
 } from '@homecare/shared';
+import { isFreeRedo } from '../domain/booking.state';
 import type { BookingDetailRow, BookingListRow } from '../repository/booking.repository';
 
 // Dùng chung cách đổi thời điểm sang UTC, đọc snapshot cũ và lấy tổng tiền đã chốt (luồng mục 3).
@@ -49,6 +50,7 @@ export function toBookingDetail(
   return {
     ...summary,
     technician,
+    warrantyRedo: isFreeRedo(row),
     review: row.review
       ? { stars: row.review.stars, comment: row.review.comment ?? undefined }
       : null,
