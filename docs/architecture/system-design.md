@@ -133,6 +133,7 @@ flowchart LR
   technician[technician\ngói 2]
   tracking[tracking\ngói 2]
   notifications[notifications\ngói 3]
+  resale[resale\ngói 1]
 
   recommendation -->|thiết bị, nhắc| profile
   recommendation -->|lịch sử, nhu cầu khu vực| booking
@@ -149,6 +150,9 @@ flowchart LR
   dispatch -. dispatch.offer_created .-> notifications
   identity -. user_registered .-> notifications
   tracking -->|ai được xem booking| booking
+  resale -->|đặt lịch kiểm định| booking
+  resale -->|phí, mẫu phiếu| catalog
+  booking -. booking.status_changed .-> resale
 ```
 
 Mũi tên liền = gọi đồng bộ qua service đã export. Mũi tên đứt = domain event qua **outbox**.
@@ -180,6 +184,9 @@ erDiagram
   payments ||--o{ payment_events : "IPN thô"
   bookings ||--o{ dispatch_offers : "offer"
   bookings ||--o| job_reports : "nghiệm thu"
+  users ||--o{ resale_listings : "rao bán"
+  resale_listings ||--o{ resale_inspections : "được kiểm định"
+  bookings ||--o| resale_inspections : "lịch kiểm định"
 ```
 
 ### 4.2 Quy ước
