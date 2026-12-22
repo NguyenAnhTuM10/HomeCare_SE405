@@ -8,7 +8,8 @@ import type { z } from 'zod';
 import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
-import { PrismaService } from '../../../common/prisma/prisma.service';
+// Báo cáo truyền transaction để đọc số dư cùng snapshot với các chỉ số khác.
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { TechnicianLedgerEntry } from '../../../generated/prisma/client';
 import { payoutAmount, payoutBalanceRevision, payoutWeekStart } from '../domain/payout';
 import { LedgerRepository } from '../repository/ledger.repository';
@@ -30,29 +31,36 @@ export class PayoutService {
   async list(): Promise<WeeklyPayouts> {
     return this.prisma.$transaction(
       async (tx) => {
-        const weekStart = payoutWeekStart(new Date());
-        const payouts = await this.ledger.findPayouts(payoutPrefix(weekStart), tx);
-        const alreadyPaid = new Set(payouts.map((entry) => entry.technicianId));
-        const eligible = [];
-        for (const balance of await this.ledger.findPositiveBalances(tx)) {
-          const { technicianId } = balance;
-          const available = balance._sum.amount ?? 0;
-          const amount = payoutAmount(available);
-          if (alreadyPaid.has(technicianId) || amount === 0) continue;
-          eligible.push({
+        // Dùng cùng điều kiện với báo cáo nhưng chỉ đề xuất số tiền ghi được trong một bút toán.
+        const { weekStart, eligible, payouts } = await this.weeklyBalances(new Date(), tx);
+        return {
+          weekStart,
+          eligible: eligible.map(({ technicianId, available, amount }) => ({
             technicianId,
             amount,
             balanceRevision: payoutBalanceRevision(weekStart, technicianId, available),
-          });
-        }
-        return {
-          weekStart,
-          eligible,
+          })),
           transferred: payouts.map((entry) => toPayout(entry, weekStart)),
         };
       },
       { isolationLevel: 'RepeatableRead' },
     );
+  }
+
+  // HC-130: chia sẻ cách loại KTV đã được chi trong tuần giữa danh sách và báo cáo.
+  async weeklyBalances(now: Date, tx: DbClient) {
+    const weekStart = payoutWeekStart(now);
+    const payouts = await this.ledger.findPayouts(payoutPrefix(weekStart), tx);
+    const alreadyPaid = new Set(payouts.map((entry) => entry.technicianId));
+    const eligible = [];
+    for (const balance of await this.ledger.findPositiveBalances(tx)) {
+      const { technicianId } = balance;
+      const available = balance._sum.amount ?? 0;
+      const amount = payoutAmount(available);
+      if (alreadyPaid.has(technicianId) || amount === 0) continue;
+      eligible.push({ technicianId, available, amount });
+    }
+    return { weekStart, eligible, payouts };
   }
 
   async markTransferred(

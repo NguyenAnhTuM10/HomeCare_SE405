@@ -6,6 +6,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Headers,
   HttpCode,
   HttpStatus,
@@ -13,6 +14,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import type { Dispute, DisputeDetail, DisputeList } from '@homecare/shared';
@@ -36,6 +38,15 @@ export class AdminDisputeController {
   @Get(':id')
   get(@Param('id', new ParseUUIDPipe()) id: string): Promise<DisputeDetail> {
     return this.disputes.get(id);
+  }
+
+  @Get(':id/photos/:photoId')
+  @Header('Cache-Control', 'private, no-store')
+  async photo(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('photoId', new ParseUUIDPipe()) photoId: string,
+  ): Promise<StreamableFile> {
+    return new StreamableFile(await this.disputes.photo(id, photoId), { type: 'image/jpeg' });
   }
 
   @Post(':id/review')

@@ -21,3 +21,7 @@
 
 - (+) Demo được mọi nhánh lỗi; khi có merchant VNPay chỉ cần đổi provider.
 - (−) Phải tự viết sandbox (khoảng 1 ngày công).
+
+## Bổ sung 2026-12-22 (HC-125)
+
+`VnpayProvider` (sandbox chính thức của VNPay) đã có, chọn bằng `VNPAY_PROVIDER=vnpay`; `mock-vnpay` vẫn là mặc định cho dev, CI và demo mã QR. Hai lớp kế thừa `VnpayGatewayProvider` để dùng chung dựng URL, ký và xác minh. Đổi cổng khi còn phiên chờ và giới hạn hoàn tiền tạm thời (đến HC-127) được mô tả ở [hợp đồng thanh toán, mục 14](../specs/payments.md#14-hai-cổng-thanh-toán-hc-125).

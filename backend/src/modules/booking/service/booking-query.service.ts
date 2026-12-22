@@ -4,23 +4,27 @@
  * Ai gọi: BookingController (danh sách và chi tiết của khách, HC-33); technician/dispatch (HC-35) đọc ngữ cảnh trước khi chuyển
  * trạng thái trong CÙNG transaction; support (HC-45: chat); technician availability (HC-31) đọc lịch bận của KTV.
  * HC-36/HC-105: payments đọc tổng, chính chủ và KTV được gán qua khóa dòng booking; HC-57 đọc G để ghi sổ.
- * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết).
+ * HC-121: checklist của lịch cho khách chủ đơn, KTV được gán và admin.
+ * Gọi xuống: BookingRepository và CatalogService (tên, nhóm dịch vụ cho thẻ lịch và màn chi tiết, mẫu checklist).
+ * HC-118: KTV đọc danh sách, chi tiết và offer kèm ca gốc qua cổng Booking.
  */
 import { hasWaitedForNoShow } from '../domain/booking-change.policy';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   ErrorCode,
   TAB_STATUSES,
+  type BookingChecklistResponse,
   type BookingDetail,
   type BookingListResponse,
   type BookingStatus,
   type ListBookingsQuery,
   type ServiceDomain,
+  type TechnicianJobsQuery,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
-import { UserDirectoryService } from '../../identity';
+import { UserDirectoryService, type AuthenticatedUser } from '../../identity';
 import { toBookingDetail, toBookingListItem } from '../mapper/booking.mapper';
 import {
   BookingRepository,
@@ -54,6 +58,23 @@ export interface BookingChatContext {
 }
 
 /** What the dispute flow (support module, HC-63) needs to judge a complaint: owner, status, domain and completion time. */
+/** HC-129: một đơn trong khoảng báo cáo, đã tra tên dịch vụ/khách để module KPI không đọc bảng khác. */
+export interface AdminKpiBookingFact {
+  id: string;
+  code: string;
+  customerId: string;
+  customerName: string;
+  serviceId: string;
+  serviceTitle: string;
+  status: BookingStatus;
+  parentBookingId: string | null;
+  scheduledStart: Date;
+  createdAt: Date;
+  acceptSeconds: number | null;
+  arrivedAt: Date | null;
+  reviewStars: number | null;
+}
+
 export interface BookingDisputeContext {
   bookingId: string;
   status: BookingStatus;
@@ -94,6 +115,31 @@ export class BookingQueryService {
       this.bookings.decisions.once(id, done);
     });
   }
+
+  // Cấp nhãn trạng thái cho module KTV đối chiếu bộ lọc với enum hiện có trong DB.
+  technicianJobStatusLabels() {
+    return this.bookings.technicianJobStatusLabels();
+  }
+
+  // HC-118: giới hạn đọc ca làm lại theo quyền xem công việc của KTV.
+  async technicianJobs(
+    technicianId: string,
+    query: TechnicianJobsQuery,
+    statuses: BookingStatus[],
+    includeOffers: boolean,
+    bookingId?: string,
+  ) {
+    const jobs = await this.bookings.findTechnicianJobs(
+      technicianId,
+      query,
+      statuses,
+      includeOffers,
+      bookingId,
+    );
+    if (!jobs) throw AppException.notFound('Không tìm thấy vị trí phân trang');
+    return jobs;
+  }
+
   async technicianOverview(technicianId: string) {
     // Vietnam local midnight, independent of the server timezone.
     const day = 86400000;
@@ -116,6 +162,45 @@ export class BookingQueryService {
     return { assigned, completedJobs, today };
   }
 
+  /**
+   * HC-129: dữ liệu KPI vận hành cho admin — chỉ đọc bảng booking và tra tên dịch vụ/khách qua
+   * CatalogService/UserDirectoryService (quy tắc 1). Không lộ cấu trúc bảng ra module KPI.
+   */
+  async getAdminKpiBookingFacts(from: Date, to: Date): Promise<AdminKpiBookingFact[]> {
+    const rows = await this.bookings.findAdminKpiRows(from, to);
+    const serviceIds = [...new Set(rows.map((row) => row.serviceId))];
+    const customerIds = [...new Set(rows.map((row) => row.customerId))];
+    const [summaries, contacts] = await Promise.all([
+      this.catalog.getServiceSummaries(serviceIds),
+      Promise.all(customerIds.map((id) => this.users.getContact(id))),
+    ]);
+    const titleByService = new Map(summaries.map((summary) => [summary.id, summary.title]));
+    const nameByCustomer = new Map(
+      customerIds.map((id, index) => [id, contacts[index]?.fullName ?? 'Khách hàng']),
+    );
+    return rows.map((row) => {
+      const assigned = row.statusHistory.find((entry) => entry.to === 'ASSIGNED');
+      const arrived = row.statusHistory.find((entry) => entry.to === 'ARRIVED');
+      return {
+        id: row.id,
+        code: row.code,
+        customerId: row.customerId,
+        customerName: nameByCustomer.get(row.customerId) ?? 'Khách hàng',
+        serviceId: row.serviceId,
+        serviceTitle: titleByService.get(row.serviceId) ?? 'Dịch vụ HomeCare',
+        status: row.status,
+        parentBookingId: row.parentBookingId,
+        scheduledStart: row.scheduledStart,
+        createdAt: row.createdAt,
+        acceptSeconds: assigned
+          ? Math.max(0, Math.round((assigned.createdAt.getTime() - row.createdAt.getTime()) / 1000))
+          : null,
+        arrivedAt: arrived?.createdAt ?? null,
+        reviewStars: row.review?.stars ?? null,
+      };
+    });
+  }
+
   constructor(
     private readonly bookings: BookingRepository,
     private readonly catalog: CatalogService,
@@ -127,6 +212,20 @@ export class BookingQueryService {
     if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
     return row;
   }
+
+  async getChecklist(
+    id: string,
+    user: Pick<AuthenticatedUser, 'id' | 'role'>,
+  ): Promise<BookingChecklistResponse> {
+    // Cùng trả 404 khi thiếu lịch hoặc người gọi không có quyền để tránh lộ ID lịch (IDOR).
+    const row = await this.bookings.findChecklistForViewer(id, user.id, user.role);
+    if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
+
+    // Dùng phiên bản đã chốt khi đặt; lịch cũ và dịch vụ chưa có mẫu trả checklist rỗng.
+    if (row.checklistTemplateId === null) return { templateId: null, version: null, items: [] };
+    return this.catalog.getChecklistTemplate(row.checklistTemplateId);
+  }
+
   // [QUAN TRỌNG] PAY-7: lấy tổng từ booking đã chốt. Với tx của lệnh tạo, khóa dòng
   // thuộc khách đến khi commit để hai request cùng booking không cùng mở giao dịch.
   async getPaymentContext(bookingId: string, customerId: string, tx?: DbClient) {
@@ -260,6 +359,34 @@ export class BookingQueryService {
       serviceId: value.serviceId,
       count: value.count,
     }));
+  }
+
+  /** HC-98: số lịch sắp tới + tối đa `limit` thẻ gần nhất cho trang chủ khách hàng. */
+  async getCustomerUpcomingOverview(
+    customerId: string,
+    limit = 4,
+  ): Promise<{ total: number; items: BookingListResponse['items'] }> {
+    const [total, list] = await Promise.all([
+      this.bookings.countOwned(customerId, TAB_STATUSES.upcoming),
+      this.listOwned(customerId, { tab: 'upcoming', limit }),
+    ]);
+    return { total, items: list.items };
+  }
+
+  /** HC-98: danh sách lịch của khách để payments lọc giao dịch gần đây theo chủ sở hữu. */
+  async getCustomerPaymentBookings(
+    customerId: string,
+  ): Promise<Array<{ id: string; code: string; serviceId: string }>> {
+    return this.bookings.findCustomerBookingRefs(customerId);
+  }
+
+  /** HC-79: các lịch đã hoàn tất trong `days` ngày gần nhất cho bản đồ nhiệt nhu cầu của admin. */
+  async getCompletedDemandRows(
+    days: number,
+    serviceId?: string,
+  ): Promise<Array<{ serviceId: string; lat: number; lng: number; scheduledStart: Date }>> {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    return this.bookings.findCompletedDemandRows(since, serviceId);
   }
 
   async listOwned(customerId: string, query: ListBookingsQuery): Promise<BookingListResponse> {

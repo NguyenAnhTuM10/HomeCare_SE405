@@ -99,6 +99,57 @@ describe('validateEnv', () => {
     ).toThrow(/VNPAY_HASH_SECRET/);
   });
 
+  // HC-125: cổng VNPay chính thức chỉ khởi động với mã merchant, khóa và URL của chính VNPay, ở mọi môi trường.
+  describe('official VNPay gateway', () => {
+    const vnpay = {
+      ...base,
+      VNPAY_PROVIDER: 'vnpay',
+      VNPAY_TMN_CODE: 'TESTVNP1',
+      VNPAY_HASH_SECRET: 'unit-test-vnpay-secret',
+      VNPAY_PAYMENT_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+    };
+
+    it('accepts a real merchant configuration and keeps the mock gateway by default', () => {
+      expect(validateEnv(vnpay).VNPAY_PROVIDER).toBe('vnpay');
+      expect(validateEnv(base).VNPAY_PROVIDER).toBe('mock-vnpay');
+    });
+
+    // Mỗi ca chỉ sai một biến; lỗi phải nêu tên biến mà không in giá trị (CLAUDE.md quy tắc 8).
+    it.each([
+      ['the sample TmnCode', 'VNPAY_TMN_CODE', 'HCDEMO01'],
+      ['a dev- secret', 'VNPAY_HASH_SECRET', 'dev-local-vnpay-secret'],
+      [
+        'the stack secret',
+        'VNPAY_HASH_SECRET',
+        'stack-local-only-vnpay-secret-replace-in-real-deploys',
+      ],
+      ['a non-HTTPS payment URL', 'VNPAY_PAYMENT_URL', 'http://127.0.0.1:4100/pay'],
+      // Chuỗi không phải URL vẫn phải ra lỗi cấu hình nêu tên biến, không phải TypeError trần.
+      ['a malformed payment URL', 'VNPAY_PAYMENT_URL', 'not-a-url'],
+    ])('refuses %s', (_name, variable, value) => {
+      const load = () => validateEnv({ ...vnpay, [variable]: value });
+      expect(load).toThrow(new RegExp(variable));
+      expect(load).not.toThrow(new RegExp(value));
+    });
+
+    // Bỏ trống hết thì mặc định của cổng mock không được lọt sang cổng thật.
+    it('refuses the built-in defaults', () => {
+      const {
+        VNPAY_TMN_CODE: _tmn,
+        VNPAY_HASH_SECRET: _secret,
+        VNPAY_PAYMENT_URL: _url,
+        ...defaults
+      } = vnpay;
+      expect(() => validateEnv(defaults)).toThrow(
+        /VNPAY_TMN_CODE[\s\S]*VNPAY_HASH_SECRET[\s\S]*VNPAY_PAYMENT_URL/,
+      );
+    });
+
+    it('rejects an unknown provider', () => {
+      expect(() => validateEnv({ ...base, VNPAY_PROVIDER: 'momo' })).toThrow(/VNPAY_PROVIDER/);
+    });
+  });
+
   // HC-53: trợ lý AI. Không có khóa thì chỉ riêng trợ lý tắt, ứng dụng vẫn khởi động.
   it('starts without an AI key and defaults the assistant settings', () => {
     expect(validateEnv(base)).toMatchObject({

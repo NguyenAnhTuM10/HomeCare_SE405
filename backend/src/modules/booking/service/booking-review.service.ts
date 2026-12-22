@@ -4,7 +4,7 @@ import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
-
+import { isFreeRedo } from '../domain/booking.state';
 import { BookingRepository } from '../repository/booking.repository';
 
 @Injectable()
@@ -24,7 +24,7 @@ export class BookingReviewService {
       const { technicianId, status, paymentStatus } = booking;
       if (
         status !== 'COMPLETED' ||
-        paymentStatus !== 'PAID' ||
+        (paymentStatus !== 'PAID' && !isFreeRedo(booking)) ||
         !technicianId ||
         technicianId === customerId
       )

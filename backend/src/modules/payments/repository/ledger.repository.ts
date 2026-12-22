@@ -48,6 +48,42 @@ export class LedgerRepository {
     });
   }
 
+  // HC-130: chỉ tổng số dư ròng âm sau khi cộng mọi bút toán khả dụng của từng KTV.
+  async negativeBalanceTotals(tx: DbClient) {
+    const balances = await tx.technicianLedgerEntry.groupBy({
+      by: ['technicianId'],
+      where: { status: 'AVAILABLE' },
+      _sum: { amount: true },
+      having: { amount: { _sum: { lt: 0 } } },
+    });
+    return {
+      total: balances.reduce((total, balance) => total - (balance._sum.amount ?? 0), 0),
+      technicians: balances.length,
+    };
+  }
+
+  // HC-130: tiền mặt lấy phần KTV gốc, các bút toán thu nhập khác lấy số tiền có dấu.
+  async sumTechnicianShare(from: Date, to: Date, tx: DbClient): Promise<number> {
+    // Dùng ngày thu tiền để phần KTV vào đúng kỳ dù bút toán được ghi sau.
+    const [payments] = await tx.$queryRaw<[{ total: bigint }]>`
+      SELECT COALESCE(SUM(CASE WHEN l.kind = 'CASH_SETTLEMENT'
+        THEN l.original_amount ELSE l.amount END), 0)::bigint AS total
+      FROM technician_ledger_entries AS l
+      JOIN payments AS p ON l.payment_id = p.id
+      WHERE l.kind IN ('EARNING', 'CASH_SETTLEMENT', 'CANCELLATION_FEE')
+        AND p.paid_at >= ${from} AND p.paid_at < ${to}
+    `;
+    // Dùng ngày hoàn tiền để khoản thu hồi có dấu vào cùng kỳ với khoản hoàn.
+    const [recoveries] = await tx.$queryRaw<[{ total: bigint }]>`
+      SELECT COALESCE(SUM(l.amount), 0)::bigint AS total
+      FROM technician_ledger_entries AS l
+      JOIN refunds AS r ON l.source_key = 'refund.succeeded:' || r.id::text
+      WHERE l.kind = 'REFUND_RECOVERY'
+        AND r.succeeded_at >= ${from} AND r.succeeded_at < ${to}
+    `;
+    return Number(payments.total + recoveries.total);
+  }
+
   findPayouts(sourceKeyPrefix: string, tx: DbClient) {
     return tx.technicianLedgerEntry.findMany({
       where: { kind: 'PAYOUT', sourceKey: { startsWith: sourceKeyPrefix } },

@@ -4,6 +4,16 @@ import type { Prisma } from '../../../generated/prisma/client';
 
 @Injectable()
 export class RefundRepository {
+  // HC-130: dùng mốc hoàn tất để tiền hoàn đang chờ không làm giảm doanh thu trong kỳ.
+  async succeededTotals(from: Date, to: Date, tx: DbClient) {
+    const { _sum, _count } = await tx.refund.aggregate({
+      where: { status: 'SUCCEEDED', succeededAt: { gte: from, lt: to } },
+      _sum: { amount: true },
+      _count: { _all: true },
+    });
+    return { total: _sum.amount ?? 0, count: _count._all };
+  }
+
   findById(id: string, tx: DbClient) {
     return tx.refund.findUniqueOrThrow({ where: { id } });
   }
