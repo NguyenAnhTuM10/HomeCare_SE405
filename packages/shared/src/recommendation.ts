@@ -85,3 +85,41 @@ export interface RecommendationResponse {
   weather: RecommendationWeather | null;
   items: RecommendationItem[];
 }
+
+/**
+ * HC-79: bản đồ nhiệt nhu cầu cho admin — gom các lịch đã hoàn tất theo khu vực (quận/huyện)
+ * và khung giờ (0..23, giờ Việt Nam UTC+7). Không trả toạ độ thô.
+ */
+export const demandHeatmapQuerySchema = z
+  .object({
+    days: z.coerce.number().int().min(7).max(180).default(60),
+    serviceId: z.string().uuid().optional(),
+  })
+  .strict();
+export type DemandHeatmapQuery = z.infer<typeof demandHeatmapQuerySchema>;
+
+export interface DemandHeatmapCell {
+  gridKey: string;
+  lat: number;
+  lng: number;
+  district: string;
+  count: number;
+}
+
+export interface DemandHeatmapArea {
+  district: string;
+  total: number;
+  /** Số lịch hoàn tất theo từng giờ 0..23 (giờ Việt Nam), luôn đủ 24 phần tử. */
+  byHour: number[];
+}
+
+export interface DemandHeatmapResponse {
+  generatedAt: string;
+  days: number;
+  totalCompleted: number;
+  maxCellCount: number;
+  /** Tổng theo giờ 0..23 trên toàn bộ khu vực, luôn đủ 24 phần tử. */
+  byHour: number[];
+  areas: DemandHeatmapArea[];
+  cells: DemandHeatmapCell[];
+}

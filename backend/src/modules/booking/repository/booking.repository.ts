@@ -646,6 +646,21 @@ export class BookingRepository {
     });
   }
 
+  // HC-79: lịch đã hoàn tất để recommendation gom bản đồ nhiệt theo khu vực/giờ cho admin.
+  findCompletedDemandRows(
+    since: Date,
+    serviceId?: string,
+  ): Promise<Array<{ serviceId: string; lat: number; lng: number; scheduledStart: Date }>> {
+    return this.prisma.booking.findMany({
+      where: {
+        status: 'COMPLETED',
+        scheduledStart: { gte: since },
+        ...(serviceId ? { serviceId } : {}),
+      },
+      select: { serviceId: true, lat: true, lng: true, scheduledStart: true },
+    });
+  }
+
   // Ghi mốc lịch sử cho tạo và đổi trạng thái. HC-33 dùng from = null cho mốc khởi tạo (mục 4).
   addStatusHistory(
     data: {
