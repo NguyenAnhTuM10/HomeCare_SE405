@@ -694,6 +694,9 @@ describe('Resale moderation (e2e)', () => {
         accept: () => call(blocked, 'post', `/resale/offers/${incoming.offerId}/accept`),
         decline: () => call(blocked, 'post', `/resale/offers/${incoming.offerId}/decline`),
         report: () => reportRaw(blocked, theirs.id),
+        // Chặn trước khi xử lý ảnh, để người bị khóa không ghi được gì vào kho.
+        uploadPhoto: () =>
+          call(blocked, 'post', '/resale/photos').attach('photo', Buffer.from('x'), 'may.jpg'),
       };
       // Chạy lần lượt và so theo tên để thấy ngay route nào còn lọt.
       const results: Record<string, unknown> = {};
@@ -1034,6 +1037,18 @@ describe('Resale moderation (e2e)', () => {
 
     await deliver('identity.user_locked', [seller.id], 2);
     expect({ history: await history(), version: (await row(item.id)).version }).toEqual(before);
+
+    // Mở khóa rồi đăng lại: sự kiện khóa cũ giao lại (at-least-once) không được gỡ tin mới đăng.
+    await call(admin, 'patch', `/admin/users/${seller.id}/status`)
+      .send({ status: 'ACTIVE', reason: REASON })
+      .expect(200);
+    await prisma.resaleListing.update({
+      where: { id: item.id },
+      data: { status: 'PUBLISHED', hiddenReason: null },
+    });
+    await deliver('identity.user_locked', [seller.id]);
+    expect((await row(item.id)).status).toBe('PUBLISHED');
+    await expectOnMarket(buyer, item, true);
   });
 
   // ---------------------------------------------------------------------------------- admin lists

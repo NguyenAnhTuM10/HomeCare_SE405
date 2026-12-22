@@ -31,13 +31,16 @@ function marketFields(row: MarketRow, buyerId: string) {
 }
 
 // §6.5: KTV gõ ghi chú tự do nên có thể chép cả serial, tên hay số trên giấy tờ. Bỏ ghi chú của mục nhận dạng và giấy
-// tờ, che serial ở các mục còn lại; ghi chú về vết xước, hỏng hóc thì người mua cần đọc.
-function publicNote({ code, note }: InspectionResult, serial: string | null): string | null {
+// tờ, che serial và số điện thoại ở các mục còn lại để người mua vẫn đọc được tình trạng máy.
+export function publicNote({ code, note }: InspectionResult, serial: string | null): string | null {
   if (!note || code.startsWith('identity.') || code.startsWith('papers.')) return null;
+  // Số cố định đầu 02 dài thêm một chữ số; giữ số đo đứng ngay sau số di động.
+  const phone = /(?<![\d+])(?:0|\+84)(?:[\p{Zs}\t.-]*2)?(?:[\p{Zs}\t.-]*\d){9}(?!\d)/gu;
+  const redacted = note.replace(phone, '•••••');
   // Chỉ so chữ và số, để "301-KW" hay "3 0 1 K W" cũng bị che.
   const characters = serial?.match(/[\p{L}\p{N}]/gu);
-  if (!characters) return note;
-  return note.replace(new RegExp(characters.join('[^\\p{L}\\p{N}]*'), 'giu'), '•••••');
+  if (!characters) return redacted;
+  return redacted.replace(new RegExp(characters.join('[^\\p{L}\\p{N}]*'), 'giu'), '•••••');
 }
 
 export function toMarketCard(row: MarketRow, buyerId: string): ResaleMarketCard {
