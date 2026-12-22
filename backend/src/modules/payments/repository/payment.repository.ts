@@ -3,6 +3,7 @@
  * Service cổng và tiền mặt truyền transaction để ghi trạng thái, audit và Outbox nguyên tử.
  */
 import { Injectable } from '@nestjs/common';
+import type { AdminPaymentEventsQuery, AdminPaymentsQuery } from '@homecare/shared';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
 
@@ -29,6 +30,42 @@ export class PaymentRepository {
 
   findById(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).payment.findUnique({ where: { id } });
+  }
+
+  // HC-61: danh sách đối soát chỉ đọc, lọc theo trạng thái và phương thức.
+  findAdminPage(query: AdminPaymentsQuery) {
+    const where: Prisma.PaymentWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.method ? { method: query.method } : {}),
+    };
+    const skip = (query.page - 1) * query.pageSize;
+    return this.prisma.$transaction([
+      this.prisma.payment.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: query.pageSize,
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+  }
+
+  // HC-61: IPN sai chữ ký vẫn hiện để admin đối soát.
+  findAdminEventsPage(query: AdminPaymentEventsQuery) {
+    const where: Prisma.PaymentEventWhereInput = {
+      ...(query.paymentId ? { paymentId: query.paymentId } : {}),
+      ...(query.signatureValid !== undefined ? { signatureValid: query.signatureValid } : {}),
+    };
+    const skip = (query.page - 1) * query.pageSize;
+    return this.prisma.$transaction([
+      this.prisma.paymentEvent.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: query.pageSize,
+      }),
+      this.prisma.paymentEvent.count({ where }),
+    ]);
   }
 
   findLatestByBooking(bookingId: string) {

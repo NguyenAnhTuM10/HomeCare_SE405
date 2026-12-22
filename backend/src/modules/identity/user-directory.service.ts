@@ -22,6 +22,14 @@ export class UserDirectoryService {
     });
   }
 
+  /** HC-61: tên và mã KTV cho màn đối soát, không lộ email/SĐT. */
+  techniciansByIds(ids: string[]) {
+    return this.prisma.user.findMany({
+      where: { id: { in: ids }, role: 'TECHNICIAN' },
+      select: { id: true, fullName: true, technicianCode: true },
+    });
+  }
+
   /** null when there is no such user. */
   getContact(userId: string): Promise<UserContact | null> {
     return this.prisma.user.findUnique({

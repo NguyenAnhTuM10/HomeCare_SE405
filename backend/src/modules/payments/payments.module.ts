@@ -8,6 +8,8 @@ import { QueueModule } from '../../infra/queue';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
 import { CustomerDebtsModule } from '../customer-debts';
+import { UserDirectoryModule } from '../identity';
+import { AdminReconciliationController } from './controller/admin-reconciliation.controller';
 import { PaymentsController } from './controller/payments.controller';
 import { EarningEventsListener } from './listener/earning-events.listener';
 import { PaymentCreatedListener } from './listener/payment-created.listener';
@@ -30,6 +32,7 @@ import { PaymentExpiryService } from './service/payment-expiry.service';
 import { PaymentIpnService } from './service/payment-ipn.service';
 import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
+import { ReconcileService } from './service/reconcile.service';
 import { RefundService } from './service/refund.service';
 import { RefundLedgerService } from './service/refund-ledger.service';
 import { DispatchLimitService } from './service/dispatch-limit.service';
@@ -37,8 +40,8 @@ import { TopUpService } from './service/top-up.service';
 import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstrap.service';
 
 @Module({
-  imports: [BookingModule, CatalogModule, CustomerDebtsModule],
-  controllers: [PaymentsController],
+  imports: [BookingModule, CatalogModule, CustomerDebtsModule, UserDirectoryModule],
+  controllers: [PaymentsController, AdminReconciliationController],
   exports: [RefundService],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
@@ -54,6 +57,8 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     PayoutService,
     // HC-130: đăng ký service cho route tổng hợp của admin.
     FinanceSummaryService,
+    // HC-61: đọc dữ liệu đối soát cho admin.
+    ReconcileService,
     RefundRepository,
     PaymentIpnService,
     CashPaymentService,

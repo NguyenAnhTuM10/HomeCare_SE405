@@ -1,9 +1,29 @@
 import { Injectable } from '@nestjs/common';
-import type { DbClient } from '../../../common/prisma/prisma.service';
+import type { AdminRefundsQuery } from '@homecare/shared';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
 
 @Injectable()
 export class RefundRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // HC-61: danh sách khoản hoàn cho admin đối soát.
+  findAdminPage(query: AdminRefundsQuery) {
+    const where: Prisma.RefundWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.paymentId ? { paymentId: query.paymentId } : {}),
+    };
+    const skip = (query.page - 1) * query.pageSize;
+    return this.prisma.$transaction([
+      this.prisma.refund.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: query.pageSize,
+      }),
+      this.prisma.refund.count({ where }),
+    ]);
+  }
   // HC-130: dùng mốc hoàn tất để tiền hoàn đang chờ không làm giảm doanh thu trong kỳ.
   async succeededTotals(from: Date, to: Date, tx: DbClient) {
     const { _sum, _count } = await tx.refund.aggregate({

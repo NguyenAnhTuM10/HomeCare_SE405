@@ -4,6 +4,7 @@ import { RequireAuth } from './auth/RequireAuth';
 import { PortalLoading } from './auth/PortalLoading';
 import { AdminLayout } from './layouts/AdminLayout';
 import { AdminDispatchPage } from './pages/admin/AdminDispatchPage';
+import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminSupportPage } from './pages/admin/support/AdminSupportPage';
 import LoginPage from './pages/LoginPage';
@@ -72,6 +73,7 @@ export function App() {
       >
         <Route index element={<Navigate to="users" replace />} />
         <Route path="dispatch" element={<AdminDispatchPage />} />
+        <Route path="payments" element={<AdminPaymentsPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="support" element={<AdminSupportPage />} />
       </Route>

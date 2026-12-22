@@ -6,13 +6,7 @@ const adminNav = [
   { to: '/admin/users', label: 'Người dùng', icon: Users, ready: true, owner: 'TV1' },
   { to: '/admin/support', label: 'Hỗ trợ', icon: Headset, ready: true },
   { to: '/admin/dispatch', label: 'Điều phối', icon: RouteIcon, ready: true, owner: 'TV2' },
-  {
-    to: '/admin/payments',
-    label: 'Đối soát thanh toán',
-    icon: CreditCard,
-    ready: false,
-    owner: 'TV3',
-  },
+  { to: '/admin/payments', label: 'Đối soát thanh toán', icon: CreditCard, ready: true },
   { to: '/admin/live', label: 'Bản đồ realtime', icon: Activity, ready: false, owner: 'TV4' },
 ];
 
