@@ -30,8 +30,10 @@ const DIGIT_WORDS = new Map(
   }),
 );
 
-// Người ta ngăn số bằng đủ loại dấu: "0912,345,678", "0912•345•678". Chừa dấu hai chấm để không ghép giờ vào số.
-const SEPARATOR = /^(?:(?!:)[\s\p{P}\p{S}])*$/u;
+// Người ta ngăn số bằng đủ loại dấu: "0912,345,678", "0912•345•678", "0912:345:678".
+const SEPARATOR = /^[\s\p{P}\p{S}\p{M}]*$/u;
+// Giờ đứng riêng như "08:30" không phải một phần của số; "09:12:34:56:78" thì có.
+const CLOCK = /(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g;
 const CHAT_PHONE = /^(?:0|84)(?:[35789]\d{8}|2\d{9})$/;
 const INSPECTION_PHONE = /^(?:0|(?:00)?840?)(?:[35789]\d{8}|2\d{9})$/;
 // §6.5: giữ phạm vi che rộng của phiếu cũ cho dãy thuần số, kể cả đầu số cũ.
@@ -55,6 +57,7 @@ export function findPhoneSpans(normalized: string, policy: Policy): Span[] {
       digits: numeric ? word : DIGIT_WORDS.get(word.toLowerCase()),
     };
   });
+  const minutes = new Set([...normalized.matchAll(CLOCK)].map((m) => m.index + m[0].length - 2));
   const spans: Span[] = [];
   const phone = inspection ? INSPECTION_PHONE : CHAT_PHONE;
   for (let i = 0; i < tokens.length; i++) {
@@ -69,6 +72,7 @@ export function findPhoneSpans(normalized: string, policy: Policy): Span[] {
     for (let j = i; j < tokens.length; j++) {
       const token = tokens[j];
       if (!token.digits || digits.length + token.digits.length > LONGEST_PHONE) break;
+      if (j > i && minutes.has(token.start)) break;
       if (j > i && !SEPARATOR.test(normalized.slice(tokens[j - 1].end, token.start))) break;
       digits += token.digits;
       numeric &&= token.numeric;

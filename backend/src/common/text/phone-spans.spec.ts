@@ -131,8 +131,16 @@ describe('phone spans', () => {
 
   // Số ngăn bằng dấu nào cũng phải thấy, ở cả phiếu công khai lẫn chat với KTV.
   describe.each(['inspection', 'chat'] as const)('dấu ngăn trong số (%s)', (policy) => {
-    it.each([',', '•', '·', '–', '/', '|', '~', '*', ', ', ' - '])('§6.5 dấu %j', (mark) => {
-      const input = `Gọi 0912${mark}345${mark}678 nhé`;
+    it.each([',', '•', '·', '–', '/', '|', '~', '*', ':', ' : ', ', ', ' - ', '\u0301'])(
+      '§6.5 dấu %j',
+      (mark) => {
+        const input = `Gọi 0912${mark}345${mark}678 nhé`;
+        expect(replaceMergedSpans(input, findPhoneSpans(input, policy), '#')).toBe('Gọi # nhé');
+      },
+    );
+
+    it('§6.5 từng cặp số ngăn bằng dấu hai chấm không phải là giờ', () => {
+      const input = 'Gọi 09:12:34:56:78 nhé';
       expect(replaceMergedSpans(input, findPhoneSpans(input, policy), '#')).toBe('Gọi # nhé');
     });
 
