@@ -20,7 +20,12 @@ import { AppException } from '../../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { BookingInspectionService, BookingQueryService } from '../../booking';
 import { CatalogService } from '../../catalog';
-import { assertInspectionResults, canPublish, gradeInspection } from '../domain/inspection-grade';
+import {
+  REPORT_TTL_MS,
+  assertInspectionResults,
+  canPublish,
+  gradeInspection,
+} from '../domain/inspection-grade';
 import { assertListingTransition } from '../domain/listing.state';
 import { serialKeyOf } from '../domain/serial-key';
 import {
@@ -40,7 +45,6 @@ const publicArea = z.object({
   district: z.string().nullish(),
   city: z.string().nullish(),
 });
-const REPORT_TTL_MS = 30 * 86_400_000;
 const missingInspection = () => AppException.notFound('Không tìm thấy lượt kiểm định');
 
 const SERVICE_CODE: Record<ResaleCategory, string> = {
@@ -154,7 +158,16 @@ export class ResaleInspectionService {
   async technicianDetail(technicianId: string, bookingId: string): Promise<TechnicianInspection> {
     const inspection = await this.technicianInspection(technicianId, bookingId);
     const { items } = await this.catalog.getChecklistTemplate(inspection.checklistTemplateId);
-    return toTechnicianInspection(inspection, items);
+    const detail = toTechnicianInspection(inspection, items);
+    if (!detail.canQuote) return detail;
+
+    // §6.2: KTV chỉ được báo giá khi đang làm và lịch chưa từng có báo giá, kể cả đã từ chối.
+    const booking = await this.bookingQuery.getChatContext(bookingId);
+    const active = booking?.technicianId === technicianId && booking.status === 'IN_PROGRESS';
+    const onsite = active
+      ? await this.bookingQuery.onsite(bookingId, false, undefined, this.prisma, true)
+      : null;
+    return { ...detail, canQuote: onsite !== null && onsite.quote === null };
   }
 
   private async technicianInspection(technicianId: string, bookingId: string) {
@@ -175,7 +188,10 @@ export class ResaleInspectionService {
   async hasReport(bookingId: string, tx: DbClient): Promise<boolean> {
     // §6.1: workflow đã khóa booking, nên lần đọc này nhất quán với nộp phiếu.
     const inspection = await this.resale.findInspection(bookingId, tx);
-    return Boolean(inspection?.submittedAt && inspection.grade);
+    if (!inspection?.submittedAt || !inspection.grade) return false;
+    // §6.2: báo giá chờ do booking chặn; giá đã duyệt phải có lần kiểm lại gắn đúng báo giá.
+    const quote = await this.booking.getApprovedQuote(bookingId, tx);
+    return !quote || Boolean(inspection.recheckedAt && inspection.repairQuoteId === quote.id);
   }
 
   async submitReport(

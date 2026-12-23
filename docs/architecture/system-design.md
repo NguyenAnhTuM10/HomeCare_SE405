@@ -150,10 +150,10 @@ flowchart LR
   dispatch -. dispatch.offer_created .-> notifications
   identity -. user_registered .-> notifications
   tracking -->|ai được xem booking| booking
-  resale -->|đặt lịch kiểm định| booking
+  resale -->|đặt lịch, đăng ký cổng báo giá, cập nhật phí kiểm định| booking
   resale -->|phí, mẫu phiếu| catalog
   technician -->|đã nộp phiếu chưa| resale
-  booking -. booking.status_changed .-> resale
+  booking -. booking.status_changed, booking.quote_proposed .-> resale
   support[support\ngói 3] -. dispute.opened, dispute.resolved .-> resale
   payments -. refund.succeeded .-> resale
   identity -. identity.user_locked .-> resale
@@ -162,6 +162,8 @@ flowchart LR
 ```
 
 Mũi tên liền = gọi đồng bộ qua service đã export. Mũi tên đứt = domain event qua **outbox**.
+
+`resale` đăng ký điều kiện báo giá qua `InspectionQuoteGate` lúc khởi động. Worker nhận `booking.quote_proposed` để hẹn hết hạn báo giá kiểm định. Khi KTV nộp kiểm lại, `resale` khóa booking trước, lưu kết quả lần hai cạnh kết quả lần đầu và gọi `booking` cập nhật hóa đơn trong cùng giao dịch.
 
 ### Module boundaries
 

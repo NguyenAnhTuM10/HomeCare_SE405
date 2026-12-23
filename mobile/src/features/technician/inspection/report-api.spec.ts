@@ -73,6 +73,8 @@ it('tải lại phiếu khi server báo đã tồn tại', async () => {
       },
       checklist: [],
       report,
+      canQuote: false,
+      recheck: null,
     });
   await expect(
     submitInspectionReport(bookingId, 'owner', { busy: false }, async () => request),

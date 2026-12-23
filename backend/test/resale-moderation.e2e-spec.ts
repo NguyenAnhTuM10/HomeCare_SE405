@@ -1159,13 +1159,20 @@ describe('Resale moderation (e2e)', () => {
       expect(dismissed.filter(({ id }) => reportIds.includes(id))).toEqual([]);
     });
 
-    // M5: số đếm theo từng KTV; phiếu chưa nộp không tính, số sửa bằng 0 cho tới M7.
+    // §6.2: phiếu chưa nộp không tính; máy sửa xong là đạt vẫn tính là đã trượt lần đầu.
     it('counts submitted and failed reports per technician', async () => {
       const admin = await actor('ADMIN');
       const tech = await actor('TECHNICIAN');
       const seller = await actor();
       for (const grade of ['GOOD', 'FAIR', 'FAILED', 'FAILED'] as const)
         await listing(seller, { technicianId: tech.id, grade });
+      for (const grade of ['GOOD', 'FAIR', 'FAILED'] as const) {
+        const { inspectionId } = await listing(seller, { technicianId: tech.id, grade });
+        await prisma.resaleInspection.update({
+          where: { id: inspectionId },
+          data: { recheckedAt: new Date(), recheckResults: [], repairedItems: ['Thay bơm xả'] },
+        });
+      }
       const item = await listing(seller);
       await prisma.resaleInspection.create({
         data: {
@@ -1184,10 +1191,10 @@ describe('Resale moderation (e2e)', () => {
         {
           technicianId: tech.id,
           name: tech.name,
-          reports: 4,
-          failed: 2,
-          repaired: 0,
-          repairedPassed: 0,
+          reports: 7,
+          failed: 5,
+          repaired: 3,
+          repairedPassed: 2,
         },
       ]);
     });

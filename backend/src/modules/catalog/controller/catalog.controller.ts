@@ -3,10 +3,11 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type {
   BookingOptionsResponse,
   QuoteResponse,
+  RepairItem,
   RepairOptionsResponse,
   ServiceView,
 } from '@homecare/shared';
-import { ListServicesQueryDto, QuoteRequestDto } from '../dto/catalog.dto';
+import { ListServicesQueryDto, QuoteRequestDto, RepairOptionsQueryDto } from '../dto/catalog.dto';
 import { Authenticated } from '../../../common/http/authenticated.decorator';
 import { CurrentUser, type AuthenticatedUser } from '../../identity';
 import { CatalogService } from '../service/catalog.service';
@@ -54,8 +55,12 @@ export class CatalogController {
   }
 
   @Get('repair-options')
-  getRepairOptions(): Promise<RepairOptionsResponse> {
-    return this.catalog.getRepairOptions();
+  getRepairOptions(
+    @Query() query: RepairOptionsQueryDto,
+  ): Promise<RepairOptionsResponse | RepairItem[]> {
+    return query.category
+      ? this.catalog.listRepairItems(undefined, query.category)
+      : this.catalog.getRepairOptions();
   }
 
   // HC-29: báo giá phía server (T = G + F - D). POST vì có body, nhưng không tạo tài nguyên nên trả 200 (không phải 201).

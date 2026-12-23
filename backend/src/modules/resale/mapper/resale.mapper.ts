@@ -5,6 +5,7 @@
 import type {
   AdminResaleListing,
   AdminResaleReport,
+  InspectionResult,
   ResaleListing,
   SellerInspection,
   TechnicianInspection,
@@ -15,6 +16,8 @@ import type {
   ResaleInspection,
   ResaleListing as ListingRow,
 } from '../../../generated/prisma/client';
+import { canPublish, gradeInspection } from '../domain/inspection-grade';
+import { mergeRecheck } from '../domain/recheck';
 import type { AdminListingRow, AdminReportRow } from '../repository/resale-moderation.repository';
 
 export const unknownName = 'Người dùng HomeCare';
@@ -47,8 +50,42 @@ export function readItemSnapshot(row: ResaleInspection): ItemSnapshot {
   return row.itemSnapshot as ItemSnapshot;
 }
 
-export function inspectionResults(row: ResaleInspection) {
+export function firstInspectionResults(row: ResaleInspection) {
   return z.array(inspectionResultSchema).parse(row.results ?? []);
+}
+
+// §6.2: lần hai chỉ thay an toàn và vận hành; giữ ngoại hình và giấy tờ của lần một.
+export function inspectionResults(row: ResaleInspection) {
+  const first = firstInspectionResults(row);
+  return row.recheckResults === null ? first : mergeRecheck(first, recheckResults(row));
+}
+
+function recheckResults(row: ResaleInspection) {
+  return z.array(inspectionResultSchema).parse(row.recheckResults ?? []);
+}
+
+// §7: dùng cùng nhãn của mẫu đã chốt để hai lần kiểm đối chiếu được.
+export function toInspectionItems(
+  results: InspectionResult[],
+  labels: ReadonlyMap<string, string>,
+): SellerInspection['items'] {
+  return results.map(({ code, answer, note }) => ({
+    code,
+    label: labels.get(code) ?? code,
+    answer,
+    note: note ?? null,
+  }));
+}
+
+// §6.2: chỉ đưa tên hạng mục đã chốt và thời điểm kiểm lại vào phần mô tả sửa.
+export function repairSummary(row: ResaleInspection) {
+  return row.recheckedAt ? { items: row.repairedItems, at: row.recheckedAt.toISOString() } : null;
+}
+
+// §6.2: người bán và admin còn thấy sửa xong có đạt không. Người mua chỉ gặp máy đã đạt nên không cần cờ này.
+export function gradedRepair(row: ResaleInspection): SellerInspection['repair'] {
+  const repair = repairSummary(row);
+  return repair && row.grade ? { ...repair, passed: canPublish(row.grade) } : null;
 }
 
 export function toListing(
@@ -67,14 +104,8 @@ export function toListing(
       expiresAt: issued ? (currentInspection.expiresAt?.toISOString() ?? null) : null,
       listingFee: currentInspection.listingFee,
       underDispute: currentInspection.disputeOpen,
-      items: issued
-        ? inspectionResults(currentInspection).map(({ code, answer, note }) => ({
-            code,
-            label: labels.get(code) ?? code,
-            answer,
-            note: note ?? null,
-          }))
-        : [],
+      repair: issued ? gradedRepair(currentInspection) : null,
+      items: issued ? toInspectionItems(inspectionResults(currentInspection), labels) : [],
     };
   }
   return {
@@ -105,19 +136,32 @@ export function toTechnicianInspection(
 ): TechnicianInspection {
   const { photoKeys, ...item } = readItemSnapshot(row);
   const { bookingId, grade, serial, labelPhotoKey, submittedAt, expiresAt } = row;
+  const results = firstInspectionResults(row);
+  const report =
+    grade && labelPhotoKey && submittedAt && expiresAt
+      ? {
+          grade: gradeInspection(results),
+          serial,
+          labelPhoto: photoIdOf(labelPhotoKey),
+          results,
+          submittedAt: submittedAt.toISOString(),
+          expiresAt: expiresAt.toISOString(),
+        }
+      : null;
+  // §6.2: hiển thị riêng lần hai; service còn kiểm trạng thái lịch và lịch sử báo giá.
   return {
     bookingId,
     item: { ...item, photos: photoKeys.map(photoIdOf) },
     checklist,
-    report:
-      grade && labelPhotoKey && submittedAt && expiresAt
+    report,
+    canQuote: report?.grade === 'FAILED' && !row.recheckedAt && !row.repairQuoteId,
+    recheck:
+      grade && row.recheckedAt
         ? {
             grade,
-            serial,
-            labelPhoto: photoIdOf(labelPhotoKey),
-            results: inspectionResults(row),
-            submittedAt: submittedAt.toISOString(),
-            expiresAt: expiresAt.toISOString(),
+            results: recheckResults(row),
+            photos: row.recheckPhotoKeys.map(photoIdOf),
+            at: row.recheckedAt.toISOString(),
           }
         : null,
   };

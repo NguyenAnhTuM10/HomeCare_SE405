@@ -20,7 +20,10 @@ import { BookingStatusListener } from './listener/booking-status.listener';
 import { ComplaintListener } from './listener/complaint.listener';
 import { OfferEventsListener } from './listener/offer-events.listener';
 import { ListingPublishedListener } from './listener/listing-published.listener';
+import { QuoteProposedListener } from './listener/quote-proposed.listener';
 import { REPORT_EXPIRY } from './processor/report-expiry.job';
+import { REPAIR_QUOTE_EXPIRY } from './processor/repair-quote-expiry.job';
+import { RepairQuoteExpiryProcessor } from './processor/repair-quote-expiry.processor';
 import { ReportExpiryProcessor } from './processor/report-expiry.processor';
 import { ResaleChatRepository } from './repository/resale-chat.repository';
 import { ResaleModerationRepository } from './repository/resale-moderation.repository';
@@ -37,6 +40,7 @@ import { ResaleMarketService } from './service/resale-market.service';
 import { ResaleModerationService } from './service/resale-moderation.service';
 import { ResaleOfferService } from './service/resale-offer.service';
 import { ResalePhotoService } from './service/resale-photo.service';
+import { ResaleRepairService } from './service/resale-repair.service';
 import { ResaleReportService } from './service/resale-report.service';
 
 const inspectionProviders = [
@@ -49,6 +53,7 @@ const inspectionProviders = [
   ResaleChatPublisher,
   ResaleOfferService,
   ReportExpiryService,
+  ResaleRepairService,
   // Ẩn tin vì khóa xảy ra ở cả API (admin khóa mục đồ cũ) lẫn worker (tài khoản bị khóa).
   ResaleModerationRepository,
   ResaleAccessService,
@@ -92,6 +97,7 @@ export class ResaleModule {}
     UserDirectoryModule,
     RealtimeEmitterModule,
     QueueModule.registerQueue({ name: REPORT_EXPIRY.queueName }),
+    QueueModule.registerQueue({ name: REPAIR_QUOTE_EXPIRY.queueName }),
   ],
   providers: [
     ...inspectionProviders,
@@ -101,6 +107,8 @@ export class ResaleModule {}
     AccountLockedListener,
     ListingPublishedListener,
     ReportExpiryProcessor,
+    QuoteProposedListener,
+    RepairQuoteExpiryProcessor,
   ],
 })
 export class ResaleWorkerModule {}

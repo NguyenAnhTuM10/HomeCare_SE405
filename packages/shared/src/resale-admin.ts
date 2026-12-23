@@ -104,6 +104,11 @@ export const adminResaleListingDetailSchema = adminResaleListingSchema
         // Ảnh máy chụp lại lúc đặt kiểm định, có thể khác ảnh đang hiện trên tin.
         snapshotPhotos: z.array(z.uuid()),
         items: sellerInspectionSchema.shape.items,
+        // Sửa trong lượt kiểm định (mục 6.2): `items` ở trên là kết quả sau khi kiểm lại.
+        repair: sellerInspectionSchema.shape.repair,
+        // Kết quả lần đầu, trước khi sửa; null khi chưa kiểm lại. Để admin so hai lần và phát hiện báo lỗi khống.
+        firstItems: sellerInspectionSchema.shape.items.nullable(),
+        recheckPhotos: z.array(z.uuid()),
         submittedAt: z.iso.datetime().nullable(),
         expiresAt: z.iso.datetime().nullable(),
         invalidated: z.boolean(),
@@ -185,6 +190,7 @@ export const resaleTechnicianStatSchema = z
     technicianId: z.uuid(),
     name: z.string(),
     reports: z.number().int().nonnegative(),
+    // Không đạt ở lần kiểm đầu, kể cả máy sau đó sửa và đạt: để thấy KTV nào đánh trượt nhiều bất thường.
     failed: z.number().int().nonnegative(),
     repaired: z.number().int().nonnegative(),
     repairedPassed: z.number().int().nonnegative(),

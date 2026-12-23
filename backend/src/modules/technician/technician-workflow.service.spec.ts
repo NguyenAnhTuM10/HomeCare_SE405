@@ -98,6 +98,33 @@ describe('TechnicianWorkflowService', () => {
   it('hides onsite evidence from another technician', async () => {
     await expect(service.onsite('other', bookingId)).rejects.toMatchObject({ status: 404 });
   });
+  it('trả báo giá kiểm định và chờ quyết định với repair=false', async () => {
+    const pending: { id: string; approved: boolean | null; amount: number } = {
+      id: 'quote',
+      approved: null,
+      amount: 300_000,
+    };
+    const decided = { ...pending, approved: true };
+    bookingQuery.getWorkflowContext.mockResolvedValue({
+      technicianId,
+      status: 'IN_PROGRESS',
+      serviceDomain: 'INSPECTION',
+    });
+    const onsite = jest.fn((_id, repair, _contact, _tx, inspection) => ({
+      repair,
+      quote: inspection ? pending : null,
+      canReportNoShow: false,
+    }));
+    const waitForDecision = jest.fn(() => {
+      onsite.mockReturnValue({ repair: false, quote: decided, canReportNoShow: false });
+    });
+    Object.assign(bookingQuery, { onsite, waitForDecision });
+    await expect(service.onsite(technicianId, bookingId, 'quote')).resolves.toMatchObject({
+      repair: false,
+      quote: decided,
+    });
+    expect(waitForDecision).toHaveBeenCalledWith('quote', bookingId);
+  });
   it('refuses to issue a photo URL when the technician does not own the booking', async () => {
     await expect(
       service.issueReportPhoto('other', bookingId, { phase: 'before' }),

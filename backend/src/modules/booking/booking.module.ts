@@ -9,6 +9,7 @@ import { CatalogModule } from '../catalog';
 import { UserDirectoryModule } from '../identity';
 import { ProfileModule } from '../profile';
 import { CustomerDebtsModule } from '../customer-debts';
+import { InspectionQuoteGate } from './client/inspection-quote.gate';
 import { OWNED_ADDRESS_PORT } from './client/owned-address.port';
 import { ProfileAddressAdapter } from './client/profile-address.adapter';
 import { OWNED_DEVICE_PORT } from './client/owned-device.port';
@@ -37,6 +38,7 @@ import { BookingRepository } from './repository/booking.repository';
   providers: [
     BookingReviewService,
     RepairQuoteService,
+    InspectionQuoteGate,
     BookingRepository,
     BookingTransitionService,
     BookingQueryService,
@@ -56,6 +58,8 @@ import { BookingRepository } from './repository/booking.repository';
     BookingQueryService,
     BookingWarrantyService,
     BookingInspectionService,
+    InspectionQuoteGate,
+    RepairQuoteService,
   ],
 })
 export class BookingModule {}

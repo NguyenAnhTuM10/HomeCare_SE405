@@ -171,6 +171,7 @@ Dùng lại báo giá tại chỗ của dịch vụ sửa chữa (`RepairQuoteSe
 | Người mua thấy gì    | Kết quả sau cùng và dòng "Đã sửa trước khi đăng" kèm hạng mục, ngày sửa. Không hiện số tiền sửa                                                                                                                                                                                                                                             |
 
 - Kết quả và ảnh lần một không bị ghi đè, để admin đối chiếu khi có khiếu nại. Ảnh phiếu lưu riêng, không phụ thuộc `version` của booking.
+- KTV được gán đọc được cả hai lần. Người bán xem kết luận cuối cùng và thông tin sửa, kể cả khi sửa xong vẫn không đạt. Ảnh kiểm lại chỉ cấp cho người bán, KTV được gán và admin.
 - Nộp kết quả, báo giá, duyệt, kiểm lại và báo xong việc đều khóa dòng booking trước, nên không chen ngang nhau được.
 - Báo giá và duyệt làm tăng `version` của booking, khiến ảnh trước/sau đã tải lên hết hiệu lực. App giữ ảnh trên máy và chỉ tải lên ở bước báo xong việc.
 - **Xung đột lợi ích:** KTV vừa chấm, vừa sửa, vừa chấm lại nên có thể báo lỗi khống để bán dịch vụ sửa. Cách giảm: ảnh lỗi trước và sau khi sửa là bắt buộc, giá trong khung, người bán có quyền từ chối, sửa không đạt thì không được tiền sửa, và admin xem được tỷ lệ báo hỏng, tỷ lệ sửa xong là đạt của từng KTV. Vì sửa không đạt thì mất tiền linh kiện, KTV cũng có thể **chấm đạt khống**; ảnh kiểm lại và hai tỷ lệ trên dùng để phát hiện việc này.
@@ -338,6 +339,7 @@ Triển khai code đọc được giá trị mới trước, rồi mới seed d�
 | Sự kiện (outbox)                                         | Ai nghe                                                                                                 |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `booking.status_changed`                                 | `resale` (đã có sẵn sự kiện): phát hành phiếu hoặc trả tin về `DRAFT`                                   |
+| `booking.quote_proposed`                                 | `resale`: hẹn job hết hạn nếu booking có phiếu kiểm định                                                |
 | `dispute.opened`, `dispute.resolved`, `refund.succeeded` | `resale` (sự kiện có sẵn của `support` và `payments`): treo tin, gỡ treo, vô hiệu phiếu khi đã hoàn hết |
 | `resale.offer_created`, `resale.offer_answered`          | `notifications`                                                                                         |
 | `resale.offers_closed`                                   | `resale` (đọc lại đề nghị và phát trạng thái cho hai bên sau commit)                                    |

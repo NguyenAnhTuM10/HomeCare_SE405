@@ -1,0 +1,122 @@
+/**
+ * Layer service: sửa cho đạt chuẩn trong lượt kiểm định (spec §4.1, §6.2).
+ * `booking` giữ báo giá và tiền; service này quyết định khi nào được báo giá và chấm kết quả lần hai.
+ */
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import type { RecheckInspectionInput, SubmitInspectionReportResponse } from '@homecare/shared';
+import { AppException } from '../../../common/http/app.exception';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import { BookingInspectionService, BookingQueryService, InspectionQuoteGate } from '../../booking';
+import { CatalogService } from '../../catalog';
+import { REPORT_TTL_MS, canPublish, gradeInspection } from '../domain/inspection-grade';
+import { assertRecheckResults, mergeRecheck } from '../domain/recheck';
+import { firstInspectionResults, readItemSnapshot } from '../mapper/resale.mapper';
+import { ResaleRepository } from '../repository/resale.repository';
+import { ResaleHistoryService } from './resale-history.service';
+import { ResalePhotoService } from './resale-photo.service';
+
+const missingInspection = () => AppException.notFound('Không tìm thấy lượt kiểm định');
+
+@Injectable()
+export class ResaleRepairService implements OnModuleInit {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly resale: ResaleRepository,
+    private readonly booking: BookingInspectionService,
+    private readonly bookingQuery: BookingQueryService,
+    private readonly gate: InspectionQuoteGate,
+    private readonly catalog: CatalogService,
+    private readonly photos: ResalePhotoService,
+    private readonly history: ResaleHistoryService,
+  ) {}
+
+  // `booking` không import `resale` nên không tự biết phiếu có đạt không; đăng ký câu trả lời lúc khởi động.
+  onModuleInit(): void {
+    this.gate.register((bookingId, tx) => this.quoteEligibility(bookingId, tx));
+  }
+
+  // Được báo giá khi phiếu lần một đã nộp, kết luận FAILED và chưa kiểm lại. Loại máy lấy từ bản chụp lúc đặt.
+  private async quoteEligibility(bookingId: string, tx: DbClient) {
+    const inspection = await this.resale.findInspection(bookingId, tx);
+    if (!inspection?.submittedAt || inspection.grade !== 'FAILED' || inspection.recheckedAt)
+      return null;
+    return { category: readItemSnapshot(inspection).category };
+  }
+
+  /**
+   * Một giao dịch, khóa booking trước: đúng KTV, đang IN_PROGRESS, có báo giá đã duyệt, chưa kiểm lại → chấm lại cả
+   * bảng sau khi ghép → đạt thì cộng phí đăng tin, không đạt thì `removeRepairAmount` → ghi kết quả lần hai, kết luận
+   * và hạn mới. Mẫu phiếu và ảnh trong kho kiểm trước khi mở giao dịch.
+   * Lỗi: không có báo giá đã duyệt BOOKING_GUARD_FAILED; đã kiểm lại RESALE_REPORT_EXISTS; người khác 404.
+   */
+  async recheck(
+    technicianId: string,
+    bookingId: string,
+    input: RecheckInspectionInput,
+  ): Promise<SubmitInspectionReportResponse> {
+    // §6.2, §7: kiểm phân công trước khi đọc mẫu và kho ảnh; người ngoài nhận cùng lỗi 404.
+    const inspection = await this.resale.findInspection(bookingId);
+    const booking = inspection && (await this.bookingQuery.getChatContext(bookingId));
+    if (!inspection || booking?.technicianId !== technicianId) throw missingInspection();
+    const template = await this.catalog.getChecklistTemplate(inspection.checklistTemplateId);
+    assertRecheckResults(template.items, input.results);
+    await Promise.all(
+      input.photoKeys.map((key) => this.photos.assertLabelPhotoUploaded(bookingId, key)),
+    );
+
+    return this.prisma.$transaction(async (tx) => {
+      // §6.2: khóa booking trước rồi đọc lại quyền, phiếu và báo giá trong cùng giao dịch.
+      const locked = await this.bookingQuery.getWorkflowContext(bookingId, tx);
+      if (locked.technicianId !== technicianId || locked.serviceDomain !== 'INSPECTION')
+        throw missingInspection();
+      const report = await this.resale.findInspection(bookingId, tx);
+      if (!report) throw missingInspection();
+      if (report.recheckedAt)
+        throw AppException.conflict('RESALE_REPORT_EXISTS', 'Kết quả kiểm lại đã được nộp');
+      if (locked.status !== 'IN_PROGRESS' || !report.submittedAt || report.grade !== 'FAILED')
+        throw AppException.conflict(
+          'BOOKING_GUARD_FAILED',
+          'Chỉ kiểm lại phiếu không đạt khi lịch kiểm định đang thực hiện',
+        );
+      const quote = await this.booking.getApprovedQuote(bookingId, tx);
+      if (!quote)
+        throw AppException.conflict('BOOKING_GUARD_FAILED', 'Báo giá sửa chưa được duyệt');
+
+      // §6.2: đối chiếu phiếu dưới khóa để ảnh cũ không được dùng làm bằng chứng sau sửa.
+      if (report.labelPhotoKey && input.photoKeys.includes(report.labelPhotoKey))
+        throw new AppException('RESALE_PHOTO_INVALID', 'Ảnh kiểm lại trùng ảnh nhãn lần đầu', 400);
+
+      const grade = gradeInspection(mergeRecheck(firstInspectionResults(report), input.results));
+      const publishable = canPublish(grade);
+      const recheckedAt = new Date();
+      const listingFee = await this.settleRepair(bookingId, quote.id, publishable, tx);
+      await this.resale.updateInspection(
+        report.id,
+        {
+          recheckResults: input.results,
+          recheckPhotoKeys: input.photoKeys,
+          repairQuoteId: quote.id,
+          repairedItems: quote.lines.map(({ title }) => title),
+          recheckedAt,
+          grade,
+          expiresAt: new Date(recheckedAt.getTime() + REPORT_TTL_MS),
+          listingFee,
+        },
+        tx,
+      );
+      await this.history.recordReport(
+        { inspectionId: report.id, bookingId, technicianId, grade },
+        tx,
+      );
+      const { total } = await this.bookingQuery.getPaymentContext(bookingId, locked.customerId, tx);
+      return { grade, canPublish: publishable, listingFee, total };
+    });
+  }
+
+  // §6.2, §6.4: giữ tiền sửa nếu máy đạt; nếu vẫn hỏng, bỏ tiền sửa trước khi khách trả.
+  private async settleRepair(bookingId: string, quoteId: string, passed: boolean, tx: DbClient) {
+    if (passed) return this.booking.addListingFee(bookingId, tx);
+    await this.booking.removeRepairAmount(bookingId, quoteId, tx);
+    return 0;
+  }
+}

@@ -15,11 +15,14 @@ import type {
 import { AppException } from '../../../common/http/app.exception';
 import { decodeMarketCursor, encodeMarketCursor } from '../domain/market-cursor';
 import {
+  firstInspectionResults,
+  gradedRepair,
   inspectionResults,
   listingSummary,
   photoIdOf,
   readItemSnapshot,
   reportSummary,
+  toInspectionItems,
   unknownName,
 } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
@@ -103,15 +106,12 @@ export class ResaleAdminQueryService {
     };
   }
 
-  // `repaired`, `repairedPassed` bằng 0 cho tới khi nhánh sửa trong lượt kiểm định được gộp vào.
   async technicianStats(): Promise<ResaleTechnicianStat[]> {
     const counts = await this.moderation.technicianCounts();
     const names = await this.names(counts.map(({ technicianId }) => technicianId));
     return counts.map((row) => ({
       ...row,
       name: names.get(row.technicianId) ?? unknownName,
-      repaired: 0,
-      repairedPassed: 0,
     }));
   }
   // §6.6: chi tiết báo cáo luôn đối chiếu phiếu gốc, kể cả khi tin đã kiểm định lại.
@@ -152,12 +152,13 @@ export class ResaleAdminQueryService {
             serial: inspection.serial,
             labelPhoto: inspection.labelPhotoKey ? photoIdOf(inspection.labelPhotoKey) : null,
             snapshotPhotos: readItemSnapshot(inspection).photoKeys.map(photoIdOf),
-            items: inspectionResults(inspection).map(({ code, answer, note }) => ({
-              code,
-              label: labels.get(code) ?? code,
-              answer,
-              note: note ?? null,
-            })),
+            items: toInspectionItems(inspectionResults(inspection), labels),
+            // §6.2: giữ kết quả gốc để admin đối chiếu sau khi đã kiểm lại.
+            firstItems: inspection.recheckedAt
+              ? toInspectionItems(firstInspectionResults(inspection), labels)
+              : null,
+            repair: gradedRepair(inspection),
+            recheckPhotos: inspection.recheckPhotoKeys.map(photoIdOf),
             submittedAt: inspection.submittedAt?.toISOString() ?? null,
             expiresAt: inspection.expiresAt?.toISOString() ?? null,
             invalidated: Boolean(inspection.invalidatedAt),

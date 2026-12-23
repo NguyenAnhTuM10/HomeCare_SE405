@@ -113,6 +113,7 @@ function Inspection({
           ? `Kết luận: ${inspection.grade ? gradeLabels[inspection.grade] : 'Chưa có'}`
           : 'Kỹ thuật viên chưa nộp phiếu.'}
       </p>
+      <InspectionRepair inspection={inspection} />
       {/* Ba tình trạng này làm phiếu không còn đáng tin để hiện tin, nên ghi bằng chữ (mục 5, 6.1). */}
       {inspection.invalidated && <Warning>Phiếu đã vô hiệu.</Warning>}
       {inspection.underDispute && <Warning>Lịch kiểm định đang bị khiếu nại.</Warning>}
@@ -155,6 +156,55 @@ function Inspection({
           </ul>
         </details>
       )}
+    </section>
+  );
+}
+
+function InspectionRepair({
+  inspection: { repair, firstItems, items, bookingId, recheckPhotos },
+}: {
+  inspection: NonNullable<AdminResaleListingDetail['inspection']>;
+}) {
+  if (!repair) return null;
+
+  // Mục 6.2: ghép theo mã mục để admin thấy ngay kết quả đổi và phát hiện báo lỗi khống.
+  const firstByCode = new Map(firstItems?.map((item) => [item.code, item]));
+  const changed = items.flatMap((after) => {
+    const before = firstByCode.get(after.code);
+    return before && before.answer !== after.answer ? [{ before, after }] : [];
+  });
+
+  return (
+    <section className="min-w-0 space-y-2 rounded-lg border p-3 [overflow-wrap:anywhere]">
+      <h4 className="font-bold">Sửa trong lượt kiểm định</h4>
+      <p>Hạng mục: {repair.items.join(', ')}</p>
+      <p className="text-slate-600">Kiểm lại lúc {date(repair.at)}</p>
+      {repair.passed ? (
+        <p className="font-semibold">Kiểm lại: đạt</p>
+      ) : (
+        <Warning>Kiểm lại: chưa đạt, tiền sửa không được tính</Warning>
+      )}
+      {changed.length > 0 && (
+        <ul className="space-y-2">
+          {changed.map(({ before, after }) => (
+            <li key={after.code} className="space-y-1 rounded-lg bg-amber-50 p-3">
+              <p className="font-semibold">{after.label}</p>
+              <p className="whitespace-pre-wrap">
+                Lần đầu: {answerLabels[before.answer]}
+                {before.note && ` — ${before.note}`}
+              </p>
+              <p className="whitespace-pre-wrap">
+                <span aria-hidden="true">→ </span>Kiểm lại: {answerLabels[after.answer]}
+                {after.note && ` — ${after.note}`}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Gallery
+        title="Ảnh sau sửa"
+        paths={recheckPhotos.map((id) => `/resale/media/inspection/${bookingId}/${id}`)}
+      />
     </section>
   );
 }

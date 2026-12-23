@@ -194,10 +194,22 @@ export class ResaleModerationRepository {
   }
 
   // Đếm theo KTV trên các phiếu đã nộp, một câu truy vấn.
-  technicianCounts(): Promise<{ technicianId: string; reports: number; failed: number }[]> {
+  // Máy phải trượt lần đầu mới được sửa, nên phiếu có `rechecked_at` luôn tính là không đạt ở lần đầu.
+  technicianCounts(): Promise<
+    {
+      technicianId: string;
+      reports: number;
+      failed: number;
+      repaired: number;
+      repairedPassed: number;
+    }[]
+  > {
     return this.prisma.$queryRaw`
       SELECT technician_id AS "technicianId", COUNT(*)::int AS reports,
-             COUNT(*) FILTER (WHERE grade = 'FAILED')::int AS failed
+             COUNT(*) FILTER (WHERE grade = 'FAILED' OR rechecked_at IS NOT NULL)::int AS failed,
+             COUNT(*) FILTER (WHERE rechecked_at IS NOT NULL)::int AS repaired,
+             COUNT(*) FILTER (WHERE rechecked_at IS NOT NULL AND grade IN ('GOOD', 'FAIR'))::int
+               AS "repairedPassed"
       FROM resale_inspections
       WHERE technician_id IS NOT NULL AND submitted_at IS NOT NULL
       GROUP BY technician_id ORDER BY technician_id

@@ -93,12 +93,18 @@ Trợ lý dùng **đúng các service** của luồng 5.1 (xem mục 9). Khác b
 - `ARRIVED` do server quyết định từ vị trí; khách nhận thông báo "Thợ đã đến".
 - Chat khách–KTV mở từ `ASSIGNED`; số điện thoại hai bên không bao giờ hiện; tin nhắn có chuỗi giống số điện thoại hoặc link mạng xã hội bị che (TEC-3).
 
-### 5.5 Tại nhà: báo giá (chỉ sửa chữa)
+### 5.5 Tại nhà: báo giá
+
+**Lịch sửa chữa**
 
 1. KTV kiểm tra, chọn **hạng mục** từ danh mục sửa chữa (mỗi hạng mục có khung giá tối thiểu–tối đa), nhập giá trong khung, kèm ghi chú và ảnh tình trạng.
 2. Khách nhận thông báo, xem từng dòng và tổng mới, bấm **Duyệt** hoặc **Từ chối** trên app.
 3. Duyệt: `G` = phí kiểm tra + các hạng mục (phí kiểm tra được trừ vào tổng nếu cấu hình như vậy). Từ chối: chỉ tính phí kiểm tra, KTV báo xong luôn.
 4. Phát sinh thêm trong lúc làm thì lặp lại bước 1–2; không có cách nào tăng giá mà khách không bấm duyệt (BKG-1).
+
+**Lịch kiểm định đồ cũ**
+
+KTV được báo giá một lần sau khi nộp phiếu `FAILED`. Người bán có 15 phút để trả lời. Hệ thống tự từ chối khi quá hạn. Sau khi được duyệt, KTV phải kiểm lại an toàn và vận hành kèm ảnh rồi mới được báo xong. Máy đạt thì hóa đơn gồm tiền sửa và phí đăng tin. Máy vẫn không đạt thì bỏ tiền sửa khỏi hóa đơn ngay khi nộp phiếu lần hai. Ảnh trước/sau của báo cáo công việc cần tải lên lại nếu phiên bản booking đã thay đổi. Xem [đặc tả kiểm định](resale.md#62-phiếu-kiểm-định).
 
 ### 5.6 Thanh toán và hoàn tất
 

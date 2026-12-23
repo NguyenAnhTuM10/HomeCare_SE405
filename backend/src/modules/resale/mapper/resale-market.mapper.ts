@@ -5,7 +5,7 @@
 import type { InspectionResult, ResaleMarketCard, ResaleMarketDetail } from '@homecare/shared';
 import type { AccountContact } from '../../identity';
 import type { ResaleRepository } from '../repository/resale.repository';
-import { inspectionResults, photoIdOf, readItemSnapshot } from './resale.mapper';
+import { inspectionResults, photoIdOf, readItemSnapshot, repairSummary } from './resale.mapper';
 
 type MarketRow = Awaited<ReturnType<ResaleRepository['listMarket']>>[number];
 
@@ -99,6 +99,7 @@ export function toMarketDetail(
       inspectedAt: report.submittedAt.toISOString(),
       expiresAt: report.expiresAt.toISOString(),
       serialTail: report.serial && report.serial.length > 5 ? report.serial.slice(-5) : null,
+      repaired: repairSummary(report),
       items: inspectionResults(report)
         .filter(({ code }) => papersCurrent || !code.startsWith('papers.'))
         .map((result) => ({

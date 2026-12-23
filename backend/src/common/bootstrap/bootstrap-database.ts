@@ -9,6 +9,7 @@ import {
   catalogSettings,
   checklistTemplates,
   deviceTypes,
+  inspectionRepairItems,
   repairRooms,
   repairUrgencies,
   services,
@@ -144,6 +145,10 @@ export async function bootstrapDatabase(
       update: {},
       create: room,
     });
+  }
+  // Spec resale §6.2: nạp hạng mục ngay cả trên DB production chỉ dùng bootstrap.
+  for (const item of inspectionRepairItems) {
+    await prisma.repairItem.upsert({ where: { code: item.code }, update: {}, create: item });
   }
   for (const [key, value] of Object.entries(catalogSettings)) {
     await prisma.catalogSetting.upsert({

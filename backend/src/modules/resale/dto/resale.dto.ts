@@ -7,6 +7,7 @@ import {
   createResaleListingSchema,
   hideResaleListingSchema,
   publishResaleListingSchema,
+  recheckInspectionSchema,
   resaleMarketQuerySchema,
   submitInspectionReportSchema,
   updateResaleListingSchema,
@@ -17,6 +18,7 @@ export class CreateResaleListingDto extends createZodDto(createResaleListingSche
 export class UpdateResaleListingDto extends createZodDto(updateResaleListingSchema) {}
 export class BookResaleInspectionDto extends createZodDto(bookResaleInspectionSchema) {}
 export class SubmitInspectionReportDto extends createZodDto(submitInspectionReportSchema) {}
+export class RecheckInspectionDto extends createZodDto(recheckInspectionSchema) {}
 export class PublishResaleListingDto extends createZodDto(publishResaleListingSchema) {}
 export class HideResaleListingDto extends createZodDto(hideResaleListingSchema) {}
 export class ResaleMarketQueryDto extends createZodDto(resaleMarketQuerySchema) {}
