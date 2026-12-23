@@ -918,6 +918,51 @@ describe('Resale moderation (e2e)', () => {
       },
     );
 
+    // Báo cáo ghim phiếu cũ, tin đã sang phiếu mới: serial của cả hai đều không được vào audit.
+    it.each(['DISMISS', 'SUSPEND'] as const)(
+      '§6.5 xử lý báo cáo %s của phiếu cũ: audit che serial cả hai phiếu',
+      async (outcome) => {
+        const OLD = 'SNOLD-QK3MA';
+        const CURRENT = 'SNNEW-ZT7PD';
+        const full = `Tem cũ ${OLD}, tem mới ${CURRENT}, đã đối chiếu`;
+        const { buyer, item } = await scenario();
+        const first = await prisma.resaleInspection.update({
+          where: { id: item.inspectionId },
+          data: { serial: OLD },
+        });
+        const id = await report(buyer, item.id);
+        const second = await prisma.resaleInspection.create({
+          data: {
+            listingId: item.id,
+            bookingId: randomUUID(),
+            itemSnapshot: first.itemSnapshot!,
+            addressSnapshot: first.addressSnapshot!,
+            checklistTemplateId,
+            results: [],
+            serial: CURRENT,
+            labelPhotoKey: first.labelPhotoKey,
+            grade: 'GOOD',
+            submittedAt: new Date(),
+            issuedAt: new Date(),
+            expiresAt: new Date(Date.now() + 20 * DAY),
+          },
+        });
+        await prisma.resaleListing.update({
+          where: { id: item.id },
+          data: { currentInspectionId: second.id },
+        });
+        const admin = await actor('ADMIN');
+        await resolveRaw(admin, id, {
+          outcome,
+          reason: full,
+          ...(outcome === 'SUSPEND' ? { invalidateReport: true } : {}),
+        }).expect(200);
+        await expectMaskedAudit(admin, 'Tem cũ •••••, tem mới •••••, đã đối chiếu', [OLD, CURRENT]);
+        expect((await reportRow(id)).resolution).toBe(full);
+        expect(await historyReasons(admin)).toEqual([full]);
+      },
+    );
+
     // Quyết định theo người dùng không gắn với một tin nên chỉ đòi che số.
     it('§6.5 khóa và mở khóa người dùng: audit che số, khóa và lịch sử giữ đủ', async () => {
       const { seller } = await scenario();

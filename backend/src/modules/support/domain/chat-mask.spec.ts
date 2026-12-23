@@ -99,4 +99,20 @@ describe('maskContactInfo', () => {
   it('stops at the end of the number', () => {
     expect(maskContactInfo('0912-345-678 2 lần').text).toBe(`${PHONE_PLACEHOLDER} 2 lần`);
   });
+
+  // §6.5: mỗi vùng gộp (kể cả nhiều khoảng chồng nhau) chỉ thay một lần.
+  it.each([
+    ['Ngày 09.12.2024 09 12 34 56 78', `Ngày ${PHONE_PLACEHOLDER}`],
+    ['Gọi 09 08 12 34 56 78', `Gọi ${PHONE_PLACEHOLDER}`],
+    ['Gọi kho\u200E\u0302ng chín một hai ba bốn năm sáu bảy tám', `Gọi ${PHONE_PLACEHOLDER}`],
+  ])('TEC-3: không để lộ đuôi số trong %j', (input, expected) => {
+    expect(maskContactInfo(input)).toEqual({ text: expected, kinds: ['PHONE'] });
+  });
+
+  it('TEC-3: hai số đứng liền đều bị che', () => {
+    const { text, kinds } = maskContactInfo('0912345678 0987654321');
+    expect(text).toContain(PHONE_PLACEHOLDER);
+    expect(text).not.toMatch(/\d/);
+    expect(kinds).toEqual(['PHONE']);
+  });
 });

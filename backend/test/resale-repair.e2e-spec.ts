@@ -1261,4 +1261,41 @@ describe('Resale repair during inspection (e2e)', () => {
     expect(rejected.body).toMatchObject({ code: 'RESALE_PHOTO_INVALID' });
     expect(await written(v)).toEqual(before);
   });
+
+  // §6.7: khóa tài khoản sau khi guard đã cho qua nhưng trước khi server cấp phạm vi ảnh. Giữ dòng lịch để
+  // request dừng ở bước khóa lịch, khóa tài khoản rồi mới nhả.
+  it('§6.7 KTV bị khóa giữa guard và lúc cấp phạm vi ảnh thì tải ảnh trả 403', async () => {
+    const v = await visit();
+    const image = await png();
+    const stored = objects.size;
+    let response: Promise<request.Response> | undefined;
+    await prisma.$transaction(
+      async (tx) => {
+        const [{ pid }] = await tx.$queryRaw<
+          { pid: number }[]
+        >`SELECT pg_backend_pid()::int AS pid`;
+        await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${v.bookingId}::uuid FOR UPDATE`;
+        response = call(v.tech, 'post', v.inspection + '/photos')
+          .attach('photo', image, 'photo.png')
+          .then((res) => res);
+        // Hỏi ngoài giao dịch này vì pg_stat_activity giữ nguyên ảnh chụp trong một giao dịch.
+        const blocked = async () => {
+          const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+          return n > 0;
+        };
+        for (let attempt = 0; !(await blocked()); attempt++) {
+          if (attempt >= 100) throw new Error('Request tải ảnh không chờ khóa lịch');
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        await lockAccount(v.tech);
+      },
+      { timeout: 15_000 },
+    );
+    const res = await response!;
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject(ACCOUNT_LOCKED);
+    expect(objects.size).toBe(stored);
+  });
 });
