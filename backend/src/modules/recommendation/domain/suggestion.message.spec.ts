@@ -1,5 +1,10 @@
 import type { RecommendationItem } from '@homecare/shared';
-import { buildSuggestionMessage, hasMeaningfulTrigger, vietnamDay } from './suggestion.message';
+import {
+  buildSuggestionMessage,
+  hasMeaningfulTrigger,
+  isSuggestionHour,
+  vietnamDay,
+} from './suggestion.message';
 
 const service: RecommendationItem['service'] = {
   id: 's1',
@@ -64,5 +69,15 @@ describe('proactive suggestion message (HC-48)', () => {
   it('groups rate-limit keys by the Vietnam day (UTC+7)', () => {
     expect(vietnamDay(new Date('2026-12-22T16:59:59Z'))).toBe('2026-12-22');
     expect(vietnamDay(new Date('2026-12-22T17:00:00Z'))).toBe('2026-12-23');
+  });
+
+  it.each([
+    ['07:59', '2026-12-23T00:59:00Z', false],
+    ['08:00', '2026-12-23T01:00:00Z', true],
+    ['19:59', '2026-12-23T12:59:00Z', true],
+    ['20:00', '2026-12-23T13:00:00Z', false],
+    ['00:30', '2026-12-22T17:30:00Z', false],
+  ])('checks the suggestion window at %s Vietnam time (%s)', (_localTime, utcTime, expected) => {
+    expect(isSuggestionHour(new Date(utcTime))).toBe(expected);
   });
 });
