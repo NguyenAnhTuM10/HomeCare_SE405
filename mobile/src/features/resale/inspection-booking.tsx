@@ -12,7 +12,7 @@ import { BookingButton, BookingNotice } from '@/features/customer/booking/bookin
 import { BookingDebtNotice } from '@/features/customer/booking/booking-debt-notice';
 import { BookingSchedule } from '@/features/customer/booking/booking-details';
 import { isBookableTime } from '@/features/customer/booking/booking-draft';
-import { useBookingFlow } from '@/features/customer/booking/use-booking-flow';
+import { useBookingSchedule } from '@/features/customer/booking/use-booking-schedule';
 import type { ScheduleAttempt } from '@/features/customer/schedule/schedule-state';
 import { ApiError } from '@/lib/api-client';
 import { inspectionFees, inspectionTotals } from './listing-state';
@@ -35,7 +35,7 @@ export function InspectionBooking({
   onBooked: () => void;
   attempt: RefObject<ScheduleAttempt | null>;
 }) {
-  const flow = useBookingFlow('CLEANING');
+  const flow = useBookingSchedule();
   const options = useResaleResource(getInspectionOptions);
   const option = options.data?.find((item) => item.category === listing.category);
   const [addingAddress, setAddingAddress] = useState(false);
