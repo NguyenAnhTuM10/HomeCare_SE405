@@ -36,6 +36,22 @@ describe('notification templates', () => {
     });
   });
 
+  // HC-48: nội dung push lấy nguyên câu lý do đã dựng từ dữ liệu thật.
+  it('uses the proactive suggestion message as the push body', () => {
+    expect(
+      render('recommendation.suggested', {
+        serviceId: 's1',
+        serviceCode: 'cleaning-aircon',
+        serviceTitle: 'Vệ sinh máy lạnh',
+        message: 'Trời nóng 37°C — nên vệ sinh máy lạnh. Đặt "Vệ sinh máy lạnh" ngay nếu bạn cần.',
+        deviceId: null,
+      }),
+    ).toEqual({
+      title: 'Gợi ý chăm sóc nhà',
+      body: 'Trời nóng 37°C — nên vệ sinh máy lạnh. Đặt "Vệ sinh máy lạnh" ngay nếu bạn cần.',
+    });
+  });
+
   it('shows the visit time in Vietnam time', () => {
     const { body } = render('booking.visit_reminder', {
       bookingId: 'b1',
