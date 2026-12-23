@@ -7,7 +7,8 @@
  * `SupportTicketService` (`postBotMessage`, `handoffToStaff`, `getBotContext`, `create`) and
  * `SupportBotSwitch` (`enable()` when a bot answers tickets). Spec: docs/specs/support.md.
  *
- * `SupportWorkerModule` (HC-119, worker role only) reacts to `dispute.resolved`.
+ * `SupportWorkerModule` (worker role only) reacts to `dispute.resolved` (HC-119) and `booking.review_submitted`
+ * (HC-124).
  */
 export { SupportModule, SupportWorkerModule } from './support.module';
 export { ChatService } from './service/chat.service';
