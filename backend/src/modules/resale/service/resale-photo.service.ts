@@ -7,10 +7,13 @@ import { Injectable } from '@nestjs/common';
 import type { ResalePhotoUpload } from '@homecare/shared';
 import sharp from 'sharp';
 import { AppException } from '../../../common/http/app.exception';
+import { PrismaService } from '../../../common/prisma/prisma.service';
 import { StorageService } from '../../../infra/storage';
 import { BookingQueryService } from '../../booking';
 import { photoIdOf, readItemSnapshot } from '../mapper/resale.mapper';
+import { ResaleModerationRepository } from '../repository/resale-moderation.repository';
 import { ResaleRepository } from '../repository/resale.repository';
+import { ResaleAccessService } from './resale-access.service';
 
 export const RESALE_MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const UUID_V4 = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
@@ -26,9 +29,14 @@ export class ResalePhotoService {
     private readonly storage: StorageService,
     private readonly resale: ResaleRepository,
     private readonly bookings: BookingQueryService,
+    private readonly moderation: ResaleModerationRepository,
+    private readonly prisma: PrismaService,
+    private readonly access: ResaleAccessService,
   ) {}
 
   async uploadPhoto(sellerId: string, bytes?: Buffer): Promise<ResalePhotoUpload> {
+    // §6.6: từ chối trước khi giải mã ảnh, nhả khóa trước khi xử lý và ghi kho.
+    await this.prisma.$transaction((tx) => this.access.assertAllowed(sellerId, tx));
     return this.uploadJpeg(`resale/listings/${sellerId}`, bytes);
   }
 
@@ -122,6 +130,13 @@ export class ResalePhotoService {
       inspection.labelPhotoKey ? [...keys, inspection.labelPhotoKey] : keys,
       photoId,
     );
+  }
+
+  async reportPhoto(viewer: Viewer, reportId: string, photoId: string): Promise<Buffer> {
+    // §6.5–6.6: ảnh bằng chứng chỉ dành cho admin xử lý báo cáo.
+    if (viewer.role !== 'ADMIN') throw AppException.forbidden('Bạn không có quyền xem ảnh báo cáo');
+    const report = await this.moderation.findReport(reportId);
+    return this.readPhoto(report?.photoKeys ?? [], photoId);
   }
 
   private async readPhoto(keys: string[], photoId: string): Promise<Buffer> {

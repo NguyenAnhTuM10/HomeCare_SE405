@@ -128,6 +128,9 @@ export function ListingDetail({
       }
     >
       <ListingOverview listing={listing} />
+      {listing.suspended && (
+        <BookingNotice message="HomeCare đang tạm treo tin này để xem xét. Người mua chưa thấy tin. Bạn có thể liên hệ hỗ trợ để biết thêm." />
+      )}
       {listing.inspection?.underDispute && (
         <BookingNotice message="Khiếu nại về phiếu kiểm định đang được xử lý. Tin tạm treo cho tới khi có kết quả." />
       )}

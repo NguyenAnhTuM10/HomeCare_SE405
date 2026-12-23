@@ -215,7 +215,7 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 
 - Số hiện trên tin là **số của tài khoản người bán**, không cho nhập số khác, để không ai đăng số người khác nhằm quấy rối. Số này chưa được xác minh bằng OTP.
 - Lấy số qua một lời gọi riêng, phải đăng nhập, mỗi người tối đa 30 tin mỗi ngày, để không ai quét số hàng loạt.
-- Người mua không thấy ghi chú của KTV ở mục nhận dạng và giấy tờ; ghi chú ở mục khác được che serial. Người bán sửa năm mua, bảo hành hay hóa đơn sau kiểm định thì kết quả đối chiếu giấy tờ cũ cũng không hiện cho người mua nữa.
+- Người mua không thấy ghi chú của KTV ở mục nhận dạng và giấy tờ; ghi chú ở mục khác được che serial và số điện thoại. Hệ thống không nhận ra được địa chỉ viết trong ghi chú. Người bán sửa năm mua, bảo hành hay hóa đơn sau kiểm định thì kết quả đối chiếu giấy tờ cũ cũng không hiện cho người mua nữa.
 - Quy tắc "không bao giờ hiện số" (TEC-3) là của khách và KTV, **giữ nguyên**; mục đồ cũ là giữa hai khách.
 - Không ghi địa chỉ, số điện thoại, serial đầy đủ vào log, audit hay payload outbox.
 - Ảnh chỉ đọc qua API có đăng nhập, xử lý lại bằng `sharp` để bỏ metadata (theo HC-115). Khóa ảnh do server đặt theo chủ sở hữu, không nhận ảnh của người khác.
@@ -283,6 +283,8 @@ Mọi route dưới `/api/v1`. Sai chủ sở hữu trả 404 giống không t�
 | POST   | `/resale/listings/:id/reports`                                   | CUSTOMER             | Báo cáo tin: `{ reason, description, photoKeys? }`                                             | `CONFLICT`, `VALIDATION_FAILED`                                                                                                                  |
 | POST   | `/resale/listings/:id/phone`                                     | CUSTOMER             | Lấy số người bán khi bấm Gọi; đếm theo người, không ghi số vào log                             | `NOT_FOUND`, `RATE_LIMITED`                                                                                                                      |
 | GET    | `/admin/resale/listings`, `/admin/resale/reports`                | ADMIN                | Lọc theo trạng thái                                                                            | —                                                                                                                                                |
+| GET    | `/admin/resale/listings/:id`, `/admin/resale/reports/:id`        | ADMIN                | Chi tiết tin và báo cáo, gồm phiếu tại thời điểm báo cáo                                       | `NOT_FOUND`                                                                                                                                      |
+| GET    | `/resale/media/report/:reportId/:photoId`                        | ADMIN                | Ảnh bằng chứng của báo cáo                                                                     | `NOT_FOUND`                                                                                                                                      |
 | POST   | `/admin/resale/listings/:id/suspend`, `/restore`                 | ADMIN                | `{ reason }`; `restore` thêm `invalidateReport`                                                | `RESALE_INVALID_TRANSITION`                                                                                                                      |
 | POST   | `/admin/resale/reports/:id/resolve`                              | ADMIN                | `{ outcome, invalidateReport, reason }`                                                        | `RESALE_INVALID_TRANSITION`                                                                                                                      |
 | POST   | `/admin/resale/users/:id/block`, `/unblock`                      | ADMIN                | Khóa mục đồ cũ: `{ reason }`                                                                   | `NOT_FOUND`                                                                                                                                      |
@@ -339,7 +341,10 @@ Triển khai code đọc được giá trị mới trước, rồi mới seed d�
 | `dispute.opened`, `dispute.resolved`, `refund.succeeded` | `resale` (sự kiện có sẵn của `support` và `payments`): treo tin, gỡ treo, vô hiệu phiếu khi đã hoàn hết |
 | `resale.offer_created`, `resale.offer_answered`          | `notifications`                                                                                         |
 | `resale.offers_closed`                                   | `resale` (đọc lại đề nghị và phát trạng thái cho hai bên sau commit)                                    |
+| `identity.user_locked`                                   | `resale` (ẩn tin đang đăng với lý do `BLOCKED` và đóng đề nghị)                                         |
 | `resale.listing_expired`, `resale.listing_suspended`     | `notifications` (báo người bán)                                                                         |
+
+Treo tin vì khiếu nại, vô hiệu phiếu vì hoàn hết tiền và ẩn tin vì khóa tài khoản đều đi qua sự kiện, nên có hiệu lực trễ một nhịp outbox (khoảng một giây) so với lệnh gốc. Chấp nhận độ trễ này để các module không gọi thẳng vào nhau.
 
 | Job (BullMQ)                 | Khi nào                 | Chạy lại                                      |
 | ---------------------------- | ----------------------- | --------------------------------------------- |

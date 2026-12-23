@@ -43,6 +43,16 @@ export class ResaleChatRepository {
     });
   }
 
+  // §6.6: kiểm tra người báo đã từng mở chat với người bán.
+  async hasBuyerThread(listingId: string, buyerId: string, tx: DbClient): Promise<boolean> {
+    return Boolean(
+      await tx.resaleThread.findUnique({
+        where: { listingId_buyerId: { listingId, buyerId } },
+        select: { id: true },
+      }),
+    );
+  }
+
   // null khi không tồn tại hoặc người gọi không phải một trong hai bên.
   findThread(id: string, userId: string, tx: DbClient = this.prisma): Promise<ThreadRow | null> {
     return tx.resaleThread.findFirst({

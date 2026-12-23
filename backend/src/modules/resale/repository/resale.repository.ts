@@ -16,6 +16,7 @@ function marketVisibility(
 ): Prisma.ResaleListingWhereInput {
   return {
     status: 'PUBLISHED',
+    suspended: false,
     askingPrice: { not: null },
     publishedAt: { not: null },
     currentInspection: {
@@ -125,6 +126,10 @@ export class ResaleRepository {
 
   findInspection(bookingId: string, tx: DbClient = this.prisma) {
     return tx.resaleInspection.findUnique({ where: { bookingId }, include: { listing: true } });
+  }
+
+  findInspectionById(id: string, tx: DbClient = this.prisma) {
+    return tx.resaleInspection.findUnique({ where: { id }, include: { listing: true } });
   }
 
   createInspection(data: Prisma.ResaleInspectionUncheckedCreateInput, tx: DbClient) {

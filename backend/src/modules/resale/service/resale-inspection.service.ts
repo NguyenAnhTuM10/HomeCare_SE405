@@ -30,6 +30,7 @@ import {
   toTechnicianInspection,
 } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
+import { ResaleAccessService } from './resale-access.service';
 import { ResaleHistoryService } from './resale-history.service';
 import { ResaleOfferService } from './resale-offer.service';
 import { ResalePhotoService } from './resale-photo.service';
@@ -58,6 +59,7 @@ export class ResaleInspectionService {
     private readonly history: ResaleHistoryService,
     private readonly photos: ResalePhotoService,
     private readonly offers: ResaleOfferService,
+    private readonly access: ResaleAccessService,
   ) {}
 
   async options(): Promise<ResaleOption[]> {
@@ -84,6 +86,7 @@ export class ResaleInspectionService {
     input: BookResaleInspectionInput,
   ): Promise<BookResaleInspectionResponse> {
     return this.prisma.$transaction(async (tx) => {
+      await this.access.assertAllowed(sellerId, tx);
       // §6.7: khóa tin trước khi tạo lịch; yêu cầu khác key phải đọc lại trạng thái sau khóa.
       const missing = () => AppException.notFound('Không tìm thấy tin đăng');
       if (!(await this.resale.lockListing(listingId, sellerId, tx))) throw missing();
@@ -277,39 +280,47 @@ export class ResaleInspectionService {
   async handleFullRefund(bookingId: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const inspection = await this.lockInspection(bookingId, tx);
-      if (!inspection || inspection.invalidatedAt) return;
-      await this.resale.updateInspection(inspection.id, { invalidatedAt: new Date() }, tx);
-
-      const { listing } = inspection;
-      // Lượt cũ hoặc phiếu chưa phát hành: chỉ đánh dấu phiếu, không đụng trạng thái tin.
-      if (listing.currentInspectionId !== inspection.id || listing.status === 'INSPECTING') return;
-      await this.offers.closeForListing(listing.id, tx);
-      const to = listing.status === 'PUBLISHED' ? 'HIDDEN' : 'DRAFT';
-      assertListingTransition(listing.status, to);
-      await this.resale.updateListing(
-        listing.id,
-        {
-          status: to,
-          hiddenReason: to === 'HIDDEN' ? 'EXPIRED' : null,
-          currentInspectionId: null,
-          serialKey: null,
-          warrantyVerified: false,
-          invoiceVerified: false,
-        },
-        tx,
-      );
-      await this.history.record(
-        {
-          listingId: listing.id,
-          from: listing.status,
-          to,
-          actorId: null,
-          reason: 'inspection_invalidated',
-          bookingId,
-        },
-        tx,
-      );
+      if (inspection) await this.invalidateInspection(inspection, tx);
     });
+  }
+
+  // §6.1, §6.6: hoàn hết và quyết định của admin dùng chung bước vô hiệu dưới khóa tin.
+  async invalidateInspection(
+    inspection: NonNullable<Awaited<ReturnType<ResaleRepository['findInspection']>>>,
+    tx: DbClient,
+  ): Promise<void> {
+    if (inspection.invalidatedAt) return;
+    await this.resale.updateInspection(inspection.id, { invalidatedAt: new Date() }, tx);
+
+    const { listing } = inspection;
+    // Lượt cũ hoặc phiếu chưa phát hành: chỉ đánh dấu phiếu, không đụng trạng thái tin.
+    if (listing.currentInspectionId !== inspection.id || listing.status === 'INSPECTING') return;
+    await this.offers.closeForListing(listing.id, tx);
+    const to = listing.status === 'PUBLISHED' ? 'HIDDEN' : 'DRAFT';
+    assertListingTransition(listing.status, to);
+    await this.resale.updateListing(
+      listing.id,
+      {
+        status: to,
+        hiddenReason: to === 'HIDDEN' ? 'EXPIRED' : null,
+        currentInspectionId: null,
+        serialKey: null,
+        warrantyVerified: false,
+        invoiceVerified: false,
+      },
+      tx,
+    );
+    await this.history.record(
+      {
+        listingId: listing.id,
+        from: listing.status,
+        to,
+        actorId: null,
+        reason: 'inspection_invalidated',
+        bookingId: inspection.bookingId,
+      },
+      tx,
+    );
   }
 
   // §6.7: khóa tin rồi đọc lại, để việc treo và vô hiệu không chen vào giữa lệnh đăng của người bán.

@@ -13,6 +13,8 @@ import { NotificationsService } from '../service/notifications.service';
 
 const listingExpired = z.object({ listingId: z.uuid(), sellerId: z.uuid().optional() });
 
+const listingSuspended = z.object({ listingId: z.uuid(), sellerId: z.uuid() });
+
 const offerCreated = z.object({ threadId: z.uuid(), sellerId: z.uuid(), amount: z.number().int() });
 const offerAnswered = z.object({ threadId: z.uuid(), buyerId: z.uuid(), accepted: z.boolean() });
 
@@ -51,6 +53,18 @@ export class NotificationsListener {
     await this.notifications.send(
       sellerId,
       'resale.listing_expired',
+      { listingId },
+      { dedupeKey: `${eventId}:${sellerId}` },
+    );
+  }
+
+  // §10: sự kiện giao lại chỉ tạo một thông báo, dữ liệu gửi đi chỉ dùng để mở tin.
+  @OnEvent('resale.listing_suspended', { suppressErrors: false })
+  async onListingSuspended(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { listingId, sellerId } = listingSuspended.parse(event);
+    await this.notifications.send(
+      sellerId,
+      'resale.listing_suspended',
       { listingId },
       { dedupeKey: `${eventId}:${sellerId}` },
     );

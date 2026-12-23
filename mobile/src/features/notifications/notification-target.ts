@@ -52,8 +52,9 @@ export function notificationTarget(
       if (role === 'CUSTOMER') return { pathname: '/customer/schedule', params: { bookingId } };
       if (data.status === 'CANCELLED') return { pathname: '/technician/jobs' };
       return { pathname: '/technician/jobs/[bookingId]', params: { bookingId } };
-    // Spec resale §10: người bán mở lại trang quản lý tin từ thông báo hết hạn.
-    case NotificationTemplate.RESALE_LISTING_EXPIRED: {
+    // Spec resale §10: người bán mở lại trang quản lý tin từ thông báo hết hạn hoặc bị treo.
+    case NotificationTemplate.RESALE_LISTING_EXPIRED:
+    case NotificationTemplate.RESALE_LISTING_SUSPENDED: {
       const { listingId } = data;
       return role === 'CUSTOMER' && typeof listingId === 'string' && listingId
         ? { pathname: '/customer/resale/[id]', params: { id: listingId } }
