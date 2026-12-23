@@ -96,6 +96,8 @@ export const adminResaleListingDetailSchema = adminResaleListingSchema
       .object({
         bookingId: z.uuid(),
         technician: z.object({ id: z.uuid(), name: z.string() }).strict().nullable(),
+        // Kết luận của đúng phiếu này; `grade` ở trên là của phiếu hiện tại, có thể đã kiểm định lại sau khi bị báo.
+        grade: inspectionGradeSchema.nullable(),
         serial: z.string().nullable(),
         // Đọc ở `/resale/media/inspection/:bookingId/:photoId`.
         labelPhoto: z.uuid().nullable(),

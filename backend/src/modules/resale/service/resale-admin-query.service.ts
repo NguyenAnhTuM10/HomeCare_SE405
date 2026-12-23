@@ -148,6 +148,7 @@ export class ResaleAdminQueryService {
                   name: names.get(inspection.technicianId) ?? unknownName,
                 }
               : null,
+            grade: inspection.grade,
             serial: inspection.serial,
             labelPhoto: inspection.labelPhotoKey ? photoIdOf(inspection.labelPhotoKey) : null,
             snapshotPhotos: readItemSnapshot(inspection).photoKeys.map(photoIdOf),
