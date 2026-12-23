@@ -227,6 +227,13 @@ describe('nhớ trạng thái đề nghị (§6.9)', () => {
     expect(pinOffer({ ...empty(), activeOffer: b }, as('ACCEPTED'), known)?.activeOffer).toEqual(b);
   });
 
+  // Máy này chưa từng thấy A đóng, nên chỉ còn ngày tạo để biết A cũ hơn.
+  it('A cũ còn ACCEPTED đến muộn không thay B mới hơn đang ghim', () => {
+    const b = { ...offer, id: 'o2', createdAt: at(9) };
+    const known = rememberOffers(new Map(), [b, as('ACCEPTED')]);
+    expect(pinOffer({ ...empty(), activeOffer: b }, as('ACCEPTED'), known)?.activeOffer).toEqual(b);
+  });
+
   it('ACCEPTED hợp lệ vẫn được ghim, rồi CLOSED thì gỡ', () => {
     let known = knownAfter('PENDING');
     let pinned = pinOffer(empty(), as('PENDING'), known);

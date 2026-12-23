@@ -129,6 +129,22 @@ describe('phone spans', () => {
     },
   );
 
+  // Số ngăn bằng dấu nào cũng phải thấy, ở cả phiếu công khai lẫn chat với KTV.
+  describe.each(['inspection', 'chat'] as const)('dấu ngăn trong số (%s)', (policy) => {
+    it.each([',', '•', '·', '–', '/', '|', '~', '*', ', ', ' - '])('§6.5 dấu %j', (mark) => {
+      const input = `Gọi 0912${mark}345${mark}678 nhé`;
+      expect(replaceMergedSpans(input, findPhoneSpans(input, policy), '#')).toBe('Gọi # nhé');
+    });
+
+    it.each([
+      'Làm từ 08:30 - 17:30, nghỉ 12:00',
+      'Giá 850.000, 350.000 hoặc 1.200.000 đ',
+      'Còn 0,5 cm, cao 85,5 cm',
+    ])('giữ nguyên %s', (text) => {
+      expect(findPhoneSpans(text, policy)).toEqual([]);
+    });
+  });
+
   // Ngoại lệ giờ chỉ dành cho ngày hợp lệ và giờ hợp lệ.
   it.each(['Thay 09/12/2024 0:00', 'Thay 09/12/2024 23:59', 'Thay 09-12-1999 9:05'])(
     '§6.5 giữ nguyên ngày kèm giờ hợp lệ: %s',
@@ -145,6 +161,7 @@ describe('phone spans', () => {
     ['giờ 24', 'Gọi 09/12/2024 24:00', 'Gọi •••••:00'],
     ['phút 60', 'Gọi 09/12/2024 12:60', 'Gọi •••••:60'],
     ['hai dấu khác nhau', 'Gọi 09/12-2024 12:30', 'Gọi •••••:30'],
+    ['ba chữ số phút', 'Gọi 09/12/2024 12:300', 'Gọi •••••:300'],
   ])('§6.5 %s không được hưởng ngoại lệ giờ', (_name, input, expected) => {
     const spans = findPhoneSpans(input, 'inspection');
     expect(replaceMergedSpans(input, spans, '•••••')).toBe(expected);

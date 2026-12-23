@@ -30,8 +30,8 @@ const DIGIT_WORDS = new Map(
   }),
 );
 
-const CHAT_SEPARATOR = /^[\s.\-_()+]*$/;
-const INSPECTION_SEPARATOR = /^[\s\p{Pd}./()_+]*$/u;
+// Người ta ngăn số bằng đủ loại dấu: "0912,345,678", "0912•345•678". Chừa dấu hai chấm để không ghép giờ vào số.
+const SEPARATOR = /^(?:(?!:)[\s\p{P}\p{S}])*$/u;
 const CHAT_PHONE = /^(?:0|84)(?:[35789]\d{8}|2\d{9})$/;
 const INSPECTION_PHONE = /^(?:0|(?:00)?840?)(?:[35789]\d{8}|2\d{9})$/;
 // §6.5: giữ phạm vi che rộng của phiếu cũ cho dãy thuần số, kể cả đầu số cũ.
@@ -56,7 +56,6 @@ export function findPhoneSpans(normalized: string, policy: Policy): Span[] {
     };
   });
   const spans: Span[] = [];
-  const separator = inspection ? INSPECTION_SEPARATOR : CHAT_SEPARATOR;
   const phone = inspection ? INSPECTION_PHONE : CHAT_PHONE;
   for (let i = 0; i < tokens.length; i++) {
     const first = tokens[i];
@@ -70,7 +69,7 @@ export function findPhoneSpans(normalized: string, policy: Policy): Span[] {
     for (let j = i; j < tokens.length; j++) {
       const token = tokens[j];
       if (!token.digits || digits.length + token.digits.length > LONGEST_PHONE) break;
-      if (j > i && !separator.test(normalized.slice(tokens[j - 1].end, token.start))) break;
+      if (j > i && !SEPARATOR.test(normalized.slice(tokens[j - 1].end, token.start))) break;
       digits += token.digits;
       numeric &&= token.numeric;
       if (!phone.test(digits) && !(inspection && numeric && NUMERIC_PHONE.test(digits))) continue;
