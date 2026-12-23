@@ -1,4 +1,8 @@
+// Màn báo cáo hoàn thành nhận công việc từ tab Báo cáo hoặc chi tiết công việc KTV.
+// Spec resale §6.2: ca kiểm định cần phiếu trước khi báo cáo hoàn thành.
+import { useAuth } from '@/auth/auth-context';
 import { JobChecklist, useChecklist } from '../checklist';
+import { readInspection } from '../inspection';
 import {
   requiredJobChecklist as tasks,
   technicianJobSchema,
@@ -11,7 +15,15 @@ import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-nativ
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, ApiError } from '@/lib/api-client';
 import { Capture } from './capture';
-import { findReportJob, missingReportParts, submitReport, type Phase, type Photos } from './report';
+import {
+  findReportJob,
+  inspectionCompletionBlocker,
+  missingReportParts,
+  submitReport,
+  type InspectionCompletionState,
+  type Phase,
+  type Photos,
+} from './report';
 import { syncTracking } from '@/lib/location';
 
 const labels = { before: 'Trước khi làm', after: 'Sau khi làm' };
@@ -135,6 +147,31 @@ function ReportForm({
   onDraft: (draft: ReportDraft) => void;
   onSent: () => void;
 }) {
+  const { user } = useAuth();
+  const ownerId = user?.id;
+  const requiresInspection = job.serviceDomain === 'INSPECTION';
+  const [inspectionState, setInspectionState] = useState<InspectionCompletionState>('checking');
+  const [inspectionRetry, retryInspection] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      if (!requiresInspection || !ownerId) return;
+      let active = true;
+      // Spec resale §6.2: kiểm lại khi quay về từ phiếu, khóa gửi nếu chưa xác nhận được.
+      setInspectionState(inspectionRetry ? 'retrying' : 'checking');
+      void readInspection(job.id, ownerId)
+        .then(({ report }) => {
+          if (active) setInspectionState(report ? 'submitted' : 'missing');
+        })
+        .catch(() => {
+          if (active) setInspectionState('error');
+        });
+      return () => {
+        active = false;
+      };
+    }, [inspectionRetry, job.id, ownerId, requiresInspection]),
+  );
+  const inspectionBlocker = inspectionCompletionBlocker(requiresInspection, inspectionState);
+
   const [photos, setPhotos] = useState<Photos>(draft?.photos ?? { before: '', after: '' });
   const [phase, open] = useState<Phase>();
   const { checked, tick } = useChecklist(job.id);
@@ -149,7 +186,7 @@ function ReportForm({
 
   async function send() {
     // HC-54: khóa ngay để tránh tải ảnh và gửi báo cáo hai lần trước khi nút bị tắt.
-    if (sending.current) return;
+    if (sending.current || inspectionBlocker) return;
     sending.current = true;
     lock(true);
     fail('');
@@ -263,6 +300,34 @@ function ReportForm({
       />
       <JobChecklist bookingId={job.id} busy={busy} />
 
+      {inspectionBlocker && (
+        <View className="gap-2 rounded-2xl bg-sky-50 p-4">
+          <Text accessibilityLiveRegion="polite" className="text-sky-900">
+            {inspectionBlocker}
+          </Text>
+          <Link
+            push
+            href={{
+              pathname: '/technician/jobs/inspection/[bookingId]',
+              params: { bookingId: job.id },
+            }}
+            asChild
+          >
+            <Pressable accessibilityRole="button" className="min-h-11 justify-center">
+              <Text className="font-bold text-sky-700">Mở phiếu kiểm định</Text>
+            </Pressable>
+          </Link>
+          {inspectionState === 'error' && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => retryInspection((value) => value + 1)}
+              className="min-h-11 justify-center"
+            >
+              <Text className="font-bold text-sky-700">Kiểm tra lại</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       {!!error && <Text className="text-red-700">{error}</Text>}
       {/* Nút bị khóa khi còn thiếu, nên phải nói thiếu gì để thợ không bấm mãi mà không hiểu. */}
       {missing.length > 0 && (
@@ -272,7 +337,7 @@ function ReportForm({
       )}
       <Pressable
         accessibilityRole="button"
-        disabled={busy || missing.length > 0}
+        disabled={busy || !!inspectionBlocker || missing.length > 0}
         onPress={send}
         className="rounded-2xl bg-slate-950 p-4 disabled:opacity-40"
       >

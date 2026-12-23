@@ -3,7 +3,12 @@
 // HC-118: kiểm phản hồi hoàn tất trực tiếp khi gửi báo cáo ca làm lại.
 import { Platform } from 'react-native';
 import { api } from '@/lib/api-client';
-import { findReportJob, missingReportParts, submitReport } from './report';
+import {
+  findReportJob,
+  inspectionCompletionBlocker,
+  missingReportParts,
+  submitReport,
+} from './report';
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }), { virtual: true });
 jest.mock('@/lib/api-client', () => ({ api: jest.fn() }), { virtual: true });
 const call = jest.mocked(api);
@@ -111,4 +116,13 @@ it('nói rõ phần báo cáo còn thiếu', () => {
     '2 mục kiểm tra',
   ]);
   expect(missingReportParts(photos, 3, 3)).toEqual([]);
+});
+
+// Spec resale §6.2: khóa báo cáo hoàn thành cho đến khi server xác nhận có phiếu.
+it('chặn gửi báo cáo khi chưa xác nhận có phiếu và giữ luồng thường', () => {
+  expect(inspectionCompletionBlocker(true, 'missing')).toContain('Nộp phiếu kiểm định');
+  expect(inspectionCompletionBlocker(true, 'checking')).toContain('Đang kiểm tra');
+  expect(inspectionCompletionBlocker(true, 'error')).toContain('thử lại');
+  expect(inspectionCompletionBlocker(true, 'submitted')).toBeNull();
+  expect(inspectionCompletionBlocker(false, 'missing')).toBeNull();
 });
