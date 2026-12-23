@@ -32,3 +32,5 @@ export * from './vnpay';
 export * from './repair-quote';
 // HC-129: hợp đồng KPI vận hành cho admin.
 export * from './kpi';
+// Sàn đồ cũ có kiểm định: hợp đồng app người bán, app KTV và module resale.
+export * from './resale';

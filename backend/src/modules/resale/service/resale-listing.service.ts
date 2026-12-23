@@ -1,0 +1,187 @@
+/**
+ * Layer service: tạo, đọc và sửa hồ sơ của người bán (spec §4.1, §5, §6.7).
+ * Controller gọi service để khóa tin trước khi xét thay đổi và ghi dấu vết cùng transaction.
+ */
+import { Injectable } from '@nestjs/common';
+import type {
+  CreateResaleListingInput,
+  ResaleListing,
+  UpdateResaleListingInput,
+} from '@homecare/shared';
+import { AppException } from '../../../common/http/app.exception';
+import { PrismaService } from '../../../common/prisma/prisma.service';
+import type { Prisma } from '../../../generated/prisma/client';
+import { CatalogService } from '../../catalog';
+import { assertListingTransition } from '../domain/listing.state';
+import { itemSnapshot, toListing } from '../mapper/resale.mapper';
+import { ResaleRepository } from '../repository/resale.repository';
+import { ResaleHistoryService } from './resale-history.service';
+import { ResalePhotoService } from './resale-photo.service';
+
+type ListingRow = NonNullable<Awaited<ReturnType<ResaleRepository['findOwnedById']>>>;
+
+const missingListing = () => AppException.notFound('Không tìm thấy tin đăng');
+const invalidEdit = () =>
+  AppException.conflict('RESALE_INVALID_TRANSITION', 'Không thể sửa tin ở trạng thái hiện tại');
+
+@Injectable()
+export class ResaleListingService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly resale: ResaleRepository,
+    private readonly photos: ResalePhotoService,
+    private readonly history: ResaleHistoryService,
+    private readonly catalog: CatalogService,
+  ) {}
+
+  async list(sellerId: string): Promise<ResaleListing[]> {
+    const rows = await this.resale.listOwned(sellerId);
+    // §6.2: nhiều tin có thể dùng chung mẫu; chỉ đọc mỗi phiên bản một lần trong request.
+    const templateIds = new Set(
+      rows.flatMap(({ currentInspection }) =>
+        currentInspection?.issuedAt ? [currentInspection.checklistTemplateId] : [],
+      ),
+    );
+    const labels = new Map(
+      await Promise.all(
+        [...templateIds].map(async (id) => [id, await this.labelsFor(id)] as const),
+      ),
+    );
+    return rows.map((row) =>
+      toListing(row, labels.get(row.currentInspection?.checklistTemplateId ?? '') ?? new Map()),
+    );
+  }
+
+  async detail(sellerId: string, id: string): Promise<ResaleListing> {
+    const row = await this.resale.findOwnedById(id, sellerId);
+    // §7: trả 404 như tin không tồn tại để người khác không dò được mã tin.
+    if (!row) throw missingListing();
+    return this.response(row);
+  }
+
+  async create(sellerId: string, input: CreateResaleListingInput): Promise<ResaleListing> {
+    await this.photos.assertPhotosUploaded(sellerId, input.photoKeys);
+    return this.prisma.$transaction(async (tx) => {
+      const row = await this.resale.createListing(
+        {
+          ...input,
+          sellerId,
+          warrantyUntil: input.warrantyUntil ? new Date(input.warrantyUntil) : null,
+        },
+        tx,
+      );
+      await this.history.record(
+        {
+          listingId: row.id,
+          from: null,
+          to: row.status,
+          actorId: sellerId,
+          reason: 'listing_created',
+        },
+        tx,
+      );
+      return toListing(row, new Map());
+    });
+  }
+
+  async update(
+    sellerId: string,
+    id: string,
+    input: UpdateResaleListingInput,
+  ): Promise<ResaleListing> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      // §6.7: khóa tin trước, nên sửa hồ sơ và đặt kiểm định không thể xen vào nhau.
+      if (!(await this.resale.lockListing(id, sellerId, tx))) throw missingListing();
+      const current = await this.resale.findOwnedById(id, sellerId, tx);
+      if (!current) throw missingListing();
+      if (current.status === 'INSPECTING') throw invalidEdit();
+
+      const item = itemSnapshot(current);
+      const {
+        category,
+        brand,
+        model,
+        photoKeys,
+        purchaseYear,
+        warrantyUntil,
+        hasInvoice,
+        askingPrice,
+      } = input;
+      const identityChanged =
+        (category !== undefined && category !== item.category) ||
+        (brand !== undefined && brand !== item.brand) ||
+        (model !== undefined && model !== item.model) ||
+        (photoKeys !== undefined &&
+          (photoKeys.length !== item.photoKeys.length ||
+            photoKeys.some((key, i) => key !== item.photoKeys[i])));
+      const papersChanged =
+        (purchaseYear !== undefined && purchaseYear !== item.purchaseYear) ||
+        (warrantyUntil !== undefined && warrantyUntil !== item.warrantyUntil) ||
+        (hasInvoice !== undefined && hasInvoice !== item.hasInvoice);
+      const priceChanged = askingPrice !== undefined && askingPrice !== current.askingPrice;
+
+      // §5: gửi lại giá trị cũ không làm mất phiếu hoặc nhãn đã kiểm.
+      if (!identityChanged && !papersChanged && !priceChanged) return current;
+      if (current.status === 'PUBLISHED' && (identityChanged || papersChanged)) throw invalidEdit();
+      if (priceChanged && !['READY', 'PUBLISHED', 'HIDDEN'].includes(current.status))
+        throw invalidEdit();
+      if (identityChanged && photoKeys) await this.photos.assertPhotosUploaded(sellerId, photoKeys);
+
+      const data: Prisma.ResaleListingUncheckedUpdateInput = {
+        ...input,
+        warrantyUntil:
+          warrantyUntil === undefined
+            ? undefined
+            : warrantyUntil === null
+              ? null
+              : new Date(warrantyUntil),
+      };
+      // §5, §6.3: đổi nhận dạng thì vô hiệu phiếu; đổi giấy tờ chỉ bỏ hai nhãn đối chiếu.
+      if (identityChanged && current.status !== 'DRAFT') {
+        assertListingTransition(current.status, 'DRAFT');
+        if (current.currentInspectionId) {
+          await this.resale.updateInspection(
+            current.currentInspectionId,
+            { invalidatedAt: new Date() },
+            tx,
+          );
+        }
+        Object.assign(data, {
+          status: 'DRAFT',
+          currentInspectionId: null,
+          serialKey: null,
+          hiddenReason: null,
+          publishedAt: null,
+        });
+      }
+      if (papersChanged || identityChanged)
+        Object.assign(data, { invoiceVerified: false, warrantyVerified: false });
+      const updated = await this.resale.updateListing(id, data, tx);
+      await this.history.record(
+        {
+          listingId: id,
+          from: current.status,
+          to: updated.status,
+          actorId: sellerId,
+          reason: 'listing_updated',
+        },
+        tx,
+      );
+      return updated;
+    });
+    return this.response(row);
+  }
+
+  private async response(row: ListingRow): Promise<ResaleListing> {
+    const inspection = row.currentInspection;
+    return toListing(
+      row,
+      inspection?.issuedAt ? await this.labelsFor(inspection.checklistTemplateId) : new Map(),
+    );
+  }
+
+  private async labelsFor(id: string) {
+    const template = await this.catalog.getChecklistTemplate(id);
+    return new Map(template.items.map(({ code, label }) => [code, label] as const));
+  }
+}

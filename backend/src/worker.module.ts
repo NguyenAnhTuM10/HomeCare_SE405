@@ -13,6 +13,7 @@ import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
 import { QueueDemoModule } from './modules/queue-demo';
 import { SupportWorkerModule } from './modules/support';
+import { ResaleWorkerModule } from './modules/resale';
 import { TechnicianModule } from './modules/technician';
 import { QueueModule } from './infra/queue';
 import { BookingModule } from './modules/booking';
@@ -62,6 +63,7 @@ class WorkerMetrics implements OnApplicationBootstrap, OnApplicationShutdown {
     AssistantWorkerModule,
     // HC-119: khiếu nại REDO -> ca làm lại (outbox listener)
     SupportWorkerModule,
+    ResaleWorkerModule,
   ],
   providers: [WorkerMetrics, OutboxRelay, DispatchHandler, DispatchProcessor],
 })

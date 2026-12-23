@@ -1,0 +1,14 @@
+/**
+ * Layer DTO: đưa hợp đồng strict từ shared vào ValidationPipe (spec §7).
+ * Controller resale dùng các DTO này để loại trường ngoài hợp đồng.
+ */
+import {
+  bookResaleInspectionSchema,
+  createResaleListingSchema,
+  updateResaleListingSchema,
+} from '@homecare/shared';
+import { createZodDto } from 'nestjs-zod';
+
+export class CreateResaleListingDto extends createZodDto(createResaleListingSchema) {}
+export class UpdateResaleListingDto extends createZodDto(updateResaleListingSchema) {}
+export class BookResaleInspectionDto extends createZodDto(bookResaleInspectionSchema) {}

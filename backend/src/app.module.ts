@@ -27,6 +27,7 @@ import { QueueDemoModule } from './modules/queue-demo';
 import { RealtimeModule } from './modules/realtime';
 import { TechnicianModule } from './modules/technician';
 import { SupportModule } from './modules/support';
+import { ResaleModule } from './modules/resale';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
@@ -57,6 +58,7 @@ import { SupportModule } from './modules/support';
     QueueDemoModule,
     TechnicianModule,
     SupportModule,
+    ResaleModule,
     // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
     ProfileModule,
     HomeOverviewModule,
