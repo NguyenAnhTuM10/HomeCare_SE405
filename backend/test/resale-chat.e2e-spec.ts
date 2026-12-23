@@ -34,6 +34,8 @@ import { StorageService } from '../src/infra/storage';
 import { TokenService } from '../src/modules/identity';
 import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
 import { RealtimeService } from '../src/modules/realtime';
+import { ResaleModerationRepository } from '../src/modules/resale/repository/resale-moderation.repository';
+import { ResaleRepository } from '../src/modules/resale/repository/resale.repository';
 import { ReportExpiryService } from '../src/modules/resale/service/report-expiry.service';
 import { WorkerModule } from '../src/worker.module';
 
@@ -482,6 +484,109 @@ describe('Resale chat and offers (e2e)', () => {
   });
 
   // ---------------------------------------------------------------------------------- M3.2, M3.6
+
+  describe('concurrent writes', () => {
+    it('keeps both messages and the answer across 20 concurrent rounds', async () => {
+      const { seller, buyer, item } = await scenario();
+      const thread = await open(buyer, item.id);
+      const expected: { id: string; body: string }[] = [];
+      for (let round = 0; round < 20; round++) {
+        const card = await offer(buyer, item.id, 700_000);
+        const buyerText = `Người mua lượt ${round}`;
+        const sellerText = `Người bán lượt ${round}`;
+        // §6.7–6.9: hai chiều gửi và trả lời cùng tranh khóa của đúng một cặp người dùng.
+        const locks = jest.spyOn(app.get(ResaleModerationRepository), 'lockUser');
+        try {
+          const [fromBuyer, fromSeller, result] = await Promise.all([
+            send(buyer, thread.id, buyerText),
+            send(seller, thread.id, sellerText),
+            answer(seller, card.offer.id, 'decline'),
+          ]);
+          // Các giao dịch xen kẽ nhau nên chỉ so thứ tự khóa trong từng giao dịch.
+          const transactions = new Set(locks.mock.calls.map(([, tx]) => tx));
+          expect(transactions.size).toBe(3);
+          for (const transaction of transactions) {
+            const ids = locks.mock.calls.filter(([, tx]) => tx === transaction).map(([id]) => id);
+            expect(ids).toEqual([buyer.id, seller.id].sort());
+          }
+          expect(result).toMatchObject({ id: card.offer.id, status: 'DECLINED' });
+          expect((await offerRow(card.offer.id)).status).toBe('DECLINED');
+          expected.push(
+            { id: card.id, body: card.body },
+            { id: fromBuyer.id, body: buyerText },
+            { id: fromSeller.id, body: sellerText },
+          );
+        } finally {
+          locks.mockRestore();
+        }
+        // Đưa đề nghị đã trả lời ra ngoài cửa sổ 24 giờ để không vướng hạn mức §6.9.
+        await prisma.resaleOffer.update({
+          where: { id: card.offer.id },
+          data: { createdAt: new Date(Date.now() - 25 * 3_600_000) },
+        });
+      }
+      expect(await messageCount(thread.id)).toBe(60);
+      for (const who of [buyer, seller]) {
+        const page = await history(who, thread.id, '?limit=100');
+        expect(page.items.map(({ id, body }) => ({ id, body }))).toEqual(
+          expect.arrayContaining(expected),
+        );
+      }
+    }, 60_000);
+
+    it('serializes two profile edits and invalidates the inspection once', async () => {
+      const { seller, item } = await scenario();
+      await hide(seller, item.id).expect(200);
+      const where = { listingId: item.id };
+      const before = await prisma.resaleListingHistory.findMany({ where });
+      const key = `resale/listings/${seller.id}/${randomUUID()}.jpg`;
+      const withPhoto = { brand: 'LG', model: 'WM-NEW', photoKeys: [key] };
+      const withoutPhoto = { brand: 'Samsung', model: 'WM-OTHER' };
+      const edit = (body: object) =>
+        call(seller, 'patch', `/resale/my/listings/${item.id}`).send(body).expect(200);
+
+      // §6.7: chỉ một yêu cầu phải chờ kho ảnh, cả hai đều đổi nhận dạng máy.
+      const head = jest
+        .spyOn(app.get(StorageService), 'head')
+        .mockImplementation(async (path) =>
+          path === key ? { size: 1024, contentType: 'image/jpeg' } : null,
+        );
+      const updates = jest.spyOn(app.get(ResaleRepository), 'updateInspection');
+      try {
+        await Promise.all([edit(withPhoto), edit(withoutPhoto)]);
+        expect(head).toHaveBeenCalledWith(key);
+        // Đọc lại phiếu chỉ thấy lần ghi cuối, nên đếm cả các lần ghi vô hiệu.
+        expect(updates.mock.calls.filter(([, data]) => data.invalidatedAt != null)).toHaveLength(1);
+      } finally {
+        updates.mockRestore();
+        head.mockRestore();
+      }
+
+      // PATCH không gửi ảnh phải giữ ảnh do lệnh kia ghi, dù lệnh nào về sau.
+      const row = await prisma.resaleListing.findUniqueOrThrow({ where: { id: item.id } });
+      expect(row).toMatchObject({ status: 'DRAFT', currentInspectionId: null, photoKeys: [key] });
+      expect([withPhoto, { ...withoutPhoto, photoKeys: [key] }]).toContainEqual({
+        brand: row.brand,
+        model: row.model,
+        photoKeys: row.photoKeys,
+      });
+      const edits = await prisma.resaleListingHistory.findMany({
+        where: { ...where, id: { notIn: before.map(({ id }) => id) } },
+        select: { from: true, to: true, actorId: true },
+      });
+      // §5: chỉ lần đầu còn phiếu để vô hiệu, lần sau sửa trên bản nháp.
+      expect(edits).toHaveLength(2);
+      expect(edits).toEqual(
+        expect.arrayContaining([
+          { from: 'HIDDEN', to: 'DRAFT', actorId: seller.id },
+          { from: 'DRAFT', to: 'DRAFT', actorId: seller.id },
+        ]),
+      );
+      expect(await prisma.resaleInspection.findMany({ where })).toMatchObject([
+        { bookingId: item.bookingId, invalidatedAt: expect.any(Date) },
+      ]);
+    });
+  });
 
   describe('sending messages', () => {
     // M3.2, AC11: gửi lại cùng clientMessageId không tạo tin trùng.
