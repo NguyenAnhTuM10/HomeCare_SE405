@@ -14,6 +14,7 @@ export interface SandboxConfig {
   tmnCode: string;
   ipnUrl: URL;
   ipnDelayMs: number;
+  // Nơi lưu kết quả giao dịch và khoản hoàn (SANDBOX_REFUND_DIRECTORY, giữ tên biến từ HC-62).
   refundDirectory?: string;
 }
 

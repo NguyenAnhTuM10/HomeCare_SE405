@@ -1,8 +1,8 @@
 # Cách đặt file trong một module backend
 
-> Áp dụng cho **module mới** và module đã chuyển (`catalog`, `booking`). Module cũ (`identity`, `realtime`) giữ nguyên cho đến khi chủ module muốn chuyển. Không bắt ai sửa code đang chạy.
+> Áp dụng cho **module mới** và module đã chuyển (`catalog`, `booking`, `resale`). Module cũ (`identity`, `realtime`) giữ nguyên cho đến khi chủ module muốn chuyển. Không bắt ai sửa code đang chạy.
 
-Mỗi module trong `backend/src/modules/<tên>/` chia thư mục theo layer, giống Spring Boot. **Chỉ tạo thư mục khi có file.** File test `*.spec.ts` đặt cạnh file nó test.
+Mỗi module trong `backend/src/modules/<tên>/` chia thư mục theo layer, giống Spring Boot. Đối chiếu từng khái niệm với Spring và một luồng mẫu từ request tới DB: [`java-nest.md`](java-nest.md). **Chỉ tạo thư mục khi có file.** File test `*.spec.ts` đặt cạnh file nó test.
 
 ```
 modules/booking/
@@ -35,6 +35,10 @@ modules/booking/
 Luồng gọi một chiều: `controller → service → (domain, repository, client) → Prisma`.
 
 ## Transaction
+
+Trong `service/` của `booking`, `catalog` và `resale`, `pnpm lint` dùng ESLint để chặn các lệnh như `tx.booking.update()`, `prisma.booking.findUnique()` và `this.prisma.repairQuote.findFirst()`. Chuyển truy vấn bảng vào `repository/`, giữ `$transaction` ở service. Luật bỏ qua `*.spec.ts` và `*.test.ts`.
+
+ESLint chỉ kiểm tra cú pháp và tên biến. Khi review vẫn cần kiểm tra biến đặt tên khác như `db`, truy cập bằng `tx['booking']`, biểu thức `(tx ?? this.prisma)` và SQL thô.
 
 Nest không có `@Transactional`. Service mở transaction và truyền `tx` xuống:
 

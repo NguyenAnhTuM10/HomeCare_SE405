@@ -1,0 +1,53 @@
+﻿[
+  {
+    "expr": "up{job=\"homecare-worker\"}",
+    "panel": "Worker availability",
+    "result": [
+      {
+        "metric": {
+          "__name__": "up",
+          "instance": "172.20.0.9:9101",
+          "job": "homecare-worker"
+        },
+        "value": [1797866516.576, "1"]
+      }
+    ]
+  },
+  {
+    "expr": "sum(http_request_duration_seconds_count{job=\"homecare-api\",method=\"POST\",route=\"/api/v1/bookings\",status=\"201\"})",
+    "panel": "API · Bookings created (HTTP 201)",
+    "result": [
+      {
+        "metric": {},
+        "value": [1797866516.589, "422"]
+      }
+    ]
+  },
+  {
+    "expr": "sum by (queue, exported_job, outcome) (queue_jobs_total{job=\"homecare-worker\"})",
+    "panel": "Processed jobs by outcome",
+    "result": [
+      {
+        "metric": {
+          "exported_job": "demo.ping",
+          "outcome": "completed",
+          "queue": "demo"
+        },
+        "value": [1797866516.598, "12"]
+      }
+    ]
+  },
+  {
+    "expr": "histogram_quantile(0.95, sum by (le, queue, exported_job) (rate(queue_job_duration_seconds_bucket{job=\"homecare-worker\"}[5m])))",
+    "panel": "Handler duration · p95",
+    "result": [
+      {
+        "metric": {
+          "exported_job": "demo.ping",
+          "queue": "demo"
+        },
+        "value": [1797866516.605, "0.009499999999999998"]
+      }
+    ]
+  }
+]

@@ -4,8 +4,13 @@ import { RequireAuth } from './auth/RequireAuth';
 import { PortalLoading } from './auth/PortalLoading';
 import { AdminLayout } from './layouts/AdminLayout';
 import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
+import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
+import { AdminDemandHeatmapPage } from './pages/admin/AdminDemandHeatmapPage';
 import { AdminDispatchPage } from './pages/admin/AdminDispatchPage';
+import { AdminLivePage } from './pages/admin/AdminLivePage';
+import { AdminTechniciansPage } from './pages/admin/AdminTechniciansPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
+import { AdminResalePage } from './pages/admin/resale/AdminResalePage';
 import { AdminSupportPage } from './pages/admin/support/AdminSupportPage';
 import LoginPage from './pages/LoginPage';
 import NotFound from './pages/NotFound';
@@ -72,10 +77,15 @@ export function App() {
         }
       >
         <Route index element={<Navigate to="users" replace />} />
+        <Route path="dashboard" element={<AdminDashboardPage />} />
+        <Route path="live" element={<AdminLivePage />} />
         <Route path="dispatch" element={<AdminDispatchPage />} />
+        <Route path="demand-heatmap" element={<AdminDemandHeatmapPage />} />
         <Route path="audit-logs" element={<AdminAuditLogsPage />} />
         <Route path="users" element={<AdminUsersPage />} />
+        <Route path="technicians" element={<AdminTechniciansPage />} />
         <Route path="support" element={<AdminSupportPage />} />
+        <Route path="resale" element={<AdminResalePage />} />
       </Route>
     </Routes>
   );

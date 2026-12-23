@@ -1,8 +1,7 @@
-import type { AddressView, BookingDetail, QuoteResponse } from '@homecare/shared';
+import type { BookingDetail, QuoteResponse } from '@homecare/shared';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api-client';
-import { listAddresses } from '../address/address-api';
 import {
   confirmBooking,
   getBookingQuote,
@@ -18,28 +17,22 @@ import {
   type BookingAttempt,
   type BookingDomain,
 } from './booking-draft';
+import { bookingError, useBookingSchedule } from './use-booking-schedule';
+
+export { bookingError };
 
 type LoadState<T> = { data?: T; error?: string };
 type Catalog = Awaited<ReturnType<typeof loadBookingCatalog>>;
 type TechnicianOptions = Awaited<ReturnType<typeof loadAvailability>>;
 
-export function bookingError(error: unknown) {
-  return error instanceof ApiError ? error.message : 'Có lỗi xảy ra. Vui lòng thử lại.';
-}
-
 export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingDetail) {
   const [catalog, setCatalog] = useState<LoadState<Catalog>>({});
-  const [addressList, setAddressList] = useState<LoadState<AddressView[]>>({});
   const [catalogReload, setCatalogReload] = useState(0);
-  const [addressReload, setAddressReload] = useState(0);
   const [technicianReload, setTechnicianReload] = useState(0);
   const [domain, setDomain] = useState(initialDomain);
   const [serviceId, setServiceId] = useState(previous?.service.id);
   const [addOnIds, setAddOnIds] = useState<string[]>([]);
   const [urgencyId, setUrgencyId] = useState<string>();
-  const [day, setDay] = useState<string>();
-  const [scheduledStart, setScheduledStart] = useState<string>();
-  const [addressId, setAddressId] = useState<string>();
   const [technician, setTechnician] = useState(previous?.technician);
   const [voucherCode, setVoucher] = useState('');
   const [note, setNote] = useState('');
@@ -52,15 +45,30 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState<'quote' | 'submit'>();
   const [retryBody, setRetryBody] = useState<BookingAttempt>();
-  const [now, setNow] = useState(Date.now);
   // Dùng ref vì hai lần chạm liền nhau xảy ra trước khi state kịp render lại để khóa nút.
   // lastAttempt nhớ body và Idempotency-Key của lần gửi gần nhất để gửi lại không tạo lịch thứ hai.
   const requestInFlight = useRef(false);
   const lastAttempt = useRef<BookingAttempt | null>(null);
 
+  function clearQuote() {
+    setDebtBlocked(false);
+    setQuote(undefined);
+    setError(undefined);
+  }
+
+  const {
+    now,
+    refreshNow,
+    addressList,
+    address,
+    day,
+    scheduledStart,
+    clearTime,
+    actions: scheduleActions,
+  } = useBookingSchedule(clearQuote);
+
   const services = catalog.data?.services.filter((item) => item.domain === domain) ?? [];
   const service = services.find((item) => item.id === serviceId);
-  const address = addressList.data?.find((item) => item.id === addressId);
   const area = address ? bookingArea(address) : undefined;
   const canCheckSlot = !!scheduledStart && isBookableTime(scheduledStart, now);
   const hasServiceOptions = !!service && (domain !== 'REPAIR' || !!urgencyId);
@@ -72,12 +80,6 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
       : '';
   const technicianOptions =
     technicianQueryResult?.key === technicianQueryKey ? technicianQueryResult : undefined;
-
-  useEffect(() => {
-    // Cập nhật "bây giờ" mỗi 30 giây để khung giờ quá gần tự bị khóa khi khách để màn hình lâu.
-    const interval = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -93,28 +95,6 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
       active = false;
     };
   }, [catalogReload]);
-
-  useEffect(() => {
-    let active = true;
-    // Sau khi tải lại, giữ địa chỉ khách đang chọn nếu vẫn còn; nếu không thì lấy địa chỉ mặc định.
-    // Cờ active (cả ba effect) chặn việc cập nhật state sau khi màn đã đóng hoặc lựa chọn đã đổi.
-    void listAddresses().then(
-      (data) => {
-        if (!active) return;
-        setAddressList({ data });
-        setAddressId(
-          (current) =>
-            data.find((item) => item.id === current)?.id ?? data.find((item) => item.isDefault)?.id,
-        );
-      },
-      (cause: unknown) => {
-        if (active) setAddressList({ error: bookingError(cause) });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [addressReload]);
 
   useEffect(() => {
     if (!technicianQueryKey || !serviceId || !scheduledStart || !area) return;
@@ -133,12 +113,6 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
     };
   }, [technicianQueryKey, serviceId, area, scheduledStart]);
 
-  function clearQuote() {
-    setDebtBlocked(false);
-    setQuote(undefined);
-    setError(undefined);
-  }
-
   // Phụ phí và mức khẩn cấp thuộc riêng từng dịch vụ nên đổi dịch vụ phải xóa hết.
   function selectService(next: string | undefined) {
     setServiceId(next);
@@ -151,29 +125,6 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
     if (next === domain) return;
     setDomain(next);
     selectService(undefined);
-  }
-
-  function selectDay(next: string) {
-    if (next === day) return;
-    setDay(next);
-    setScheduledStart(undefined);
-    clearQuote();
-  }
-
-  function selectSlot(next: string) {
-    setNow(Date.now());
-    setScheduledStart(next);
-    clearQuote();
-  }
-
-  function selectAddress(next: string) {
-    setAddressId(next);
-    clearQuote();
-  }
-
-  function addAddress(saved: AddressView) {
-    setAddressList(({ data }) => ({ data: [saved, ...(data ?? [])] }));
-    selectAddress(saved.id);
   }
 
   // Chỉ cho xem báo giá khi server xác nhận còn KTV trống. Điều phối kiểm tra riêng KTV ưu tiên.
@@ -195,7 +146,7 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
   async function requestQuote() {
     if (requestInFlight.current || !canQuote || !quoteInput || !scheduledStart) return;
     if (!isBookableTime(scheduledStart, Date.now())) {
-      setNow(Date.now());
+      refreshNow();
       setError('Khung giờ đã quá gần thời điểm hiện tại. Vui lòng chọn giờ khác.');
       return;
     }
@@ -218,7 +169,7 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
     const body = retryBody?.body ?? bookingInput;
     if (requestInFlight.current || !body || (!retryBody && (!quote || !canQuote))) return;
     if (!retryBody && !isBookableTime(body.scheduledStart, Date.now())) {
-      setNow(Date.now());
+      refreshNow();
       setError('Khung giờ đã quá gần thời điểm hiện tại. Vui lòng chọn giờ khác.');
       return;
     }
@@ -255,7 +206,7 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
       setDebtBlocked(true);
       lastAttempt.current = null;
     }
-    if (cause.code === 'BOOKING_TIME_INVALID') setNow(Date.now());
+    if (cause.code === 'BOOKING_TIME_INVALID') refreshNow();
     setQuote(undefined);
     setTechnicianReload((count) => count + 1);
   }
@@ -264,13 +215,12 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
   function reset() {
     setTechnician(null);
     selectService(undefined);
-    setDay(undefined);
-    setScheduledStart(undefined);
+    clearTime();
     setVoucher('');
     setNote('');
     setReceipt(undefined);
     lastAttempt.current = null;
-    setNow(Date.now());
+    refreshNow();
   }
 
   return {
@@ -301,10 +251,7 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
     actions: {
       selectDomain,
       selectService,
-      selectDay,
-      selectSlot,
-      selectAddress,
-      addAddress,
+      ...scheduleActions,
       reset,
       removePreference: () => {
         setTechnician(null);
@@ -316,10 +263,6 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
       retryCatalog: () => {
         setCatalog({});
         setCatalogReload((count) => count + 1);
-      },
-      retryAddresses: () => {
-        setAddressList({});
-        setAddressReload((count) => count + 1);
       },
       retryTechnicians: () => {
         clearQuote();

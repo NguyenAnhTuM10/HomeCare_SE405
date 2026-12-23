@@ -18,9 +18,9 @@ Thiếu token trả `401 UNAUTHENTICATED`; sai vai trò trả `403 FORBIDDEN`; �
 
 ## Dữ liệu và chống lách
 
-`technician_top_ups` lưu số tiền, mã giao dịch cổng, trạng thái, hạn 15 phút và thời điểm IPN xác nhận. `technician_dispatch_limits` lưu trạng thái và version tăng đơn điệu. `TOP_UP` là bút toán sổ cái dương, `AVAILABLE` ngay sau IPN thành công, với `source_key=technician.top_up_succeeded:<topUpId>` duy nhất. Không tạo bút toán từ return URL, từ tham số client hoặc từ IPN không hợp lệ.
+`technician_top_ups` lưu số tiền, mã giao dịch cổng, trạng thái, hạn 15 phút và thời điểm IPN xác nhận. `technician_dispatch_limits` lưu trạng thái và version tăng đơn điệu. `TOP_UP` là bút toán sổ cái dương, `AVAILABLE` ngay sau IPN thành công, với `source_key=technician.top_up_succeeded:<topUpId>` duy nhất. Trang quay về có chữ ký và QueryDR đi chung đường xác nhận với IPN (ADR-0009). Không tạo bút toán từ tham số client hoặc từ kết quả không xác minh được.
 
-IPN phải có HMAC đúng, merchant đúng, mã giao dịch tồn tại, số tiền VNPay đúng 100 lần số tiền đã lưu, checkout `PENDING` và chưa hết hạn, mã phản hồi và trạng thái giao dịch đều `00`. Mỗi callback được lưu log thô đã lọc bỏ chữ ký. Callback lặp trả mã `02` và không ghi lại bút toán, audit hay event. Thay đổi top-up, bút toán, audit, Outbox và trạng thái hạn mức cùng transaction; lỗi Outbox rollback toàn bộ. Mọi thay đổi số dư khả dụng do thu tiền mặt, giải ngân, hoàn tiền, chi trả hoặc nạp tiền đều đối soát hạn mức dưới khóa sổ cái KTV.
+IPN phải có HMAC đúng, merchant đúng, mã giao dịch tồn tại, số tiền VNPay đúng 100 lần số tiền đã lưu, checkout `PENDING` hoặc đã hết hạn (khoản đã thu đến muộn vẫn được ghi có một lần), mã phản hồi và trạng thái giao dịch đều `00`. Mỗi callback được lưu log thô đã lọc bỏ chữ ký. Callback lặp trả mã `02` và không ghi lại bút toán, audit hay event. Thay đổi top-up, bút toán, audit, Outbox và trạng thái hạn mức cùng transaction; lỗi Outbox rollback toàn bộ. Mọi thay đổi số dư khả dụng do thu tiền mặt, giải ngân, hoàn tiền, chi trả hoặc nạp tiền đều đối soát hạn mức dưới khóa sổ cái KTV.
 
 ## Sự kiện
 

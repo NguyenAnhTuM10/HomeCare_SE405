@@ -24,16 +24,25 @@ const nextSteps = {
 // HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: ca làm lại miễn phí bắt đầu ngay khi đến nơi.
 // Ca sửa chữa thường vẫn cần khách duyệt báo giá trước khi bắt đầu.
 export function jobDetailActions(
-  { status, warrantyRedo }: Pick<TechnicianJob, 'status' | 'warrantyRedo'>,
+  {
+    status,
+    warrantyRedo,
+    serviceDomain,
+  }: Pick<TechnicianJob, 'status' | 'warrantyRedo'> & Partial<Pick<TechnicianJob, 'serviceDomain'>>,
   onsite: Onsite | null,
 ) {
+  // Spec resale §6.2: bắt đầu kiểm định trước khi nộp phiếu, không cần duyệt báo giá.
+  const isResaleInspection = serviceDomain === 'INSPECTION';
   const canAdvance =
     status !== 'ARRIVED' ||
     warrantyRedo ||
+    isResaleInspection ||
     (onsite !== null && (!onsite.repair || onsite.quote?.approved === true));
   return {
     next: canAdvance ? nextSteps[status] : null,
-    showOnsite: !warrantyRedo && (status === 'ARRIVED' || status === 'IN_PROGRESS'),
+    showOnsite:
+      !warrantyRedo && !isResaleInspection && (status === 'ARRIVED' || status === 'IN_PROGRESS'),
+    showInspectionReport: isResaleInspection && status === 'IN_PROGRESS',
     showCollection: !warrantyRedo && (status === 'WORK_DONE' || status === 'COMPLETED'),
   };
 }

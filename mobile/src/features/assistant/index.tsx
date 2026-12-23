@@ -22,6 +22,10 @@ import {
 import { AssistantCards } from './assistant-cards';
 import { ASSISTANT_SUGGESTIONS, mergeAssistantMessages, sendFailureKind } from './assistant-state';
 import { useDraftActions } from './use-draft-actions';
+import { useVoiceInput } from './use-voice-input';
+import { VoiceInputButton } from './voice-input-button';
+import { VoiceInputSheet } from './voice-input-sheet';
+import { appendTranscript } from './voice-input-state';
 import { useHardwareBack } from '@/lib/use-hardware-back';
 
 type LoadState = 'loading' | 'ready' | 'error';
@@ -72,6 +76,12 @@ export default function AssistantScreen() {
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState('');
   const [text, setText] = useState('');
+  // HC-96: nút mic trong thanh soạn + panel ghi âm, nhận dạng giọng nói tiếng Việt trên máy. Câu nói được
+  // chèn vào ô soạn, không tự gửi: khách xem lại rồi bấm Gửi như khi gõ tay.
+  const voice = useVoiceInput({
+    onTranscript: (spoken) =>
+      setText((current) => appendTranscript(current, spoken, ASSISTANT_MESSAGE_MAX_LENGTH)),
+  });
   const [pending, setPending] = useState<PendingTurn | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -402,9 +412,25 @@ export default function AssistantScreen() {
             tone="indigo"
             placeholder="Nhắn cho trợ lý"
             maxLength={ASSISTANT_MESSAGE_MAX_LENGTH}
+            accessory={
+              voice.available ? (
+                <VoiceInputButton
+                  disabled={asking || drafts.confirming || voice.state.phase !== 'idle'}
+                  onPress={voice.press}
+                />
+              ) : undefined
+            }
           />
         ) : null}
       </KeyboardAvoidingView>
+
+      <VoiceInputSheet
+        state={voice.state}
+        onStop={voice.stop}
+        onRetry={voice.press}
+        onCancel={voice.cancel}
+        onOpenSettings={voice.openSettings}
+      />
     </SafeAreaView>
   );
 }

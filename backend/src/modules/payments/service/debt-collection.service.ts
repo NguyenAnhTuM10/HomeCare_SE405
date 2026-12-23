@@ -76,23 +76,22 @@ export class DebtCollectionService {
     });
   }
 
-  // Phí hủy muộn thuộc lịch đã CANCELLED nên trả xong không được chuyển lịch sang COMPLETED.
-  async completesBooking(payment: Payment, tx: DbClient): Promise<boolean> {
-    if (!payment.debtId) return true;
-    return (await this.debts.getById(payment.debtId, tx)).kind === 'UNPAID_SERVICE';
-  }
-
-  // Chỉ IPN cổng gọi hàm này, trong cùng transaction với payment. Nợ dịch vụ còn OPEN thì không
-  // nhận tiền mặt (CashPaymentService chặn từ đầu), nên tiền mặt không đi qua đây.
-  async settlePayment(payment: Payment, paidAt: Date, tx: DbClient): Promise<void> {
+  // ADR-0009: chỉ luồng xác nhận cổng gọi trong transaction đã khóa booking rồi payment.
+  // Nợ dịch vụ còn OPEN thì không nhận tiền mặt (CashPaymentService chặn từ đầu).
+  async settlePayment(
+    payment: Payment,
+    paidAt: Date,
+    tx: DbClient,
+  ): Promise<'duplicate' | 'complete' | 'fee'> {
     const debt = payment.debtId
       ? await this.debts.getById(payment.debtId, tx)
       : await this.debts.findUnpaidService(payment.bookingId, tx);
-    if (!debt || debt.status === 'PAID') return;
+    if (!debt) return 'complete';
+    if (debt.status === 'PAID') return 'duplicate';
     if (debt.amount !== payment.amount || debt.bookingId !== payment.bookingId) {
       throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Giao dịch không khớp khoản nợ');
     }
-    if (!(await this.debts.markPaid(debt, payment.id, paidAt, tx))) return;
+    if (!(await this.debts.markPaid(debt, payment.id, paidAt, tx))) return 'duplicate';
     // Khách trả phí hủy muộn thì worker mới ghi có phần của KTV vào sổ cái.
     if (debt.kind === 'LATE_CANCELLATION' && debt.technicianId && debt.technicianShare > 0) {
       const payload = paymentCancellationFeeConfirmedSchema.parse({
@@ -110,5 +109,7 @@ export class DebtCollectionService {
         payload,
       });
     }
+    // Phí hủy muộn thuộc lịch đã CANCELLED nên trả xong không được chuyển lịch sang COMPLETED.
+    return debt.kind === 'UNPAID_SERVICE' ? 'complete' : 'fee';
   }
 }

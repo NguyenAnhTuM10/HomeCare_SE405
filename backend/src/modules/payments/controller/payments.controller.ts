@@ -26,16 +26,19 @@ import { CreateDebtCheckoutDto, ReportUncollectedDto } from '../dto/customer-deb
 import { CreateTopUpDto } from '../dto/create-top-up.dto';
 import { ConfirmSatisfactionDto } from '../dto/earning.dto';
 // HC-130: định kiểu và kiểm tra query của báo cáo tài chính.
-import { FinanceSummaryQueryDto } from '../dto/finance-summary.dto';
+import { FinanceSummaryQueryDto, PaymentMismatchQueryDto } from '../dto/finance-summary.dto';
 import { MarkPayoutTransferredDto } from '../dto/payout.dto';
-import { CreateRefundDto } from '../dto/refund.dto';
+import { ConfirmManualRefundDto, CreateRefundDto, ReleaseManualRefundDto } from '../dto/refund.dto';
 import { CashPaymentService } from '../service/cash-payment.service';
 import { EarningService } from '../service/earning.service';
 // HC-130: chuyển phần tổng hợp nhiều nguồn sang service.
 import { FinanceSummaryService } from '../service/finance-summary.service';
+import { PAYMENT_RETURN_CSP } from '../mapper/payment-return.mapper';
+import { PaymentReturnService } from '../service/payment-return.service';
 import { PaymentIpnService } from '../service/payment-ipn.service';
 import { PaymentService } from '../service/payment.service';
 import { PayoutService } from '../service/payout.service';
+import { ManualRefundService } from '../service/manual-refund.service';
 import { RefundService } from '../service/refund.service';
 import { DebtCollectionService } from '../service/debt-collection.service';
 import { TopUpService } from '../service/top-up.service';
@@ -46,10 +49,12 @@ import { TechnicianCollectionService } from '../service/technician-collection.se
 export class PaymentsController {
   constructor(
     private readonly payments: PaymentService,
+    private readonly returns: PaymentReturnService,
     private readonly ipn: PaymentIpnService,
     private readonly cash: CashPaymentService,
     private readonly earnings: EarningService,
     private readonly refunds: RefundService,
+    private readonly manualRefunds: ManualRefundService,
     private readonly payouts: PayoutService,
     private readonly debts: DebtCollectionService,
     private readonly topUps: TopUpService,
@@ -133,6 +138,52 @@ export class PaymentsController {
     return this.refunds.refund({ ...dto, actor, idempotencyKey });
   }
 
+  // HC-127: khoản hoàn cổng chưa xác nhận, admin cần thấy để thử lại hoặc chuyển khoản trả khách.
+  @Get('refunds/pending')
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  listPendingRefunds() {
+    return this.manualRefunds.listPending();
+  }
+
+  // HC-127: nhận và bỏ nhận chỉ đổi người xử lý, nên không cần Idempotency-Key.
+  @Post('refunds/:id/manual/claim')
+  @HttpCode(HttpStatus.OK)
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  claimManualRefund(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.manualRefunds.claim(id, actor.id);
+  }
+
+  @Post('refunds/:id/manual/release')
+  @HttpCode(HttpStatus.OK)
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  releaseManualRefund(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: ReleaseManualRefundDto,
+  ) {
+    return this.manualRefunds.release(id, dto, actor.id);
+  }
+
+  // Tạo hiệu lực tiền nên dùng Idempotency-Key chung (quy tắc 5). Gửi bằng khóa mới thì service vẫn nhận ra
+  // đúng mã chuyển khoản đã dùng và trả kết quả cũ (R5).
+  @Post('refunds/:id/manual')
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  @Idempotent('payment:refund-manual')
+  confirmManualRefund(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: ConfirmManualRefundDto,
+  ) {
+    return this.manualRefunds.confirm(id, dto, actor.id);
+  }
+
   @Get('payouts')
   @Roles('ADMIN')
   @ApiBearerAuth()
@@ -198,6 +249,25 @@ export class PaymentsController {
   @Header('Cache-Control', 'no-store')
   receiveIpn(@Query() query: unknown) {
     return this.ipn.handle(query);
+  }
+
+  // HC-126: trình duyệt không có JWT. Chặn lưu cache, gửi referrer và tải tài nguyên khác.
+  @Get('vnpay/return')
+  @Public()
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @Header('Content-Security-Policy', PAYMENT_RETURN_CSP)
+  receiveReturn(@Query() query: unknown) {
+    return this.returns.render(query);
+  }
+
+  // HC-128: chỉ admin được đối chiếu mã giao dịch cổng để xử lý thu trùng.
+  @Get('mismatches')
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  listMismatches(@Query() query: PaymentMismatchQueryDto) {
+    return this.finance.listMismatches(query.limit);
   }
 
   @Get('booking/:bookingId')

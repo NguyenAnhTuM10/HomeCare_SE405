@@ -2,9 +2,15 @@
  * Gửi request HTTP thật để kiểm cả chữ ký, thứ tự IPN/302 và tình huống gửi lại. */
 import {
   mobilePaymentReturnUrl,
-  sandboxRefundSuccessSchema,
+  signVnpFields,
   signVnpParams,
+  verifyVnpFields,
   verifyVnpSignature,
+  VNP_QUERYDR_REQUEST_FIELDS,
+  VNP_QUERYDR_RESPONSE_FIELDS,
+  VNP_REFUND_REQUEST_FIELDS,
+  VNP_REFUND_RESPONSE_FIELDS,
+  VNPAY_TRANSACTION_PATH,
 } from '@homecare/shared';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,6 +27,9 @@ const LOOPBACK = '127.0.0.1';
 const SIGNED_AMOUNT = '12500000';
 const ORDER_INFO = 'Vệ sinh <nhà> + ban công';
 const TXN_REF = 'HC-19-E2E';
+const EXPIRE_DATE = '20261207121500';
+// Giờ Việt Nam UTC+7; đặt đồng hồ theo mili giây để kiểm đúng biên hết hạn.
+const EXPIRES_AT = Date.parse('2026-12-07T05:15:00.000Z');
 const IPN_DELAY_OVERRIDE_MS = 100;
 const secret = randomBytes(32).toString('hex');
 const cardFields = {
@@ -38,6 +47,8 @@ let ipns: Array<{ query: URLSearchParams; arrivedAt: number }>;
 let merchantFailures: number;
 let disconnectMerchant: boolean;
 let logs: string[];
+let onIpn: (() => Promise<void>) | undefined;
+let clockMs: number;
 
 async function listen(server: Server): Promise<string> {
   const listening = once(server, 'listening');
@@ -54,9 +65,12 @@ beforeEach(async () => {
   logs = [];
   merchantFailures = 0;
   disconnectMerchant = false;
-  merchant = createServer((request, response) => {
+  onIpn = undefined;
+  clockMs = EXPIRES_AT - 1;
+  merchant = createServer(async (request, response) => {
     const query = new URL(request.url ?? '/', merchantOrigin).searchParams;
     ipns.push({ query, arrivedAt: Date.now() });
+    await onIpn?.();
     if (disconnectMerchant) {
       request.socket.destroy();
     } else if (merchantFailures > 0) {
@@ -71,6 +85,11 @@ beforeEach(async () => {
     }
   });
   merchantOrigin = await listen(merchant);
+  await startSandbox();
+});
+
+// Dùng lại cùng thư mục lưu để mô phỏng tiến trình sandbox khởi động lại.
+async function startSandbox(): Promise<void> {
   sandbox = createSandboxServer(
     loadConfig({
       SANDBOX_REFUND_DIRECTORY: refundDirectory,
@@ -80,9 +99,16 @@ beforeEach(async () => {
       SANDBOX_IPN_DELAY_MS: String(IPN_DELAY_OVERRIDE_MS),
     }),
     (message) => logs.push(message),
+    () => new Date(clockMs),
   );
   sandboxOrigin = await listen(sandbox);
-});
+}
+
+async function restartSandbox(): Promise<void> {
+  sandbox.closeAllConnections();
+  await new Promise((resolve) => sandbox.close(resolve));
+  await startSandbox();
+}
 
 afterEach(async () => {
   await Promise.all(
@@ -354,28 +380,306 @@ it('thử gửi lại khi merchant lỗi và tiếp tục phục vụ nếu mấ
   expect((await fetch(sandboxOrigin)).status).toBe(200);
 });
 
-it('replays signed gateway refunds and enforces the cumulative limit', async () => {
-  const sendRefund = (refundId: string, amount: string) => {
-    const params = {
+// ---- HC-127/HC-128: API /merchant_webapi/api/transaction ----
+
+const CREATE_DATE = '20261207120000';
+const AMOUNT_VND = 125_000;
+
+async function transaction(
+  body: Record<string, string>,
+  fields: readonly string[],
+  key = secret,
+): Promise<Record<string, string>> {
+  const response = await fetch(new URL(VNPAY_TRANSACTION_PATH, sandboxOrigin), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, vnp_SecureHash: signVnpFields(body, fields, key) }),
+  });
+  expect(response.status).toBe(200);
+  return (await response.json()) as Record<string, string>;
+}
+
+const common = () => ({
+  vnp_RequestId: randomUUID().replaceAll('-', ''),
+  vnp_Version: '2.1.0',
+  vnp_TmnCode: 'HCDEMO01',
+  vnp_TxnRef: TXN_REF,
+  vnp_OrderInfo: 'Kiem thu',
+  vnp_TransactionDate: CREATE_DATE,
+  vnp_CreateDate: '20261207130000',
+  vnp_IpAddr: '127.0.0.1',
+});
+
+async function querydr(override: Record<string, string> = {}, key = secret) {
+  const answer = await transaction(
+    { ...common(), vnp_Command: 'querydr', ...override },
+    VNP_QUERYDR_REQUEST_FIELDS,
+    key,
+  );
+  // Mọi câu trả lời, kể cả lỗi, đều có chữ ký theo thứ tự trường của querydr.
+  expect(verifyVnpFields(answer, VNP_QUERYDR_RESPONSE_FIELDS, secret)).toBe(true);
+  return answer;
+}
+
+async function refund(override: Record<string, string> = {}) {
+  const answer = await transaction(
+    {
+      ...common(),
       vnp_Command: 'refund',
-      vnp_TmnCode: 'HCDEMO01',
-      vnp_TransactionNo: '1234',
-      vnp_TxnRef: 'TESTREFUND',
-      vnp_RequestId: refundId,
-      vnp_PaidAmount: '50000',
-      vnp_Amount: amount,
-    };
-    return fetch(new URL('/api/refunds', sandboxOrigin), {
-      method: 'POST',
-      body: new URLSearchParams({ ...params, vnp_SecureHash: signVnpParams(params, secret) }),
-    });
+      vnp_TransactionType: '03',
+      vnp_Amount: '5000000',
+      vnp_CreateBy: 'admin01',
+      ...override,
+    },
+    VNP_REFUND_REQUEST_FIELDS,
+  );
+  expect(verifyVnpFields(answer, VNP_REFUND_RESPONSE_FIELDS, secret)).toBe(true);
+  return answer;
+}
+
+async function pay(scenario = 'normal'): Promise<Record<string, string>> {
+  const path = await openCheckout();
+  return returnParams(await post(path, 'qr-paid', { scenario }));
+}
+
+it('answers querydr for an unknown, unfinished and paid transaction', async () => {
+  expect(await querydr()).toMatchObject({ vnp_ResponseCode: '91', vnp_TxnRef: TXN_REF });
+  const path = await openCheckout();
+  expect(await querydr()).toMatchObject({
+    vnp_ResponseCode: '00',
+    vnp_TransactionStatus: '01',
+    vnp_TransactionType: '01',
+    vnp_Amount: SIGNED_AMOUNT,
+  });
+  const callback = returnParams(await post(path, 'qr-paid'));
+  expect(await querydr()).toMatchObject({
+    vnp_ResponseCode: '00',
+    vnp_TmnCode: 'HCDEMO01',
+    vnp_TxnRef: TXN_REF,
+    vnp_Amount: SIGNED_AMOUNT,
+    vnp_TransactionNo: callback.vnp_TransactionNo,
+    vnp_TransactionType: '01',
+    vnp_TransactionStatus: '00',
+  });
+  expect(await querydr({ vnp_TransactionDate: '20261207115959' })).toMatchObject({
+    vnp_ResponseCode: '91',
+  });
+});
+
+it.each(['qr-short', 'cancel'])('reports status 02 after %s', async (action) => {
+  const path = await openCheckout();
+  returnParams(await post(path, action));
+  expect(await querydr()).toMatchObject({ vnp_ResponseCode: '00', vnp_TransactionStatus: '02' });
+});
+
+it('refuses a bad checksum, another merchant and a malformed request', async () => {
+  await pay();
+  expect(await querydr({}, 'wrong-secret')).toMatchObject({ vnp_ResponseCode: '97' });
+  expect(await querydr({ vnp_TmnCode: 'ANOTHER1' })).toMatchObject({ vnp_ResponseCode: '02' });
+  expect(await querydr({ vnp_TransactionDate: 'today' })).toMatchObject({
+    vnp_ResponseCode: '03',
+  });
+  const url = new URL(VNPAY_TRANSACTION_PATH, sandboxOrigin);
+  expect((await fetch(url)).status).toBe(405);
+  const text = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: 'not json',
+  });
+  expect(await text.json()).toMatchObject({ vnp_ResponseCode: '03' });
+});
+
+// HC-128: kết quả phải nằm trên đĩa trước khi IPN đi, kể cả khi merchant hỏi lại ngay lúc nhận IPN.
+it('stores the result before sending the IPN', async () => {
+  let duringIpn: Record<string, string> | undefined;
+  onIpn = async () => {
+    duringIpn = await querydr();
   };
-  const id = randomUUID();
-  const first = await sendRefund(id, '30000');
-  expect(first.status).toBe(200);
-  const receipt = sandboxRefundSuccessSchema.parse(await first.json());
-  expect(verifyVnpSignature(receipt, secret)).toBe(true);
-  expect(await (await sendRefund(id, '30000')).json()).toEqual(receipt);
-  expect((await sendRefund(randomUUID(), '20100')).status).toBe(409);
-  expect((await sendRefund(randomUUID(), '20000')).status).toBe(200);
+  await pay();
+  expect(duringIpn).toMatchObject({ vnp_ResponseCode: '00', vnp_TransactionStatus: '00' });
+});
+
+it('sends no IPN for scenario none but still returns and reports paid', async () => {
+  const path = await openCheckout();
+  const page = await fetch(new URL(`${path}?method=qr`, sandboxOrigin));
+  expect(await page.text()).toContain('Không gửi IPN (thử đối soát)');
+  const callback = returnParams(await post(path, 'qr-paid', { scenario: 'none' }));
+  expect(ipns).toHaveLength(0);
+  expect(callback.vnp_ResponseCode).toBe('00');
+  expect(verifyVnpSignature(callback, secret)).toBe(true);
+  expect(await querydr()).toMatchObject({ vnp_TransactionStatus: '00' });
+});
+
+// Dùng TxnRef riêng cho lượt trước hạn để lần thử tại biên vẫn là phiên chưa mở.
+it('C1 opens before expiry and rejects an unopened transaction at or after expiry', async () => {
+  const expiry = { vnp_ExpireDate: EXPIRE_DATE };
+  await openCheckout({ ...expiry, vnp_TxnRef: 'HC-19-BEFORE-EXPIRY' });
+  for (const offset of [0, 1]) {
+    clockMs = EXPIRES_AT + offset;
+    const response = await fetch(paymentUrl(expiry), { redirect: 'manual' });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('Giao dịch đã hết hạn');
+    expect((await querydr()).vnp_ResponseCode).toBe('91');
+  }
+  expect(ipns).toHaveLength(0);
+});
+
+// Phiên mở trước hạn tiếp tục xử lý cùng checkout khi khách quay lại.
+it('C2 reopens and pays the same checkout after expiry', async () => {
+  const expiry = { vnp_ExpireDate: EXPIRE_DATE };
+  const path = await openCheckout(expiry);
+  clockMs = EXPIRES_AT + 1;
+  // Một mã chưa mở làm đối chứng rằng đồng hồ của cổng đã thực sự qua hạn.
+  const unopened = await fetch(paymentUrl({ ...expiry, vnp_TxnRef: 'HC-19-UNOPENED' }));
+  expect(unopened.status).toBe(400);
+  expect(await openCheckout(expiry)).toBe(path);
+  const callback = returnParams(await post(path, 'qr-paid'));
+  expect(callback.vnp_ResponseCode).toBe('00');
+  expect(onlyIpn().get('vnp_TransactionNo')).toBe(callback.vnp_TransactionNo);
+});
+
+// Kết quả đã lưu trên đĩa được ưu tiên trước hạn mở phiên mới.
+it('C3 replays the paid result across a restart after expiry', async () => {
+  const expiry = { vnp_ExpireDate: EXPIRE_DATE };
+  const first = returnParams(
+    await post(await openCheckout(expiry), 'qr-paid', { scenario: 'none' }),
+  );
+  clockMs = EXPIRES_AT + 1;
+  await restartSandbox();
+  expect(await querydr()).toMatchObject({
+    vnp_TransactionStatus: '00',
+    vnp_TransactionNo: first.vnp_TransactionNo,
+  });
+  // Mất phiên thì không còn đích cũ: phải về đích của đường dẫn vừa mở, không phải đích đã lưu trong kết quả.
+  const target = `${merchantOrigin}/other-return`;
+  const reopened = await fetch(paymentUrl({ ...expiry, vnp_ReturnUrl: target }), {
+    redirect: 'manual',
+  });
+  expect(reopened.headers.get('location')).toMatch(new RegExp(`^${target}\\?`));
+  const again = returnParams(await fetch(paymentUrl(expiry), { redirect: 'manual' }));
+  expect(again.vnp_TransactionNo).toBe(first.vnp_TransactionNo);
+  expect(again.vnp_ResponseCode).toBe('00');
+  expect(verifyVnpSignature(again, secret)).toBe(true);
+  expect(ipns).toHaveLength(0);
+  expect((await refund()).vnp_ResponseCode).toBe('00');
+});
+
+// Ký lại mỗi URL để kiểm so khớp với giao dịch gốc, kể cả sau khi mất phiên.
+const checkoutChanges = [
+  ['vnp_Amount', '12500100'],
+  ['vnp_OrderInfo', 'Nội dung khác'],
+  ['vnp_CreateDate', '20261207120001'],
+] as const;
+
+it.each(checkoutChanges)('C4 rejects changed %s after restart and expiry', async (field, value) => {
+  const expiry = { vnp_ExpireDate: EXPIRE_DATE };
+  returnParams(await post(await openCheckout(expiry), 'qr-paid', { scenario: 'none' }));
+  await restartSandbox();
+
+  // Thử cả trước hạn: khi đó 400 chỉ có thể do dữ liệu khác bản đã lưu, không phải do hết hạn.
+  for (const now of [EXPIRES_AT - 1, EXPIRES_AT + 1]) {
+    clockMs = now;
+    const changed = await fetch(paymentUrl({ ...expiry, [field]: value }), { redirect: 'manual' });
+    expect(changed.status).toBe(400);
+    expect(await changed.text()).toContain('Chữ ký không hợp lệ');
+  }
+  // URL gốc vẫn mở được để chứng minh 400 đến từ dữ liệu sai khác.
+  expect((await fetch(paymentUrl(expiry), { redirect: 'manual' })).status).toBe(302);
+  expect(ipns).toHaveLength(0);
+});
+
+// Đích chỉ được cập nhật trước lúc chốt; gửi lại URL web vẫn hiển thị đích app đã lưu.
+it('C5 updates the return target before settlement and keeps it afterwards', async () => {
+  const appUrl = mobilePaymentReturnUrl('019a6123-4567-7abc-8def-0123456789ab');
+  const path = await openCheckout();
+  expect(await openCheckout({ vnp_ReturnUrl: appUrl })).toBe(path);
+  const settled = await post(path, 'qr-paid');
+  expect(settled.status).toBe(200);
+  expect(await settled.text()).toContain(`href="${appUrl}"`);
+
+  const reopened = await fetch(paymentUrl(), { redirect: 'manual' });
+  expect(reopened.status).toBe(200);
+  expect(await reopened.text()).toContain(`href="${appUrl}"`);
+  expect(onlyIpn().get('vnp_ResponseCode')).toBe('00');
+});
+
+// Phiên đang mở cũng phải so dữ liệu đã ký với lần mở đầu.
+it.each(checkoutChanges)('C6 rejects changed %s on an existing checkout', async (field, value) => {
+  const path = await openCheckout();
+  const changed = await fetch(paymentUrl({ [field]: value }), { redirect: 'manual' });
+  expect(changed.status).toBe(400);
+  expect(await openCheckout()).toBe(path);
+  expect(ipns).toHaveLength(0);
+});
+
+// Kiểm riêng lỗi định dạng đã ký và trường bị sửa sau khi ký; trường vắng vẫn hợp lệ.
+it('C7 validates the optional signed expiration date', async () => {
+  const tampered = paymentUrl({ vnp_ExpireDate: EXPIRE_DATE });
+  tampered.searchParams.set('vnp_ExpireDate', '20261207121501');
+  for (const url of [paymentUrl({ vnp_ExpireDate: '20261207' }), tampered]) {
+    const response = await fetch(url);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('Chữ ký không hợp lệ');
+  }
+  await openCheckout();
+  expect(ipns).toHaveLength(0);
+});
+
+it('refunds in full once', async () => {
+  const callback = await pay();
+  const request = {
+    vnp_TransactionType: '02',
+    vnp_Amount: SIGNED_AMOUNT,
+    vnp_TransactionNo: callback.vnp_TransactionNo!,
+  };
+  const answer = await refund(request);
+  expect(answer).toMatchObject({
+    vnp_ResponseCode: '00',
+    vnp_TransactionStatus: '00',
+    vnp_TransactionType: '02',
+    vnp_Amount: SIGNED_AMOUNT,
+    vnp_TxnRef: TXN_REF,
+  });
+  expect(answer.vnp_TransactionNo).not.toBe(callback.vnp_TransactionNo);
+  expect((await refund({ vnp_Amount: '100' })).vnp_ResponseCode).toBe('93');
+});
+
+it('refunds in parts up to the paid amount and replays the same request id', async () => {
+  await pay();
+  const requestId = randomUUID().replaceAll('-', '');
+  const first = await refund({ vnp_RequestId: requestId, vnp_Amount: '7500000' });
+  expect(first.vnp_ResponseCode).toBe('00');
+  await restartSandbox();
+  // Gửi lại cùng mã: cùng câu trả lời, không trừ hạn mức lần nữa.
+  expect(
+    await refund({
+      vnp_RequestId: requestId,
+      vnp_Amount: '7500000',
+      vnp_CreateDate: '20261207140000',
+    }),
+  ).toEqual(first);
+  expect((await refund({ vnp_RequestId: requestId })).vnp_ResponseCode).toBe('94');
+  expect((await refund({ vnp_Amount: '5000100' })).vnp_ResponseCode).toBe('93');
+  expect(
+    (await refund({ vnp_Amount: SIGNED_AMOUNT, vnp_TransactionType: '02' })).vnp_ResponseCode,
+  ).toBe('04');
+  expect((await refund()).vnp_ResponseCode).toBe('00');
+  expect((await refund({ vnp_Amount: '100' })).vnp_ResponseCode).toBe('93');
+});
+
+it('refuses a refund that does not match the original payment', async () => {
+  expect((await refund()).vnp_ResponseCode).toBe('91');
+  await pay();
+  expect((await refund({ vnp_TransactionDate: '20261207115959' })).vnp_ResponseCode).toBe('91');
+  expect((await refund({ vnp_TransactionNo: '1' })).vnp_ResponseCode).toBe('91');
+  const short = 'HC-127-SHORT';
+  const path = await openCheckout({ vnp_TxnRef: short });
+  returnParams(await post(path, 'qr-short'));
+  expect((await refund({ vnp_TxnRef: short })).vnp_ResponseCode).toBe('95');
+  expect((await refund({ vnp_Amount: String(AMOUNT_VND * 100) })).vnp_ResponseCode).toBe('00');
+});
+
+it('no longer serves the old refund path', async () => {
+  const response = await fetch(new URL('/api/refunds', sandboxOrigin), { method: 'POST' });
+  expect(response.status).toBe(404);
 });

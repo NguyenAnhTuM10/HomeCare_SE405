@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Roles, type AuthenticatedUser } from '../../identity';
 import { BookingTransitionService } from '../service/booking-transition.service';
 
+/** Spring: @RestController. Đường đi: quản trị viên → đây → BookingTransitionService để xác nhận KTV đã đến. */
 @ApiTags('admin manual arrivals')
 @ApiBearerAuth()
 @Controller('admin/bookings')

@@ -18,7 +18,7 @@ import {
   MapPin,
   UserRound,
 } from 'lucide-react-native';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -51,6 +51,7 @@ import {
 } from './schedule-api';
 import {
   allowedActions,
+  canRebookTechnician,
   bookingDetailDisplay,
   paymentButton,
   disputeWindow,
@@ -125,6 +126,12 @@ function BookingCard({ booking, onPress }: { booking: BookingListItem; onPress: 
       <View className="flex-row items-start justify-between gap-2">
         <View className="flex-1">
           <Text className="text-lg font-bold text-slate-950">{booking.service.title}</Text>
+          {/* Spec đồ cũ mục 6.1: nhận diện lịch kiểm định trong danh sách và chi tiết. */}
+          {booking.service.domain === 'INSPECTION' && (
+            <Text className="my-1 self-start rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700">
+              Kiểm định
+            </Text>
+          )}
           <Text className="text-sm text-slate-500">{booking.code}</Text>
         </View>
         <ChevronRight size={20} color="#64748b" />
@@ -220,6 +227,10 @@ export default function ScheduleScreen() {
     },
     [id, tab],
   );
+
+  // Thông báo thuộc về lịch vừa thao tác. Hủy kiểm định rồi đặt lại từ Đồ cũ sẽ mở thẳng lịch mới, nên phải
+  // xóa dòng "Đã hủy lịch" của lịch cũ khi đổi lịch.
+  useEffect(() => setNotice(null), [id]);
 
   const focused = useRef(false);
   useFocusEffect(
@@ -432,6 +443,12 @@ export default function ScheduleScreen() {
               <View className="gap-4 rounded-3xl border border-slate-200 bg-white p-5">
                 <View>
                   <Text className="text-xl font-bold text-slate-950">{detail.service.title}</Text>
+                  {/* Spec đồ cũ mục 6.1: nhận diện lịch kiểm định trong danh sách và chi tiết. */}
+                  {detail.service.domain === 'INSPECTION' && (
+                    <Text className="my-1 self-start rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700">
+                      Kiểm định
+                    </Text>
+                  )}
                   <Text className="text-slate-500">{detail.code}</Text>
                 </View>
                 <View className="self-start rounded-full bg-indigo-50 px-3 py-1">
@@ -489,7 +506,23 @@ export default function ScheduleScreen() {
                 reload={reload}
               />
             )}
-            {detail?.service.domain === 'REPAIR' &&
+            {actions?.satisfaction && (
+              <ActionButton
+                label="Xác nhận hài lòng"
+                onPress={() =>
+                  confirmAction(
+                    'Xác nhận hài lòng?',
+                    'Xác nhận này sẽ giải ngân sớm thu nhập cho kỹ thuật viên.',
+                    'Xác nhận',
+                    () => void perform('satisfaction'),
+                  )
+                }
+                disabled={busy}
+              />
+            )}
+            {/* Mục 4.1: người bán duyệt sửa ngay trong chi tiết lịch kiểm định. */}
+            {detail &&
+              (detail.service.domain === 'REPAIR' || detail.service.domain === 'INSPECTION') &&
               ['ARRIVED', 'IN_PROGRESS', 'WORK_DONE', 'COMPLETED'].includes(detail.status) && (
                 <RepairQuotes
                   key={detail.id}
@@ -526,7 +559,7 @@ export default function ScheduleScreen() {
                     }
                   />
                 )}
-                {detail.status === 'COMPLETED' && detail.technician && (
+                {canRebookTechnician(detail) && (
                   <ActionButton
                     label="Đặt lại thợ này"
                     onPress={() =>
@@ -557,20 +590,6 @@ export default function ScheduleScreen() {
                         params: { bookingId: detail.id },
                       })
                     }
-                  />
-                )}
-                {actions.satisfaction && (
-                  <ActionButton
-                    label="Xác nhận hài lòng"
-                    onPress={() =>
-                      confirmAction(
-                        'Xác nhận hài lòng?',
-                        'Xác nhận này sẽ giải ngân sớm thu nhập cho kỹ thuật viên.',
-                        'Xác nhận',
-                        () => void perform('satisfaction'),
-                      )
-                    }
-                    disabled={busy}
                   />
                 )}
                 {actions.reschedule && (

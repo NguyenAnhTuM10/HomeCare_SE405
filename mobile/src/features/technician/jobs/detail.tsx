@@ -1,3 +1,5 @@
+// Màn chi tiết công việc KTV, mở phiếu riêng cho ca kiểm định theo spec resale §11.
+// Danh sách công việc gọi màn này để chuyển tiến độ và mở báo cáo.
 import { useAuth } from '@/auth/auth-context';
 import { activeFailure, enqueueProgress, useProgress } from './progress';
 import { jobProgressSchema } from '@homecare/shared';
@@ -29,6 +31,7 @@ import { OfferActions } from './offer-actions';
 import { JobSummary } from './job-summary';
 import { syncTracking } from '@/lib/location';
 import { CollectionCard } from './collection-card';
+import { JobChecklist, useChecklist } from '../checklist';
 import {
   canFinishInspection,
   jobDetailActions,
@@ -45,6 +48,7 @@ export default function TechnicianJobDetail() {
 function JobDetail({ bookingId }: { bookingId: string }) {
   const { user } = useAuth();
   const progress = useProgress(user?.id);
+  const { checked, complete } = useChecklist(bookingId);
   const pending = progress.jobs.includes(bookingId);
   const path = `/technician/jobs/${encodeURIComponent(bookingId)}`;
   const [job, setJob] = useState<TechnicianJob | null>(null);
@@ -141,7 +145,10 @@ function JobDetail({ bookingId }: { bookingId: string }) {
   }, [path]);
 
   function backToJobs() {
-    if (router.canGoBack()) router.back();
+    // Spec resale §11: ca kiểm định có màn phiếu xen giữa, lùi một bước sẽ rơi về phiếu đã nộp nên về thẳng
+    // danh sách.
+    if (job?.serviceDomain === 'INSPECTION') router.dismissTo('/technician/jobs');
+    else if (router.canGoBack()) router.back();
     else router.replace('/technician/jobs');
   }
 
@@ -216,6 +223,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
 
   async function finishInspection() {
     if (
+      !complete ||
       !job ||
       job.warrantyRedo ||
       !canFinishInspection(job.status, onsite) ||
@@ -235,6 +243,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
         inspectionAttempt.current,
         async (idempotencyKey) => {
           await api(`/bookings/${encodeURIComponent(bookingId)}/finish-inspection`, {
+            body: { checkedItems: checked },
             method: 'POST',
             idempotencyKey,
             ownerId: user?.id,
@@ -356,6 +365,15 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               />
             </>
           )}
+          {/* Spec resale §6.2: vẫn xử lý khách vắng khi đến ca kiểm định, không mở báo giá. */}
+          {job?.status === 'ARRIVED' && job.serviceDomain === 'INSPECTION' && !arrivedRedo && (
+            <ArrivalContactPanel
+              bookingId={bookingId}
+              state={onsite}
+              update={setOnsite}
+              disabled={saving || pending}
+            />
+          )}
           {job && actions?.showOnsite && (
             <OnsitePanel
               bookingId={bookingId}
@@ -365,6 +383,12 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               disabled={saving || pending}
             />
           )}
+          {/* HC-122: hiện checklist ở mọi bước sắp báo xong, kể cả ca làm lại bảo hành vì báo cáo của ca đó cũng cần. */}
+          {job &&
+            (job.status === 'IN_PROGRESS' ||
+              (actions?.showOnsite && canFinishInspection(job.status, onsite))) && (
+              <JobChecklist bookingId={bookingId} busy={saving || pending} />
+            )}
           {job && actions?.showOnsite && canFinishInspection(job.status, onsite) && (
             <View className="gap-3">
               <Text className="text-sm text-slate-700">
@@ -377,7 +401,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               )}
               <Pressable
                 accessibilityRole="button"
-                disabled={saving || pending}
+                disabled={!complete || saving || pending}
                 onPress={() =>
                   confirmingInspection ? void finishInspection() : setConfirmingInspection(true)
                 }
@@ -398,6 +422,22 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               )}
             </View>
           )}
+          {/* Spec resale §11: phiếu kiểm định tách khỏi báo cáo hoàn thành chung. */}
+          {actions?.showInspectionReport && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving || pending}
+              onPress={() =>
+                router.push({
+                  pathname: '/technician/jobs/inspection/[bookingId]',
+                  params: { bookingId },
+                })
+              }
+              className="min-h-11 items-center justify-center rounded-xl bg-sky-600 disabled:opacity-50"
+            >
+              <Text className="font-bold text-white">Mở phiếu kiểm định</Text>
+            </Pressable>
+          )}
           {job?.status === 'IN_PROGRESS' && (
             <Pressable
               accessibilityRole="button"
@@ -405,9 +445,18 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               onPress={() =>
                 router.navigate({ pathname: '/technician/reports', params: { bookingId } })
               }
-              className="min-h-11 items-center justify-center rounded-xl bg-sky-600 disabled:opacity-50"
+              // Spec resale §11: ca kiểm định phải nộp phiếu trước, nên báo cáo là nút phụ.
+              className={`min-h-11 items-center justify-center rounded-xl disabled:opacity-50 ${
+                job.serviceDomain === 'INSPECTION' ? 'border border-sky-200 bg-white' : 'bg-sky-600'
+              }`}
             >
-              <Text className="font-bold text-white">Chụp ảnh và gửi báo cáo</Text>
+              <Text
+                className={`font-bold ${
+                  job.serviceDomain === 'INSPECTION' ? 'text-sky-700' : 'text-white'
+                }`}
+              >
+                Chụp ảnh và gửi báo cáo
+              </Text>
             </Pressable>
           )}
           {actions?.showCollection && (

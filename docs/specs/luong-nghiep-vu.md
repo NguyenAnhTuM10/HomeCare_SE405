@@ -18,14 +18,14 @@
 
 ## 3. Giá và các con số
 
-| Ký hiệu | Ý nghĩa                                                                                  | Ai quyết định                          |
-| ------- | ---------------------------------------------------------------------------------------- | -------------------------------------- |
-| `G`     | Giá dịch vụ: giá gói + add-on (vệ sinh) hoặc phí kiểm tra + hạng mục đã duyệt (sửa chữa) | Server, từ catalog và báo giá đã duyệt |
-| `F`     | Phí dịch vụ cố định của sàn, hiện ngay từ lúc báo giá                                    | Cấu hình                               |
-| `D`     | Giảm giá từ voucher, **do sàn tài trợ**                                                  | Server                                 |
-| `T`     | Khách trả: `T = G + F − D` (không cộng phí cổng, không phụ phí theo phương thức)         | Server                                 |
-| `c`     | Tỷ lệ hoa hồng (mặc định 20%)                                                            | Cấu hình                               |
-| `E`     | Thu nhập KTV: `E = G × (1 − c)`, **không bị trừ bởi voucher**                            | Server                                 |
+| Ký hiệu | Ý nghĩa                                                                                                                      | Ai quyết định                          |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `G`     | Giá dịch vụ: giá gói + add-on (vệ sinh) hoặc phí kiểm tra + hạng mục đã duyệt (sửa chữa), hoặc phí cố định (kiểm định đồ cũ) | Server, từ catalog và báo giá đã duyệt |
+| `F`     | Phí dịch vụ cố định của sàn, hiện ngay từ lúc báo giá                                                                        | Cấu hình                               |
+| `D`     | Giảm giá từ voucher, **do sàn tài trợ**                                                                                      | Server                                 |
+| `T`     | Khách trả: `T = G + F − D` (không cộng phí cổng, không phụ phí theo phương thức)                                             | Server                                 |
+| `c`     | Tỷ lệ hoa hồng (mặc định 20%)                                                                                                | Cấu hình                               |
+| `E`     | Thu nhập KTV: `E = G × (1 − c)`, **không bị trừ bởi voucher**                                                                | Server                                 |
 
 Client chỉ gửi id (dịch vụ, add-on, địa chỉ, khung giờ, mã voucher, hạng mục báo giá). Mọi số tiền do server tính lại ở mỗi bước (BKG-3, PAY-7).
 
@@ -65,6 +65,8 @@ Mọi lần chuyển: cập nhật trạng thái + ghi lịch sử + `AuditServi
 
 > **Thay đổi so với schema hiện tại** (gói 1 làm trong HC-18 bằng một migration mới, không sửa migration `init`): bỏ `PENDING_PAYMENT`, `CONFIRMED_CASH`, `PAID`, `EXPIRED`; thêm `PENDING_DISPATCH`, `ARRIVED`, `WORK_DONE`; `paymentMethod` không còn bắt buộc lúc đặt; thêm `paymentStatus` (`UNPAID`, `PAID`), `cancelReasonCode`, `preferredTechnicianId`, `deviceId`.
 
+Lịch kiểm định đồ cũ (`INSPECTION`) dùng đúng bảng này: bắt đầu làm không cần báo giá như vệ sinh, và chỉ báo xong được khi đã nộp phiếu kiểm định, ngoài ảnh trước/sau và ba mục kiểm chung (HC-122) ([resale.md](resale.md) mục 6.1).
+
 ## 5. Hành trình của khách
 
 ### 5.1 Đặt lịch
@@ -91,21 +93,27 @@ Trợ lý dùng **đúng các service** của luồng 5.1 (xem mục 9). Khác b
 - `ARRIVED` do server quyết định từ vị trí; khách nhận thông báo "Thợ đã đến".
 - Chat khách–KTV mở từ `ASSIGNED`; số điện thoại hai bên không bao giờ hiện; tin nhắn có chuỗi giống số điện thoại hoặc link mạng xã hội bị che (TEC-3).
 
-### 5.5 Tại nhà: báo giá (chỉ sửa chữa)
+### 5.5 Tại nhà: báo giá
+
+**Lịch sửa chữa**
 
 1. KTV kiểm tra, chọn **hạng mục** từ danh mục sửa chữa (mỗi hạng mục có khung giá tối thiểu–tối đa), nhập giá trong khung, kèm ghi chú và ảnh tình trạng.
 2. Khách nhận thông báo, xem từng dòng và tổng mới, bấm **Duyệt** hoặc **Từ chối** trên app.
 3. Duyệt: `G` = phí kiểm tra + các hạng mục (phí kiểm tra được trừ vào tổng nếu cấu hình như vậy). Từ chối: chỉ tính phí kiểm tra, KTV báo xong luôn.
 4. Phát sinh thêm trong lúc làm thì lặp lại bước 1–2; không có cách nào tăng giá mà khách không bấm duyệt (BKG-1).
 
+**Lịch kiểm định đồ cũ**
+
+KTV được báo giá một lần sau khi nộp phiếu `FAILED`. Người bán có 15 phút để trả lời. Hệ thống tự từ chối khi quá hạn. Sau khi được duyệt, KTV phải kiểm lại an toàn và vận hành kèm ảnh rồi mới được báo xong. Máy đạt thì hóa đơn gồm tiền sửa và phí đăng tin. Máy vẫn không đạt thì bỏ tiền sửa khỏi hóa đơn ngay khi nộp phiếu lần hai. Ảnh trước/sau của báo cáo công việc cần tải lên lại nếu phiên bản booking đã thay đổi. Xem [đặc tả kiểm định](resale.md#62-phiếu-kiểm-định).
+
 ### 5.6 Thanh toán và hoàn tất
 
 1. KTV báo xong (`WORK_DONE`) → khách thấy tổng `T` cuối cùng.
 2. Khách chọn:
-   - **Trả qua app:** server tạo payment từ `T` (khách không gửi số tiền), mở cổng giả lập; chỉ IPN hợp lệ mới chuyển payment sang `SUCCEEDED` → booking `COMPLETED`.
+   - **Trả qua app:** server tạo payment từ `T` (khách không gửi số tiền), mở cổng; chỉ kết quả đã xác minh từ cổng (IPN, trang quay về có chữ ký hoặc QueryDR, ADR-0009) mới chuyển payment sang `SUCCEEDED` → booking `COMPLETED`.
    - **Tiền mặt cho KTV (PAY-6, duyệt 20/12/2026).** KTV được gán xác nhận đã nhận đủ T. Hệ thống chuyển lịch ngay sang COMPLETED / PAID, ghi một bút toán CASH_SETTLEMENT = E − T và thông báo cho khách. Chỉ KTV xác nhận khoản thu. Lượt cổng còn hạn chặn thu tiền mặt. Nếu thông tin sai hoặc đã đưa tiền mà bị báo nợ, khách nhắn HomeCare trong Chat hỗ trợ.
 3. Sau `COMPLETED`: khách đánh giá (một lần, chỉ booking đã thanh toán), có thể bấm **Xác nhận hài lòng** để giải ngân sớm.
-4. 24 giờ sau `WORK_DONE` mà chưa thanh toán: KTV được bấm "chưa thu được"; khoản `T` thành **nợ của khách**, khách không đặt được lịch mới cho đến khi trả (PAY-3).
+4. 24 giờ sau `WORK_DONE` mà chưa thanh toán: KTV được bấm "chưa thu được"; khoản `T` thành **nợ của khách**, khách không đặt được lịch mới cho đến khi trả (PAY-3). Khi khách đang có phiên thanh toán qua cổng còn hạn (tối đa 15 phút) thì KTV phải chờ phiên đó kết thúc.
 
 ### 5.7 Hủy, đổi lịch, khách vắng
 
@@ -123,7 +131,9 @@ Lúc đặt khách chưa trả gì nên phí hủy muộn được ghi thành **
 ### 5.8 Khiếu nại và bảo hành
 
 - **Trong 24 giờ** sau `COMPLETED`: khiếu nại có thể dẫn đến hoàn tiền; thu nhập của KTV cho job đó đứng ở trạng thái chờ đến khi xử lý xong.
+- **Lịch kiểm định đồ cũ:** khiếu nại trong 24 giờ như dịch vụ khác nhưng không có "làm lại" miễn phí; admin hoàn phí hoặc từ chối ([resale.md](resale.md) mục 6.1).
 - **Bảo hành sửa chữa 7 ngày:** chỉ "làm lại" miễn phí, không hoàn tiền (trừ khi admin quyết định khác).
+- Admin chốt `REDO`: worker của support nghe `dispute.resolved` và tạo đúng một ca làm lại cho mỗi khiếu nại (HC-119). Ca vào điều phối ngay, thợ của ca gốc được mời trước nếu còn đủ điều kiện nhận việc; không thì điều phối như bình thường.
 - Ca làm lại bảo hành miễn phí tự chuyển sang `COMPLETED` khi KTV báo xong, không tạo thanh toán hoặc thu nhập cho KTV; khách vẫn có thể đánh giá.
 - Bắt buộc mô tả và ít nhất một ảnh. Tổng tiền hoàn ≤ số đã trả (ACC-2, ACC-3).
 - Cách xử lý: hoàn tiền (một phần hoặc toàn bộ), làm lại, voucher, trừ điểm KTV. Nếu KTV đã được chi trả thì thu hồi qua sổ cái (PAY-5).
@@ -226,7 +236,7 @@ Một agent, hai điểm vào: màn **Đặt lịch bằng chat** và màn **H�
 | `payment.cash_confirmed`                     | payments | payments (sổ cái KTV)                      |
 | `ledger.earning_released`                    | payments | notifications                              |
 | `technician.dispatch_suspended` / `_resumed` | payments | technician, dispatch, notifications        |
-| `dispute.opened` / `dispute.resolved`        | support  | payments (giữ / thả thu nhập, hoàn tiền)   |
+| `dispute.opened` / `dispute.resolved`        | support  | payments (giữ, thả thu nhập), support      |
 | `refund.succeeded`                           | payments | support, notifications                     |
 | `support.message_created`                    | support  | assistant (bot trả lời trước)              |
 

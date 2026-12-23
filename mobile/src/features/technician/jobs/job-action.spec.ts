@@ -31,6 +31,28 @@ beforeEach(() => {
   jest.mocked(randomUUID).mockReset().mockReturnValue('first-key');
 });
 
+// Spec resale §6.2 và §11: ca kiểm định bắt đầu rồi mới mở phiếu riêng.
+it('bắt đầu ca kiểm định ngay khi đến và mở phiếu khi đang làm', () => {
+  const job = { serviceDomain: 'INSPECTION', warrantyRedo: false } as const;
+  expect(jobDetailActions({ ...job, status: 'ARRIVED' }, null)).toMatchObject({
+    next: { to: 'IN_PROGRESS' },
+    showOnsite: false,
+    showInspectionReport: false,
+  });
+  expect(jobDetailActions({ ...job, status: 'IN_PROGRESS' }, null)).toMatchObject({
+    showOnsite: false,
+    showInspectionReport: true,
+  });
+});
+
+it('giữ bước bắt đầu ca vệ sinh sau khi tải thông tin tại chỗ', () => {
+  const job = { status: 'ARRIVED', warrantyRedo: false } as const;
+  expect(jobDetailActions(job, null).next).toBeNull();
+  expect(
+    jobDetailActions(job, { repair: false, canReportNoShow: false, quote: null }),
+  ).toMatchObject({ next: { to: 'IN_PROGRESS' }, showOnsite: true, showInspectionReport: false });
+});
+
 // HC-118: ca làm lại bắt đầu ngay cả khi chưa có dữ liệu báo giá tại chỗ.
 it('hiện nút bắt đầu và bỏ báo giá khi KTV đến ca bảo hành', () => {
   const actions = jobDetailActions({ status: 'ARRIVED', warrantyRedo: true }, null);

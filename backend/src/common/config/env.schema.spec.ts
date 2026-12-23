@@ -1,3 +1,7 @@
+/**
+ * Unit HC-126/HC-128: Jest kiểm cấu hình của API và worker trước khi tạo kết nối.
+ * ADR-0003 yêu cầu URL HTTPS cho VNPay và vẫn cho phép HTTP khi dùng mock.
+ */
 import { validateEnv } from './env.schema';
 
 const base = {
@@ -97,6 +101,96 @@ describe('validateEnv', () => {
         COOKIE_SECURE: 'true',
       }),
     ).toThrow(/VNPAY_HASH_SECRET/);
+  });
+
+  // HC-128: tránh hỏi cổng quá dày khi worker cấu hình nhầm đơn vị.
+  it('validates the reconciliation interval', () => {
+    expect(validateEnv(base).PAYMENT_RECONCILE_INTERVAL_MS).toBe(60000);
+    // Compose truyền chuỗi rỗng khi chưa đặt biến tùy chọn.
+    expect(validateEnv({ ...base, VNPAY_REFUND_URL: '' }).VNPAY_REFUND_URL).toBeUndefined();
+    expect(
+      validateEnv({ ...base, PAYMENT_RECONCILE_INTERVAL_MS: '5000' }).PAYMENT_RECONCILE_INTERVAL_MS,
+    ).toBe(5000);
+    expect(() => validateEnv({ ...base, PAYMENT_RECONCILE_INTERVAL_MS: '4999' })).toThrow(
+      /PAYMENT_RECONCILE_INTERVAL_MS/,
+    );
+  });
+
+  // HC-125: cổng VNPay chính thức chỉ khởi động với mã merchant, khóa và URL của chính VNPay, ở mọi môi trường.
+  describe('official VNPay gateway', () => {
+    const vnpay = {
+      ...base,
+      VNPAY_PROVIDER: 'vnpay',
+      VNPAY_RETURN_URL: 'https://example.test/api/v1/payments/vnpay/return',
+      VNPAY_TMN_CODE: 'TESTVNP1',
+      VNPAY_HASH_SECRET: 'unit-test-vnpay-secret',
+      VNPAY_PAYMENT_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+    };
+
+    it('accepts a real merchant configuration and keeps the mock gateway by default', () => {
+      expect(validateEnv(vnpay).VNPAY_PROVIDER).toBe('vnpay');
+      expect(validateEnv(base).VNPAY_PROVIDER).toBe('mock-vnpay');
+    });
+
+    // D1: HTTPS vẫn phải trỏ đúng route callback; lỗi cấu hình không in URL đã nhập.
+    it.each([
+      'https://example.test/',
+      'https://example.test/api/v1/payments/vnpay/ipn',
+      'https://example.test/api/v1/payments/vnpay/return/',
+    ])('D1 rejects an incorrect VNPay return path (%s)', (value) => {
+      const load = () => validateEnv({ ...vnpay, VNPAY_RETURN_URL: value });
+      expect(load).toThrow(/VNPAY_RETURN_URL/);
+      expect(load).not.toThrow(value);
+    });
+
+    // D2 và D3: kiểm URL được giữ nguyên để phân biệt quy tắc của hai cổng.
+    it('D2 accepts the exact HTTPS VNPay return path', () => {
+      expect(validateEnv(vnpay).VNPAY_RETURN_URL).toBe(vnpay.VNPAY_RETURN_URL);
+    });
+
+    it('D3 accepts an arbitrary HTTP return path for mock VNPay', () => {
+      const url = 'http://example.test/demo/receipt';
+      expect(
+        validateEnv({ ...base, VNPAY_PROVIDER: 'mock-vnpay', VNPAY_RETURN_URL: url }),
+      ).toMatchObject({ VNPAY_PROVIDER: 'mock-vnpay', VNPAY_RETURN_URL: url });
+    });
+
+    // Mỗi ca chỉ sai một biến; lỗi phải nêu tên biến mà không in giá trị (CLAUDE.md quy tắc 8).
+    it.each([
+      ['the sample TmnCode', 'VNPAY_TMN_CODE', 'HCDEMO01'],
+      ['a dev- secret', 'VNPAY_HASH_SECRET', 'dev-local-vnpay-secret'],
+      [
+        'the stack secret',
+        'VNPAY_HASH_SECRET',
+        'stack-local-only-vnpay-secret-replace-in-real-deploys',
+      ],
+      ['a non-HTTPS return URL', 'VNPAY_RETURN_URL', 'http://localhost/return'],
+      ['a non-HTTPS payment URL', 'VNPAY_PAYMENT_URL', 'http://127.0.0.1:4100/pay'],
+      ['a non-HTTPS refund URL', 'VNPAY_REFUND_URL', 'http://127.0.0.1:4100/refund'],
+      // Chuỗi không phải URL vẫn phải ra lỗi cấu hình nêu tên biến, không phải TypeError trần.
+      ['a malformed payment URL', 'VNPAY_PAYMENT_URL', 'not-a-url'],
+    ])('refuses %s', (_name, variable, value) => {
+      const load = () => validateEnv({ ...vnpay, [variable]: value });
+      expect(load).toThrow(new RegExp(variable));
+      expect(load).not.toThrow(new RegExp(value));
+    });
+
+    // Bỏ trống hết thì mặc định của cổng mock không được lọt sang cổng thật.
+    it('refuses the built-in defaults', () => {
+      const {
+        VNPAY_TMN_CODE: _tmn,
+        VNPAY_HASH_SECRET: _secret,
+        VNPAY_PAYMENT_URL: _url,
+        ...defaults
+      } = vnpay;
+      expect(() => validateEnv(defaults)).toThrow(
+        /VNPAY_TMN_CODE[\s\S]*VNPAY_HASH_SECRET[\s\S]*VNPAY_PAYMENT_URL/,
+      );
+    });
+
+    it('rejects an unknown provider', () => {
+      expect(() => validateEnv({ ...base, VNPAY_PROVIDER: 'momo' })).toThrow(/VNPAY_PROVIDER/);
+    });
   });
 
   // HC-53: trợ lý AI. Không có khóa thì chỉ riêng trợ lý tắt, ứng dụng vẫn khởi động.
