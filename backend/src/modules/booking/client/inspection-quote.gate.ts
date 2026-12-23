@@ -11,6 +11,7 @@ type InspectionQuoteChecker = (
   tx: DbClient,
 ) => Promise<{ category: InspectionRepairCategory } | null>;
 
+/** Spring: @Component. Đường đi: RepairQuoteService → đây → hàm do ResaleRepairService đăng ký để kiểm tra phiếu. */
 @Injectable()
 export class InspectionQuoteGate {
   private checker?: InspectionQuoteChecker;

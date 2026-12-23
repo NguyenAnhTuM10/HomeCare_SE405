@@ -22,6 +22,7 @@ import type {
 const serviceSummarySelect = { id: true, title: true, domain: true } as const;
 
 /** The only place in the catalog module that talks to Prisma. Returns raw rows, never DTOs. */
+/** Spring: @Repository. Đường đi: CatalogService → đây → Prisma để lấy dịch vụ và giá. */
 @Injectable()
 export class CatalogRepository {
   listRepairItems(tx?: DbClient) {

@@ -28,6 +28,7 @@ function invalid() {
   return AppException.conflict('BOOKING_GUARD_FAILED', 'Không thể thay đổi báo giá này');
 }
 
+/** Spring: @Service. Đường đi: BookingController, hoặc job hết hạn ở worker → đây → BookingRepository, ghi dưới khóa lịch. */
 @Injectable()
 export class RepairQuoteService {
   constructor(
@@ -86,10 +87,7 @@ export class RepairQuoteService {
     return { photoId };
   }
   async photo(bookingId: string, customerId: string, quoteId: string, photoId: string) {
-    const quote = await this.prisma.repairQuote.findFirst({
-      where: { id: quoteId, bookingId, booking: { customerId } },
-      select: { photos: true },
-    });
+    const quote = await this.bookings.findOwnedQuotePhotos(bookingId, quoteId, customerId);
     const key = quote?.photos.find((value) => value.endsWith('/' + photoId));
     if (!key) throw AppException.notFound('Không tìm thấy ảnh');
     return this.storage.read(key);
@@ -97,11 +95,7 @@ export class RepairQuoteService {
   async list(bookingId: string, customerId: string) {
     const booking = await this.bookings.findOwnedById(bookingId, customerId);
     if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
-    const quotes = await this.prisma.repairQuote.findMany({
-      where: { bookingId },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      omit: { decidedAt: true },
-    });
+    const quotes = await this.bookings.listQuotes(bookingId);
     const inspection =
       quotes.length > 0 &&
       (await this.catalog.getServiceSummary(booking.serviceId)).domain === 'INSPECTION';
@@ -155,8 +149,8 @@ export class RepairQuoteService {
         )
       )
         throw invalid();
-      const quote = await tx.repairQuote.create({
-        data: {
+      const quote = await this.bookings.createQuote(
+        {
           bookingId: id,
           note: input.note,
           photos,
@@ -164,7 +158,8 @@ export class RepairQuoteService {
           total: booking.total + price.amount,
           ...(category ? { createdAt: new Date() } : {}),
         },
-      });
+        tx,
+      );
       return this.record(tx, booking, quote, technicianId);
     });
   }
@@ -200,10 +195,7 @@ export class RepairQuoteService {
         (booking.status !== 'IN_PROGRESS' || isQuoteExpired(current.createdAt, decidedAt))
       )
         throw invalid();
-      const quote = await tx.repairQuote.update({
-        where: { id: quoteId },
-        data: { approved, decidedAt },
-      });
+      const quote = await this.bookings.setQuoteDecision(quoteId, approved, decidedAt, tx);
       return this.record(tx, booking, quote, customerId);
     });
     this.bookings.decisions.emit(quoteId);
@@ -230,10 +222,7 @@ export class RepairQuoteService {
         (await this.catalog.getServiceSummary(booking.serviceId, tx))?.domain !== 'INSPECTION'
       )
         return false;
-      const quote = await tx.repairQuote.update({
-        where: { id: quoteId },
-        data: { approved: false, decidedAt: now },
-      });
+      const quote = await this.bookings.setQuoteDecision(quoteId, false, now, tx);
       await this.record(tx, booking, quote, null);
       return true;
     });
@@ -256,13 +245,11 @@ export class RepairQuoteService {
       total: quote.total,
       ...(actorRole === 'SYSTEM' ? { actorRole } : {}),
     };
-    await tx.booking.update({
-      where: { id: booking.id },
-      data: {
-        version: { increment: 1 },
-        ...(quote.approved ? { subtotal: { increment: quote.amount }, total: quote.total } : {}),
-      },
-    });
+    await this.bookings.updateBookingForQuote(
+      booking.id,
+      quote.approved ? { amount: quote.amount, total: quote.total } : null,
+      tx,
+    );
     await this.bookings.addStatusHistory(
       {
         bookingId: booking.id,

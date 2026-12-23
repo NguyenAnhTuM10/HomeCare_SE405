@@ -34,6 +34,7 @@ const DEFAULT_RESALE_LISTING_FEE = 10_000;
  * HC-57: payments đọc riêng hoa hồng. Service điều phối Repository, Policy và Mapper theo quy tắc 1.
  * HC-121: booking chọn phiên bản checklist lúc đặt và đọc lại đúng phiên bản đã lưu.
  */
+/** Spring: @Service. Đường đi: CatalogController và các module khác → đây → domain (tính giá) → CatalogRepository. */
 @Injectable()
 export class CatalogService {
   // Spec resale §6.2: mã theo loại máy dành riêng cho sửa trong lượt kiểm định.

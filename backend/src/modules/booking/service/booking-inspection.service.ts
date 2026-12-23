@@ -12,6 +12,7 @@ import { CatalogService } from '../../catalog';
 import { BookingRepository } from '../repository/booking.repository';
 import { BookingCommandService } from './booking-command.service';
 
+/** Spring: @Service. Đường đi: các service của `resale` → đây → BookingCommandService (tạo lịch) và BookingRepository (cộng, trừ tiền). */
 @Injectable()
 export class BookingInspectionService {
   constructor(

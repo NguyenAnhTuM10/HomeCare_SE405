@@ -40,6 +40,7 @@ class FinishInspectionDto extends createZodDto(finishInspectionSchema) {}
 class ReviewDto extends createZodDto(bookingReviewSchema) {}
 class ProposalDto extends createZodDto(repairProposalSchema) {}
 class DecisionDto extends createZodDto(repairDecisionSchema) {}
+/** Spring: @RestController. Đường đi: HTTP → đây → các service đặt lịch, tra cứu, chuyển trạng thái, báo giá và đánh giá. */
 @ApiTags('booking')
 @ApiBearerAuth()
 @Controller('bookings')

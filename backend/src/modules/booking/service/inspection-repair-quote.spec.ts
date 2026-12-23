@@ -43,21 +43,22 @@ function setup(discount = 0) {
         voidedAt: Date | null;
       })
     | null = null;
-  const tx = {
-    repairQuote: {
-      create: jest.fn(({ data }) => (quote = { ...pending, ...data })),
-      update: jest.fn(({ data }) => (quote = { ...quote!, ...data })),
-    },
-    booking: {
-      update: jest.fn(({ data }) => {
-        booking.version++;
-        if (data.subtotal) booking.subtotal += data.subtotal.increment;
-        if (data.total !== undefined) booking.total = data.total;
-      }),
-    },
-  };
-  const client = tx as unknown as DbClient;
+  const client = { id: Symbol('transaction') } as unknown as DbClient;
   const bookings = {
+    createQuote: jest.fn(async (data) => (quote = { ...pending, ...data })),
+    setQuoteDecision: jest.fn(async (_id: string, approved: boolean, decidedAt: Date) => {
+      // Prisma update trả về dòng vừa ghi; service dùng dòng đó để ghi lịch sử.
+      return (quote = { ...quote!, approved, decidedAt });
+    }),
+    updateBookingForQuote: jest.fn(
+      async (_id: string, adjustment: { amount: number; total: number } | null) => {
+        booking.version++;
+        if (adjustment) {
+          booking.subtotal += adjustment.amount;
+          booking.total = adjustment.total;
+        }
+      },
+    ),
     lockAssignedById: jest.fn().mockResolvedValue(true),
     lockOwnedById: jest.fn().mockResolvedValue(true),
     lockById: jest.fn(),
@@ -94,7 +95,15 @@ function setup(discount = 0) {
   const outbox = { enqueue: jest.fn() };
   const storage = { head: jest.fn(), putOnce: jest.fn() };
   const gate = new InspectionQuoteGate();
-  const prisma = { $transaction: (run: (db: DbClient) => unknown) => run(client) };
+  // Người chờ chỉ được đọc quyết định sau khi giao dịch đã hoàn tất (§6.7).
+  const prisma = {
+    $transaction: async (run: (db: DbClient) => unknown) => {
+      const before = bookings.decisions.emit.mock.calls.length;
+      const result = await run(client);
+      expect(bookings.decisions.emit).toHaveBeenCalledTimes(before);
+      return result;
+    },
+  };
   const repairs = new RepairQuoteService(
     ...([
       storage,
@@ -115,7 +124,6 @@ function setup(discount = 0) {
     booking,
     bookings,
     catalogRepository,
-    tx,
     client,
     audit,
     outbox,
@@ -141,7 +149,7 @@ describe('báo giá sửa trong lượt kiểm định', () => {
     'đã báo giá',
     'đã từ chối',
   ])('từ chối không ghi dữ liệu khi %s', async (reason) => {
-    const { gate, repairs, booking, setPending, tx, audit, outbox } = setup();
+    const { gate, repairs, booking, setPending, bookings, audit, outbox } = setup();
     if (reason !== 'chưa đăng ký') {
       gate.register(async () => (reason === 'cổng từ chối' ? null : { category: 'WASHER' }));
     }
@@ -162,23 +170,23 @@ describe('báo giá sửa trong lượt kiểm định', () => {
         ? 'Hạng mục không hợp lệ hoặc giá ngoài khung'
         : 'Không thể thay đổi báo giá này',
     });
-    expect(tx.repairQuote.create).not.toHaveBeenCalled();
-    expect(tx.booking.update).not.toHaveBeenCalled();
+    expect(bookings.createQuote).not.toHaveBeenCalled();
+    expect(bookings.updateBookingForQuote).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();
     expect(outbox.enqueue).not.toHaveBeenCalled();
   });
 
   it('từ chối hạng mục kiểm định trên lịch sửa chữa thường', async () => {
-    const { catalogRepository, repairs, tx } = setup();
+    const { catalogRepository, repairs, bookings } = setup();
     catalogRepository.getServiceSummary.mockResolvedValue({ domain: 'REPAIR' });
     await expect(
       repairs.propose('booking', 'technician', { lines: [line], note: 'Lỗi', photos: ['photo'] }),
     ).rejects.toMatchObject({ message: 'Hạng mục không hợp lệ hoặc giá ngoài khung' });
-    expect(tx.repairQuote.create).not.toHaveBeenCalled();
+    expect(bookings.createQuote).not.toHaveBeenCalled();
   });
 
   it('chỉ tải ảnh khi cổng cho phép và chưa có báo giá', async () => {
-    const { gate, repairs, client, storage } = setup();
+    const { gate, repairs, client, storage, bookings, booking } = setup();
     const bytes = await sharp({
       create: { width: 1, height: 1, channels: 3, background: 'white' },
     })
@@ -205,6 +213,16 @@ describe('báo giá sửa trong lượt kiểm định', () => {
         photos: [photoId],
       }),
     ).resolves.toEqual({ id: 'quote', total: 465_000, amount: 300_000, approved: null });
+    expect(bookings.createQuote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookingId: 'booking',
+        total: 465_000,
+        amount: 300_000,
+      }),
+      client,
+    );
+    expect(bookings.updateBookingForQuote).toHaveBeenCalledWith('booking', null, client);
+    expect(booking).toMatchObject({ subtotal: 150_000, total: 165_000, version: 2 });
     await expect(repairs.upload('booking', 'technician', bytes)).rejects.toMatchObject({
       code: 'BOOKING_GUARD_FAILED',
     });
@@ -215,9 +233,21 @@ describe('báo giá sửa trong lượt kiểm định', () => {
     'duyệt ở phút 14 và chỉ trừ tiền sửa một lần (giảm %i)',
     async (discount) => {
       jest.useFakeTimers().setSystemTime(atMinute(14));
-      const { booking, repairs, inspections, client, setPending, audit } = setup(discount);
+      const { booking, bookings, repairs, inspections, client, setPending, audit, outbox } =
+        setup(discount);
       setPending();
       await repairs.decide('booking', 'customer', 'quote', true);
+      expect(bookings.setQuoteDecision).toHaveBeenCalledWith('quote', true, atMinute(14), client);
+      expect(bookings.updateBookingForQuote).toHaveBeenCalledWith(
+        'booking',
+        { amount: 300_000, total: 465_000 - discount },
+        client,
+      );
+      expect(bookings.addStatusHistory).toHaveBeenCalledWith(expect.anything(), client);
+      expect(audit.record).toHaveBeenCalledWith(expect.anything(), client);
+      expect(outbox.enqueue).toHaveBeenCalledWith(client, expect.anything());
+      expect(bookings.decisions.emit).toHaveBeenCalledTimes(1);
+      expect(bookings.decisions.emit).toHaveBeenCalledWith('quote');
       expect(booking).toMatchObject({ subtotal: 450_000, total: 465_000 - discount, version: 2 });
       await expect(inspections.getApprovedQuote('booking', client)).resolves.toEqual({
         id: 'quote',
@@ -243,20 +273,21 @@ describe('báo giá sửa trong lượt kiểm định', () => {
 
   it('từ chối quyết định ở phút 15 và hết hạn đúng một lần với tác nhân SYSTEM', async () => {
     jest.useFakeTimers().setSystemTime(atMinute(15));
-    const { booking, bookings, repairs, setPending, tx, audit, outbox } = setup();
+    const { booking, bookings, repairs, setPending, client: tx, audit, outbox } = setup();
     setPending();
     await expect(repairs.expirePending('booking', 'quote', atMinute(14))).resolves.toBe(false);
     await expect(repairs.decide('booking', 'customer', 'quote', true)).rejects.toMatchObject({
       code: 'BOOKING_GUARD_FAILED',
     });
-    expect(tx.repairQuote.update).not.toHaveBeenCalled();
+    expect(bookings.setQuoteDecision).not.toHaveBeenCalled();
+    // Phân biệt đồng hồ của job với giờ hệ thống.
+    jest.setSystemTime(atMinute(17));
     await expect(repairs.expirePending('booking', 'quote', atMinute(15))).resolves.toBe(true);
     await expect(repairs.expirePending('booking', 'quote', atMinute(16))).resolves.toBe(false);
     expect(booking).toMatchObject({ subtotal: 150_000, total: 165_000, version: 2 });
-    expect(tx.repairQuote.update).toHaveBeenCalledWith({
-      where: { id: 'quote' },
-      data: { approved: false, decidedAt: atMinute(15) },
-    });
+    expect(bookings.setQuoteDecision).toHaveBeenCalledTimes(1);
+    expect(bookings.setQuoteDecision).toHaveBeenCalledWith('quote', false, atMinute(15), tx);
+    expect(bookings.updateBookingForQuote).toHaveBeenCalledWith('booking', null, tx);
     expect(bookings.addStatusHistory).toHaveBeenCalledWith(
       expect.objectContaining({ actorRole: 'SYSTEM', actorId: null }),
       tx,
@@ -270,6 +301,7 @@ describe('báo giá sửa trong lượt kiểm định', () => {
       tx,
     );
     expect(outbox.enqueue).toHaveBeenCalledTimes(1);
+    expect(outbox.enqueue).toHaveBeenCalledWith(tx, expect.anything());
     expect(bookings.decisions.emit).toHaveBeenCalledTimes(1);
     expect(bookings.decisions.emit).toHaveBeenCalledWith('quote');
   });

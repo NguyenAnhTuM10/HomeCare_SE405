@@ -42,6 +42,7 @@ const MANUAL_ARRIVAL_LIMIT = 3;
 
 type TechnicianContact = { id: string; createdAt: Date };
 
+/** Spring: @Service. Đường đi: controller và các module khác → đây → domain/booking.state (luật) → BookingRepository. */
 @Injectable()
 export class BookingTransitionService {
   constructor(
