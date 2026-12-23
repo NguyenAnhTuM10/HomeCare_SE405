@@ -6,7 +6,10 @@ import {
   bookResaleInspectionResponseSchema,
   resaleListingListSchema,
   resaleListingSchema,
+  resaleMarketDetailSchema,
+  resaleMarketPageSchema,
   resaleOptionsSchema,
+  resalePhoneSchema,
   resalePhotoUploadSchema,
   type BookResaleInspectionInput,
   type CreateResaleListingInput,
@@ -44,6 +47,22 @@ export async function publishListing(id: string, body: PublishResaleListingInput
 
 export async function hideListing(id: string, body: HideResaleListingInput) {
   return resaleListingSchema.parse(await api(listingPath(id) + '/hide', { method: 'POST', body }));
+}
+
+// Trang đồ cũ (mục 4.2). `search` dựng sẵn bằng `marketSearch`, đã gồm con trỏ trang.
+export async function listMarket(search: string) {
+  return resaleMarketPageSchema.parse(await api('/resale/listings' + search));
+}
+
+const marketPath = (id: string) => '/resale/listings/' + encodeURIComponent(id);
+
+export async function getMarketListing(id: string) {
+  return resaleMarketDetailSchema.parse(await api(marketPath(id)));
+}
+
+// Mục 6.5: chỉ gọi khi người mua bấm Gọi, vì mỗi tin mới tính một lượt trong ngày.
+export async function revealPhone(id: string) {
+  return resalePhoneSchema.parse(await api(marketPath(id) + '/phone', { method: 'POST' })).phone;
 }
 
 export async function getInspectionOptions() {
