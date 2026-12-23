@@ -218,7 +218,8 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 - Số hiện trên tin là **số của tài khoản người bán**, không cho nhập số khác, để không ai đăng số người khác nhằm quấy rối. Số này chưa được xác minh bằng OTP.
 - Lấy số qua một lời gọi riêng, phải đăng nhập, mỗi người tối đa 30 tin mỗi ngày, để không ai quét số hàng loạt.
 - Người mua không thấy ghi chú của KTV ở mục nhận dạng và giấy tờ; ghi chú ở mục khác được che serial và số điện thoại. Hệ thống không nhận ra được địa chỉ viết trong ghi chú. Người bán sửa năm mua, bảo hành hay hóa đơn sau kiểm định thì kết quả đối chiếu giấy tờ cũ cũng không hiện cho người mua nữa.
-- Ghi chú công khai và lý do kiểm duyệt trong audit được chuẩn hóa Unicode (NFKC), bỏ ký tự vô hình và che số điện thoại cùng serial của phiếu hiện tại nếu có, còn bản gốc được giữ trong dữ liệu nghiệp vụ.
+- Ghi chú công khai và lý do kiểm duyệt trong audit được bỏ ký tự vô hình, chuẩn hóa Unicode (NFKC) và che số điện thoại cùng serial của phiếu hiện tại nếu có. Khi xử lý báo cáo, audit che thêm serial của phiếu được báo cáo. Bản gốc được giữ trong dữ liệu nghiệp vụ.
+- Khi dò số điện thoại, thà che nhầm còn hơn lộ số. Thử mọi cụm bắt đầu bằng 0 hoặc 8 và gộp các vùng che giao nhau, kể cả khi vùng đó chứa ngày hoặc số đo. Với phiếu kiểm định, giữ vùng ngày đủ hai chữ số cho ngày và tháng, năm 19xx hoặc 20xx, nếu ngay sau ngày là giờ hợp lệ dạng `h:mm`.
 - Quy tắc "không bao giờ hiện số" (TEC-3) là của khách và KTV, **giữ nguyên**; mục đồ cũ là giữa hai khách.
 - Không ghi địa chỉ, số điện thoại, serial đầy đủ vào log, audit hay payload outbox.
 - Ảnh chỉ đọc qua API có đăng nhập, xử lý lại bằng `sharp` để bỏ metadata (theo HC-115). Khóa ảnh do server đặt theo chủ sở hữu, không nhận ảnh của người khác.

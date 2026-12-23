@@ -47,9 +47,12 @@ function findSerialSpans(text: string, serial: string | null): Span[] {
 }
 
 // §6.5: dùng cùng khoảng đã chuẩn hóa để che cả phần giao giữa serial và số điện thoại.
-export function redactInspectionText(input: string, serial: string | null): string {
+export function redactInspectionText(input: string, ...serials: (string | null)[]): string {
   const text = normalizeContactText(input);
-  const spans = [...findPhoneSpans(text, 'inspection'), ...findSerialSpans(text, serial)];
+  const spans = [
+    ...findPhoneSpans(text, 'inspection'),
+    ...serials.flatMap((serial) => findSerialSpans(text, serial)),
+  ];
   return replaceMergedSpans(text, spans, '•••••');
 }
 

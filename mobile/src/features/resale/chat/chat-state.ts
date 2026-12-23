@@ -59,17 +59,52 @@ function advanceOffer(current: ResaleOffer | null | undefined, incoming: ResaleO
   return current;
 }
 
-// Đề nghị ghim trên đầu chat. Lấy trạng thái từ thẻ trong dòng thời gian, vì tin mới tới có thể là bản cũ.
+// §6.9: giữ cả trạng thái kết thúc khi thẻ của đề nghị chưa có trong trang tin nhắn.
+export function rememberOffers(
+  known: ReadonlyMap<string, ResaleOffer>,
+  offers: readonly (ResaleOffer | null | undefined)[],
+): ReadonlyMap<string, ResaleOffer> {
+  let next: Map<string, ResaleOffer> | undefined;
+  for (const offer of offers) {
+    if (!offer) continue;
+    const current = (next ?? known).get(offer.id);
+    const latest = advanceOffer(current, offer);
+    if (latest !== current) (next ??= new Map(known)).set(offer.id, latest);
+  }
+  return next ?? known;
+}
+
+export function withLatestOffers(
+  messages: ResaleMessage[],
+  known: ReadonlyMap<string, ResaleOffer>,
+): ResaleMessage[] {
+  return messages.map((message) => {
+    const latest = message.offer && known.get(message.offer.id);
+    return latest && latest !== message.offer ? { ...message, offer: latest } : message;
+  });
+}
+
+// Đề nghị ghim trên đầu chat dùng cùng trạng thái theo id với thẻ trong dòng thời gian.
 export function pinOffer(
   thread: ResaleThread | null,
   offer: ResaleOffer | null,
-  messages: ResaleMessage[],
+  known: ReadonlyMap<string, ResaleOffer>,
 ): ResaleThread | null {
-  if (!thread || !offer) return thread;
-  const latest = messages.find((message) => message.offer?.id === offer.id)?.offer ?? offer;
-  if (latest.status === 'PENDING' || latest.status === 'ACCEPTED')
-    return { ...thread, activeOffer: latest };
-  return thread.activeOffer?.id === latest.id ? { ...thread, activeOffer: null } : thread;
+  if (!thread) return null;
+  const active = (candidate: ResaleOffer | null) => {
+    if (!candidate) return null;
+    const latest = known.get(candidate.id) ?? candidate;
+    return latest.status === 'PENDING' || latest.status === 'ACCEPTED' ? latest : null;
+  };
+  const pinned = active(thread.activeOffer);
+  const incoming = active(offer);
+  const newer =
+    incoming &&
+    (!pinned ||
+      (incoming.createdAt.localeCompare(pinned.createdAt) ||
+        incoming.id.localeCompare(pinned.id)) >= 0);
+  const activeOffer = newer ? incoming : pinned;
+  return activeOffer === thread.activeOffer ? thread : { ...thread, activeOffer };
 }
 
 // Bỏ tin chờ đã có bản thật, kể cả khi socket báo tin về trước phản hồi REST.

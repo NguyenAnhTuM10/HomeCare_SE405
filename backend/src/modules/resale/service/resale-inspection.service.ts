@@ -200,6 +200,8 @@ export class ResaleInspectionService {
       );
       const report = await this.resale.findInspection(bookingId, tx);
       if (!report) throw missingInspection();
+      // §6.7: kiểm khóa tài khoản dưới khóa lịch trước khi cấp phạm vi ảnh.
+      await this.access.assertAccountActive(technicianId, tx);
       if (
         booking.status === 'IN_PROGRESS' &&
         report.submittedAt &&
