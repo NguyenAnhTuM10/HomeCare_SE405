@@ -182,3 +182,47 @@ describe('CatalogService.quote', () => {
     expect(findVoucherByCode).not.toHaveBeenCalled();
   });
 });
+
+// Spec resale §6.1: chỉ báo giá được khi caller nội bộ bật quyền kiểm định.
+describe('CatalogService inspection access', () => {
+  const row = {
+    id: 'inspection-id',
+    domain: 'INSPECTION',
+    title: 'Kiểm định',
+    basePrice: 150_000,
+    durationMin: 120,
+  };
+  const now = new Date('2026-06-15T00:00:00Z');
+  const repo = {
+    findActiveServiceById: jest.fn((_id, _tx, allowInspection) =>
+      Promise.resolve(allowInspection ? row : null),
+    ),
+    findSettings: jest.fn().mockResolvedValue([
+      { key: 'PLATFORM_FEE', value: 15_000 },
+      { key: 'REPAIR_DIAGNOSTIC_FEE', value: 100_000 },
+      { key: 'REPAIR_WARRANTY_RATE_BP', value: 800 },
+      { key: 'REPAIR_WARRANTY_DAYS', value: 14 },
+    ]),
+  };
+  const service = new CatalogService(repo as unknown as CatalogRepository);
+
+  it('hides inspection from public quotes and prices it for internal callers', async () => {
+    const input = { serviceId: row.id, addOnIds: [] };
+    await expect(service.quote(input, now)).rejects.toMatchObject({
+      code: 'CATALOG_SERVICE_NOT_FOUND',
+      status: 404,
+    });
+    await expect(
+      service.quote(input, now, undefined, undefined, { allowInspection: true }),
+    ).resolves.toMatchObject({ total: 165_000 });
+  });
+
+  // Spec resale §6.4: dùng mức cấu hình và hỗ trợ dữ liệu chưa seed khóa mới.
+  it.each([
+    [[], 10_000],
+    [[{ key: 'RESALE_LISTING_FEE', value: 12_000 }], 12_000],
+  ] as const)('reads the listing fee setting %j', async (settings, expected) => {
+    repo.findSettings.mockResolvedValueOnce(settings);
+    await expect(service.getResaleListingFee()).resolves.toBe(expected);
+  });
+});

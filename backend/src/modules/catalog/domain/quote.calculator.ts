@@ -129,8 +129,22 @@ function repairServiceAmount(input: QuoteInput): ServiceAmount {
   };
 }
 
+// Spec resale §6.1, §6.4: G của kiểm định là giá gốc, không có mức khẩn hoặc add-on.
+function inspectionServiceAmount(input: QuoteInput): ServiceAmount {
+  if (input.requestedUrgencyId !== undefined || input.requestedAddOnIds.length > 0) {
+    throw optionInvalid('Dịch vụ kiểm định không có mức khẩn cấp hoặc dịch vụ bổ sung');
+  }
+  const { basePrice, title } = input.service;
+  return {
+    amount: basePrice,
+    lines: [{ kind: 'SERVICE', label: title, amount: basePrice }],
+    note: null,
+  };
+}
+
 // [GoF: Strategy] Họ thuật toán = cách tính G theo nhóm dịch vụ. Context = `computeQuote` (chọn strategy
-// theo `input.service.domain` rồi gọi); ConcreteStrategy = `cleaningServiceAmount` và `repairServiceAmount`.
+// theo `input.service.domain` rồi gọi); ConcreteStrategy = `cleaningServiceAmount`, `repairServiceAmount`
+// và `inspectionServiceAmount`.
 // Vì sao: thêm nhóm dịch vụ chỉ thêm một hàm + một dòng map, không sửa `computeQuote`.
 // [QUAN TRỌNG] Strategy pattern: mỗi nhóm dịch vụ một hàm tính G. Thêm nhóm mới = thêm một dòng ở đây,
 // không sửa computeQuote. Nhóm không có trong map (APPLIANCE, spec chưa định nghĩa giá) bị từ chối thay vì
@@ -140,6 +154,7 @@ const serviceAmountStrategies: Partial<
 > = {
   CLEANING: cleaningServiceAmount,
   REPAIR: repairServiceAmount,
+  INSPECTION: inspectionServiceAmount,
 };
 
 const sum = (lines: QuoteLine[]): number => lines.reduce((total, line) => total + line.amount, 0);

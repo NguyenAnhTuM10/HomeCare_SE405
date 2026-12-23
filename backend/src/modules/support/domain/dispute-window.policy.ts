@@ -2,6 +2,7 @@
  * Layer domain (HC-63): chính sách cửa sổ khiếu nại, hàm thuần không đụng DB.
  * Luật: docs/specs/luong-nghiep-vu.md mục 5.8. DisputeService gọi assertCanOpenDispute() trước khi tạo khiếu nại,
  * truyền vào dữ kiện do booking cung cấp (BookingQueryService.getDisputeContext), không nhận gì từ client ngoài `kind`.
+ * DisputeAdminService gọi assertRedoAllowed() trước khi chốt kết quả REDO (spec resale 6.1).
  */
 import {
   ErrorCode,
@@ -23,6 +24,19 @@ export interface DisputeWindowInput {
   now: Date;
 }
 
+// Spec resale 6.1: lịch kiểm định không có "làm lại" miễn phí (phiếu chấm sai thì hoàn phí hoặc từ chối),
+// nên cả loại WARRANTY_REDO của khách lẫn kết quả REDO của admin đều bị chặn.
+export const isRedoAllowed = (serviceDomain: ServiceDomain) => serviceDomain !== 'INSPECTION';
+
+export function assertRedoAllowed(serviceDomain: ServiceDomain): void {
+  if (!isRedoAllowed(serviceDomain)) {
+    throw AppException.conflict(
+      ErrorCode.DISPUTE_NOT_ALLOWED,
+      'Lịch kiểm định không có bảo hành làm lại',
+    );
+  }
+}
+
 // Quy tắc 5.8: trong 24 giờ sau COMPLETED mọi loại hợp lệ; từ 24 giờ đến 7 ngày chỉ lịch sửa chữa
 // và chỉ loại WARRANTY_REDO (bảo hành "làm lại" miễn phí). Quá 7 ngày hoặc không khớp thì đóng.
 export function assertCanOpenDispute({
@@ -39,6 +53,7 @@ export function assertCanOpenDispute({
       'Chỉ lịch đã hoàn tất mới có thể khiếu nại',
     );
   }
+  if (kind === 'WARRANTY_REDO') assertRedoAllowed(serviceDomain);
   // Thiếu dòng lịch sử COMPLETED (dữ liệu nhập tay) thì không xác định được mốc: đóng theo hướng an toàn (fail-closed).
   const elapsed = completedAt ? now.getTime() - completedAt.getTime() : Infinity;
   if (elapsed <= DISPUTE_WINDOW_MS) return;

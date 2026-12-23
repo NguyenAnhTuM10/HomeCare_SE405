@@ -155,7 +155,8 @@ export const reminderCreateSchema = z
     deviceId: z.uuid().optional(),
     title: z.string().trim().min(1, 'Vui lòng nhập tên nhắc việc').max(120),
     type: z.string().trim().min(1).max(40).default('Bảo trì'),
-    domain: z.enum(ServiceDomain),
+    // Spec resale §9: kiểm định chỉ dùng khi đăng bán, không nhắc bảo trì định kỳ.
+    domain: z.enum(ServiceDomain).exclude(['INSPECTION']),
     dueDate: z.iso.date(),
     note: z.string().trim().max(500).optional(),
   })

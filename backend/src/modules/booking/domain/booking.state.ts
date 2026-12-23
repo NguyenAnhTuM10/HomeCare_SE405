@@ -51,6 +51,8 @@ export interface TransitionContext {
   inspectionOnly?: boolean;
   checkedItems?: readonly string[];
   photosComplete?: boolean;
+  // Spec resale §6.1: cờ tin cậy do caller kiểm tra phiếu đã nộp.
+  inspectionReported?: boolean;
   paymentConfirmed?: boolean;
   expectedVersion?: number;
 }
@@ -151,8 +153,9 @@ export function isFreeRedo({
 // HC-118, mục 5.8: ca làm lại miễn phí được bắt đầu mà không cần báo giá.
 export function requireQuoteDecision({ booking, ctx }: TransitionGuardInput): void {
   if (isFreeRedo(booking)) return;
-  if (!ctx.serviceDomain || (ctx.serviceDomain !== 'CLEANING' && ctx.quoteDecided !== true))
-    guardFailed();
+  // Spec resale §6.1: giá kiểm định đã chốt khi đặt, nên KTV có thể bắt đầu ngay.
+  if (ctx.serviceDomain === 'CLEANING' || ctx.serviceDomain === 'INSPECTION') return;
+  if (!ctx.serviceDomain || ctx.quoteDecided !== true) guardFailed();
 }
 
 const requireChecklist: TransitionGuard = ({ ctx }) => {
@@ -168,6 +171,12 @@ const requireChecklist: TransitionGuard = ({ ctx }) => {
 // Mục 4 dòng IN_PROGRESS -> WORK_DONE (TEC-1): phải đủ ảnh trước/sau mới được báo xong.
 export function requirePhotos({ ctx }: TransitionGuardInput): void {
   if (ctx.photosComplete !== true) guardFailed();
+}
+
+// Spec resale §6.1: ảnh minh chứng không thay cho phiếu đã nộp của lịch kiểm định.
+function requireInspectionReport({ ctx }: TransitionGuardInput): void {
+  if (ctx.serviceDomain === 'INSPECTION' && ctx.inspectionReported !== true)
+    guardFailed('Nộp phiếu kiểm định trước khi báo xong');
 }
 
 // Mục 4 dòng WORK_DONE -> COMPLETED (PAY-6, ADR-0009 mục 2): khi IPN thành công hoặc KTV được gán xác nhận đã thu tiền mặt.
@@ -251,7 +260,7 @@ export const transitionRules: readonly TransitionRule[] = [
     from: 'IN_PROGRESS',
     to: 'WORK_DONE',
     actors: ['TECHNICIAN'],
-    guards: [requireOwnership, requirePhotos, requireChecklist],
+    guards: [requireOwnership, requirePhotos, requireChecklist, requireInspectionReport],
   },
 
   // SYSTEM hoàn tất lịch sau khi cổng báo thành công hoặc KTV được gán xác nhận đã thu (PAY-6).

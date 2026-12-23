@@ -48,7 +48,8 @@ const technicianJobFields = {
   status: true,
   scheduledStart: true,
   scheduledEnd: true,
-  service: { select: { title: true } },
+  // Spec resale §9: cùng truy vấn lấy nhóm thật cho lời mời và lịch đã gán.
+  service: { select: { title: true, domain: true } },
   addressSnapshot: true,
   parentBookingId: true,
   total: true,
