@@ -1,6 +1,7 @@
 /**
  * Layer repository: đọc và ghi bảng resale thay cho service (spec §6.7, §8).
  * Các use case truyền transaction để khóa và lưu một lượt thay đổi cùng nhau.
+ * Spring: @Repository, Prisma thay cho JPA. Các hàm `lock…` tương đương PESSIMISTIC_WRITE (SELECT … FOR UPDATE).
  */
 import type { ResaleMarketQuery } from '@homecare/shared';
 import { Injectable } from '@nestjs/common';
@@ -16,6 +17,7 @@ function marketVisibility(
 ): Prisma.ResaleListingWhereInput {
   return {
     status: 'PUBLISHED',
+    suspended: false,
     askingPrice: { not: null },
     publishedAt: { not: null },
     currentInspection: {
@@ -62,6 +64,15 @@ export class ResaleRepository {
 
   findMarketListing(id: string, now: Date, tx: DbClient = this.prisma) {
     return tx.resaleListing.findFirst({ where: { ...marketVisibility(now), id }, include });
+  }
+
+  // §5: dùng đúng bộ lọc của chợ khi dựng nhiều cuộc trò chuyện.
+  async marketListingIds(ids: string[], now: Date): Promise<Set<string>> {
+    const rows = await this.prisma.resaleListing.findMany({
+      where: { ...marketVisibility(now), id: { in: ids } },
+      select: { id: true },
+    });
+    return new Set(rows.map(({ id }) => id));
   }
 
   findOwnedById(id: string, sellerId: string, tx: DbClient = this.prisma) {
@@ -116,6 +127,10 @@ export class ResaleRepository {
 
   findInspection(bookingId: string, tx: DbClient = this.prisma) {
     return tx.resaleInspection.findUnique({ where: { bookingId }, include: { listing: true } });
+  }
+
+  findInspectionById(id: string, tx: DbClient = this.prisma) {
+    return tx.resaleInspection.findUnique({ where: { id }, include: { listing: true } });
   }
 
   createInspection(data: Prisma.ResaleInspectionUncheckedCreateInput, tx: DbClient) {

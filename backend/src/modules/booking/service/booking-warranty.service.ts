@@ -13,6 +13,7 @@ import { generateBookingCode } from '../domain/booking-code';
 import { getRedoBookingSchedule } from '../domain/booking-schedule.policy';
 import { BookingRepository } from '../repository/booking.repository';
 
+/** Spring: @Service. Đường đi: RedoBookingListener → đây → BookingRepository để tạo ca làm lại. */
 @Injectable()
 export class BookingWarrantyService {
   constructor(

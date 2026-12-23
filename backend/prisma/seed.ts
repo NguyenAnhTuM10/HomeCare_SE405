@@ -22,6 +22,7 @@ import {
   catalogSettings,
   checklistTemplates,
   deviceTypes,
+  inspectionRepairItems,
   repairRooms,
   repairUrgencies,
   services,
@@ -174,6 +175,7 @@ async function main(): Promise<void> {
     { code: 'tap', title: 'Thay vòi nước', minimum: 80000, maximum: 350000 },
     { code: 'socket', title: 'Thay ổ cắm', minimum: 50000, maximum: 200000 },
     { code: 'leak', title: 'Xử lý rò rỉ đường ống', minimum: 100000, maximum: 600000 },
+    ...inspectionRepairItems,
   ])
     await prisma.repairItem.upsert({ where: { code: item.code }, create: item, update: item });
   const passwordHash = await argon2.hash(SEED_PASSWORD, { type: argon2.argon2id });

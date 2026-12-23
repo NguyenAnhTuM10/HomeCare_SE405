@@ -85,6 +85,23 @@ const TEMPLATES: {
     title: 'Phiếu kiểm định đã hết hạn',
     body: 'Tin đồ cũ đã được ẩn. Hãy đặt kiểm định lại nếu bạn muốn đăng tin.',
   }),
+  // Spec resale §10: báo người bán mà không đưa danh tính hay nội dung của người báo.
+  'resale.listing_suspended': () => ({
+    title: 'Tin đồ cũ đã bị tạm treo',
+    body: 'HomeCare đang xem xét tin của bạn. Bạn có thể liên hệ hỗ trợ để biết thêm.',
+  }),
+  // Spec resale §10: chỉ nêu số tiền và kết quả, không nhắc câu kèm theo hay tên người kia.
+  'resale.offer_created': ({ amount }) => ({
+    title: 'Có người trả giá',
+    body: `Bạn nhận được đề nghị ${amount.toLocaleString('vi-VN')} đ cho máy đang bán.`,
+  }),
+  'resale.offer_answered': ({ accepted }) =>
+    accepted
+      ? {
+          title: 'Người bán đồng ý giá của bạn',
+          body: 'Hãy hẹn gặp để xem máy. Đồng ý giá không giữ máy cho ai.',
+        }
+      : { title: 'Người bán từ chối giá', body: 'Bạn có thể nhắn thêm hoặc trả giá khác.' },
   'device.maintenance_due': ({ deviceName }) => ({
     title: 'Đến hạn bảo trì',
     body: `${deviceName} đã đến hạn bảo trì.`,

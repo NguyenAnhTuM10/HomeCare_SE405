@@ -409,6 +409,51 @@ describe('AI assistant (e2e)', () => {
       );
     });
 
+    // Spec resale §6.1, AC3: kiểm định chỉ đặt được từ màn đồ cũ, kể cả khi mô hình đưa đúng id của dịch vụ.
+    it('never lists, quotes, checks or drafts an inspection service', async () => {
+      const inspection = await prisma.service.create({
+        data: {
+          code: `AST-${unique()}`,
+          domain: 'INSPECTION',
+          title: 'Kiểm định cho test trợ lý',
+          description: 'Dịch vụ chỉ dùng cho đồ cũ',
+          basePrice: 150_000,
+          durationMin: 120,
+        },
+      });
+      const who = await customer();
+      const area = `AST-${unique()}`;
+      const address = await addAddress(who, area);
+      // Có sẵn KTV đúng kỹ năng, để bị từ chối vì nhóm dịch vụ chứ không vì thiếu người.
+      const technician = await technicianIn(area);
+      await prisma.technicianProfile.update({
+        where: { userId: technician.id },
+        data: { skills: ['CLEANING', 'INSPECTION'] },
+      });
+      const slot = {
+        serviceId: inspection.id,
+        addressId: address.id,
+        scheduledStart: vietnamMorning(2),
+      };
+      const conversation = await startConversation(who);
+      const refused = 'Không tìm thấy dịch vụ';
+      for (const [tool, args, expected] of [
+        ['search_services', { domain: 'INSPECTION' }, '"services":[]'],
+        ['get_quote', { serviceId: inspection.id }, refused],
+        ['get_availability', slot, refused],
+        ['create_booking_draft', slot, refused],
+      ] as const) {
+        provider.reset();
+        provider.enqueue(scriptedCall(tool, args), scriptedText('Mời bạn vào mục Đồ cũ.'));
+        const { reply } = await sayOk(who, conversation.id, 'đặt kiểm định máy giặt');
+        const answer = JSON.stringify(provider.requests[1].contents.at(-1));
+        expect(answer).toContain(expected);
+        expect(answer).not.toContain('Kiểm định cho test trợ lý');
+        expect(JSON.stringify(reply.cards)).not.toContain(inspection.id);
+      }
+      expect(await bookingsOf(who.id)).toBe(0);
+    });
+
     it("lists the customer's own bookings and never another customer's", async () => {
       const [who, other] = await Promise.all([customer(), customer()]);
       const mine = await booking(who.id);

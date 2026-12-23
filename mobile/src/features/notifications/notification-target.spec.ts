@@ -11,6 +11,11 @@ describe('notificationTarget', () => {
     });
     expect(notificationTarget('TECHNICIAN', expired)).toBeNull();
     expect(notificationTarget('CUSTOMER', { ...expired, data: {} })).toBeNull();
+    const suspended = { ...expired, type: 'resale.listing_suspended' };
+    expect(notificationTarget('CUSTOMER', suspended)).toEqual({
+      pathname: '/customer/resale/[id]',
+      params: { id: BOOKING },
+    });
   });
 
   it('opens the booking in "Lịch của tôi" for customers', () => {
@@ -94,6 +99,19 @@ describe('notificationTarget', () => {
       notificationTarget('CUSTOMER', { type: 'complaint.updated', data: { bookingId: BOOKING } }),
     ).toBeNull();
     expect(notificationTarget('CUSTOMER', { type: null, data: { bookingId: BOOKING } })).toBeNull();
+  });
+});
+
+// M4c: thông báo trả giá mở đúng cuộc trò chuyện (spec đồ cũ §10).
+describe('thông báo trả giá đồ cũ', () => {
+  it.each(['resale.offer_created', 'resale.offer_answered'])('%s mở khung chat', (type) => {
+    const data = { threadId: BOOKING };
+    expect(notificationTarget('CUSTOMER', { type, data })).toEqual({
+      pathname: '/customer/resale/chat/[id]',
+      params: { id: BOOKING },
+    });
+    expect(notificationTarget('TECHNICIAN', { type, data })).toBeNull();
+    expect(notificationTarget('CUSTOMER', { type, data: {} })).toBeNull();
   });
 });
 

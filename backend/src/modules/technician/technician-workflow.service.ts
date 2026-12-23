@@ -104,11 +104,19 @@ export class TechnicianWorkflowService {
           job.status === 'ARRIVED'
             ? await this.contacts.latestTechnicianContact(id, technicianId, tx)
             : null;
-        return this.bookingQuery.onsite(id, job.serviceDomain === 'REPAIR', contact?.createdAt, tx);
+        // Spec resale §9: trả báo giá kiểm định để KTV chờ quyết định như tại chỗ.
+        return this.bookingQuery.onsite(
+          id,
+          job.serviceDomain === 'REPAIR',
+          contact?.createdAt,
+          tx,
+          job.serviceDomain === 'INSPECTION',
+        );
       });
     const state = await read();
     if (waiting && state.quote?.id === waiting && state.quote.approved === null) {
-      await this.bookingQuery.waitForDecision(waiting);
+      if (state.repair) await this.bookingQuery.waitForDecision(waiting);
+      else await this.bookingQuery.waitForDecision(waiting, id);
       return read();
     }
     return state;

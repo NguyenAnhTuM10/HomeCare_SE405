@@ -1,6 +1,7 @@
 /**
  * Layer listener: nhận trạng thái booking đã commit (spec §5, §9).
  * Worker nạp listener để phát hành phiếu hoặc trả tin về nháp; lỗi được relay giao lại.
+ * Spring: gần với @TransactionalEventListener(AFTER_COMMIT). Đường đi: outbox → đây → ResaleInspectionService.
  */
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';

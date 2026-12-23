@@ -1,6 +1,8 @@
 /**
  * Layer service: ghi lịch sử, audit và outbox cùng lần đổi tin (spec §5, §6.5).
  * Các use case resale gọi trong transaction, chỉ truyền định danh và trạng thái.
+ * Spring: @Service dùng nội bộ. Đường đi: service đang mở giao dịch → đây → bảng lịch sử, audit, outbox, cùng một
+ * `tx`.
  */
 import { Injectable } from '@nestjs/common';
 import type { InspectionGrade, ResaleListingStatus } from '@homecare/shared';

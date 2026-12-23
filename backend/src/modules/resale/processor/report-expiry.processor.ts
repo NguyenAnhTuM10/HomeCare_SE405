@@ -1,6 +1,8 @@
 /**
  * Layer processor: nhận job hết hạn phiếu theo spec §10.
  * WorkerHost chuyển job hợp lệ tới service để kiểm và đổi trạng thái dưới khóa.
+ * Spring: gần với một tác vụ hẹn giờ của TaskScheduler, nhưng lịch hẹn lưu ở Redis. Đường đi: hàng đợi → đây →
+ * ReportExpiryService.
  */
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';

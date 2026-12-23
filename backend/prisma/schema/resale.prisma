@@ -29,6 +29,13 @@ enum InspectionGrade {
   INCONCLUSIVE
 }
 
+enum ResaleOfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CLOSED
+}
+
 model ResaleListing {
   id                  String               @id @default(uuid(7)) @db.Uuid
   sellerId            String               @map("seller_id") @db.Uuid
@@ -43,6 +50,9 @@ model ResaleListing {
   photoKeys           String[]             @map("photo_keys")
   askingPrice         Int?                 @map("asking_price")
   publishedAt         DateTime?            @map("published_at") @db.Timestamptz(3)
+  // Spec §5: admin treo vì nghi vấn, tách khỏi `status` để bỏ treo là tin trở lại đúng chỗ cũ.
+  suspended           Boolean              @default(false)
+  suspendReason       String?              @map("suspend_reason")
   ward                String?
   district            String?
   city                String?
@@ -57,6 +67,8 @@ model ResaleListing {
   currentInspection ResaleInspection?      @relation("CurrentResaleInspection", fields: [currentInspectionId], references: [id])
   inspections       ResaleInspection[]     @relation("ResaleInspectionHistory")
   history           ResaleListingHistory[]
+  threads           ResaleThread[]
+  reports           ResaleReport[]
 
   @@index([sellerId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([status, publishedAt(sort: Desc), id(sort: Desc)])
@@ -81,6 +93,13 @@ model ResaleInspection {
   issuedAt            DateTime?        @map("issued_at") @db.Timestamptz(3)
   expiresAt           DateTime?        @map("expires_at") @db.Timestamptz(3)
   invalidatedAt       DateTime?        @map("invalidated_at") @db.Timestamptz(3)
+  // Spec §6.2: kiểm lại sau khi sửa. `results` là lần một và không bao giờ bị ghi đè; `grade`, `expiresAt` là kết quả sau
+  // cùng. Tên hạng mục chép lại lúc kiểm lại để người mua đọc được mà không phải hỏi module booking.
+  recheckResults      Json?            @map("recheck_results")
+  recheckPhotoKeys    String[]         @default([]) @map("recheck_photo_keys")
+  recheckedAt         DateTime?        @map("rechecked_at") @db.Timestamptz(3)
+  repairQuoteId       String?          @map("repair_quote_id") @db.Uuid
+  repairedItems       String[]         @default([]) @map("repaired_items")
   // Spec §6.1: khiếu nại mới nhất về lượt kiểm định; đang mở thì không được đăng tin.
   disputeId           String?          @map("dispute_id") @db.Uuid
   disputeOpen         Boolean          @default(false) @map("dispute_open")
@@ -105,4 +124,116 @@ model ResaleListingHistory {
 
   @@index([listingId, createdAt])
   @@map("resale_listing_history")
+}
+
+// Spec §6.8: mỗi cặp (tin, người mua) có đúng một cuộc trò chuyện. `sellerId` chép từ tin để lọc theo hai bên
+// mà không phải join.
+model ResaleThread {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  listingId     String    @map("listing_id") @db.Uuid
+  buyerId       String    @map("buyer_id") @db.Uuid
+  sellerId      String    @map("seller_id") @db.Uuid
+  // Trống khi mới mở mà chưa ai nhắn: người bán chưa thấy cuộc trò chuyện này.
+  lastMessageAt DateTime? @map("last_message_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  listing  ResaleListing   @relation(fields: [listingId], references: [id])
+  messages ResaleMessage[]
+  offers   ResaleOffer[]
+
+  @@unique([listingId, buyerId])
+  @@index([buyerId, lastMessageAt(sort: Desc), id(sort: Desc)])
+  @@index([sellerId, lastMessageAt(sort: Desc), id(sort: Desc)])
+  @@map("resale_threads")
+}
+
+// Thẻ trả giá cũng là một dòng ở đây (`offerId`), để chữ và thẻ chung một dòng thời gian.
+model ResaleMessage {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  threadId        String    @map("thread_id") @db.Uuid
+  senderId        String    @map("sender_id") @db.Uuid
+  clientMessageId String    @map("client_message_id") @db.Uuid
+  body            String    @db.VarChar(1000)
+  offerId         String?   @unique @map("offer_id") @db.Uuid
+  readAt          DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  thread ResaleThread @relation(fields: [threadId], references: [id])
+  offer  ResaleOffer? @relation(fields: [offerId], references: [id])
+
+  @@unique([threadId, senderId, clientMessageId])
+  @@index([threadId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("resale_messages")
+}
+
+// Spec §6.9. Partial unique (listing_id, buyer_id) cho PENDING, ACCEPTED nằm ở migration vì Prisma chưa mô tả được.
+model ResaleOffer {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  threadId     String            @map("thread_id") @db.Uuid
+  listingId    String            @map("listing_id") @db.Uuid
+  buyerId      String            @map("buyer_id") @db.Uuid
+  amount       Int
+  // Giá đăng lúc trả giá: người bán đổi giá thì đề nghị này không được đồng ý nữa.
+  listingPrice Int               @map("listing_price")
+  message      String?           @db.VarChar(50)
+  status       ResaleOfferStatus @default(PENDING)
+  respondedAt  DateTime?         @map("responded_at") @db.Timestamptz(3)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  thread     ResaleThread   @relation(fields: [threadId], references: [id])
+  chatCard   ResaleMessage?
+
+  @@index([listingId, status])
+  @@index([listingId, buyerId, createdAt])
+  @@map("resale_offers")
+}
+
+enum ResaleReportReason {
+  NOT_AS_REPORTED
+  FRAUD
+  DUPLICATE
+  ALREADY_SOLD
+  UNREACHABLE
+}
+
+enum ResaleReportStatus {
+  OPEN
+  DISMISSED
+  ACTIONED
+}
+
+// Spec §6.6: mỗi người báo một lần cho mỗi tin; báo cáo không tự đổi trạng thái tin.
+model ResaleReport {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  listingId    String             @map("listing_id") @db.Uuid
+  // Phiếu đang gắn với tin lúc bị báo, để admin đối chiếu đúng lượt dù tin được kiểm lại sau đó.
+  inspectionId String?            @map("inspection_id") @db.Uuid
+  reporterId   String             @map("reporter_id") @db.Uuid
+  reason       ResaleReportReason
+  description  String             @db.VarChar(1000)
+  photoKeys    String[]           @default([]) @map("photo_keys")
+  status       ResaleReportStatus @default(OPEN)
+  resolvedBy   String?            @map("resolved_by") @db.Uuid
+  resolution   String?
+  resolvedAt   DateTime?          @map("resolved_at") @db.Timestamptz(3)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  listing ResaleListing @relation(fields: [listingId], references: [id])
+
+  @@unique([listingId, reporterId])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("resale_reports")
+}
+
+// Spec §6.6: khóa mục đồ cũ, không đụng tài khoản. Partial unique (user_id) khi `lifted_at` trống nằm ở migration.
+model ResaleUserBlock {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  reason    String
+  blockedBy String    @map("blocked_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  liftedAt  DateTime? @map("lifted_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("resale_user_blocks")
 }

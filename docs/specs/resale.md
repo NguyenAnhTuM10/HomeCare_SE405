@@ -170,7 +170,9 @@ Dùng lại báo giá tại chỗ của dịch vụ sửa chữa (`RepairQuoteSe
 | Vẫn không đạt        | Kết luận sau kiểm lại không phải `FAIR` hoặc `GOOD` thì không được đăng và **không thu tiền sửa**: ngay trong transaction nộp kết quả lần hai, server trừ đúng số tiền của báo giá khỏi `G` và `T`, ghi lịch sử và audit. Lúc này chưa ai trả tiền nên không phải hoàn tiền. KTV chỉ hưởng `E` trên phí kiểm định và chịu chi phí linh kiện |
 | Người mua thấy gì    | Kết quả sau cùng và dòng "Đã sửa trước khi đăng" kèm hạng mục, ngày sửa. Không hiện số tiền sửa                                                                                                                                                                                                                                             |
 
+- Server chỉ cấp khóa ảnh kiểm lại cho KTV được gán khi lịch đang `IN_PROGRESS`, phiếu đầu `FAILED`, chưa kiểm lại và báo giá đã duyệt, chưa bị hủy. Khi nộp, chưa duyệt thì trả `409 BOOKING_GUARD_FAILED` trước lỗi ảnh. Ảnh tải trước duyệt phải tải lại, kể cả ảnh chưa dùng làm nhãn. Khóa chứng minh thời điểm cấp sau duyệt, không chứng minh thời điểm chụp.
 - Kết quả và ảnh lần một không bị ghi đè, để admin đối chiếu khi có khiếu nại. Ảnh phiếu lưu riêng, không phụ thuộc `version` của booking.
+- KTV được gán đọc được cả hai lần. Người bán xem kết luận cuối cùng và thông tin sửa, kể cả khi sửa xong vẫn không đạt. Ảnh kiểm lại chỉ cấp cho người bán, KTV được gán và admin.
 - Nộp kết quả, báo giá, duyệt, kiểm lại và báo xong việc đều khóa dòng booking trước, nên không chen ngang nhau được.
 - Báo giá và duyệt làm tăng `version` của booking, khiến ảnh trước/sau đã tải lên hết hiệu lực. App giữ ảnh trên máy và chỉ tải lên ở bước báo xong việc.
 - **Xung đột lợi ích:** KTV vừa chấm, vừa sửa, vừa chấm lại nên có thể báo lỗi khống để bán dịch vụ sửa. Cách giảm: ảnh lỗi trước và sau khi sửa là bắt buộc, giá trong khung, người bán có quyền từ chối, sửa không đạt thì không được tiền sửa, và admin xem được tỷ lệ báo hỏng, tỷ lệ sửa xong là đạt của từng KTV. Vì sửa không đạt thì mất tiền linh kiện, KTV cũng có thể **chấm đạt khống**; ảnh kiểm lại và hai tỷ lệ trên dùng để phát hiện việc này.
@@ -215,10 +217,12 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 
 - Số hiện trên tin là **số của tài khoản người bán**, không cho nhập số khác, để không ai đăng số người khác nhằm quấy rối. Số này chưa được xác minh bằng OTP.
 - Lấy số qua một lời gọi riêng, phải đăng nhập, mỗi người tối đa 30 tin mỗi ngày, để không ai quét số hàng loạt.
-- Người mua không thấy ghi chú của KTV ở mục nhận dạng và giấy tờ; ghi chú ở mục khác được che serial. Người bán sửa năm mua, bảo hành hay hóa đơn sau kiểm định thì kết quả đối chiếu giấy tờ cũ cũng không hiện cho người mua nữa.
+- Người mua không thấy ghi chú của KTV ở mục nhận dạng và giấy tờ; ghi chú ở mục khác được che serial và số điện thoại. Hệ thống không nhận ra được địa chỉ viết trong ghi chú. Người bán sửa năm mua, bảo hành hay hóa đơn sau kiểm định thì kết quả đối chiếu giấy tờ cũ cũng không hiện cho người mua nữa.
+- Chỉ bản công khai được chuẩn hóa Unicode (NFKC) và bỏ ký tự vô hình trước khi che, để số điện thoại và serial chồng lên nhau được che một lần mà vẫn giữ nguyên ghi chú gốc.
 - Quy tắc "không bao giờ hiện số" (TEC-3) là của khách và KTV, **giữ nguyên**; mục đồ cũ là giữa hai khách.
 - Không ghi địa chỉ, số điện thoại, serial đầy đủ vào log, audit hay payload outbox.
 - Ảnh chỉ đọc qua API có đăng nhập, xử lý lại bằng `sharp` để bỏ metadata (theo HC-115). Khóa ảnh do server đặt theo chủ sở hữu, không nhận ảnh của người khác.
+- Cùng API tải ảnh kiểm định, server tự chọn thư mục `resale/inspections/{bookingId}/` cho ảnh nhãn và thư mục con `recheck/{quoteId}/` cho ảnh kiểm lại. Quyền đọc dựa trên khóa đã lưu trong phiếu nên ảnh cũ vẫn đọc được.
 - Ảnh người bán tự chụp có thể lộ serial hoặc đồ đạc trong nhà. App nhắc trước khi đăng, admin treo được tin; hệ thống không tự che.
 
 ### 6.6 Trách nhiệm và báo cáo tin
@@ -231,6 +235,7 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 ### 6.7 Đồng thời
 
 - Mọi lần đổi trạng thái tin, đổi giá, đồng ý giá khóa dòng tin trước rồi mới kiểm tra điều kiện.
+- Khi sửa hồ sơ, nộp phiếu hoặc kiểm lại, server xét quyền và trạng thái trước khi kiểm ảnh. Chỉ hỏi kho ngoài giao dịch nếu cần. Sau đó khóa lại tin hoặc lịch, kiểm lại quyền, trạng thái và thay đổi thực tế trước khi trả lỗi ảnh hoặc ghi. Khi kiểm lại phải đối chiếu đúng báo giá đã duyệt và chưa bị hủy dưới khóa lịch trước khi tính tiền.
 - Partial unique index chặn hai tin cùng serial cùng hiện.
 - Đặt kiểm định và trả giá dùng `Idempotency-Key`.
 
@@ -283,6 +288,8 @@ Mọi route dưới `/api/v1`. Sai chủ sở hữu trả 404 giống không t�
 | POST   | `/resale/listings/:id/reports`                                   | CUSTOMER             | Báo cáo tin: `{ reason, description, photoKeys? }`                                             | `CONFLICT`, `VALIDATION_FAILED`                                                                                                                  |
 | POST   | `/resale/listings/:id/phone`                                     | CUSTOMER             | Lấy số người bán khi bấm Gọi; đếm theo người, không ghi số vào log                             | `NOT_FOUND`, `RATE_LIMITED`                                                                                                                      |
 | GET    | `/admin/resale/listings`, `/admin/resale/reports`                | ADMIN                | Lọc theo trạng thái                                                                            | —                                                                                                                                                |
+| GET    | `/admin/resale/listings/:id`, `/admin/resale/reports/:id`        | ADMIN                | Chi tiết tin và báo cáo, gồm phiếu tại thời điểm báo cáo                                       | `NOT_FOUND`                                                                                                                                      |
+| GET    | `/resale/media/report/:reportId/:photoId`                        | ADMIN                | Ảnh bằng chứng của báo cáo                                                                     | `NOT_FOUND`                                                                                                                                      |
 | POST   | `/admin/resale/listings/:id/suspend`, `/restore`                 | ADMIN                | `{ reason }`; `restore` thêm `invalidateReport`                                                | `RESALE_INVALID_TRANSITION`                                                                                                                      |
 | POST   | `/admin/resale/reports/:id/resolve`                              | ADMIN                | `{ outcome, invalidateReport, reason }`                                                        | `RESALE_INVALID_TRANSITION`                                                                                                                      |
 | POST   | `/admin/resale/users/:id/block`, `/unblock`                      | ADMIN                | Khóa mục đồ cũ: `{ reason }`                                                                   | `NOT_FOUND`                                                                                                                                      |
@@ -336,9 +343,14 @@ Triển khai code đọc được giá trị mới trước, rồi mới seed d�
 | Sự kiện (outbox)                                         | Ai nghe                                                                                                 |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `booking.status_changed`                                 | `resale` (đã có sẵn sự kiện): phát hành phiếu hoặc trả tin về `DRAFT`                                   |
+| `booking.quote_proposed`                                 | `resale`: hẹn job hết hạn nếu booking có phiếu kiểm định                                                |
 | `dispute.opened`, `dispute.resolved`, `refund.succeeded` | `resale` (sự kiện có sẵn của `support` và `payments`): treo tin, gỡ treo, vô hiệu phiếu khi đã hoàn hết |
 | `resale.offer_created`, `resale.offer_answered`          | `notifications`                                                                                         |
+| `resale.offers_closed`                                   | `resale` (đọc lại đề nghị và phát trạng thái cho hai bên sau commit)                                    |
+| `identity.user_locked`                                   | `resale` (ẩn tin đang đăng với lý do `BLOCKED` và đóng đề nghị)                                         |
 | `resale.listing_expired`, `resale.listing_suspended`     | `notifications` (báo người bán)                                                                         |
+
+Treo tin vì khiếu nại, vô hiệu phiếu vì hoàn hết tiền và ẩn tin vì khóa tài khoản đều đi qua sự kiện, nên có hiệu lực trễ một nhịp outbox (khoảng một giây) so với lệnh gốc. Chấp nhận độ trễ này để các module không gọi thẳng vào nhau.
 
 | Job (BullMQ)                 | Khi nào                 | Chạy lại                                      |
 | ---------------------------- | ----------------------- | --------------------------------------------- |

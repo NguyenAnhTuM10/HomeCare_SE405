@@ -79,6 +79,16 @@ describe('Notifications (e2e)', () => {
     // Stop the polling timers: the tests call tick() themselves
     relay.onApplicationShutdown();
     dispatcher.onApplicationShutdown();
+    // Các file e2e dùng chung một database và để lại hàng trăm sự kiện chưa phát. Không dọn thì drain()
+    // phải xử lý hết phần đó, quá 5 giây chờ của ca đầu tiên. Dọn outbox trước vì lượt phát dở có thể tạo thêm lượt giao.
+    await prisma.outboxEvent.updateMany({
+      where: { publishedAt: null },
+      data: { publishedAt: new Date() },
+    });
+    await prisma.notificationDelivery.updateMany({
+      where: { status: 'PENDING' },
+      data: { status: 'SKIPPED' },
+    });
   });
 
   afterEach(() => {

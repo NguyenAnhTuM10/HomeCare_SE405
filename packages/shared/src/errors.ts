@@ -87,6 +87,12 @@ export const ErrorCode = {
   RESALE_PHOTO_INVALID: 'RESALE_PHOTO_INVALID',
   // Mục 7: tự gọi, nhắn hoặc trả giá vào tin của chính mình.
   RESALE_OWN_LISTING: 'RESALE_OWN_LISTING',
+  // Mục 6.9: trả giá ngoài khung, quá số lần, hoặc trả lời đề nghị không còn hiệu lực.
+  RESALE_OFFER_TOO_LOW: 'RESALE_OFFER_TOO_LOW',
+  RESALE_OFFER_LIMIT: 'RESALE_OFFER_LIMIT',
+  RESALE_OFFER_INVALID: 'RESALE_OFFER_INVALID',
+  // Mục 6.6: người dùng bị khóa mục đồ cũ.
+  RESALE_BLOCKED_USER: 'RESALE_BLOCKED_USER',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

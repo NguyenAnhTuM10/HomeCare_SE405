@@ -2,13 +2,7 @@
 // Hiện mẫu tại lúc đặt và chỉ hiển thị kết luận từ server theo spec resale §6.2 và §11.
 import { useAuth } from '@/auth/auth-context';
 import { API_BASE_URL, ApiError, getAccessToken, onSessionChange } from '@/lib/api-client';
-import {
-  INSPECTION_ANSWERS,
-  INSPECTION_NOTE_MAX,
-  type InspectionAnswer,
-  type InspectionGrade,
-  type TechnicianInspection,
-} from '@homecare/shared';
+import { type InspectionGrade, type Onsite, type TechnicianInspection } from '@homecare/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { ArrowLeft, Camera } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
@@ -39,33 +33,33 @@ import {
   clearInspectionDraft,
   clearInspectionDrafts,
   getInspectionDraft,
+  getRecheckTotal,
   groupInspectionItems,
   inspectionItemState,
-  inspectionNoteLabel,
   reportBlocker,
   saveInspectionDraft,
+  saveRecheckTotal,
+  skippedInspectionRepair,
+  skipInspectionRepair,
   serialCode,
   type InspectionDraft,
 } from './report-draft';
 
+import { ChecklistGroup, NotePrivacyHint } from './checklist-group';
+import { readOnsite } from './recheck-api';
+import { clearRecheckDraft, clearRecheckDrafts } from './recheck-draft';
+import { RecheckForm } from './recheck-form';
+import { RepairPanel } from './repair-panel';
+import { completionBlocker, repairStep } from './repair-step';
+
 export { readInspection } from './report-api';
 
-const answerLabels: Record<InspectionAnswer, string> = {
-  OK: 'Đạt',
-  DEFECT: 'Có lỗi',
-  NOT_TESTED: 'Chưa kiểm được',
-};
 const gradeLabels: Record<InspectionGrade, string> = {
   GOOD: 'Đạt',
   FAIR: 'Đạt, có lỗi ngoại hình',
   FAILED: 'Không đạt',
   INCONCLUSIVE: 'Chưa kết luận được',
 };
-const answerTones = {
-  OK: { button: 'border-emerald-200 bg-emerald-50', text: 'text-emerald-800' },
-  DEFECT: { button: 'border-rose-200 bg-rose-50', text: 'text-rose-800' },
-  NOT_TESTED: { button: 'border-amber-200 bg-amber-50', text: 'text-amber-800' },
-} satisfies Record<InspectionAnswer, { button: string; text: string }>;
 const gradeTones = {
   GOOD: 'border-emerald-200 bg-emerald-50',
   FAIR: 'border-emerald-200 bg-emerald-50',
@@ -81,7 +75,10 @@ const primaryButton = 'min-h-11 items-center justify-center rounded-xl bg-sky-60
 
 // §6.2: bản nháp có thể chứa serial, nên xóa bộ nhớ khi phiên đăng nhập kết thúc.
 onSessionChange((user) => {
-  if (!user) clearInspectionDrafts();
+  if (!user) {
+    clearInspectionDrafts();
+    clearRecheckDrafts();
+  }
 });
 
 export default function TechnicianInspectionScreen({ bookingId }: { bookingId: string }) {
@@ -100,6 +97,9 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [submitted, setSubmitted] = useState<InspectionSubmission>();
+  const [rechecked, setRechecked] = useState<InspectionSubmission>();
+  const [skipped, setSkipped] = useState(() => skippedInspectionRepair(ownerId, bookingId));
+  const [quoteRevision, refreshQuote] = useState(0);
   const attempt = useRef<JobActionAttempt>({ busy: false });
   const uploaded = useRef<{ uri: string; key: string } | undefined>(undefined);
 
@@ -115,6 +115,7 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
           if (!active) return;
           setInspection(data);
           if (data.report) clearInspectionDraft(ownerId, bookingId);
+          if (data.recheck) clearRecheckDraft(ownerId, bookingId);
         })
         .catch((failure: unknown) => {
           if (active) {
@@ -143,11 +144,28 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
 
   const items = inspection?.checklist ?? [];
   const blocker = reportBlocker(items, draft);
-  const grade = submitted?.grade ?? inspection?.report?.grade;
+  const grade = inspection?.report?.grade ?? submitted?.grade;
+  const recheckGrade = inspection?.recheck?.grade ?? rechecked?.grade;
+  const recheckTotal = recheckGrade
+    ? (rechecked?.total ?? getRecheckTotal(ownerId, bookingId))
+    : undefined;
+  const { onsite, reconnecting } = useInspectionOnsite(
+    bookingId,
+    ownerId,
+    !!inspection?.report && !loading,
+    quoteRevision,
+  );
+  const quote = onsite?.quote ?? null;
+  const serverStep = inspection?.report && onsite ? repairStep(inspection, quote) : undefined;
+  const step = rechecked || (serverStep === 'offer' && skipped) ? 'done' : serverStep;
+  const canContinue = step && step !== 'offer' && completionBlocker(step) === null;
   // §6.2: ảnh nhãn là yêu cầu riêng của phiếu, không thuộc nhóm kiểm tra nào.
-  const missingByCode = new Map(items.map(({ code }) => [code, inspectionItemState(code, draft)]));
-  const missingCount =
-    items.filter(({ code }) => missingByCode.get(code)).length + (draft.labelPhotoUri ? 0 : 1);
+  const missingByCode = new Map<string, string>();
+  for (const { code } of items) {
+    const state = inspectionItemState(code, draft);
+    if (state) missingByCode.set(code, state === 'answer' ? '' : missingLabels[state]);
+  }
+  const missingCount = missingByCode.size + (draft.labelPhotoUri ? 0 : 1);
   const showForm = inspection && !loading && !grade;
 
   async function submit() {
@@ -166,6 +184,7 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
       if (result) {
         setSubmitted(result);
         clearInspectionDraft(ownerId, bookingId);
+        setRetry((value) => value + 1);
       }
     } catch (failure) {
       setError(
@@ -217,7 +236,7 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
           {showForm && !items.length ? (
             <Text className="text-sm text-slate-500">{blocker}</Text>
           ) : null}
-          {!loading && !grade && !items.length ? (
+          {!loading && (!inspection || (!grade && !items.length)) ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Thử lại"
@@ -238,7 +257,7 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
               <Text className="text-lg font-bold text-slate-950">
                 Kết luận: {gradeLabels[grade]}
               </Text>
-              {submitted?.total !== undefined ? (
+              {submitted?.total !== undefined && !recheckGrade ? (
                 <Text className="font-semibold text-slate-900">
                   Tổng tiền: {submitted.total.toLocaleString('vi-VN')} đ
                 </Text>
@@ -291,103 +310,87 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
               ) : null}
             </View>
           ) : null}
+          {inspection?.report && !loading && !onsite && !reconnecting ? (
+            <ActivityIndicator accessibilityLabel="Đang tải trạng thái sửa" color="#0284c7" />
+          ) : null}
+          {reconnecting ? (
+            <Text accessibilityLiveRegion="polite" className="text-rose-700">
+              Chưa cập nhật được trạng thái. Đang thử lại…
+            </Text>
+          ) : null}
+          {inspection && step ? (
+            <RepairPanel
+              bookingId={bookingId}
+              category={inspection.item.category}
+              step={step}
+              quote={quote}
+              disabled={reconnecting}
+              onSent={() => refreshQuote((value) => value + 1)}
+              onSkip={() => {
+                skipInspectionRepair(ownerId, bookingId);
+                setSkipped(true);
+              }}
+            />
+          ) : null}
+          {step === 'recheck' && inspection ? (
+            <RecheckForm
+              bookingId={bookingId}
+              ownerId={ownerId}
+              checklist={inspection.checklist}
+              onSubmitted={(result) => {
+                if (result.total !== undefined) saveRecheckTotal(ownerId, bookingId, result.total);
+                setRechecked(result);
+              }}
+            />
+          ) : null}
+          {recheckGrade ? (
+            <View
+              className={`gap-2 rounded-3xl border p-4 ${gradeTones[recheckGrade]}`}
+              accessibilityLiveRegion="polite"
+            >
+              <Text className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                Đã nộp phiếu kiểm lại
+              </Text>
+              <Text className="text-lg font-bold text-slate-950">
+                Kết luận: {gradeLabels[recheckGrade]}
+              </Text>
+              {recheckTotal !== undefined ? (
+                <Text className="font-semibold text-slate-900">
+                  Tổng tiền: {recheckTotal.toLocaleString('vi-VN')} đ
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           {showForm && items.length ? (
             <>
+              <NotePrivacyHint />
               {groupInspectionItems(items).map(({ prefix, title, items: groupItems }) => (
-                <View
+                <ChecklistGroup
                   key={prefix}
-                  className="gap-4 rounded-3xl border border-slate-200 bg-white p-4"
-                >
-                  <View className="flex-row items-center gap-2">
-                    <Text
-                      accessibilityRole="header"
-                      className="flex-1 text-lg font-bold text-slate-950"
-                    >
-                      {title}
-                    </Text>
-                    <Text className="rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-800">
-                      {groupItems.filter(({ code }) => !missingByCode.get(code)).length}/
-                      {groupItems.length} mục
-                    </Text>
-                  </View>
-                  {groupItems.map(({ code, label }) => {
-                    const answer = draft.answers[code];
-                    const noteLabel = answer && inspectionNoteLabel(code, answer.answer);
-                    const missing = missingByCode.get(code);
-                    return (
-                      <View key={code} className="gap-2">
-                        <Text className="font-semibold text-slate-900">{label}</Text>
-                        <View className="flex-row gap-1">
-                          {INSPECTION_ANSWERS.map((value) => {
-                            const selected = answer?.answer === value;
-                            return (
-                              <Pressable
-                                key={value}
-                                accessibilityRole="radio"
-                                accessibilityLabel={label + ', ' + answerLabels[value]}
-                                accessibilityState={{ checked: selected }}
-                                disabled={saving}
-                                onPress={() => {
-                                  if (!selected)
-                                    update({
-                                      ...draft,
-                                      answers: { ...draft.answers, [code]: { answer: value } },
-                                    });
-                                }}
-                                className={`min-h-11 min-w-0 flex-1 justify-center rounded-xl border px-1 ${selected ? answerTones[value].button : 'border-slate-200 bg-slate-50'}`}
-                              >
-                                <Text
-                                  adjustsFontSizeToFit
-                                  numberOfLines={1}
-                                  className={`text-center text-xs font-semibold ${selected ? answerTones[value].text : 'text-slate-700'}`}
-                                >
-                                  {answerLabels[value]}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                        {noteLabel && answer ? (
-                          <TextInput
-                            accessibilityLabel={noteLabel + ', ' + label}
-                            editable={!saving}
-                            maxLength={INSPECTION_NOTE_MAX}
-                            multiline
-                            placeholder={noteLabel}
-                            value={answer.note ?? ''}
-                            onChangeText={(note) =>
-                              update({
-                                ...draft,
-                                answers: {
-                                  ...draft.answers,
-                                  [code]: { answer: answer.answer, note },
-                                },
-                              })
-                            }
-                            className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-slate-950"
-                          />
-                        ) : null}
-                        {code === serialCode && answer?.answer === 'OK' ? (
-                          <TextInput
-                            accessibilityLabel="Serial trên nhãn máy"
-                            editable={!saving}
-                            autoCapitalize="characters"
-                            autoCorrect={false}
-                            maxLength={100}
-                            placeholder="Serial trên nhãn máy"
-                            value={draft.serial}
-                            onChangeText={(serial) => update({ ...draft, serial })}
-                            className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-slate-950"
-                          />
-                        ) : null}
-                        {/* Mục chưa trả lời đã rõ vì ba nút còn trống; chỉ nhắc phần dễ sót sau khi chọn. */}
-                        {missing && missing !== 'answer' ? (
-                          <Text className="text-sm text-amber-800">{missingLabels[missing]}</Text>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                </View>
+                  title={title}
+                  items={groupItems}
+                  answers={draft.answers}
+                  missing={missingByCode}
+                  disabled={saving}
+                  onAnswer={(code, answer) =>
+                    update({ ...draft, answers: { ...draft.answers, [code]: answer } })
+                  }
+                  extra={(code) =>
+                    code === serialCode && draft.answers[code]?.answer === 'OK' ? (
+                      <TextInput
+                        accessibilityLabel="Serial trên nhãn máy"
+                        editable={!saving}
+                        autoCapitalize="characters"
+                        autoCorrect={false}
+                        maxLength={100}
+                        placeholder="Serial trên nhãn máy"
+                        value={draft.serial}
+                        onChangeText={(serial) => update({ ...draft, serial })}
+                        className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-slate-950"
+                      />
+                    ) : null
+                  }
+                />
               ))}
               <Pressable
                 accessibilityRole="button"
@@ -430,10 +433,10 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
           ) : null}
         </ScrollView>
         {/* §11: thanh thao tác nằm ngoài vùng cuộn và đi lên cùng bàn phím. */}
-        {grade || showForm ? (
+        {(canContinue && !loading && !reconnecting) || showForm ? (
           <SafeAreaView edges={['bottom']} className="border-t border-slate-200 bg-white">
             <View className="flex-row items-center justify-end gap-3 px-4 py-2">
-              {grade ? (
+              {canContinue ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Sang báo cáo hoàn thành"
@@ -488,4 +491,48 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
       ) : null}
     </SafeAreaView>
   );
+}
+
+function useInspectionOnsite(
+  bookingId: string,
+  ownerId: string,
+  enabled: boolean,
+  revision: number,
+) {
+  const [state, setState] = useState<{ data: Onsite; revision: number }>();
+  const [reconnecting, setReconnecting] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!enabled) return;
+      let active = true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      setState(undefined);
+      setReconnecting(false);
+
+      async function read(waiting?: string) {
+        try {
+          const data = await readOnsite(bookingId, ownerId, waiting);
+          if (!active) return;
+          setState({ data, revision });
+          setReconnecting(false);
+          if (data.quote?.approved === null) {
+            // §6.2: chờ quyết định ở server, kể cả khi đồng hồ đã về 0.
+            const id = data.quote.id;
+            timer = setTimeout(() => void read(id), 300);
+          }
+        } catch {
+          if (!active) return;
+          setReconnecting(true);
+          timer = setTimeout(() => void read(waiting), 10000);
+        }
+      }
+      void read();
+      return () => {
+        active = false;
+        clearTimeout(timer);
+      };
+    }, [bookingId, enabled, ownerId, revision]),
+  );
+
+  return { onsite: state?.revision === revision && enabled ? state.data : undefined, reconnecting };
 }

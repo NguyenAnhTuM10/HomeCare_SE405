@@ -8,22 +8,16 @@ import type { ResaleMarketDetail, UserRole } from '@homecare/shared';
 import { resaleMarketDetailSchema, resaleMarketPageSchema } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test, type TestingModule } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
 import type Redis from 'ioredis';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/bootstrap';
-import { OutboxRelay } from '../src/common/outbox/outbox.relay';
-import { PrismaService } from '../src/common/prisma/prisma.service';
+import type { PrismaService } from '../src/common/prisma/prisma.service';
 import type { Prisma } from '../src/generated/prisma/client';
-import { getQueueToken, jobIdOf, WorkerHost } from '../src/infra/queue';
+import { getQueueToken, jobIdOf } from '../src/infra/queue';
 import { REDIS } from '../src/infra/redis/redis.module';
-import { StorageService } from '../src/infra/storage';
-import { TokenService } from '../src/modules/identity';
-import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
 import { ReportExpiryProcessor } from '../src/modules/resale/processor/report-expiry.processor';
-import { WorkerModule } from '../src/worker.module';
+import { createActor, startApi, startWorker } from './resale-fixtures';
 
 const MARKET = '/api/v1/resale/listings';
 const OWN = '/api/v1/resale/my/listings';
@@ -44,15 +38,7 @@ describe('Resale market (e2e)', () => {
   let district: string;
 
   beforeAll(async () => {
-    const api = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(StorageService)
-      .useValue({ read: async () => Buffer.from('ảnh kiểm thử') })
-      .compile();
-    app = api.createNestApplication<NestExpressApplication>({ logger: false });
-    configureApp(app);
-    await app.init();
-    http = app.getHttpServer() as Server;
-    prisma = app.get(PrismaService);
+    ({ app, http, prisma } = await startApi({ read: async () => Buffer.from('ảnh kiểm thử') }));
 
     const service = await prisma.service.create({
       data: {
@@ -77,14 +63,7 @@ describe('Resale market (e2e)', () => {
     serviceId = service.id;
     templateId = service.checklistTemplates[0].id;
     // §10: giữ listener và queue thật, điều khiển thời điểm nhận job trong test.
-    worker = await Test.createTestingModule({ imports: [WorkerModule] })
-      .overrideProvider(WorkerHost)
-      .useValue({})
-      .compile();
-    worker.useLogger(false);
-    await worker.init();
-    worker.get(OutboxRelay).onApplicationShutdown();
-    worker.get(NotificationDispatcher).onApplicationShutdown();
+    worker = await startWorker();
   });
 
   beforeEach(() => {
@@ -95,7 +74,7 @@ describe('Resale market (e2e)', () => {
   });
 
   afterEach(async () => {
-    if (!prisma || !listingIds) return;
+    if (!prisma || !worker || !listingIds) return;
     const queue = worker.get<Queue>(getQueueToken('resale'));
     for (const id of inspectionIds) await queue.remove(jobIdOf('resale.report-expire', id));
     const redis = app.get<Redis>(REDIS);
@@ -120,24 +99,21 @@ describe('Resale market (e2e)', () => {
   });
 
   afterAll(async () => {
-    if (templateId) await prisma.checklistTemplate.delete({ where: { id: templateId } });
-    if (serviceId) await prisma.service.delete({ where: { id: serviceId } });
-    await worker?.close();
-    await app?.close();
+    try {
+      if (templateId) await prisma.checklistTemplate.delete({ where: { id: templateId } });
+      if (serviceId) await prisma.service.delete({ where: { id: serviceId } });
+    } finally {
+      try {
+        await worker?.close();
+      } finally {
+        await app?.close();
+      }
+    }
   });
 
   async function actor(role: UserRole = 'CUSTOMER', phone: string | null = null) {
-    const { id } = await prisma.user.create({
-      data: {
-        role,
-        fullName: 'Người bán M1',
-        email: `m1-${randomUUID()}@example.com`,
-        passwordHash: 'not-used',
-        phone,
-      },
-    });
+    const { id, token } = await createActor(app, role, { name: 'Người bán M1', phone });
     userIds.push(id);
-    const token = await app.get(TokenService).signAccessToken({ id, role }, randomUUID());
     return { id, token, phone };
   }
 
@@ -218,6 +194,11 @@ describe('Resale market (e2e)', () => {
             answer: 'DEFECT',
             note: `Xước cạnh tem ${SERIAL.toLowerCase().split('').join(' ')}`,
           },
+          {
+            code: 'condition.door',
+            answer: 'DEFECT',
+            note: 'Móp 12 cm từ 2022, hỏi chủ 0912 345 678, +84.912.345.678 hoặc 0283-822-1234',
+          },
         ],
       },
     });
@@ -229,13 +210,22 @@ describe('Resale market (e2e)', () => {
       expect.objectContaining({ code: 'identity.serial', note: null }),
       expect.objectContaining({ code: 'papers.warranty', answer: 'OK', note: null }),
       expect.objectContaining({ code: 'condition.body', note: 'Xước cạnh tem •••••' }),
+      // Che số điện thoại, giữ nguyên số đo và năm.
+      expect.objectContaining({
+        code: 'condition.door',
+        note: 'Móp 12 cm từ 2022, hỏi chủ •••••, ••••• hoặc •••••',
+      }),
     ]);
 
     await prisma.resaleListing.update({
       where: { id: item.id },
       data: { warrantyUntil: new Date('2031-01-01') },
     });
-    expect((await items()).map(({ code }) => code)).toEqual(['identity.serial', 'condition.body']);
+    expect((await items()).map(({ code }) => code)).toEqual([
+      'identity.serial',
+      'condition.body',
+      'condition.door',
+    ]);
   });
 
   it.each(['expired', 'invalidated', 'disputed', 'hidden', 'unissued', 'unpriced'] as const)(

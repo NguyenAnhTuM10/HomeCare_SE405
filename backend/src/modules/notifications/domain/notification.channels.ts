@@ -26,6 +26,9 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   'payment.cash_collected': { outbound: ['PUSH'] },
   // Spec resale §10: báo cho người bán cả trong app và qua push.
   'resale.listing_expired': { outbound: ['PUSH'] },
+  'resale.listing_suspended': { outbound: ['PUSH'] },
+  'resale.offer_created': { outbound: ['PUSH'] },
+  'resale.offer_answered': { outbound: ['PUSH'] },
   'device.maintenance_due': { outbound: ['PUSH'], preference: 'maintenanceDue' },
   'dispatch.offer_created': { outbound: ['PUSH'] },
 };

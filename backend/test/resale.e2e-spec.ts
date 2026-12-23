@@ -12,37 +12,27 @@ import {
 } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test, type TestingModule } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import sharp from 'sharp';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/bootstrap';
 import { AppConfig } from '../src/common/config/app-config';
 import { AuditService } from '../src/common/audit/audit.service';
-import {
-  catalogSettings,
-  checklistTemplates,
-  services,
-} from '../src/common/bootstrap/catalog-data';
-import { OutboxRelay } from '../src/common/outbox/outbox.relay';
-import { PrismaService } from '../src/common/prisma/prisma.service';
-import { WorkerHost } from '../src/infra/queue';
-import { StorageService } from '../src/infra/storage';
-import { TokenService } from '../src/modules/identity';
-import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
+import type { PrismaService } from '../src/common/prisma/prisma.service';
 import { dispatchCandidates } from '../src/modules/technician';
-import { WorkerModule } from '../src/worker.module';
+import {
+  createActor,
+  memoryStorage,
+  seedInspectionCatalog,
+  startApi,
+  startWorker,
+  type Actor,
+} from './resale-fixtures';
 
 const API = '/api/v1';
 const LISTINGS = '/resale/my/listings';
 const PRIVATE_LINE = 'Địa chỉ riêng 319';
 const PRIVATE_PHONE = '0912345678';
 const PRIVATE_SERIAL = 'RSL-PRIVATE-SERIAL';
-
-interface Actor {
-  id: string;
-  token: string;
-}
 
 describe('Resale (e2e)', () => {
   let app: NestExpressApplication;
@@ -51,76 +41,22 @@ describe('Resale (e2e)', () => {
   let prisma: PrismaService;
   let serviceId: string;
   const objects = new Map<string, Buffer>();
+  let onHead: ((key: string) => Promise<void>) | undefined;
+  const storage = memoryStorage(objects);
   const head = jest.fn(async (key: string) => {
-    const bytes = objects.get(key);
-    return bytes ? { size: bytes.length, contentType: 'image/jpeg' } : null;
+    if (onHead) await onHead(key);
+    return storage.head(key);
   });
-  const read = jest.fn(async (key: string) => {
-    const bytes = objects.get(key);
-    if (!bytes) throw new Error('Thiếu ảnh fixture');
-    return bytes;
-  });
+  const read = jest.fn(storage.read);
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(StorageService)
-      .useValue({
-        head,
-        read,
-        // §6.1: ảnh trước/sau đi qua HTTP thật; fixture thay phần ký URL của kho ảnh.
-        signUpload: () => 'a'.repeat(64),
-        assertUploadSignature: () => undefined,
-        putOnce: async (key: string, _type: string, bytes: Buffer) => {
-          if (objects.has(key)) throw new Error('Trùng khóa ảnh');
-          objects.set(key, bytes);
-        },
-      })
-      .compile();
-    app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
-    configureApp(app);
-    await app.init();
-    http = app.getHttpServer() as Server;
-    prisma = app.get(PrismaService);
+    ({ app, http, prisma } = await startApi({ ...storage, head, read }));
 
-    // Catalog của fixture có đủ cấu hình định giá và phiên bản checklist, kể cả DB chưa seed.
-    for (const key of Object.keys(catalogSettings) as (keyof typeof catalogSettings)[]) {
-      const value = catalogSettings[key];
-      await prisma.catalogSetting.upsert({
-        where: { key },
-        create: { key, value },
-        update: { value },
-      });
-    }
-    for (const entry of services.filter(({ domain }) => domain === 'INSPECTION')) {
-      const { code, ...data } = entry;
-      const service = await prisma.service.upsert({
-        where: { code },
-        create: { code, ...data },
-        update: { ...data, isActive: true },
-      });
-      if (code === 'inspection-washer') serviceId = service.id;
-      const template = checklistTemplates.find(({ serviceCode }) => serviceCode === code);
-      if (!template) throw new Error('Thiếu mẫu phiếu kiểm định cho fixture');
-      await prisma.checklistTemplate.upsert({
-        where: { serviceId_version: { serviceId: service.id, version: 1 } },
-        create: {
-          serviceId: service.id,
-          version: 1,
-          items: { create: template.items },
-        },
-        update: {},
-      });
-    }
+    const catalog = await seedInspectionCatalog(prisma);
+    serviceId = catalog['inspection-washer'].serviceId;
 
     // Nạp WorkerModule thật để kiểm listener; tắt relay định kỳ để test quyết định thứ tự giao.
-    worker = await Test.createTestingModule({ imports: [WorkerModule] })
-      .overrideProvider(WorkerHost)
-      .useValue({})
-      .compile();
-    worker.useLogger(false);
-    await worker.init();
-    worker.get(OutboxRelay).onApplicationShutdown();
-    worker.get(NotificationDispatcher).onApplicationShutdown();
+    worker = await startWorker();
   });
 
   afterEach(() => {
@@ -129,33 +65,24 @@ describe('Resale (e2e)', () => {
   });
 
   afterAll(async () => {
-    await worker?.close();
-    await app?.close();
+    try {
+      await worker?.close();
+    } finally {
+      await app?.close();
+    }
   });
 
-  async function actor(
+  function actor(
     role: UserRole,
     skills: ('INSPECTION' | 'REPAIR')[] = [],
     area = 'Quận kiểm thử',
-  ) {
-    const user = await prisma.user.create({
-      data: {
-        email: `b1-${randomUUID()}@example.com`,
-        fullName: 'Người dùng kiểm thử đồ cũ',
-        passwordHash: 'not-used',
-        role,
-        ...(role === 'TECHNICIAN'
-          ? {
-              technicianCode: `TECH-${randomUUID()}`,
-              technicianProfile: { create: { skills, serviceAreas: [area], isOnline: true } },
-            }
-          : {}),
-      },
+  ): Promise<Actor> {
+    return createActor(app, role, {
+      name: 'Người dùng kiểm thử đồ cũ',
+      skills,
+      area,
+      online: true,
     });
-    return {
-      id: user.id,
-      token: await app.get(TokenService).signAccessToken({ id: user.id, role }, randomUUID()),
-    };
   }
 
   const call = (who: Actor, method: 'get' | 'post' | 'patch', path: string) =>
@@ -281,6 +208,95 @@ describe('Resale (e2e)', () => {
       })),
     );
     expect(worker.get(EventEmitter2).listenerCount('booking.status_changed')).toBeGreaterThan(0);
+  });
+
+  // §6.7: chỉ chen giao dịch khi đúng ảnh đã tới kho, luôn nhả kho kể cả khi khóa bị timeout.
+  async function duringHead(key: string, pending: request.Test, work: () => Promise<void>) {
+    let signal!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      signal = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    onHead = async (current) => {
+      if (current !== key) return;
+      signal();
+      await held;
+    };
+    const response = pending.then((res) => res);
+    try {
+      await Promise.race([
+        entered,
+        response.then((res) => {
+          throw new Error('HTTP ' + res.status + ' trước khi kiểm ảnh');
+        }),
+      ]);
+      await work();
+    } finally {
+      onHead = undefined;
+      release();
+      await response;
+    }
+    return response;
+  }
+
+  const blockSeller = (admin: Actor, s: Scenario) =>
+    call(admin, 'post', `/admin/resale/users/${s.seller.id}/block`)
+      .send({ reason: 'Kiểm tra khóa tài khoản khi sửa ảnh tin đăng' })
+      .expect(204);
+
+  it('C6 sửa ảnh không giữ khóa tin trong lúc chờ kho', async () => {
+    const s = await scenario();
+    const key = photo(s.seller);
+    const res = await duringHead(key, patch(s, { photoKeys: [key] }), async () => {
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL lock_timeout = '1s'`;
+        expect(
+          await tx.$queryRaw`SELECT id FROM resale_listings WHERE id = ${s.listing.id}::uuid FOR UPDATE`,
+        ).toEqual([{ id: s.listing.id }]);
+      });
+    });
+    expect(res.status).toBe(200);
+    expect((await row(s)).photoKeys).toEqual([key]);
+  });
+
+  it('C7 sai chủ, bị khóa hoặc đang kiểm định đều được báo trước lỗi ảnh', async () => {
+    const s = await scenario();
+    const other = await actor('CUSTOMER');
+    const invalid = { photoKeys: ['anh-sai.jpg'] };
+    head.mockClear();
+    const denied = await call(other, 'patch', `${LISTINGS}/${s.listing.id}`)
+      .send(invalid)
+      .expect(404);
+    expect(denied.body).toMatchObject({ code: 'NOT_FOUND' });
+    await booked(s);
+    expect((await patch(s, invalid).expect(409)).body).toMatchObject({
+      code: 'RESALE_INVALID_TRANSITION',
+    });
+    await blockSeller(await actor('ADMIN'), s);
+    expect((await patch(s, invalid).expect(403)).body).toMatchObject({
+      code: 'RESALE_BLOCKED_USER',
+    });
+    expect(head).not.toHaveBeenCalled();
+  });
+
+  it('C7 người bán bị khóa khi chờ kho thì không sửa tin hay ghi lịch sử', async () => {
+    const s = await scenario();
+    const admin = await actor('ADMIN');
+    const key = photo(s.seller);
+    const history = () =>
+      prisma.resaleListingHistory.findMany({ where: { listingId: s.listing.id } });
+    const before = await row(s);
+    const previous = await history();
+    const res = await duringHead(key, patch(s, { photoKeys: [key] }), async () => {
+      await blockSeller(admin, s);
+    });
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ code: 'RESALE_BLOCKED_USER' });
+    expect(await row(s)).toEqual(before);
+    expect(await history()).toEqual(previous);
   });
 
   it('rejects unauthenticated, wrong-role, and wrong-owner access before storage', async () => {
@@ -768,6 +784,77 @@ describe('Resale (e2e)', () => {
         checkedItems: ['scope', 'result', 'cleanup'],
       };
     }
+
+    it('C6 nộp phiếu lần đầu không giữ khóa lịch trong lúc chờ kho', async () => {
+      const v = await arrive(await scenario());
+      await v.start();
+      const input = await reportInput(v);
+      const send = postWithKey(v.tech, v.inspection + '/report', input);
+      const res = await duringHead(input.labelPhotoKey, send, async () => {
+        await prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SET LOCAL lock_timeout = '1s'`;
+          expect(
+            await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${v.bookingId}::uuid FOR UPDATE`,
+          ).toEqual([{ id: v.bookingId }]);
+        });
+      });
+      expect(res.status).toBe(201);
+    });
+
+    it('C7 sai thợ, chưa bắt đầu và đã nộp đều được báo trước lỗi ảnh nhãn', async () => {
+      const v = await arrive(await scenario());
+      const input = await reportInput(v);
+      const path = v.inspection + '/report';
+      const invalid = (who: Actor) =>
+        postWithKey(who, path, { ...input, labelPhotoKey: 'anh-sai.jpg' });
+      head.mockClear();
+      expect((await invalid(await actor('TECHNICIAN')).expect(404)).body).toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      expect((await invalid(v.tech).expect(409)).body).toMatchObject({
+        code: 'BOOKING_INVALID_TRANSITION',
+      });
+      expect(head).not.toHaveBeenCalled();
+      await v.start();
+      await postWithKey(v.tech, path, input).expect(201);
+      head.mockClear();
+      expect((await invalid(v.tech).expect(409)).body).toMatchObject({
+        code: 'RESALE_REPORT_EXISTS',
+      });
+      expect(head).not.toHaveBeenCalled();
+    });
+
+    it('C7 đổi thợ khi chờ kho thì không ghi phiếu, phí hay lịch sử', async () => {
+      const s = await scenario();
+      const v = await arrive(s);
+      await v.start();
+      const input = await reportInput(v);
+      const other = await actor('TECHNICIAN', ['INSPECTION']);
+      const where = { bookingId: v.bookingId };
+      const snapshot = async () => ({
+        report: await prisma.resaleInspection.findUniqueOrThrow({ where }),
+        booking: await getBooking(v.bookingId),
+        history: await prisma.bookingStatusHistory.findMany({ where, orderBy: { id: 'asc' } }),
+        listingHistory: await prisma.resaleListingHistory.findMany({
+          where: { listingId: s.listing.id },
+          orderBy: { id: 'asc' },
+        }),
+      });
+      const before = await snapshot();
+      const send = postWithKey(v.tech, v.inspection + '/report', input);
+      const res = await duringHead(input.labelPhotoKey, send, async () => {
+        await prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SET LOCAL lock_timeout = '1s'`;
+          await tx.booking.update({ where: { id: v.bookingId }, data: { technicianId: other.id } });
+        });
+      });
+      expect(res.status).toBe(404);
+      expect(res.body).toMatchObject({ code: 'NOT_FOUND' });
+      expect(await snapshot()).toEqual({
+        ...before,
+        booking: { ...before.booking, technicianId: other.id, updatedAt: expect.any(Date) },
+      });
+    });
 
     it('enforces assignment, role, state, strict report, serial and stored photo', async () => {
       const s = await scenario();

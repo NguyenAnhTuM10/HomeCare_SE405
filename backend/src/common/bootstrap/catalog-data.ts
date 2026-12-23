@@ -442,3 +442,14 @@ export const catalogSettings: Record<CatalogSettingKey, number> = {
   // Spec resale §6.4: phí do catalog cấu hình, chỉ cộng sau khi đạt.
   RESALE_LISTING_FEE: 10_000,
 };
+// Spec resale §6.2, kế hoạch Đ2: dùng chung khung giá cho bootstrap và seed.
+export const inspectionRepairItems = [
+  { code: 'washer.power-cord', title: 'Dây nguồn', minimum: 100_000, maximum: 250_000 },
+  { code: 'washer.hose', title: 'Ống cấp xả', minimum: 100_000, maximum: 300_000 },
+  { code: 'washer.drain-pump', title: 'Bơm xả', minimum: 200_000, maximum: 450_000 },
+  { code: 'washer.door-gasket', title: 'Ron cửa', minimum: 250_000, maximum: 600_000 },
+  { code: 'fridge.power-cord', title: 'Dây nguồn', minimum: 100_000, maximum: 250_000 },
+  { code: 'fridge.sensor', title: 'Cảm biến', minimum: 200_000, maximum: 450_000 },
+  { code: 'fridge.fan', title: 'Quạt', minimum: 250_000, maximum: 550_000 },
+  { code: 'fridge.door-gasket', title: 'Ron cửa', minimum: 200_000, maximum: 500_000 },
+];

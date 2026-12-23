@@ -6,6 +6,8 @@ export { BookingTransitionService } from './service/booking-transition.service';
 export { BookingWarrantyService } from './service/booking-warranty.service';
 // Spec resale §9: cổng transaction đặt lịch và cộng phí cho module resale.
 export { BookingInspectionService } from './service/booking-inspection.service';
+export { InspectionQuoteGate } from './client/inspection-quote.gate';
+export { RepairQuoteService } from './service/repair-quote.service';
 // HC-57: worker payments đọc G qua BookingQueryService, giữ truy vấn trong booking theo quy tắc 1.
 export {
   BookingQueryService,

@@ -24,7 +24,7 @@ const statusStyles = {
 export function ListingStatus({ listing }: { listing: ResaleListing }) {
   const label = listingStatusLabel(listing);
   // Tin đang đăng mà bị treo hoặc hết hạn phiếu thì đổi sang màu cảnh báo.
-  const warned = listing.status === 'PUBLISHED' && label !== 'Đang đăng';
+  const warned = listing.suspended || (listing.status === 'PUBLISHED' && label !== 'Đang đăng');
   const { box, text } = warned
     ? { box: 'bg-amber-50', text: 'text-amber-800' }
     : statusStyles[listing.status];

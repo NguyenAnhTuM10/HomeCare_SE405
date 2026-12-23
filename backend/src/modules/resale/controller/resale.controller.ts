@@ -1,6 +1,8 @@
 /**
  * Layer controller: HTTP hồ sơ, ảnh và đặt kiểm định (spec §7).
  * Lấy người gọi từ JWT, chuyển DTO và mã tài nguyên xuống service kiểm quyền sở hữu.
+ * Spring: @RestController. Đường đi: app người bán → đây → ResaleListingService, ResaleInspectionService,
+ * ResalePhotoService.
  */
 import {
   Body,
@@ -141,6 +143,19 @@ export class ResaleController {
     @Param('photoId', new ParseUUIDPipe()) photoId: string,
   ) {
     return new StreamableFile(await this.photos.listingPhoto(user, id, photoId), {
+      type: 'image/jpeg',
+    });
+  }
+
+  @Get('media/report/:reportId/:photoId')
+  @Roles('ADMIN')
+  @Header('Cache-Control', 'private, no-store')
+  async reportPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('reportId', new ParseUUIDPipe()) reportId: string,
+    @Param('photoId', new ParseUUIDPipe()) photoId: string,
+  ) {
+    return new StreamableFile(await this.photos.reportPhoto(user, reportId, photoId), {
       type: 'image/jpeg',
     });
   }

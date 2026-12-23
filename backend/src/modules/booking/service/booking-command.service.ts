@@ -27,6 +27,7 @@ import { BookingRepository } from '../repository/booking.repository';
 const BOOKING_CREATED = 'booking.created';
 const INITIAL_STATUS = 'PENDING_DISPATCH';
 
+/** Spring: @Service. Đường đi: BookingController → đây → CatalogService và BookingRepository để chốt giá khi đặt. */
 @Injectable()
 export class BookingCommandService {
   constructor(

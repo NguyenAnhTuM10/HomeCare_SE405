@@ -1,11 +1,11 @@
 /**
- * HC-78: hàng đợi phân trang và phản hồi lỗi cho /support/tickets và /admin/disputes.
+ * HC-78: hàng đợi phân trang, ảnh và phản hồi lỗi cho /support/tickets, /admin/disputes và /admin/resale.
  * Giữ chi tiết đang đọc khi bản ghi rời bộ lọc sau thao tác.
  */
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Inbox, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError } from '../../../lib/api-client';
+import { api, apiFetch, ApiError } from '../../../lib/api-client';
 import { errorMessage } from './support';
 
 export const primary =
@@ -74,16 +74,44 @@ export function Modal({
   );
 }
 
+// HC-115: route ảnh cần Bearer token nên không gắn thẳng vào `src`; tải blob rồi cấp object URL.
+export function Photo({ path, alt, className }: { path: string; alt: string; className: string }) {
+  const img = useRef<HTMLImageElement>(null);
+  const { data, isError } = useQuery({
+    queryKey: ['photo', path],
+    queryFn: async () => {
+      const res = await apiFetch(path);
+      if (!res.ok) throw new ApiError(res.status, 'INTERNAL', 'Không tải được ảnh');
+      return res.blob();
+    },
+    staleTime: Infinity,
+  });
+  useEffect(() => {
+    if (!data || !img.current) return;
+    const src = URL.createObjectURL(data);
+    img.current.src = src;
+    return () => URL.revokeObjectURL(src);
+  }, [data]);
+  if (isError) return <span className="text-sm text-rose-700">Không tải được ảnh</span>;
+  return <img ref={img} className={className} alt={alt} />;
+}
+
 export function Queue<T extends { id: string }>({
   path,
   labels,
   initial,
+  noun,
+  prompt,
   summary,
   detail,
 }: {
   path: string;
+  // Khóa `ALL` nghĩa là không lọc: không gửi `status` lên server.
   labels: Record<string, string>;
   initial: string;
+  // "Không có {noun} ở trạng thái này" và "Chọn một {prompt}".
+  noun: string;
+  prompt: string;
   summary: (item: T) => ReactNode;
   detail: (id: string) => ReactNode;
 }) {
@@ -95,7 +123,11 @@ export function Queue<T extends { id: string }>({
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api<{ items: T[]; nextCursor: string | null }>(path, {
-        query: { status, limit: 20, [tickets ? 'before' : 'cursor']: pageParam },
+        query: {
+          status: status === 'ALL' ? undefined : status,
+          limit: 20,
+          [tickets ? 'before' : 'cursor']: pageParam,
+        },
       }),
     getNextPageParam: (page) => page.nextCursor,
     // Phòng socket chỉ phát sự kiện của từng ticket, hàng đợi vẫn cần tải định kỳ.
@@ -125,9 +157,7 @@ export function Queue<T extends { id: string }>({
         <div className="max-h-[35vh] divide-y overflow-auto border-t lg:max-h-[60vh]">
           {list.isPending && <p className="p-4">Đang tải danh sách…</p>}
           {items?.length === 0 && (
-            <p className="p-5 text-slate-500">
-              Không có {tickets ? 'ticket' : 'khiếu nại'} ở trạng thái này.
-            </p>
+            <p className="p-5 text-slate-500">Không có {noun} ở trạng thái này.</p>
           )}
           {items?.map((item) => (
             <button
@@ -166,7 +196,7 @@ export function Queue<T extends { id: string }>({
         ) : (
           <div className="py-16 text-center text-slate-500">
             <Inbox className="mx-auto mb-3" size={32} />
-            Chọn một {tickets ? 'ticket để xem hội thoại' : 'khiếu nại để xem chi tiết'}
+            Chọn một {prompt}
           </div>
         )}
       </section>

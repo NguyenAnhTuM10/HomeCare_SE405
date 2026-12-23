@@ -150,15 +150,20 @@ flowchart LR
   dispatch -. dispatch.offer_created .-> notifications
   identity -. user_registered .-> notifications
   tracking -->|ai được xem booking| booking
-  resale -->|đặt lịch kiểm định| booking
+  resale -->|đặt lịch, đăng ký cổng báo giá, cập nhật phí kiểm định| booking
   resale -->|phí, mẫu phiếu| catalog
   technician -->|đã nộp phiếu chưa| resale
-  booking -. booking.status_changed .-> resale
+  booking -. booking.status_changed, booking.quote_proposed .-> resale
   support[support\ngói 3] -. dispute.opened, dispute.resolved .-> resale
   payments -. refund.succeeded .-> resale
+  identity -. identity.user_locked .-> resale
+  resale -. resale.offer_created, resale.offer_answered, resale.listing_suspended .-> notifications
+  resale -->|tin nhắn và trạng thái đề nghị sau commit| realtime[realtime]
 ```
 
 Mũi tên liền = gọi đồng bộ qua service đã export. Mũi tên đứt = domain event qua **outbox**.
+
+`resale` đăng ký điều kiện báo giá qua `InspectionQuoteGate` lúc khởi động. Worker nhận `booking.quote_proposed` để hẹn hết hạn báo giá kiểm định. Khi KTV nộp kiểm lại, `resale` khóa booking trước, lưu kết quả lần hai cạnh kết quả lần đầu và gọi `booking` cập nhật hóa đơn trong cùng giao dịch.
 
 ### Module boundaries
 
@@ -190,10 +195,19 @@ erDiagram
   users ||--o{ resale_listings : "rao bán"
   resale_listings ||--o{ resale_inspections : "được kiểm định"
   bookings ||--o| resale_inspections : "lịch kiểm định"
+  resale_listings ||--o{ resale_reports : "bị báo cáo"
+  resale_inspections o|..o{ resale_reports : "phiếu lúc báo cáo"
+  users ||..o{ resale_reports : "người báo"
+  users ||..o{ resale_user_blocks : "lịch sử khóa mục đồ cũ"
+  resale_listings ||--o{ resale_threads : "cuộc trò chuyện"
+  resale_threads ||--o{ resale_offers : "đề nghị giá"
+  resale_threads ||--o{ resale_messages : "tin nhắn"
+  resale_offers o|--o| resale_messages : "thẻ trả giá"
 ```
 
 ### 4.2 Quy ước
 
+- Sàn đồ cũ lưu cờ `suspended` và `suspend_reason` riêng với vòng đời tin. Mỗi người chỉ báo một lần trên mỗi tin và chỉ có một khóa mục đồ cũ hiệu lực tại một thời điểm.
 - Khóa chính **UUID v7** (tăng theo thời gian → index B-tree không phân mảnh như UUID v4).
 - Tiền: `Int` VND. Thời gian: `timestamptz`.
 - Booking lưu **snapshot** địa chỉ và giá add-on lúc đặt để lịch sử không đổi khi dữ liệu gốc đổi.

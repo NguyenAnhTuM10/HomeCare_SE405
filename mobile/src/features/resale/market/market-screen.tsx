@@ -3,7 +3,7 @@
  * Chỉ ghép bộ lọc, danh sách và bốn trạng thái; dữ liệu do `useMarketFeed` lo.
  */
 import { router } from 'expo-router';
-import { ArrowLeft, PackageOpen } from 'lucide-react-native';
+import { ArrowLeft, MessageCircle, PackageOpen } from 'lucide-react-native';
 import { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import {
   BookingNotice,
   BookingPanel,
 } from '@/features/customer/booking/booking-controls';
+import { useResaleUnread } from '../chat/use-threads';
 import { MarketCard } from './market-card';
 import { MarketFilterBar } from './market-filters';
 import { emptyFilters, marketSearch, type MarketFilters } from './market-state';
@@ -22,6 +23,7 @@ export default function MarketScreen() {
   const [filters, setFilters] = useState<MarketFilters>(emptyFilters);
   const feed = useMarketFeed(filters);
   const filtered = marketSearch(filters) !== '';
+  const unread = useResaleUnread();
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-50">
@@ -41,6 +43,19 @@ export default function MarketScreen() {
           <Text accessibilityRole="header" className="flex-1 text-xl font-bold text-slate-950">
             Đồ cũ
           </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={unread ? 'Chat, ' + unread + ' tin chưa đọc' : 'Chat'}
+            onPress={() => router.push('/customer/resale/chats')}
+            className="h-11 w-11 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50"
+          >
+            <MessageCircle size={20} color="#4338ca" />
+            {unread > 0 && (
+              <View className="absolute -right-1.5 -top-1.5 min-w-5 items-center rounded-full bg-rose-600 px-1">
+                <Text className="text-xs font-bold text-white">{unread > 99 ? '99+' : unread}</Text>
+              </View>
+            )}
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Tin của tôi"

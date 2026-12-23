@@ -148,6 +148,11 @@ export const sellerInspectionSchema = z
     listingFee: money,
     // Mục 6.1: đang có khiếu nại về lượt này, tin tạm treo cho tới khi admin xử lý xong.
     underDispute: z.boolean(),
+    // Mục 6.2: đã sửa và kiểm lại trong lượt này. `passed` false thì tiền sửa đã được bỏ khỏi hóa đơn.
+    repair: z
+      .object({ items: z.array(z.string()), at: z.iso.datetime(), passed: z.boolean() })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type SellerInspection = z.infer<typeof sellerInspectionSchema>;
@@ -171,6 +176,8 @@ export const resaleListingSchema = z
     photos: z.array(z.uuid()),
     status: resaleListingStatusSchema,
     hiddenReason: resaleHiddenReasonSchema.nullable(),
+    // Mục 5: admin đang tạm treo tin. Lý do nội bộ và người báo cáo không trả về cho người bán.
+    suspended: z.boolean(),
     askingPrice: money.nullable(),
     publishedAt: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),
@@ -218,6 +225,18 @@ export const technicianInspectionSchema = z
       })
       .strict()
       .nullable(),
+    // Mục 6.2: phiếu lần một không đạt, chưa từng báo giá thì KTV được báo giá sửa.
+    canQuote: z.boolean(),
+    // Kết quả kiểm lại sau khi sửa; `report` ở trên luôn là lần một, không bị ghi đè.
+    recheck: z
+      .object({
+        results: z.array(inspectionResultSchema),
+        photos: z.array(z.uuid()),
+        grade: inspectionGradeSchema,
+        at: z.iso.datetime(),
+      })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type TechnicianInspection = z.infer<typeof technicianInspectionSchema>;
@@ -232,6 +251,21 @@ export const submitInspectionReportSchema = z
   })
   .strict();
 export type SubmitInspectionReportInput = z.infer<typeof submitInspectionReportSchema>;
+
+// `POST /resale/inspections/:bookingId/recheck`, kèm Idempotency-Key. Chỉ gồm các mục `safety.` và `operation.`; trả về
+// cùng dạng với lần nộp đầu. Ảnh sau sửa tải trước qua `/resale/inspections/:bookingId/photos`.
+export const RECHECK_PHOTOS_MAX = 6;
+export const recheckInspectionSchema = z
+  .object({
+    results: z.array(inspectionResultSchema).min(1).max(100),
+    photoKeys: z
+      .array(photoKey)
+      .min(1)
+      .max(RECHECK_PHOTOS_MAX)
+      .refine((keys) => new Set(keys).size === keys.length, 'Khóa ảnh bị trùng'),
+  })
+  .strict();
+export type RecheckInspectionInput = z.infer<typeof recheckInspectionSchema>;
 
 export const submitInspectionReportResponseSchema = z
   .object({
@@ -320,6 +354,11 @@ export const resaleMarketDetailSchema = z
         // Mục 6.5: năm ký tự cuối, đủ để so với nhãn máy khi gặp.
         serialTail: z.string().max(5).nullable(),
         items: sellerInspectionSchema.shape.items,
+        // "Đã sửa trước khi đăng": hạng mục và ngày, không bao giờ có số tiền (mục 6.2).
+        repaired: z
+          .object({ items: z.array(z.string()), at: z.iso.datetime() })
+          .strict()
+          .nullable(),
       })
       .strict(),
   })

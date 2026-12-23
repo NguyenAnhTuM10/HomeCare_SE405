@@ -1,11 +1,18 @@
 /**
  * Layer mapper: chọn từng trường công khai theo spec §6.5, §7.
  * Service truyền nhãn theo phiên bản checklist và thông tin liên hệ từ identity.
+ * Spring: như lớp chuyển Entity → DTO, nhưng là hàm thường, không cần inject. Service gọi trước khi trả kết quả.
  */
 import type { InspectionResult, ResaleMarketCard, ResaleMarketDetail } from '@homecare/shared';
+import {
+  findPhoneSpans,
+  normalizeContactText,
+  replaceMergedSpans,
+  type Span,
+} from '../../../common/text/phone-spans';
 import type { AccountContact } from '../../identity';
 import type { ResaleRepository } from '../repository/resale.repository';
-import { inspectionResults, photoIdOf, readItemSnapshot } from './resale.mapper';
+import { inspectionResults, photoIdOf, readItemSnapshot, repairSummary } from './resale.mapper';
 
 type MarketRow = Awaited<ReturnType<ResaleRepository['listMarket']>>[number];
 
@@ -30,14 +37,22 @@ function marketFields(row: MarketRow, buyerId: string) {
   };
 }
 
-// §6.5: KTV gõ ghi chú tự do nên có thể chép cả serial, tên hay số trên giấy tờ. Bỏ ghi chú của mục nhận dạng và giấy
-// tờ, che serial ở các mục còn lại; ghi chú về vết xước, hỏng hóc thì người mua cần đọc.
-function publicNote({ code, note }: InspectionResult, serial: string | null): string | null {
-  if (!note || code.startsWith('identity.') || code.startsWith('papers.')) return null;
+function findSerialSpans(text: string, serial: string | null): Span[] {
+  if (!serial) return [];
   // Chỉ so chữ và số, để "301-KW" hay "3 0 1 K W" cũng bị che.
-  const characters = serial?.match(/[\p{L}\p{N}]/gu);
-  if (!characters) return note;
-  return note.replace(new RegExp(characters.join('[^\\p{L}\\p{N}]*'), 'giu'), '•••••');
+  const characters = normalizeContactText(serial).match(/[\p{L}\p{N}]/gu);
+  if (!characters || characters.length > text.length) return [];
+  const pattern = new RegExp(characters.join('[^\\p{L}\\p{N}]*'), 'giu');
+  return [...text.matchAll(pattern)].map((match) => [match.index, match.index + match[0].length]);
+}
+
+// §6.5: KTV gõ ghi chú tự do nên có thể chép cả serial, tên hay số trên giấy tờ. Bỏ ghi chú của mục nhận dạng và giấy
+// tờ, che serial và số điện thoại ở các mục còn lại để người mua vẫn đọc được tình trạng máy.
+export function publicNote({ code, note }: InspectionResult, serial: string | null): string | null {
+  if (!note || code.startsWith('identity.') || code.startsWith('papers.')) return null;
+  const text = normalizeContactText(note);
+  const spans = [...findPhoneSpans(text, 'inspection'), ...findSerialSpans(text, serial)];
+  return replaceMergedSpans(text, spans, '•••••');
 }
 
 export function toMarketCard(row: MarketRow, buyerId: string): ResaleMarketCard {
@@ -78,6 +93,7 @@ export function toMarketDetail(
       inspectedAt: report.submittedAt.toISOString(),
       expiresAt: report.expiresAt.toISOString(),
       serialTail: report.serial && report.serial.length > 5 ? report.serial.slice(-5) : null,
+      repaired: repairSummary(report),
       items: inspectionResults(report)
         .filter(({ code }) => papersCurrent || !code.startsWith('papers.'))
         .map((result) => ({

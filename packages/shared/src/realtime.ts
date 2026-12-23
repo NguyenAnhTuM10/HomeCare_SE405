@@ -43,6 +43,10 @@ export const ServerEvent = {
   SUPPORT_MESSAGE_CREATED: 'support.message_created',
   /** Support ticket changed status (`SupportTicket`), sent to the `ticket` room */
   SUPPORT_TICKET_UPDATED: 'support.ticket_updated',
+  /** Tin nhắn đồ cũ mới (`ResaleMessage`), gửi tới phòng `user` của cả hai bên */
+  RESALE_MESSAGE_CREATED: 'resale.message_created',
+  /** Đề nghị giá đổi trạng thái (`ResaleOfferUpdated`), gửi tới phòng `user` của cả hai bên */
+  RESALE_OFFER_UPDATED: 'resale.offer_updated',
 } as const;
 export type ServerEvent = (typeof ServerEvent)[keyof typeof ServerEvent];
 

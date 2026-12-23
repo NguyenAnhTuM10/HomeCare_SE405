@@ -38,6 +38,8 @@ export function groupInspectionItems(items: Checklist) {
 }
 
 const drafts = new Map<string, InspectionDraft>();
+const skippedRepairs = new Set<string>();
+const recheckTotals = new Map<string, number>();
 
 function draftKey(ownerId: string, bookingId: string) {
   return ownerId + ':' + bookingId;
@@ -57,6 +59,26 @@ export function clearInspectionDraft(ownerId: string, bookingId: string) {
 
 export function clearInspectionDrafts() {
   drafts.clear();
+  skippedRepairs.clear();
+  recheckTotals.clear();
+}
+
+// §6.2: bỏ qua sửa chỉ là lựa chọn trên app; báo giá từ server luôn được ưu tiên.
+export function skippedInspectionRepair(ownerId: string, bookingId: string): boolean {
+  return skippedRepairs.has(draftKey(ownerId, bookingId));
+}
+
+export function skipInspectionRepair(ownerId: string, bookingId: string): void {
+  skippedRepairs.add(draftKey(ownerId, bookingId));
+}
+
+// §6.2: GET phiếu không có tổng tiền, giữ số server vừa trả trong phiên để mở lại màn.
+export function getRecheckTotal(ownerId: string, bookingId: string): number | undefined {
+  return recheckTotals.get(draftKey(ownerId, bookingId));
+}
+
+export function saveRecheckTotal(ownerId: string, bookingId: string, total: number): void {
+  recheckTotals.set(draftKey(ownerId, bookingId), total);
 }
 
 // §6.2: mọi lỗi cần mô tả. Riêng mục giấy tờ được bỏ lý do nếu chưa kiểm được.

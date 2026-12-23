@@ -1,6 +1,7 @@
 /**
  * Layer service: đọc tin đang hiện và kiểm hạn mức lấy số theo spec §5, §6.5, §7.
  * Controller truyền id khách từ JWT; identity được gọi ngoài giao dịch.
+ * Spring: @Service. Đường đi: ResaleMarketController → đây → ResaleRepository → mapper; hạn mức xem số nằm ở Redis.
  */
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
@@ -12,12 +13,14 @@ import {
 } from '@homecare/shared';
 import type Redis from 'ioredis';
 import { AppException } from '../../../common/http/app.exception';
+import { PrismaService } from '../../../common/prisma/prisma.service';
 import { REDIS } from '../../../infra/redis/redis.module';
 import { CatalogService } from '../../catalog';
 import { IdentityAccountService } from '../../identity';
 import { decodeMarketCursor, encodeMarketCursor } from '../domain/market-cursor';
 import { toMarketCard, toMarketDetail } from '../mapper/resale-market.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
+import { ResaleAccessService } from './resale-access.service';
 
 const DAY_MS = 86_400_000;
 const VIETNAM_OFFSET_MS = 7 * 3_600_000;
@@ -38,6 +41,8 @@ export class ResaleMarketService {
     private readonly accounts: IdentityAccountService,
     private readonly catalog: CatalogService,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly prisma: PrismaService,
+    private readonly access: ResaleAccessService,
   ) {}
 
   async list(buyerId: string, query: ResaleMarketQuery): Promise<ResaleMarketPage> {
@@ -74,6 +79,8 @@ export class ResaleMarketService {
   }
 
   async phone(buyerId: string, id: string): Promise<ResalePhone> {
+    // §6.6: chỉ đọc nên không cần giữ khóa trong lúc gọi Redis; lượt sau khi bị khóa sẽ bị từ chối.
+    await this.prisma.$transaction((tx) => this.access.assertAllowed(buyerId, tx));
     const row = await this.visibleListing(id);
     if (row.sellerId === buyerId)
       throw AppException.conflict('RESALE_OWN_LISTING', 'Không thể lấy số từ tin của chính bạn');

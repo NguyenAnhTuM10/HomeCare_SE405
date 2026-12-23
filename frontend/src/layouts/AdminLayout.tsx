@@ -1,4 +1,12 @@
-import { Activity, CreditCard, Flame, Headset, Route as RouteIcon, Users } from 'lucide-react';
+import {
+  Activity,
+  CreditCard,
+  Flame,
+  Headset,
+  Recycle,
+  Route as RouteIcon,
+  Users,
+} from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 import { UserMenu } from './UserMenu';
 
@@ -6,6 +14,7 @@ const adminNav = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: Activity, ready: true, owner: 'TV1' },
   { to: '/admin/users', label: 'Người dùng', icon: Users, ready: true, owner: 'TV1' },
   { to: '/admin/support', label: 'Hỗ trợ', icon: Headset, ready: true },
+  { to: '/admin/resale', label: 'Đồ cũ', icon: Recycle, ready: true },
   { to: '/admin/dispatch', label: 'Điều phối', icon: RouteIcon, ready: true, owner: 'TV2' },
   { to: '/admin/demand-heatmap', label: 'Bản đồ nhiệt', icon: Flame, ready: true, owner: 'TV2' },
   {

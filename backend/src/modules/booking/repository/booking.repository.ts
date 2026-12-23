@@ -62,6 +62,7 @@ type BookingPageCriteria = {
   cursor?: string;
 };
 
+/** Spring: @Repository. Đường đi: mọi service của booking → đây → Prisma, trong giao dịch của service khi được truyền `tx`. */
 @Injectable()
 export class BookingRepository {
   liveAssignments() {
@@ -76,12 +77,95 @@ export class BookingRepository {
     });
   }
 
+  async hasReview(bookingId: string, tx: DbClient): Promise<boolean> {
+    return !!(await tx.bookingReview.findUnique({
+      where: { bookingId },
+      select: { bookingId: true },
+    }));
+  }
+
+  createReview(data: Prisma.BookingReviewUncheckedCreateInput, tx: DbClient) {
+    return tx.bookingReview.create({ data });
+  }
+
+  async averageTechnicianStars(technicianId: string, tx: DbClient): Promise<number | null> {
+    const { _avg } = await tx.bookingReview.aggregate({
+      where: { technicianId },
+      _avg: { stars: true },
+    });
+    return _avg.stars;
+  }
+
+  findOwnedQuotePhotos(
+    bookingId: string,
+    quoteId: string,
+    customerId: string,
+    tx: DbClient = this.prisma,
+  ) {
+    return tx.repairQuote.findFirst({
+      where: { id: quoteId, bookingId, booking: { customerId } },
+      select: { photos: true },
+    });
+  }
+
+  listQuotes(bookingId: string, tx: DbClient = this.prisma) {
+    return tx.repairQuote.findMany({
+      where: { bookingId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      omit: { decidedAt: true },
+    });
+  }
+
+  createQuote(data: Prisma.RepairQuoteUncheckedCreateInput, tx: DbClient) {
+    return tx.repairQuote.create({ data });
+  }
+
+  setQuoteDecision(quoteId: string, approved: boolean, decidedAt: Date, tx: DbClient) {
+    return tx.repairQuote.update({ where: { id: quoteId }, data: { approved, decidedAt } });
+  }
+
+  async updateBookingForQuote(
+    bookingId: string,
+    adjustment: { amount: number; total: number } | null,
+    tx: DbClient,
+  ): Promise<void> {
+    await tx.booking.update({
+      where: { id: bookingId },
+      data: {
+        version: { increment: 1 },
+        ...(adjustment
+          ? { subtotal: { increment: adjustment.amount }, total: adjustment.total }
+          : {}),
+      },
+    });
+  }
+
   readonly decisions = new EventEmitter();
-  latestQuote(bookingId: string, tx: DbClient) {
+  latestQuote(bookingId: string, tx: DbClient = this.prisma) {
     return tx.repairQuote.findFirst({
       where: { bookingId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
+  }
+
+  // Spec resale §6.2: giữ báo giá đã duyệt kể cả khi khoản tiền đã được bỏ khi kiểm lại.
+  findApprovedQuote(bookingId: string, tx: DbClient) {
+    return tx.repairQuote.findFirst({
+      where: { bookingId, approved: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, lines: true, amount: true, voidedAt: true, decidedAt: true },
+    });
+  }
+
+  async voidQuote(id: string, voidedAt: Date, tx: DbClient): Promise<void> {
+    await tx.repairQuote.update({ where: { id }, data: { voidedAt } });
+  }
+
+  async isQuotePending(bookingId: string, id: string): Promise<boolean> {
+    return !!(await this.prisma.repairQuote.findFirst({
+      where: { bookingId, id, approved: null },
+      select: { id: true },
+    }));
   }
 
   constructor(private readonly prisma: PrismaService) {}
