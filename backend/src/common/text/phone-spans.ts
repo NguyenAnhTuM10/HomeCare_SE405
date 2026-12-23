@@ -4,7 +4,11 @@ export type Span = readonly [start: number, end: number];
 type Policy = 'chat' | 'inspection';
 
 export function normalizeContactText(input: string): string {
-  return input.normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFEFF]/g, '');
+  return input
+    .normalize('NFKC')
+    .replace(/[\p{Cf}\u034F\u115F\u1160\u3164]/gu, '')
+    .normalize('NFKC')
+    .replace(/(\p{Nd})[\uFE00-\uFE0F\u20E3]+/gu, '$1');
 }
 
 const DIGIT_WORDS = new Map(
@@ -26,25 +30,26 @@ const DIGIT_WORDS = new Map(
   }),
 );
 
-const CHAT_SEPARATOR = /^[\s.\-_()+]*$/;
-const INSPECTION_SEPARATOR = /^[\s\p{Pd}./()_+]*$/u;
+// Người ta ngăn số bằng đủ loại dấu ("0912,345,678", "0912•345:678"), nên mọi thứ không phải chữ hay số đều là dấu ngăn.
+const SEPARATOR = /^[^\p{L}\p{N}]*$/u;
 const CHAT_PHONE = /^(?:0|84)(?:[35789]\d{8}|2\d{9})$/;
 const INSPECTION_PHONE = /^(?:0|(?:00)?840?)(?:[35789]\d{8}|2\d{9})$/;
 // §6.5: giữ phạm vi che rộng của phiếu cũ cho dãy thuần số, kể cả đầu số cũ.
 const NUMERIC_PHONE = /^(?:0|(?:00)?840?)\d{9}$/;
 const LONGEST_PHONE = 15; // 0084 + 0 + mã vùng và số cố định
 
-interface Token {
-  start: number;
-  end: number;
-  numeric: boolean;
-  digits?: string;
-}
+// Chỉ chừa đoạn mà toàn bộ là giờ ("08:30 - 17:30"). Riêng phiếu (§6.5) chừa thêm ngày đứng trước giờ.
+const CLOCK = /^(?:[01]?\d|2[0-3]):[0-5]\d$/;
+const onlyTimes = (text: string) =>
+  text.split(/[^\p{L}\p{N}:]+/u).every((part) => CLOCK.test(part));
+const DATE_PREFIX = /^(?:0[1-9]|[12]\d|3[01])([./-])(?:0[1-9]|1[0-2])\1(?:19|20)\d{2}\s+/;
 
-function tokenize(text: string): Token[] {
-  return [...text.matchAll(/\p{L}+|\d+/gu)].map((match) => {
-    const word = match[0];
-    const numeric = /^\d/.test(word);
+// Giữ nguyên từng cụm chữ số để không cắt một đoạn giữa mã dài thành số điện thoại.
+export function findPhoneSpans(normalized: string, policy: Policy): Span[] {
+  const inspection = policy === 'inspection';
+  const tokens = [...normalized.matchAll(/\p{L}+|\d+/gu)].map((match) => {
+    const [word] = match;
+    const numeric = /^\d+$/.test(word);
     return {
       start: match.index,
       end: match.index + word.length,
@@ -52,41 +57,31 @@ function tokenize(text: string): Token[] {
       digits: numeric ? word : DIGIT_WORDS.get(word.toLowerCase()),
     };
   });
-}
-
-// Giữ nguyên từng cụm chữ số để không cắt một đoạn giữa mã dài thành số điện thoại.
-export function findPhoneSpans(normalized: string, policy: Policy): Span[] {
-  const tokens = tokenize(normalized);
   const spans: Span[] = [];
-  const inspection = policy === 'inspection';
-  const separator = inspection ? INSPECTION_SEPARATOR : CHAT_SEPARATOR;
   const phone = inspection ? INSPECTION_PHONE : CHAT_PHONE;
   for (let i = 0; i < tokens.length; i++) {
     const first = tokens[i];
     if (!first.digits || !/^[08]/.test(first.digits)) continue;
     let digits = '';
     let numeric = true;
-    let last = -1;
+    let start = first.start;
+    if (start > 0 && '+('.includes(normalized[start - 1])) start--;
+    if (inspection && start > 0 && normalized.slice(start - 1, start + 1) === '(+') start--;
     // Mỗi lần chỉ thử tối đa 15 chữ số, không dò ngược trên chuỗi phân cách dài.
     for (let j = i; j < tokens.length; j++) {
       const token = tokens[j];
       if (!token.digits || digits.length + token.digits.length > LONGEST_PHONE) break;
-      if (j > i && !separator.test(normalized.slice(tokens[j - 1].end, token.start))) break;
+      if (j > i && !SEPARATOR.test(normalized.slice(tokens[j - 1].end, token.start))) break;
       digits += token.digits;
       numeric &&= token.numeric;
-      if (phone.test(digits)) {
-        last = j;
-        break;
-      }
-      // Chờ đủ số cố định hoặc dạng 840 trước khi dùng kết quả ngắn hơn.
-      if (inspection && numeric && NUMERIC_PHONE.test(digits)) last = j;
+      if (!phone.test(digits) && !(inspection && numeric && NUMERIC_PHONE.test(digits))) continue;
+      const end = token.end;
+      // Khoảng có thể dừng ở phần giờ, nên xét cả phút đứng ngay sau.
+      const minute = /^:\d+/.exec(normalized.slice(end, end + 4))?.[0] ?? '';
+      const whole = normalized.slice(first.start, end) + minute;
+      if (onlyTimes(inspection ? whole.replace(DATE_PREFIX, '') : whole)) continue;
+      spans.push([start, end]);
     }
-    if (last < 0) continue;
-    let start = first.start;
-    if (start > 0 && '+('.includes(normalized[start - 1])) start--;
-    if (inspection && start > 0 && normalized.slice(start - 1, start + 1) === '(+') start--;
-    spans.push([start, tokens[last].end]);
-    i = last;
   }
   return spans;
 }

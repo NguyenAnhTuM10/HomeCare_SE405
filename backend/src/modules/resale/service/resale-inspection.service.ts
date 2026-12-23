@@ -22,6 +22,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { BookingInspectionService, BookingQueryService } from '../../booking';
 import { CatalogService } from '../../catalog';
+import { getAssignedInspectionBooking, missingInspection } from './inspection-access';
 import {
   REPORT_TTL_MS,
   assertInspectionResults,
@@ -51,7 +52,6 @@ const publicArea = z.object({
   district: z.string().nullish(),
   city: z.string().nullish(),
 });
-const missingInspection = () => AppException.notFound('Không tìm thấy lượt kiểm định');
 
 const SERVICE_CODE: Record<ResaleCategory, string> = {
   WASHER: 'inspection-washer',
@@ -189,11 +189,19 @@ export class ResaleInspectionService {
   async uploadInspectionPhoto(technicianId: string, bookingId: string, bytes?: Buffer) {
     // §6.2: chốt giai đoạn cùng phân công, nhả khóa trước khi xử lý JPEG và ghi kho.
     const scope = await this.prisma.$transaction(async (tx): Promise<InspectionPhotoScope> => {
-      const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx);
-      if (booking.technicianId !== technicianId || booking.serviceDomain !== 'INSPECTION')
-        throw missingInspection();
+      // §7: kiểm phân công trước khi xin khóa lịch, rồi xác nhận lại dưới khóa.
+      await getAssignedInspectionBooking(this.bookingQuery, bookingId, technicianId, tx, false);
+      const booking = await getAssignedInspectionBooking(
+        this.bookingQuery,
+        bookingId,
+        technicianId,
+        tx,
+        true,
+      );
       const report = await this.resale.findInspection(bookingId, tx);
       if (!report) throw missingInspection();
+      // §6.7: kiểm khóa tài khoản dưới khóa lịch trước khi cấp phạm vi ảnh.
+      await this.access.assertAccountActive(technicianId, tx);
       if (
         booking.status === 'IN_PROGRESS' &&
         report.submittedAt &&
@@ -225,11 +233,13 @@ export class ResaleInspectionService {
   ): Promise<SubmitInspectionReportResponse> {
     const { results, serial, labelPhotoKey } = input;
     const checkReport = async (tx?: DbClient) => {
-      const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx ?? this.prisma, {
-        lock: !!tx,
-      });
-      if (booking.technicianId !== technicianId || booking.serviceDomain !== 'INSPECTION')
-        throw missingInspection();
+      const booking = await getAssignedInspectionBooking(
+        this.bookingQuery,
+        bookingId,
+        technicianId,
+        tx ?? this.prisma,
+        !!tx,
+      );
       const inspection = await this.resale.findInspection(booking.bookingId, tx);
       if (!inspection) throw missingInspection();
       if (booking.status !== 'IN_PROGRESS')
@@ -268,6 +278,7 @@ export class ResaleInspectionService {
     return this.prisma.$transaction(async (tx) => {
       // §6.7: phân công hoặc phiếu có thể đã đổi trong lúc chờ kho.
       const { booking, inspection } = await checkReport(tx);
+      await this.access.assertAccountActive(technicianId, tx);
       if (photoError) throw photoError;
       const grade = gradeInspection(results);
       const publishable = canPublish(grade);
