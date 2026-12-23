@@ -5,6 +5,9 @@
 import {
   bookResaleInspectionSchema,
   createResaleListingSchema,
+  hideResaleListingSchema,
+  publishResaleListingSchema,
+  submitInspectionReportSchema,
   updateResaleListingSchema,
 } from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
@@ -12,3 +15,6 @@ import { createZodDto } from 'nestjs-zod';
 export class CreateResaleListingDto extends createZodDto(createResaleListingSchema) {}
 export class UpdateResaleListingDto extends createZodDto(updateResaleListingSchema) {}
 export class BookResaleInspectionDto extends createZodDto(bookResaleInspectionSchema) {}
+export class SubmitInspectionReportDto extends createZodDto(submitInspectionReportSchema) {}
+export class PublishResaleListingDto extends createZodDto(publishResaleListingSchema) {}
+export class HideResaleListingDto extends createZodDto(hideResaleListingSchema) {}

@@ -7,6 +7,7 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -23,6 +24,8 @@ import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
 import {
   BookResaleInspectionDto,
   CreateResaleListingDto,
+  HideResaleListingDto,
+  PublishResaleListingDto,
   UpdateResaleListingDto,
 } from '../dto/resale.dto';
 import { ResaleInspectionService } from '../service/resale-inspection.service';
@@ -95,6 +98,29 @@ export class ResaleController {
     @Body() body: BookResaleInspectionDto,
   ) {
     return this.inspections.book(user.id, id, body);
+  }
+
+  // §5, §7: người bán đăng lại và ẩn cùng một tin qua các lệnh trả về hồ sơ đã cập nhật.
+  @Post('my/listings/:id/publish')
+  @Roles('CUSTOMER')
+  @HttpCode(200)
+  publish(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: PublishResaleListingDto,
+  ) {
+    return this.listings.publish(user.id, id, body);
+  }
+
+  @Post('my/listings/:id/hide')
+  @Roles('CUSTOMER')
+  @HttpCode(200)
+  hide(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: HideResaleListingDto,
+  ) {
+    return this.listings.hide(user.id, id, body);
   }
 
   @Get('inspections/:bookingId')

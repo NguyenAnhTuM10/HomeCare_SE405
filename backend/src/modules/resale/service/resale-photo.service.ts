@@ -29,6 +29,15 @@ export class ResalePhotoService {
   ) {}
 
   async uploadPhoto(sellerId: string, bytes?: Buffer): Promise<ResalePhotoUpload> {
+    return this.uploadJpeg(`resale/listings/${sellerId}`, bytes);
+  }
+
+  async uploadLabelPhoto(bookingId: string, bytes?: Buffer): Promise<ResalePhotoUpload> {
+    // §6.2, §6.5: ảnh nhãn thuộc lượt kiểm định và dùng chung bước bỏ metadata.
+    return this.uploadJpeg(`resale/inspections/${bookingId}`, bytes);
+  }
+
+  private async uploadJpeg(prefix: string, bytes?: Buffer): Promise<ResalePhotoUpload> {
     if (!bytes?.length || bytes.length > RESALE_MAX_PHOTO_BYTES) throw invalidPhoto();
     let jpeg: Buffer;
     // §6.5: giới hạn giải mã 4 MP, xoay theo EXIF rồi xuất JPEG để bỏ metadata riêng tư.
@@ -44,14 +53,22 @@ export class ResalePhotoService {
     } catch {
       throw invalidPhoto();
     }
-    const photoKey = `resale/listings/${sellerId}/${randomUUID()}.jpg`;
+    const photoKey = `${prefix}/${randomUUID()}.jpg`;
     await this.storage.putOnce(photoKey, 'image/jpeg', jpeg);
     return { photoKey };
   }
 
   async assertPhotosUploaded(sellerId: string, keys: string[]): Promise<void> {
+    return this.assertUploaded(`resale/listings/${sellerId}`, keys);
+  }
+
+  async assertLabelPhotoUploaded(bookingId: string, key: string): Promise<void> {
+    return this.assertUploaded(`resale/inspections/${bookingId}`, [key]);
+  }
+
+  private async assertUploaded(prefix: string, keys: string[]): Promise<void> {
     // §6.5: xác minh đúng thư mục và tên server cấp trước khi hỏi kho về object.
-    const pattern = new RegExp(`^resale/listings/${sellerId}/${UUID_V4}\\.jpg$`);
+    const pattern = new RegExp(`^${prefix}/${UUID_V4}\\.jpg$`);
     if (!keys.every((key) => pattern.test(key))) throw invalidPhoto();
     const objects = await Promise.all(keys.map((key) => this.storage.head(key)));
     if (
