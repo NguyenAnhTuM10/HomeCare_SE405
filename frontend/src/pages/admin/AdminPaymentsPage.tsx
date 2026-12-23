@@ -150,6 +150,8 @@ export function AdminPaymentsPage() {
   const [ledgerKind, setLedgerKind] = useState('');
   const [ledgerTechnician, setLedgerTechnician] = useState('');
   const [refundTarget, setRefundTarget] = useState<AdminPaymentItem | null>(null);
+  // Tạo một khóa mỗi lần mở hộp thoại. Bấm lại sau lỗi mạng dùng cùng khóa để không hoàn hai lần.
+  const [refundKey, setRefundKey] = useState('');
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [notice, setNotice] = useState('');
@@ -234,15 +236,16 @@ export function AdminPaymentsPage() {
       api('/payments/refunds', {
         method: 'POST',
         body: input,
-        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Idempotency-Key': refundKey },
       }),
     onSuccess: () => {
       setRefundTarget(null);
       setRefundAmount('');
       setRefundReason('');
       setNotice('Đã gửi yêu cầu hoàn tiền. Hệ thống ghi nhận lý do và audit.');
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'reconcile'] });
     },
+    // Khi báo lỗi, server vẫn có thể đã giữ khoản hoàn ở trạng thái đang xử lý nên luôn tải lại danh sách.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin', 'reconcile'] }),
   });
 
   const transfer = useMutation({
@@ -406,6 +409,7 @@ export function AdminPaymentsPage() {
                           type="button"
                           onClick={() => {
                             setRefundTarget(item);
+                            setRefundKey(crypto.randomUUID());
                             setRefundAmount(String(item.amount));
                             setRefundReason('');
                             refund.reset();
