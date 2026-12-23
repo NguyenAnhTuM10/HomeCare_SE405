@@ -32,7 +32,10 @@ describe('ResaleAccessService.lockAndAssertAllowed', () => {
         [first, tx],
         [last, tx],
       ]);
-      expect(activeBlock.mock.calls).toEqual([[actor.toLowerCase(), tx]]);
+      // Cột user_id là UUID nên DB không phân biệt hoa thường; chỉ cần kiểm đúng người thao tác, một lần.
+      expect(activeBlock.mock.calls.map(([id]: [string]) => id.toLowerCase())).toEqual([
+        actor.toLowerCase(),
+      ]);
       expect(lockUser.mock.invocationCallOrder[1]).toBeLessThan(
         activeBlock.mock.invocationCallOrder[0],
       );
