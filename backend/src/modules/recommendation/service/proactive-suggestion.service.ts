@@ -11,6 +11,8 @@ import {
 } from '../domain/suggestion.message';
 import { RecommendationService } from './recommendation.service';
 
+const BATCH_SIZE = 500;
+
 /**
  * HC-48: mỗi ngày chọn tối đa một gợi ý có lý do thật cho từng khách và gửi qua notifications
  * (in-app + push; push bị chặn khi khách tắt "Cảnh báo đến hạn bảo trì vật dụng").
@@ -39,17 +41,22 @@ export class ProactiveSuggestionService {
       .catch(() => null);
     if (locked !== 'OK') return 0;
 
-    const userIds = await this.profile.listSuggestionCandidateUserIds();
     let sent = 0;
-    for (const userId of userIds) {
-      try {
-        if (await this.suggestForUser(userId, day)) sent += 1;
-      } catch (error) {
-        // Một khách lỗi (ví dụ Open-Meteo chập chờn) không chặn các khách khác.
-        this.logger.warn({ err: error, userId }, 'Proactive suggestion failed for user');
+    let lastUserId: string | undefined;
+    // Đọc hết khách theo lô: chỉ lấy một lô thì khách có id đứng sau không bao giờ nhận được gợi ý.
+    for (;;) {
+      const userIds = await this.profile.listSuggestionCandidateUserIds(lastUserId, BATCH_SIZE);
+      for (const userId of userIds) {
+        try {
+          if (await this.suggestForUser(userId, day)) sent += 1;
+        } catch (error) {
+          // Một khách lỗi (ví dụ Open-Meteo chập chờn) không chặn các khách khác.
+          this.logger.warn({ err: error, userId }, 'Proactive suggestion failed for user');
+        }
       }
+      if (userIds.length < BATCH_SIZE) return sent;
+      lastUserId = userIds[userIds.length - 1];
     }
-    return sent;
   }
 
   /** Dựng và gửi gợi ý cho một khách. Trả false nếu không có lý do đủ thật để làm phiền khách. */

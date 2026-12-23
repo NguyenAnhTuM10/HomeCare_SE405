@@ -109,6 +109,24 @@ describe('ProactiveSuggestionService (HC-48)', () => {
     expect(recommendations.getRecommendations).toHaveBeenCalledWith('u1', { limit: 1 });
   });
 
+  it('reaches customers beyond the first batch', async () => {
+    const firstBatch = Array.from({ length: 500 }, (_, i) => `u${i}`);
+    profile.listSuggestionCandidateUserIds
+      .mockResolvedValueOnce(firstBatch)
+      .mockResolvedValueOnce(['u500']);
+    await expect(service.tick(new Date('2026-12-22T03:00:00Z'))).resolves.toBe(501);
+    expect(profile.listSuggestionCandidateUserIds.mock.calls).toEqual([
+      [undefined, 500],
+      ['u499', 500],
+    ]);
+    expect(notifications.send).toHaveBeenLastCalledWith(
+      'u500',
+      'recommendation.suggested',
+      expect.anything(),
+      { dedupeKey: 'recommendation:u500:2026-12-22' },
+    );
+  });
+
   it('continues with other users when one fails', async () => {
     profile.listSuggestionCandidateUserIds.mockResolvedValue(['u1', 'u2']);
     recommendations.getRecommendations

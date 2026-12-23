@@ -15,11 +15,11 @@
 - Job chạy trong `worker` (`RecommendationWorkerModule`, `setInterval` theo `RECOMMENDATION_PUSH_POLL_MS`, mặc định 1 giờ).
   `ProactiveSuggestionService.tick()` giành khóa Redis `{QUEUE_PREFIX}:recommendation:push:day:{YYYY-MM-DD}` (giờ Việt Nam, TTL 23 giờ)
   nên nhiều replica cũng chỉ quét một lần mỗi ngày. Lỗi Redis thì bỏ lượt để không gửi trùng.
-- Ứng viên: khách có ít nhất một thiết bị (`ProfileService.listSuggestionCandidateUserIds`, tối đa 500/lượt).
+- Ứng viên: khách có ít nhất một thiết bị (`ProfileService.listSuggestionCandidateUserIds`, đọc hết theo lô 500).
 - Với mỗi khách: lấy toạ độ **địa chỉ mặc định** (`ProfileService.getSuggestionLocation`) nếu có → gọi
   `RecommendationService.getRecommendations(userId, { lat, lng, limit: 1 })`. Không có địa chỉ thì chấm điểm không kèm vị trí.
 - Chỉ gửi khi gợi ý đầu tiên có **lý do thật** (không phải fallback `POPULAR`). Không có thì bỏ qua.
-- Nội dung: `recommendation.suggested` — tiêu đề "Gợi ý chăm sóc nhà", thân bài ghép tối đa 2 lý do từ bộ chấm điểm.
+- Nội dung: `recommendation.suggested` — tiêu đề "Gợi ý chăm sóc nhà", thân bài ghép tối đa 3 lý do từ bộ chấm điểm.
   Nhiệt độ, số ngày quá hạn, số kỹ thuật viên trong câu là **dữ liệu thật lúc gửi** (cùng lần chấm điểm đó).
   Không đưa khoảng cách thợ nếu không có toạ độ thợ (không bịa số).
 - Giới hạn tần suất: `dedupeKey = recommendation:{userId}:{YYYY-MM-DD}` trong bảng `notifications`, nên job chạy lại
@@ -32,7 +32,7 @@
 
 - `NotificationTemplate.RECOMMENDATION_SUGGESTED = 'recommendation.suggested'`.
 - `NotificationData['recommendation.suggested'] = { serviceId, serviceCode, serviceTitle, message, deviceId }`.
-- `data` này chạm app cùng push/in-app như mọi thông báo khác; app mở dịch vụ theo `serviceId`/`deviceId`.
+- `data` này chạm app cùng push/in-app như mọi thông báo khác; khách bấm vào thì app mở màn đặt lịch.
 
 ## 4. Kiểm thử
 

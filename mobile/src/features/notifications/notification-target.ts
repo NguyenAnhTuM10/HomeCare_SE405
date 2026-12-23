@@ -8,6 +8,7 @@ export type NotificationTarget =
   | { pathname: '/customer/resale/chat/[id]'; params: { id: string } }
   | { pathname: '/customer/resale/[id]'; params: { id: string } }
   | { pathname: '/customer/schedule'; params: { bookingId: string } }
+  | { pathname: '/customer/booking' }
   | { pathname: '/customer/payment'; params: { bookingId: string } }
   | { pathname: '/technician/jobs/[bookingId]'; params: { bookingId: string } }
   | { pathname: '/technician/jobs' }
@@ -70,6 +71,9 @@ export function notificationTarget(
     }
     case NotificationTemplate.DEVICE_MAINTENANCE_DUE:
       return role === 'CUSTOMER' ? { pathname: '/devices' } : null;
+    // HC-48: mở màn đặt lịch, giống nút của thẻ gợi ý ở trang chủ.
+    case NotificationTemplate.RECOMMENDATION_SUGGESTED:
+      return role === 'CUSTOMER' ? { pathname: '/customer/booking' } : null;
     case NotificationTemplate.PAYMENT_CASH_COLLECTED:
       // HC-105: khách mở thẳng màn thanh toán để xem khoản tiền mặt đã ghi nhận.
       return role === 'CUSTOMER' && bookingId

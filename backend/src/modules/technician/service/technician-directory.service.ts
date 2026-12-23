@@ -22,6 +22,19 @@ export class TechnicianDirectoryService {
       .filter((profile) => matchesArea(area, profile.serviceAreas))
       .map(toTechnicianPublic);
   }
+
+  /**
+   * HC-43/HC-48: số KTV đang nhận việc trong khu vực, tách theo kỹ năng để câu "có thể đến sớm" là thật.
+   * Cùng điều kiện với điều phối (dispatchCandidates): đang bật nhận việc, không bị khóa hay tạm ngưng vì nợ.
+   */
+  async countAvailableByDomain(area: string): Promise<Partial<Record<ServiceDomain, number>>> {
+    const counts: Partial<Record<ServiceDomain, number>> = {};
+    for (const profile of await this.technicians.findActiveBySkill()) {
+      if (!profile.isOnline || !matchesArea(area, profile.serviceAreas)) continue;
+      for (const skill of profile.skills) counts[skill] = (counts[skill] ?? 0) + 1;
+    }
+    return counts;
+  }
 }
 
 function normalizeArea(value: string): string {
