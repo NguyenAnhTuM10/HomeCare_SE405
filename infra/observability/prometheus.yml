@@ -11,3 +11,10 @@ scrape_configs:
         type: A
         port: 4000
         refresh_interval: 15s
+
+  - job_name: homecare-worker
+    dns_sd_configs:
+      - names: ['worker']
+        type: A
+        port: 9101
+        refresh_interval: 15s

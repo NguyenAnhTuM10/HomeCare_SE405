@@ -210,3 +210,27 @@ describe('computeDiscount', () => {
     );
   });
 });
+
+// Spec resale §6.1, §6.4: kiểm định dùng giá gốc và không nhận tùy chọn của nhóm khác.
+describe('INSPECTION quote', () => {
+  const input = cleaning({
+    service: { id: ID(4), domain: 'INSPECTION', title: 'Kiểm định', basePrice: 150_000 },
+    requestedAddOnIds: [],
+    foundAddOns: [],
+  });
+
+  it('charges G 150000, F 15000, T 165000', () => {
+    expect(computeQuote(input)).toMatchObject({
+      serviceAmount: 150_000,
+      platformFee: 15_000,
+      total: 165_000,
+    });
+  });
+
+  it.each([{ requestedUrgencyId: ID(20) }, { requestedAddOnIds: [ID(10)] }])(
+    'rejects unsupported option %j',
+    (option) => {
+      expect(codeOf(() => computeQuote({ ...input, ...option }))).toBe('QUOTE_OPTION_INVALID');
+    },
+  );
+});

@@ -24,8 +24,15 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   'booking.quote_proposed': { outbound: ['PUSH'], preference: 'quote' },
   // PAY-6: luôn gửi push để khách biết tiền mặt đã được ghi nhận.
   'payment.cash_collected': { outbound: ['PUSH'] },
+  // Spec resale §10: báo cho người bán cả trong app và qua push.
+  'resale.listing_expired': { outbound: ['PUSH'] },
+  'resale.listing_suspended': { outbound: ['PUSH'] },
+  'resale.offer_created': { outbound: ['PUSH'] },
+  'resale.offer_answered': { outbound: ['PUSH'] },
   'device.maintenance_due': { outbound: ['PUSH'], preference: 'maintenanceDue' },
   'dispatch.offer_created': { outbound: ['PUSH'] },
+  // HC-48: gợi ý chủ động dùng chung công tắc cảnh báo bảo trì; tắt thì chỉ còn trong danh sách in-app.
+  'recommendation.suggested': { outbound: ['PUSH'], preference: 'maintenanceDue' },
 };
 
 /** The switch to read before sending this template, if any */

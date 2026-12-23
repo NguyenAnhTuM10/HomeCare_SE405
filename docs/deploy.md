@@ -25,7 +25,7 @@ Trong **Settings → Environments → staging**, giữ chính sách chỉ cho ph
 | `POSTGRES_PASSWORD`      | Ít nhất 32 ký tự hex, ví dụ sinh bằng `openssl rand -hex 32`      |
 | `MINIO_ROOT_PASSWORD`    | Mật khẩu kho ảnh                                                  |
 | `GRAFANA_ADMIN_PASSWORD` | Mật khẩu Grafana                                                  |
-| `VNPAY_HASH_SECRET`      | Khóa ký cổng thử, trùng `SANDBOX_HASH_SECRET`                     |
+| `VNPAY_HASH_SECRET`      | Khóa ký của cổng đang chọn (xem `VNPAY_PROVIDER`)                 |
 | `EXPO_ACCESS_TOKEN`      | Token Expo dùng để worker gửi push khi bật enhanced push security |
 | `SMTP_URL`               | URL đăng nhập dịch vụ SMTP, percent-encode phần mật khẩu          |
 
@@ -34,20 +34,34 @@ Trong **Settings → Environments → staging**, giữ chính sách chỉ cho ph
 | `DOMAIN`             | Tên miền staging, chỉ hostname                                   |
 | `ACME_EMAIL`         | Email dùng khi đăng ký ACME                                      |
 | `MINIO_ROOT_USER`    | Tài khoản kho ảnh                                                |
-| `VNPAY_TMN_CODE`     | Mã merchant, trùng `SANDBOX_TMN_CODE`                            |
-| `VNPAY_PAYMENT_URL`  | URL của cổng thử, kết thúc bằng `/paymentv2/vpcpay.html`         |
+| `VNPAY_PROVIDER`     | `mock-vnpay` (mặc định khi bỏ trống) hoặc `vnpay`                |
+| `VNPAY_TMN_CODE`     | Mã merchant của cổng đang chọn                                   |
+| `VNPAY_PAYMENT_URL`  | URL của cổng đang chọn, kết thúc bằng `/paymentv2/vpcpay.html`   |
 | `VNPAY_RETURN_URL`   | URL HTTPS nhận người dùng sau thanh toán                         |
 | `PASSWORD_RESET_URL` | URL HTTPS của trang nhận token đặt lại mật khẩu                  |
 | `MAIL_FROM`          | Địa chỉ gửi đã xác thực, ví dụ `HomeCare <no-reply@example.com>` |
 
 Các giá trị ghi vào file Compose trên máy chủ phải nằm trên một dòng và không chứa dấu nháy đơn. Sau khi chuẩn bị xong máy chủ và môi trường, đặt biến **repository** `STAGING_HTTPS_DEPLOY_ENABLED=true`. Giữ biến cũ `STAGING_DEPLOY_ENABLED` ở trạng thái tắt để workflow trên `main` trước bản phát hành không chạy song song. Biến bật production là `DEPLOY_ENABLED`.
 
+### Chọn cổng thanh toán
+
+Mỗi môi trường chạy một cổng tại một thời điểm (xem [hợp đồng thanh toán, mục 14](specs/payments.md#14-hai-cổng-thanh-toán-hc-125)).
+
+- **Cổng thử (`mock-vnpay`)**: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` trùng `SANDBOX_TMN_CODE`, `SANDBOX_HASH_SECRET`; `VNPAY_PAYMENT_URL` trỏ tới `payment-sandbox` đã triển khai.
+- **Sandbox chính thức của VNPay (`vnpay`)**: dùng mã merchant và khóa VNPay cấp khi đăng ký tài khoản sandbox, đặt `VNPAY_PAYMENT_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`, và đăng ký IPN URL `https://<DOMAIN>/api/v1/payments/vnpay/ipn` với VNPay cho mã merchant đó. IPN phải truy cập được qua HTTPS từ Internet; đặt `VNPAY_RETURN_URL=https://<DOMAIN>/api/v1/payments/vnpay/return` cho cả API và worker. Trình duyệt có thể đóng sớm và QueryDR có thể trả 99 không ký, nên vẫn cần IPN.
+
+Worker mặc định quét mỗi 60000 ms, nhưng hỏi lại cùng một giao dịch cách nhau ít nhất 5 phút. Nếu chạy worker trực tiếp, có thể đặt `PAYMENT_RECONCILE_INTERVAL_MS` từ 5000 ms. Quy trình CD hiện dùng mặc định vì chưa truyền biến này vào container.
+
+API và worker gọi `querydr` và `refund` từ trong container. Mặc định dùng máy chủ của `VNPAY_PAYMENT_URL`; nếu địa chỉ đó chỉ mở được từ trình duyệt (ví dụ cổng mock chạy trên máy host), đặt `VNPAY_REFUND_URL`, chẳng hạn `http://host.docker.internal:4100/merchant_webapi/api/transaction`.
+
+Đổi cổng lúc không còn giao dịch đang chờ (tối đa 15 phút) và không còn khoản hoàn `PENDING`. Không quay lui về bản trước HC-127 khi còn khoản hoàn VNPay `PENDING`: bản cũ coi mọi lần hoàn là bị từ chối và nhả hạn mức. Khoản thu qua cổng mock trước HC-127 không có trong kho giao dịch mới nên không hoàn được; đây là dữ liệu thử, chạy lại seed nếu cần.
+
 ## Kiểm thử sau triển khai
 
 1. Merge vào `dev` và kiểm tra CI chạy tiếp job deploy. Có thể chạy lại từ **Actions → CI → Run workflow**, chọn nhánh `dev` và bật tùy chọn `deploy`.
 2. Mở `https://<DOMAIN>/lb-health` và xác nhận HTTP 200 qua HTTPS. Gọi `https://<DOMAIN>/api/v1/auth/me` khi chưa đăng nhập và xác nhận HTTP 401.
 3. Đặt `EXPO_PUBLIC_API_URL=https://<DOMAIN>/api/v1` trước khi khởi động Expo hoặc tạo bản build mobile. Thử đăng nhập tài khoản staging trên điện thoại qua mạng ngoài Wi-Fi nội bộ.
-4. Chạy một checkout thử từ điện thoại và xác nhận giao dịch đã cập nhật qua IPN. Thử gửi email thật và thông báo Expo trên điện thoại bằng tài khoản staging của nhóm.
+4. Áp dụng migration `20261222140000_payment_reconciliation` trước khi cập nhật API và worker. Kiểm tra log worker có dòng `Kết quả đối soát giao dịch` (chỉ số `payment_reconcile_total` nằm ở tiến trình worker, chờ HC-117 mở cổng số liệu) và danh sách `GET /api/v1/payments/mismatches` bằng tài khoản admin. Chạy một checkout thử từ điện thoại và xác nhận giao dịch đã cập nhật qua IPN. Thử gửi email thật và thông báo Expo trên điện thoại bằng tài khoản staging của nhóm.
 
 ## Vận hành
 
@@ -61,5 +75,7 @@ hc logs --tail 50 api worker caddy
 ```
 
 Có thể seed tài khoản thử bằng `hc run --rm` với service `migrate`. Truyền các biến `SEED_*` dành riêng cho staging. Migrator từ chối seed trên production. Giữ volume `caddydata` để tái sử dụng chứng chỉ TLS. Khi đổi mật khẩu Postgres, cập nhật mật khẩu trong cơ sở dữ liệu trước khi đổi secret và chạy lại CD.
+
+**Lần đầu triển khai hoàn thủ công hai bước (HC-127):** bản cũ không biết khoản nào đang có người nhận xử lý và không ghi giờ gửi lệnh hoàn. Khi bản cũ và bản mới cùng chạy, một khoản có thể đi cả hai đường. Trong lúc thay phiên bản, admin không hoàn tiền và không giải quyết khiếu nại bằng hoàn tiền. Khi mọi replica đã là bản mới, chờ thêm một phút rồi mới dùng lại. Các lần triển khai sau không cần bước này.
 
 API replica sẽ khởi động lại khi image thay đổi. Giữ migration tương thích với bản đang chạy và sao lưu dữ liệu trước các migration cần phục hồi. Để quay lui phiên bản ứng dụng, revert thay đổi qua PR trên nhánh môi trường rồi chạy pipeline bình thường.

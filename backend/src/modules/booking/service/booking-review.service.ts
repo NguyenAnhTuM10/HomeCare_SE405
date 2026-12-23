@@ -7,6 +7,7 @@ import { PrismaService } from '../../../common/prisma/prisma.service';
 import { isFreeRedo } from '../domain/booking.state';
 import { BookingRepository } from '../repository/booking.repository';
 
+/** Spring: @Service. Đường đi: BookingController → đây → BookingRepository để tính lại điểm KTV. */
 @Injectable()
 export class BookingReviewService {
   constructor(
@@ -16,7 +17,7 @@ export class BookingReviewService {
     private readonly outbox: OutboxService,
   ) {}
 
-  submit(bookingId: string, customerId: string, { stars, comment }: BookingReview) {
+  submit(bookingId: string, customerId: string, { stars, comment, details }: BookingReview) {
     return this.prisma.$transaction(async (tx) => {
       await this.bookings.lockOwnedById(bookingId, customerId, tx);
       const booking = await this.bookings.findOwnedById(bookingId, customerId, tx);
@@ -29,20 +30,17 @@ export class BookingReviewService {
         technicianId === customerId
       )
         throw AppException.conflict('BOOKING_GUARD_FAILED', 'Lịch này chưa đủ điều kiện đánh giá');
-      if (await tx.bookingReview.findUnique({ where: { bookingId } }))
+      if (await this.bookings.hasReview(bookingId, tx))
         throw AppException.conflict('BOOKING_GUARD_FAILED', 'Bạn đã đánh giá lịch này');
 
       // TechnicianModule imports BookingModule. Resolve its public functions after Nest bootstrap.
       const { lockTechnicianRating, setTechnicianRating } = await import('../../technician');
       await lockTechnicianRating(tx, technicianId);
-      await tx.bookingReview.create({
-        data: { bookingId, technicianId, stars, comment: comment || null },
-      });
-      const { _avg } = await tx.bookingReview.aggregate({
-        where: { technicianId },
-        _avg: { stars: true },
-      });
-      const rating = _avg.stars ?? stars;
+      await this.bookings.createReview(
+        { bookingId, technicianId, stars, details, comment: comment || null },
+        tx,
+      );
+      const rating = (await this.bookings.averageTechnicianStars(technicianId, tx)) ?? stars;
       await setTechnicianRating(tx, technicianId, rating);
       const metadata = { bookingId, technicianId, stars, rating };
       const action = 'booking.review_submitted';
@@ -63,7 +61,7 @@ export class BookingReviewService {
         aggregateId: bookingId,
         payload: metadata,
       });
-      return { stars, comment: comment || undefined };
+      return { stars, details, comment: comment || undefined };
     });
   }
 }

@@ -9,7 +9,8 @@ const booking: BookingForJob = {
   total: 1000,
   scheduledStart: new Date('2026-12-03T08:00:00.000Z'),
   scheduledEnd: new Date('2026-12-03T09:00:00.000Z'),
-  service: { title: 'Vệ sinh máy lạnh' },
+  // Spec resale §9: fixture giữ nhóm dịch vụ như dữ liệu thật từ booking.
+  service: { title: 'Vệ sinh máy lạnh', domain: 'CLEANING' },
   customer: { fullName: 'Nguyễn An' },
   addressSnapshot: {
     label: 'Nhà',
@@ -125,4 +126,16 @@ describe('technician job detail', () => {
       'booking',
     );
   });
+});
+
+// Spec resale §9: lời mời và việc đã nhận đều phải trả nhóm dịch vụ thật để app mở đúng phiếu.
+it('maps the service domain on offers and assigned jobs', () => {
+  const row = {
+    ...booking,
+    service: { title: 'Kiểm định máy giặt', domain: 'INSPECTION' as const },
+  };
+  const offer = toTechnicianJob(row, { mode: 'OFFER', offerExpiresAt: new Date() });
+  const assigned = toTechnicianJob(row, { mode: 'ASSIGNED', completedAt: null });
+  expect(technicianJobSchema.parse(offer)).toMatchObject({ serviceDomain: 'INSPECTION' });
+  expect(technicianJobSchema.parse(assigned)).toMatchObject({ serviceDomain: 'INSPECTION' });
 });

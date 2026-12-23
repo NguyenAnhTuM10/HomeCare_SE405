@@ -2,7 +2,11 @@
  * HC-130: tổng hợp giao dịch và sổ cái cho trang quản trị từ cùng một snapshot PostgreSQL.
  */
 import { Injectable } from '@nestjs/common';
-import type { FinanceSummary, FinanceSummaryQuery } from '@homecare/shared';
+import {
+  paymentMismatchSchema,
+  type FinanceSummary,
+  type FinanceSummaryQuery,
+} from '@homecare/shared';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CustomerDebtService } from '../../customer-debts';
 import { LedgerRepository } from '../repository/ledger.repository';
@@ -20,6 +24,18 @@ export class FinanceSummaryService {
     private readonly payouts: PayoutService,
     private readonly debts: CustomerDebtService,
   ) {}
+
+  // HC-128: chuẩn hóa Decimal về VND cho admin, không gửi dữ liệu callback.
+  async listMismatches(limit: number) {
+    const rows = await this.payments.listMismatches(limit);
+    return rows.map((row) =>
+      paymentMismatchSchema.parse({
+        ...row,
+        receivedAmount: Number(row.receivedAmount),
+        createdAt: row.createdAt.toISOString(),
+      }),
+    );
+  }
 
   // Truyền cùng transaction qua từng module để các tổng không lệch khi có ghi đồng thời.
   summarize(query: FinanceSummaryQuery): Promise<FinanceSummary> {
@@ -60,6 +76,7 @@ export class FinanceSummaryService {
           technicianDebt,
           customerDebt,
           invalidCallbacks,
+          mismatched: await this.payments.countMismatches(from, to, tx),
           generatedAt: now.toISOString(),
         };
       },

@@ -8,4 +8,4 @@
 export { CatalogModule } from './catalog.module';
 export { CatalogService } from './service/catalog.service';
 export type { PricingSettings } from './mapper/catalog.mapper';
-export { dispatchDomain } from './dispatch-domain';
+export { dispatchDomain } from './repository/dispatch-domain';

@@ -241,3 +241,25 @@ export const technicianCollectionSchema = z
   })
   .strict();
 export type TechnicianCollection = z.infer<typeof technicianCollectionSchema>;
+
+// HC-128: admin đối chiếu số tiền và mã giao dịch, không nhận payload hay chữ ký.
+export const paymentMismatchQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  })
+  .strict();
+export const paymentMismatchSchema = z
+  .object({
+    id: z.uuid(),
+    kind: z.enum(['DOUBLE_PAYMENT', 'AMOUNT', 'REVIEW']),
+    targetType: z.enum(['PAYMENT', 'TOP_UP']),
+    targetId: z.uuid(),
+    expectedAmount: z.number().int(),
+    receivedAmount: z.number(),
+    provider: z.string(),
+    providerTransactionNo: z.string(),
+    source: z.enum(['ipn', 'return', 'reconcile']),
+    createdAt: z.iso.datetime(),
+  })
+  .strict();
+export type PaymentMismatchDetail = z.infer<typeof paymentMismatchSchema>;

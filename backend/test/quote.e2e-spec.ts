@@ -7,6 +7,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type { AuthResponse, QuoteResponse } from '@homecare/shared';
+import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -25,6 +26,7 @@ describe('Quote (e2e)', () => {
   let cleaningId: string;
   let repairId: string;
   let inactiveId: string;
+  let inspectionId: string;
   let addOnA: string;
   let addOnB: string;
   let urgencyId: string;
@@ -81,6 +83,20 @@ describe('Quote (e2e)', () => {
       .id;
     addOnB = (await prisma.addOn.create({ data: { code: `b-${tag}`, label: 'B', price: 45_000 } }))
       .id;
+
+    // Spec resale §6.1: tạo dịch vụ đang bán để chứng minh 404 đến từ nhóm, không phải cờ tắt.
+    inspectionId = (
+      await prisma.service.create({
+        data: {
+          ...base,
+          code: `inspection-${tag}`,
+          domain: 'INSPECTION',
+          title: 'Kiểm định test',
+          basePrice: 150_000,
+          durationMin: 120,
+        },
+      })
+    ).id;
 
     const now = Date.now();
     const voucher = { discountType: 'FIXED' as const, value: 30_000, minOrder: 150_000 };
@@ -197,5 +213,22 @@ describe('Quote (e2e)', () => {
   it('400 QUOTE_OPTION_INVALID for REPAIR without urgencyId', async () => {
     const res = await post({ serviceId: repairId }).expect(400);
     expect(res.body.code).toBe('QUOTE_OPTION_INVALID');
+  });
+
+  // Spec resale §6.1: ID kiểm định chỉ được dùng từ luồng đồ cũ.
+  it('404 CATALOG_SERVICE_NOT_FOUND for public inspection quotes and bookings', async () => {
+    const quote = await post({ serviceId: inspectionId }).expect(404);
+    expect(quote.body).toMatchObject({ code: 'CATALOG_SERVICE_NOT_FOUND' });
+    const booking = await request(http)
+      .post(`${API}/bookings`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        serviceId: inspectionId,
+        addressId: cleaningId,
+        scheduledStart: new Date(Date.now() + 4 * 3600_000).toISOString(),
+      })
+      .expect(404);
+    expect(booking.body).toMatchObject({ code: 'CATALOG_SERVICE_NOT_FOUND' });
   });
 });

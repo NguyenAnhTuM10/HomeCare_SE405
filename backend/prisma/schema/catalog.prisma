@@ -6,6 +6,8 @@ enum ServiceDomain {
   CLEANING
   REPAIR
   APPLIANCE
+  // Spec resale §6.1: phân biệt lịch kiểm định với lịch công khai.
+  INSPECTION
 }
 
 // Bảng dịch vụ. `basePrice` (VND nguyên) là nền của G; chỉ bán khi `isActive`. UUID v7 theo quy ước dự án.
@@ -134,6 +136,8 @@ enum CatalogSettingKey {
   REPAIR_WARRANTY_DAYS
   // HC-57: hoa hồng c của sổ cái, tách khỏi các phí tạo báo giá.
   COMMISSION_RATE_BP
+  // Spec resale §6.4: cho phép cấu hình phí đăng tin độc lập.
+  RESALE_LISTING_FEE
 }
 
 // Bảng khóa-giá trị có kiểu (khóa là enum nên gõ sai tên khóa bị DB từ chối). Thay cho hằng số rải trong code:

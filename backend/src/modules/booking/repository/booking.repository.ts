@@ -14,7 +14,7 @@ import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES, type ActorKind } from '../domain
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 
 const detailRelations = {
-  review: { select: { stars: true, comment: true } },
+  review: { select: { stars: true, details: true, comment: true } },
   addOns: { orderBy: { addOnId: 'asc' } },
 } as const satisfies Prisma.BookingInclude;
 export type BookingDetailRow = Prisma.BookingGetPayload<{ include: typeof detailRelations }>;
@@ -48,7 +48,8 @@ const technicianJobFields = {
   status: true,
   scheduledStart: true,
   scheduledEnd: true,
-  service: { select: { title: true } },
+  // Spec resale §9: cùng truy vấn lấy nhóm thật cho lời mời và lịch đã gán.
+  service: { select: { title: true, domain: true } },
   addressSnapshot: true,
   parentBookingId: true,
   total: true,
@@ -61,14 +62,110 @@ type BookingPageCriteria = {
   cursor?: string;
 };
 
+/** Spring: @Repository. Đường đi: mọi service của booking → đây → Prisma, trong giao dịch của service khi được truyền `tx`. */
 @Injectable()
 export class BookingRepository {
+  liveAssignments() {
+    return this.prisma.booking.findMany({
+      where: { status: { in: ['EN_ROUTE', 'IN_PROGRESS'] }, technicianId: { not: null } },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        technician: { select: { userId: true, user: { select: { fullName: true } } } },
+      },
+    });
+  }
+
+  async hasReview(bookingId: string, tx: DbClient): Promise<boolean> {
+    return !!(await tx.bookingReview.findUnique({
+      where: { bookingId },
+      select: { bookingId: true },
+    }));
+  }
+
+  createReview(data: Prisma.BookingReviewUncheckedCreateInput, tx: DbClient) {
+    return tx.bookingReview.create({ data });
+  }
+
+  async averageTechnicianStars(technicianId: string, tx: DbClient): Promise<number | null> {
+    const { _avg } = await tx.bookingReview.aggregate({
+      where: { technicianId },
+      _avg: { stars: true },
+    });
+    return _avg.stars;
+  }
+
+  findOwnedQuotePhotos(
+    bookingId: string,
+    quoteId: string,
+    customerId: string,
+    tx: DbClient = this.prisma,
+  ) {
+    return tx.repairQuote.findFirst({
+      where: { id: quoteId, bookingId, booking: { customerId } },
+      select: { photos: true },
+    });
+  }
+
+  listQuotes(bookingId: string, tx: DbClient = this.prisma) {
+    return tx.repairQuote.findMany({
+      where: { bookingId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      omit: { decidedAt: true },
+    });
+  }
+
+  createQuote(data: Prisma.RepairQuoteUncheckedCreateInput, tx: DbClient) {
+    return tx.repairQuote.create({ data });
+  }
+
+  setQuoteDecision(quoteId: string, approved: boolean, decidedAt: Date, tx: DbClient) {
+    return tx.repairQuote.update({ where: { id: quoteId }, data: { approved, decidedAt } });
+  }
+
+  async updateBookingForQuote(
+    bookingId: string,
+    adjustment: { amount: number; total: number } | null,
+    tx: DbClient,
+  ): Promise<void> {
+    await tx.booking.update({
+      where: { id: bookingId },
+      data: {
+        version: { increment: 1 },
+        ...(adjustment
+          ? { subtotal: { increment: adjustment.amount }, total: adjustment.total }
+          : {}),
+      },
+    });
+  }
+
   readonly decisions = new EventEmitter();
-  latestQuote(bookingId: string, tx: DbClient) {
+  latestQuote(bookingId: string, tx: DbClient = this.prisma) {
     return tx.repairQuote.findFirst({
       where: { bookingId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
+  }
+
+  // Spec resale §6.2: giữ báo giá đã duyệt kể cả khi khoản tiền đã được bỏ khi kiểm lại.
+  findApprovedQuote(bookingId: string, tx: DbClient) {
+    return tx.repairQuote.findFirst({
+      where: { bookingId, approved: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, lines: true, amount: true, voidedAt: true, decidedAt: true },
+    });
+  }
+
+  async voidQuote(id: string, voidedAt: Date, tx: DbClient): Promise<void> {
+    await tx.repairQuote.update({ where: { id }, data: { voidedAt } });
+  }
+
+  async isQuotePending(bookingId: string, id: string): Promise<boolean> {
+    return !!(await this.prisma.repairQuote.findFirst({
+      where: { bookingId, id, approved: null },
+      select: { id: true },
+    }));
   }
 
   constructor(private readonly prisma: PrismaService) {}
@@ -253,6 +350,46 @@ export class BookingRepository {
           ? { id, technicianId: userId }
           : { id, customerId: userId };
     return this.prisma.booking.findUnique({ where, select: { checklistTemplateId: true } });
+  }
+
+  countOwned(customerId: string, statuses: readonly BookingStatus[]): Promise<number> {
+    return this.prisma.booking.count({
+      where: { customerId, status: { in: [...statuses] } },
+    });
+  }
+
+  findCustomerBookingRefs(
+    customerId: string,
+  ): Promise<Array<{ id: string; code: string; serviceId: string }>> {
+    return this.prisma.booking.findMany({
+      where: { customerId },
+      select: { id: true, code: true, serviceId: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
+  // HC-129: dữ liệu KPI vận hành — đơn tạo trong khoảng, kèm mốc nhận ca/đến nơi và đánh giá.
+  findAdminKpiRows(from: Date, to: Date) {
+    return this.prisma.booking.findMany({
+      where: { createdAt: { gte: from, lt: to } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        code: true,
+        customerId: true,
+        serviceId: true,
+        status: true,
+        parentBookingId: true,
+        scheduledStart: true,
+        createdAt: true,
+        statusHistory: {
+          where: { to: { in: ['ASSIGNED', 'ARRIVED'] } },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { to: true, createdAt: true },
+        },
+        review: { select: { stars: true } },
+      },
+    });
   }
 
   async findOwnedPage(
@@ -643,6 +780,21 @@ export class BookingRepository {
         lng: { gte: bounds.minLng, lte: bounds.maxLng },
       },
       select: { serviceId: true, lat: true, lng: true },
+    });
+  }
+
+  // HC-79: lịch đã hoàn tất để recommendation gom bản đồ nhiệt theo khu vực/giờ cho admin.
+  findCompletedDemandRows(
+    since: Date,
+    serviceId?: string,
+  ): Promise<Array<{ serviceId: string; lat: number; lng: number; scheduledStart: Date }>> {
+    return this.prisma.booking.findMany({
+      where: {
+        status: 'COMPLETED',
+        scheduledStart: { gte: since },
+        ...(serviceId ? { serviceId } : {}),
+      },
+      select: { serviceId: true, lat: true, lng: true, scheduledStart: true },
     });
   }
 

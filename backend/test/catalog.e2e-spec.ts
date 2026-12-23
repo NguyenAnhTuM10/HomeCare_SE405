@@ -28,6 +28,7 @@ describe('Catalog (e2e)', () => {
   const tag = unique();
   let cleaningId: string;
   let inactiveId: string;
+  let inspectionId: string;
 
   const get = (path: string) =>
     request(http).get(`${API}${path}`).set('Authorization', `Bearer ${token}`);
@@ -74,6 +75,20 @@ describe('Catalog (e2e)', () => {
           domain: 'CLEANING',
           title: 'Ngừng bán',
           isActive: false,
+        },
+      })
+    ).id;
+
+    // Spec resale §6.1: tạo dịch vụ đang bán để chứng minh 404 đến từ nhóm, không phải cờ tắt.
+    inspectionId = (
+      await prisma.service.create({
+        data: {
+          ...base,
+          code: `inspection-${tag}`,
+          domain: 'INSPECTION',
+          title: 'Kiểm định test',
+          basePrice: 150_000,
+          durationMin: 120,
         },
       })
     ).id;
@@ -238,5 +253,17 @@ describe('Catalog (e2e)', () => {
       expect(mine[2]).toMatchObject({ label: 'Khẩn cấp', etaLabel: '60 phút' });
       expect(body.rooms).toContain(`Bếp-${tag}`);
     });
+  });
+
+  // Spec resale §6.1: không cho khám phá dịch vụ nội bộ qua danh sách hoặc ID.
+  it('hides active inspection services from list, domain filter and detail', async () => {
+    const res = await get('/services').expect(200);
+    expect((res.body as ServiceView[]).some((service) => service.domain === 'INSPECTION')).toBe(
+      false,
+    );
+    const filtered = await get('/services?domain=INSPECTION').expect(200);
+    expect(filtered.body).toEqual([]);
+    const detail = await get(`/services/${inspectionId}`).expect(404);
+    expect(detail.body).toMatchObject({ code: 'CATALOG_SERVICE_NOT_FOUND' });
   });
 });

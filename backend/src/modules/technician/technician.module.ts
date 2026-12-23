@@ -1,6 +1,11 @@
+/**
+ * Layer module của KTV: nối controller công việc với dịch vụ booking và resale.
+ * Spec resale §6.1: workflow KTV kiểm phiếu qua cổng công khai của resale.
+ */
 import { UserDirectoryModule } from '../identity';
 import { RealtimeModule } from '../realtime';
-import { TrackingController, TrackingService, LocationGateway } from '../tracking';
+import { ResaleModule } from '../resale';
+import { TrackingController, LiveController, TrackingService, LocationGateway } from '../tracking';
 import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
@@ -25,9 +30,12 @@ import { StorageModule } from '../../infra/storage';
     ChatContactModule,
     StorageModule,
     UserDirectoryModule,
+    // Spec resale §6.1: workflow báo xong dùng dịch vụ đọc phiếu đã nộp.
+    ResaleModule,
   ],
   controllers: [
     TrackingController,
+    LiveController,
     TechnicianController,
     TechniciansController,
     TechnicianAvailabilityController,

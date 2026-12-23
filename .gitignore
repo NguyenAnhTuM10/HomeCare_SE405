@@ -33,3 +33,6 @@ Thumbs.db
 
 # Durable receipts for the local mock gateway
 .sandbox-refunds/
+
+# Local k6 runs for HC-117
+/hc117-results/

@@ -1,4 +1,13 @@
 import { z } from 'zod';
+
+// Spec resale §6.2: hợp đồng danh mục và hạn duyệt cho báo giá kiểm định.
+export const INSPECTION_QUOTE_TTL_MIN = 15;
+const inspectionRepairCategorySchema = z.enum(['WASHER', 'FRIDGE']);
+export type InspectionRepairCategory = z.infer<typeof inspectionRepairCategorySchema>;
+export const repairOptionsQuerySchema = z
+  .object({ category: inspectionRepairCategorySchema.optional() })
+  .strict();
+
 const line = z
   .object({
     code: z.string().trim().min(1).max(80),
@@ -24,6 +33,10 @@ export type RepairEstimate = Omit<RepairProposal, 'lines'> & {
   amount: number;
   total: number;
   approved: boolean | null;
+  // Chỉ có ở báo giá trong lượt kiểm định đồ cũ (spec resale §6.2). `expiresInSec` do server tính lúc trả lời, có khi
+  // đang chờ duyệt. `voided`: sửa xong kiểm lại vẫn không đạt nên tiền sửa đã được bỏ khỏi hóa đơn.
+  expiresInSec?: number;
+  voided?: boolean;
 };
 
 export const repairItemsSchema = z.array(
@@ -42,7 +55,13 @@ export const onsiteSchema = z
     repair: z.boolean(),
     canReportNoShow: z.boolean(),
     quote: z
-      .object({ id: z.string().uuid(), approved: z.boolean().nullable(), amount: z.number().int() })
+      .object({
+        id: z.string().uuid(),
+        approved: z.boolean().nullable(),
+        amount: z.number().int(),
+        // Chỉ có khi báo giá trong lượt kiểm định đang chờ duyệt (spec resale §6.2).
+        expiresInSec: z.number().int().nonnegative().optional(),
+      })
       .strict()
       .nullable(),
   })

@@ -1,5 +1,14 @@
 {
 	email {$ACME_EMAIL}
+	# HC-126: lỗi proxy của Caddy ghi nguyên URL, trong đó có chữ ký VNPay của IPN và trang quay về.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.* ?REDACTED
+			}
+		}
+	}
 }
 
 {$DOMAIN} {
