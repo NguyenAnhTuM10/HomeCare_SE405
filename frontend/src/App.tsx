@@ -8,6 +8,7 @@ import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminDemandHeatmapPage } from './pages/admin/AdminDemandHeatmapPage';
 import { AdminDispatchPage } from './pages/admin/AdminDispatchPage';
 import { AdminLivePage } from './pages/admin/AdminLivePage';
+import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
 import { AdminTechniciansPage } from './pages/admin/AdminTechniciansPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminResalePage } from './pages/admin/resale/AdminResalePage';
@@ -82,6 +83,7 @@ export function App() {
         <Route path="dispatch" element={<AdminDispatchPage />} />
         <Route path="demand-heatmap" element={<AdminDemandHeatmapPage />} />
         <Route path="audit-logs" element={<AdminAuditLogsPage />} />
+        <Route path="payments" element={<AdminPaymentsPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="technicians" element={<AdminTechniciansPage />} />
         <Route path="support" element={<AdminSupportPage />} />

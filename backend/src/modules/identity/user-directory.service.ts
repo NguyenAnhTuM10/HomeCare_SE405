@@ -22,6 +22,14 @@ export class UserDirectoryService {
     });
   }
 
+  /** HC-61: tên và mã KTV cho màn đối soát, không lộ email/SĐT. */
+  techniciansByIds(ids: string[]) {
+    return this.prisma.user.findMany({
+      where: { id: { in: ids }, role: 'TECHNICIAN' },
+      select: { id: true, fullName: true, technicianCode: true },
+    });
+  }
+
   /** HC-69: họ tên người thực hiện cho nhật ký kiểm toán. */
   async usersByIds(ids: string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
