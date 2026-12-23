@@ -729,6 +729,44 @@ describe('Resale repair during inspection (e2e)', () => {
     return v;
   }
 
+  it('C5 ảnh B tải trước duyệt vẫn bị từ chối dù chỉ A được dùng làm nhãn', async () => {
+    const v = await visit();
+    const unused = await inspectionPhoto(v);
+    await submit(v, BROKEN);
+    const quoteId = await quoted(v);
+    await decide(v, quoteId, true).expect(200);
+    const fresh = await inspectionPhoto(v);
+    const report = await getReport(v.bookingId);
+    expect(report.labelPhotoKey).toBeTruthy();
+    expect(report.labelPhotoKey).not.toBe(unused);
+    expect(await money(v.bookingId)).toEqual(APPROVED);
+
+    // §6.2: chọn kết quả vẫn hỏng để phát hiện cả việc trừ nhầm tiền sửa.
+    const { results } = await recheckBody(v, BROKEN);
+    const rejected = await recheck(v, { results, photoKeys: [unused] });
+    expect(await money(v.bookingId)).toEqual(APPROVED);
+    expect(await getReport(v.bookingId)).toEqual(report);
+    expect(rejected.status).toBe(400);
+    expect(rejected.body).toMatchObject({ code: 'RESALE_PHOTO_INVALID' });
+    await recheck(v, { results, photoKeys: [fresh] }).expect(201);
+  });
+
+  it('C5 nhận ảnh tải ngay sau duyệt, từ chối ảnh lịch khác, khóa bịa và ảnh trùng', async () => {
+    const { v } = await approved();
+    const fresh = await inspectionPhoto(v);
+    const foreign = await inspectionPhoto((await approved()).v);
+    const missing = fresh.slice(0, fresh.lastIndexOf('/') + 1) + randomUUID() + '.jpg';
+    const { results } = await recheckBody(v);
+    const report = await getReport(v.bookingId);
+    for (const photoKeys of [[foreign], [missing], [fresh, fresh]]) {
+      await recheck(v, { results, photoKeys }).expect(400);
+      expect(await getReport(v.bookingId)).toEqual(report);
+      expect(await money(v.bookingId)).toEqual(APPROVED);
+    }
+    await recheck(v, { results, photoKeys: [fresh] }).expect(201);
+    expect(await money(v.bookingId)).toEqual(PASSED);
+  });
+
   it('M7.5 kiểm lại phải đủ đúng mục an toàn, vận hành và ảnh của lịch này', async () => {
     const v = await leaking();
     const good = await recheckBody(v);
