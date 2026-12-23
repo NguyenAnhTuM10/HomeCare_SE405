@@ -786,6 +786,141 @@ describe('Resale moderation (e2e)', () => {
     });
   });
 
+  // §6.5, AC14: admin chép số hay serial vào lý do thì audit chỉ giữ bản đã che, bảng nghiệp vụ giữ đủ.
+  describe('private data in admin reasons (§6.5)', () => {
+    const SERIAL = 'SNMOD-XQ7KB';
+    const PHONES = ['0912345678', '0987 654 321', '0987654321'];
+    const reasonWith = (serial: string) =>
+      `Gọi 0912345678 hoặc 0987 654 321 về máy ${serial}, đã đối chiếu`;
+    const MASKED = 'Gọi ••••• hoặc ••••• về máy •••••, đã đối chiếu';
+    const FULL = reasonWith(SERIAL);
+
+    async function withSerial() {
+      const s = await scenario();
+      await prisma.resaleInspection.update({
+        where: { id: s.item.inspectionId },
+        data: { serial: SERIAL },
+      });
+      return s;
+    }
+    async function expectMaskedAudit(admin: Actor, masked: string, secrets: string[]) {
+      const rows = await audits(admin);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].metadata).toMatchObject({ reason: masked });
+      for (const secret of secrets) expect(JSON.stringify(rows)).not.toContain(secret);
+    }
+    const historyReasons = async (admin: Actor) =>
+      (await prisma.resaleListingHistory.findMany({ where: { actorId: admin.id } })).map(
+        ({ reason }) => reason,
+      );
+
+    it.each([false, true])(
+      '§6.5 treo và bỏ treo tin (invalidateReport=%s): audit che, lịch sử và tin giữ đủ',
+      async (invalidateReport) => {
+        const { item } = await withSerial();
+        const suspender = await actor('ADMIN');
+        await suspendRaw(suspender, item.id, { reason: FULL }).expect(200);
+        await expectMaskedAudit(suspender, MASKED, [...PHONES, SERIAL]);
+        expect(await historyReasons(suspender)).toEqual([FULL]);
+        expect((await row(item.id)).suspendReason).toBe(FULL);
+
+        const restorer = await actor('ADMIN');
+        await restoreRaw(restorer, item.id, { reason: FULL, invalidateReport }).expect(200);
+        await expectMaskedAudit(restorer, MASKED, [...PHONES, SERIAL]);
+        expect(await historyReasons(restorer)).toEqual([FULL]);
+      },
+    );
+
+    it('§6.5 serial viết rời trong lý do cũng được che như ghi chú công khai', async () => {
+      const { item } = await withSerial();
+      const admin = await actor('ADMIN');
+      await suspendRaw(admin, item.id, { reason: reasonWith('S N M O D X Q 7 K B') }).expect(200);
+      await expectMaskedAudit(admin, MASKED, [...PHONES, 'S N M O D']);
+    });
+
+    it.each(['DISMISS', 'SUSPEND'] as const)(
+      '§6.5 xử lý báo cáo %s: audit che, báo cáo và lịch sử giữ đủ',
+      async (outcome) => {
+        const { buyer, item } = await withSerial();
+        const id = await report(buyer, item.id);
+        const admin = await actor('ADMIN');
+        await resolveRaw(admin, id, {
+          outcome,
+          reason: FULL,
+          ...(outcome === 'SUSPEND' ? { invalidateReport: true } : {}),
+        }).expect(200);
+        await expectMaskedAudit(admin, MASKED, [...PHONES, SERIAL]);
+        expect((await reportRow(id)).resolution).toBe(FULL);
+        expect(await historyReasons(admin)).toEqual([FULL]);
+      },
+    );
+
+    // Báo cáo ghim phiếu cũ, tin đã sang phiếu mới: serial của cả hai đều không được vào audit.
+    it.each(['DISMISS', 'SUSPEND'] as const)(
+      '§6.5 xử lý báo cáo %s của phiếu cũ: audit che serial cả hai phiếu',
+      async (outcome) => {
+        const OLD = 'SNOLD-QK3MA';
+        const CURRENT = 'SNNEW-ZT7PD';
+        const full = `Tem cũ ${OLD}, tem mới ${CURRENT}, đã đối chiếu`;
+        const { buyer, item } = await scenario();
+        const first = await prisma.resaleInspection.update({
+          where: { id: item.inspectionId },
+          data: { serial: OLD },
+        });
+        const id = await report(buyer, item.id);
+        const second = await prisma.resaleInspection.create({
+          data: {
+            listingId: item.id,
+            bookingId: randomUUID(),
+            itemSnapshot: first.itemSnapshot!,
+            addressSnapshot: first.addressSnapshot!,
+            checklistTemplateId,
+            results: [],
+            serial: CURRENT,
+            labelPhotoKey: first.labelPhotoKey,
+            grade: 'GOOD',
+            submittedAt: new Date(),
+            issuedAt: new Date(),
+            expiresAt: new Date(Date.now() + 20 * DAY),
+          },
+        });
+        await prisma.resaleListing.update({
+          where: { id: item.id },
+          data: { currentInspectionId: second.id },
+        });
+        const admin = await actor('ADMIN');
+        await resolveRaw(admin, id, {
+          outcome,
+          reason: full,
+          ...(outcome === 'SUSPEND' ? { invalidateReport: true } : {}),
+        }).expect(200);
+        await expectMaskedAudit(admin, 'Tem cũ •••••, tem mới •••••, đã đối chiếu', [OLD, CURRENT]);
+        expect((await reportRow(id)).resolution).toBe(full);
+        expect(await historyReasons(admin)).toEqual([full]);
+      },
+    );
+
+    // Quyết định theo người dùng không gắn với một tin nên chỉ đòi che số.
+    it('§6.5 khóa và mở khóa người dùng: audit che số, khóa và lịch sử giữ đủ', async () => {
+      const { seller } = await scenario();
+      const full = 'Gọi 0912345678 hoặc 0987 654 321, đã đối chiếu';
+      const masked = 'Gọi ••••• hoặc •••••, đã đối chiếu';
+
+      const blocker = await actor('ADMIN');
+      await blockRaw(blocker, seller.id, { reason: full }).expect(204);
+      await expectMaskedAudit(blocker, masked, PHONES);
+      expect(await prisma.resaleUserBlock.findMany({ where: { userId: seller.id } })).toMatchObject(
+        [{ reason: full }],
+      );
+      expect(await historyReasons(blocker)).toEqual([full]);
+
+      const unblocker = await actor('ADMIN');
+      await unblockRaw(unblocker, seller.id, { reason: full }).expect(204);
+      await expectMaskedAudit(unblocker, masked, PHONES);
+      expect(await historyReasons(unblocker)).toEqual([full]);
+    });
+  });
+
   // ---------------------------------------------------------------------------------- M5.6
 
   // §6.5: người bán không được biết ai báo cáo tin của mình, kể cả sau khi admin xử lý.

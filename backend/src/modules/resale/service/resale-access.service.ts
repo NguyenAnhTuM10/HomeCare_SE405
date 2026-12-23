@@ -9,13 +9,17 @@
 import { Injectable } from '@nestjs/common';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
+import { UserDirectoryService } from '../../identity';
 import { ResaleModerationRepository } from '../repository/resale-moderation.repository';
 
 @Injectable()
 export class ResaleAccessService {
-  constructor(private readonly moderation: ResaleModerationRepository) {}
+  constructor(
+    private readonly moderation: ResaleModerationRepository,
+    private readonly people: UserDirectoryService,
+  ) {}
 
-  // Khóa chung với lệnh khóa người dùng rồi mới kiểm; bị khóa thì RESALE_BLOCKED_USER (403).
+  // Xin khóa người dùng trước khi kiểm khóa tài khoản và khóa mục đồ cũ (§6.7).
   async assertAllowed(userId: string, tx: DbClient): Promise<void> {
     await this.lockAndAssertAllowed(userId, [], tx);
   }
@@ -27,8 +31,18 @@ export class ResaleAccessService {
     tx: DbClient,
   ): Promise<void> {
     await this.lockUsers([actorId, ...participantIds], tx);
+    await this.assertAccountActive(actorId, tx);
     if (await this.moderation.activeBlock(actorId, tx))
       throw new AppException('RESALE_BLOCKED_USER', 'Bạn đã bị khóa mục đồ cũ', 403);
+  }
+
+  async assertAccountActive(userId: string, tx: DbClient): Promise<void> {
+    if (await this.people.isAccountLocked(userId, tx))
+      throw new AppException(
+        'AUTH_ACCOUNT_LOCKED',
+        'Tài khoản đã bị khóa. Vui lòng liên hệ hỗ trợ',
+        403,
+      );
   }
 
   // Xin khóa cho nhiều người theo thứ tự id tăng dần để không khóa chéo.

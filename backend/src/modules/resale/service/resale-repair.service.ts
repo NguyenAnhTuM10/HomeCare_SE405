@@ -10,14 +10,14 @@ import { AppException } from '../../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { BookingInspectionService, BookingQueryService, InspectionQuoteGate } from '../../booking';
 import { CatalogService } from '../../catalog';
+import { getAssignedInspectionBooking, missingInspection } from './inspection-access';
 import { REPORT_TTL_MS, canPublish, gradeInspection } from '../domain/inspection-grade';
 import { assertRecheckResults, mergeRecheck } from '../domain/recheck';
 import { firstInspectionResults, readItemSnapshot } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
+import { ResaleAccessService } from './resale-access.service';
 import { ResaleHistoryService } from './resale-history.service';
 import { ResalePhotoService, deferPhotoError } from './resale-photo.service';
-
-const missingInspection = () => AppException.notFound('Không tìm thấy lượt kiểm định');
 
 @Injectable()
 export class ResaleRepairService implements OnModuleInit {
@@ -30,6 +30,7 @@ export class ResaleRepairService implements OnModuleInit {
     private readonly catalog: CatalogService,
     private readonly photos: ResalePhotoService,
     private readonly history: ResaleHistoryService,
+    private readonly access: ResaleAccessService,
   ) {}
 
   // `booking` không import `resale` nên không tự biết phiếu có đạt không; đăng ký câu trả lời lúc khởi động.
@@ -58,21 +59,20 @@ export class ResaleRepairService implements OnModuleInit {
   ): Promise<SubmitInspectionReportResponse> {
     // §6.2, §7: kiểm phân công trước khi đọc mẫu và kho ảnh; người ngoài nhận cùng lỗi 404.
     const inspection = await this.resale.findInspection(bookingId);
-    const booking =
-      inspection &&
-      (await this.bookingQuery.getWorkflowContext(bookingId, this.prisma, { lock: false }));
-    if (
-      !inspection ||
-      booking?.technicianId !== technicianId ||
-      booking.serviceDomain !== 'INSPECTION'
-    )
-      throw missingInspection();
+    if (!inspection) throw missingInspection();
+    const booking = await getAssignedInspectionBooking(
+      this.bookingQuery,
+      bookingId,
+      technicianId,
+      this.prisma,
+      false,
+    );
     const template = await this.catalog.getChecklistTemplate(inspection.checklistTemplateId);
     assertRecheckResults(template.items, input.results);
     const checkRecheck = async (tx?: DbClient) => {
-      const locked = tx ? await this.bookingQuery.getWorkflowContext(bookingId, tx) : booking;
-      if (locked.technicianId !== technicianId || locked.serviceDomain !== 'INSPECTION')
-        throw missingInspection();
+      const locked = tx
+        ? await getAssignedInspectionBooking(this.bookingQuery, bookingId, technicianId, tx, true)
+        : booking;
       const report = tx ? await this.resale.findInspection(bookingId, tx) : inspection;
       if (!report) throw missingInspection();
       if (report.recheckedAt)
@@ -98,6 +98,7 @@ export class ResaleRepairService implements OnModuleInit {
     return this.prisma.$transaction(async (tx) => {
       // §6.7: chỉ ghi tiền cho đúng báo giá đã kiểm ảnh và vẫn còn hiệu lực.
       const { locked, report, quote } = await checkRecheck(tx);
+      await this.access.assertAccountActive(technicianId, tx);
       if (quote.id !== prepared.quote.id)
         throw AppException.conflict('BOOKING_GUARD_FAILED', 'Báo giá sửa đã thay đổi');
       if (photoError) throw photoError;

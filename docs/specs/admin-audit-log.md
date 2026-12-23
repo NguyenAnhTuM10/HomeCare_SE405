@@ -49,7 +49,7 @@ Phản hồi `200`:
 ```
 
 - Sắp xếp mới nhất trước theo `createdAt` rồi `id`.
-- `actorName` lấy qua `UserDirectoryService` (identity), không trả email/SĐT. `metadata` giữ nguyên JSON đã ghi để thấy lý do khóa và chi tiết thay đổi.
+- `actorName` lấy qua `UserDirectoryService` (identity), không trả email/SĐT. `metadata` giữ lý do khóa và chi tiết thay đổi, nhưng che số điện thoại, email, tài khoản đăng nhập và địa chỉ (`redact-metadata.ts`). Bản ghi gốc trong DB không đổi.
 - `facets` là danh sách hành động và loại đối tượng hiện có để dựng bộ lọc trên giao diện.
 
 ## 3. Màn hình admin

@@ -1,6 +1,6 @@
 /**
  * Layer module: khai báo API và worker resale riêng theo spec §9.
- * AppModule nhận controller; WorkerModule chỉ đăng ký listener và các phụ thuộc.
+ * AppModule nhận controller; WorkerModule đăng ký listener, processor và các phụ thuộc.
  * Spring: gần với @Configuration. `providers` là danh sách bean của module, `exports` là bean cho module khác
  * inject.
  * Class không có tên trong `providers` thì không inject được, dù đã gắn @Injectable().

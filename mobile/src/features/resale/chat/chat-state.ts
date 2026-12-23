@@ -45,6 +45,63 @@ export function mergeMessages(
   );
 }
 
+// §6.9: socket và REST có thể tới lệch thứ tự, nên đề nghị chỉ đi tới: PENDING → bất kỳ, ACCEPTED → CLOSED.
+function advanceOffer(current: ResaleOffer | null | undefined, incoming: ResaleOffer): ResaleOffer {
+  if (current?.id !== incoming.id || current.status === incoming.status) return incoming;
+  if (current.status === 'PENDING') return incoming;
+  if (current.status === 'ACCEPTED' && incoming.status === 'CLOSED') return incoming;
+  return current;
+}
+
+// §6.9: giữ cả trạng thái kết thúc khi thẻ của đề nghị chưa có trong trang tin nhắn.
+export function rememberOffers(
+  known: ReadonlyMap<string, ResaleOffer>,
+  offers: readonly (ResaleOffer | null | undefined)[],
+): ReadonlyMap<string, ResaleOffer> {
+  let next: Map<string, ResaleOffer> | undefined;
+  for (const offer of offers) {
+    if (!offer) continue;
+    const current = (next ?? known).get(offer.id);
+    const latest = advanceOffer(current, offer);
+    if (latest !== current) (next ??= new Map(known)).set(offer.id, latest);
+  }
+  return next ?? known;
+}
+
+// Thẻ trong dòng thời gian lấy trạng thái theo id, nên trang tin tải muộn không lật lại thẻ đã đóng.
+export function withLatestOffers(
+  messages: ResaleMessage[],
+  known: ReadonlyMap<string, ResaleOffer>,
+): ResaleMessage[] {
+  return messages.map((message) => {
+    const latest = message.offer && known.get(message.offer.id);
+    return latest && latest !== message.offer ? { ...message, offer: latest } : message;
+  });
+}
+
+// Đề nghị ghim trên đầu chat dùng cùng trạng thái theo id với thẻ trong dòng thời gian.
+export function pinOffer(
+  thread: ResaleThread | null,
+  offer: ResaleOffer | null,
+  known: ReadonlyMap<string, ResaleOffer>,
+): ResaleThread | null {
+  if (!thread) return null;
+  const active = (candidate: ResaleOffer | null) => {
+    if (!candidate) return null;
+    const latest = known.get(candidate.id) ?? candidate;
+    return latest.status === 'PENDING' || latest.status === 'ACCEPTED' ? latest : null;
+  };
+  const pinned = active(thread.activeOffer);
+  const incoming = active(offer);
+  const newer =
+    incoming &&
+    (!pinned ||
+      (incoming.createdAt.localeCompare(pinned.createdAt) ||
+        incoming.id.localeCompare(pinned.id)) >= 0);
+  const activeOffer = newer ? incoming : pinned;
+  return activeOffer === thread.activeOffer ? thread : { ...thread, activeOffer };
+}
+
 // Bỏ tin chờ đã có bản thật, kể cả khi socket báo tin về trước phản hồi REST.
 export function settlePending(
   pending: PendingMessage[],
@@ -72,13 +129,6 @@ export function timeline(messages: ResaleMessage[], pending: PendingMessage[]): 
       message,
     })),
   ];
-}
-
-// Đổi trạng thái thẻ trả giá trong dòng thời gian khi có sự kiện `resale.offer_updated`.
-export function applyOffer(messages: ResaleMessage[], offer: ResaleOffer): ResaleMessage[] {
-  return messages.map((message) =>
-    message.offer?.id === offer.id ? { ...message, offer } : message,
-  );
 }
 
 // Danh sách chat: đưa cuộc vừa có tin lên đầu, tăng số chưa đọc nếu tin của bên kia và đang không mở cuộc đó.

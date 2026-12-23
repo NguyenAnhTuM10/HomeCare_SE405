@@ -102,6 +102,22 @@ describe('Admin audit log (e2e, HC-69)', () => {
     expect(page.facets.entityTypes).toContain('user');
   });
 
+  it('masks personal data of a failed login', async () => {
+    const identifier = `hc69-${randomUUID().slice(0, 8)}@homecare.test`;
+    await request(http)
+      .post(`${API}/auth/login`)
+      .send({ identifier, password: 'SaiMatKhau1' })
+      .expect(401);
+    const response = await request(http)
+      .get(`${API}/admin/audit-logs?action=auth.login_failed&pageSize=100`)
+      .set(auth(adminToken))
+      .expect(200);
+    expect((response.body as AdminAuditLogPage).items.map((item) => item.metadata)).toContainEqual({
+      identifier: 'hc***@homecare.test',
+    });
+    expect(JSON.stringify(response.body)).not.toContain(identifier);
+  });
+
   it('filters by time range, paginates newest first and hides other users from non-admin', async () => {
     const earlier = await prisma.auditLog.create({
       data: {
