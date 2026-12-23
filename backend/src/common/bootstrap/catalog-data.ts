@@ -281,7 +281,61 @@ export const services: Array<{
     demandLabel: 'Định kỳ',
     sortOrder: 180,
   },
+  // Spec resale §6.1, §6.4: dịch vụ nội bộ, giá và thời lượng lấy từ catalog.
+  {
+    code: 'inspection-washer',
+    domain: 'INSPECTION',
+    title: 'Kiểm định máy giặt',
+    subtitle: '',
+    description: 'Kiểm định tình trạng máy giặt trước khi đăng bán.',
+    includedAreas: [],
+    basePrice: 150_000,
+    durationMin: 120,
+    responseLabel: null,
+    demandLabel: null,
+    sortOrder: 190,
+  },
+  {
+    code: 'inspection-fridge',
+    domain: 'INSPECTION',
+    title: 'Kiểm định tủ lạnh',
+    subtitle: '',
+    description: 'Kiểm định tình trạng tủ lạnh trước khi đăng bán.',
+    includedAreas: [],
+    basePrice: 150_000,
+    durationMin: 120,
+    responseLabel: null,
+    demandLabel: null,
+    sortOrder: 200,
+  },
 ];
+
+// Spec resale §6.1: hai mẫu cùng kiểm nhận dạng, an toàn điện, ngoại quan và giấy tờ.
+const commonInspectionChecks: [string, string][] = [
+  ['identity.serial', 'Đọc được số serial trên nhãn máy'],
+  ['identity.model', 'Hãng và model trên nhãn khớp hồ sơ'],
+  ['safety.leakage-current', 'Vỏ máy không rò điện'],
+  ['safety.power-cord', 'Dây nguồn và phích cắm nguyên vẹn'],
+];
+const closingInspectionChecks: [string, string][] = [
+  ['condition.body', 'Vỏ máy không móp, nứt, xước rõ'],
+  ['condition.rust', 'Không rỉ sét'],
+  ['condition.replaced-parts', 'Chưa thay bộ phận nào'],
+  ['papers.warranty', 'Phiếu bảo hành khớp model và serial'],
+  ['papers.invoice', 'Hóa đơn khớp model và serial'],
+];
+
+// Spec resale §6.1: mục giấy tờ là tùy chọn; nhãn theo hướng tốt để OK luôn có cùng nghĩa.
+function inspectionChecklist(applianceChecks: [string, string][]) {
+  return [...commonInspectionChecks, ...applianceChecks, ...closingInspectionChecks].map(
+    ([code, label], index) => ({
+      code,
+      label,
+      required: !code.startsWith('papers.'),
+      sortOrder: (index + 1) * 10,
+    }),
+  );
+}
 
 // HC-121: nội dung phiên bản đầu tiên; thay đổi nghiệp vụ cần một phiên bản mới.
 export const checklistTemplates = [
@@ -330,6 +384,27 @@ export const checklistTemplates = [
       },
     ],
   },
+  // Spec resale §6.1: mỗi loại máy có các phép thử vận hành riêng.
+  {
+    serviceCode: 'inspection-washer',
+    items: inspectionChecklist([
+      ['safety.water-leak', 'Không rò nước khi chạy'],
+      ['operation.fill', 'Cấp nước đúng mức'],
+      ['operation.wash', 'Lồng giặt quay đều'],
+      ['operation.spin', 'Vắt đủ tốc độ, không rung lắc bất thường'],
+      ['operation.drain', 'Xả hết nước'],
+    ]),
+  },
+  {
+    serviceCode: 'inspection-fridge',
+    items: inspectionChecklist([
+      ['safety.gas-leak', 'Không có dấu hiệu rò gas'],
+      ['operation.cooler', 'Ngăn mát đủ lạnh'],
+      ['operation.freezer', 'Ngăn đá đông đá'],
+      ['operation.compressor', 'Máy nén chạy êm, đóng ngắt bình thường'],
+      ['operation.door-seal', 'Ron cửa kín'],
+    ]),
+  },
 ];
 
 // Dữ liệu catalog (HC-17, PR #37): giá trị lấy đúng từ bản mock của frontend để app mới hiển thị y như prototype.
@@ -364,4 +439,6 @@ export const catalogSettings: Record<CatalogSettingKey, number> = {
   REPAIR_WARRANTY_DAYS: 14,
   // HC-57: luồng nghiệp vụ mục 10 dùng mặc định c = 20% cho thu nhập KTV.
   COMMISSION_RATE_BP: 2_000,
+  // Spec resale §6.4: phí do catalog cấu hình, chỉ cộng sau khi đạt.
+  RESALE_LISTING_FEE: 10_000,
 };

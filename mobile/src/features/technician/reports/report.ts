@@ -41,7 +41,12 @@ export async function photoForm(uri: string, name: string) {
   return body;
 }
 
-export async function submitReport(id: string, photos: Photos, note: string) {
+export async function submitReport(
+  id: string,
+  photos: Photos,
+  note: string,
+  checkedItems: string[],
+) {
   const path = '/technician/jobs/' + id + '/report';
   async function upload(phase: Phase) {
     const ticket = technicianReportPhotoResponseSchema.parse(
@@ -53,6 +58,7 @@ export async function submitReport(id: string, photos: Photos, note: string) {
     return ticket.objectKey;
   }
   const body = technicianJobReportRequestSchema.parse({
+    checkedItems,
     beforePhotoKey: await upload('before'),
     afterPhotoKey: await upload('after'),
     note: note.trim() || undefined,

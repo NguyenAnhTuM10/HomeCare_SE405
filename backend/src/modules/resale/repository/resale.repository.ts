@@ -1,0 +1,68 @@
+/**
+ * Layer repository: đọc và ghi bảng resale thay cho service (spec §6.7, §8).
+ * Các use case truyền transaction để khóa và lưu một lượt thay đổi cùng nhau.
+ */
+import { Injectable } from '@nestjs/common';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import { Prisma } from '../../../generated/prisma/client';
+
+const include = { currentInspection: true } as const;
+
+@Injectable()
+export class ResaleRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  findOwnedById(id: string, sellerId: string, tx: DbClient = this.prisma) {
+    return tx.resaleListing.findFirst({ where: { id, sellerId }, include });
+  }
+
+  listOwned(sellerId: string, tx: DbClient = this.prisma) {
+    return tx.resaleListing.findMany({
+      where: { sellerId },
+      include,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 100,
+    });
+  }
+
+  // §6.7: lọc chủ trước khi khóa, rồi service đọc lại trạng thái dưới khóa.
+  async lockListing(id: string, sellerId: string | null, tx: DbClient): Promise<boolean> {
+    const owner = sellerId === null ? Prisma.empty : Prisma.sql`AND seller_id = ${sellerId}::uuid`;
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM resale_listings WHERE id = ${id}::uuid ${owner} FOR UPDATE
+    `;
+    return rows.length === 1;
+  }
+
+  findListing(id: string, tx: DbClient = this.prisma) {
+    return tx.resaleListing.findUnique({ where: { id }, include });
+  }
+
+  createListing(data: Prisma.ResaleListingUncheckedCreateInput, tx: DbClient) {
+    return tx.resaleListing.create({ data, include });
+  }
+
+  updateListing(id: string, data: Prisma.ResaleListingUncheckedUpdateInput, tx: DbClient) {
+    return tx.resaleListing.update({
+      where: { id },
+      data: { ...data, version: { increment: 1 } },
+      include,
+    });
+  }
+
+  findInspection(bookingId: string, tx: DbClient = this.prisma) {
+    return tx.resaleInspection.findUnique({ where: { bookingId }, include: { listing: true } });
+  }
+
+  createInspection(data: Prisma.ResaleInspectionUncheckedCreateInput, tx: DbClient) {
+    return tx.resaleInspection.create({ data });
+  }
+
+  updateInspection(id: string, data: Prisma.ResaleInspectionUncheckedUpdateInput, tx: DbClient) {
+    return tx.resaleInspection.update({ where: { id }, data });
+  }
+
+  addHistory(data: Prisma.ResaleListingHistoryUncheckedCreateInput, tx: DbClient) {
+    return tx.resaleListingHistory.create({ data });
+  }
+}

@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   customerTrackingSchema,
+  liveTechniciansSchema,
   maxArrivalAccuracyMeters,
   ServerEvent,
   technicianJobActionResponseSchema,
@@ -59,6 +60,42 @@ export class TrackingService {
     private readonly realtime: RealtimeService,
     private readonly transitions: BookingTransitionService,
   ) {}
+
+  async live() {
+    const jobs = await this.bookings.liveAssignments();
+    const assigned = jobs.flatMap((job) =>
+      job.technician ? [{ ...job, technician: job.technician }] : [],
+    );
+    if (!assigned.length) return [];
+    const raw = await this.redis
+      .mget(...assigned.map((j) => key(j.id, j.technician.userId)))
+      .catch(() => {
+        throw new AppException(
+          'DEPENDENCY_UNAVAILABLE',
+          'Không thể tải vị trí',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      });
+    const now = Date.now();
+    return liveTechniciansSchema.parse(
+      assigned.flatMap(({ code, status, technician }, i) => {
+        const value = raw[i];
+        if (!value) return [];
+        const fix = (JSON.parse(value) as State).last;
+        if (!reliable(fix, now)) return [];
+        return [
+          {
+            code,
+            status,
+            name: technician.user.fullName,
+            lat: fix.lat,
+            lng: fix.lng,
+            recordedAt: new Date(fix.recordedAt).toISOString(),
+          },
+        ];
+      }),
+    );
+  }
 
   private async load(
     tx: DbClient,

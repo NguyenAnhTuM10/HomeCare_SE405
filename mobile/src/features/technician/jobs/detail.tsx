@@ -29,6 +29,7 @@ import { OfferActions } from './offer-actions';
 import { JobSummary } from './job-summary';
 import { syncTracking } from '@/lib/location';
 import { CollectionCard } from './collection-card';
+import { JobChecklist, useChecklist } from '../checklist';
 import {
   canFinishInspection,
   jobDetailActions,
@@ -45,6 +46,7 @@ export default function TechnicianJobDetail() {
 function JobDetail({ bookingId }: { bookingId: string }) {
   const { user } = useAuth();
   const progress = useProgress(user?.id);
+  const { checked, complete } = useChecklist(bookingId);
   const pending = progress.jobs.includes(bookingId);
   const path = `/technician/jobs/${encodeURIComponent(bookingId)}`;
   const [job, setJob] = useState<TechnicianJob | null>(null);
@@ -216,6 +218,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
 
   async function finishInspection() {
     if (
+      !complete ||
       !job ||
       job.warrantyRedo ||
       !canFinishInspection(job.status, onsite) ||
@@ -235,6 +238,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
         inspectionAttempt.current,
         async (idempotencyKey) => {
           await api(`/bookings/${encodeURIComponent(bookingId)}/finish-inspection`, {
+            body: { checkedItems: checked },
             method: 'POST',
             idempotencyKey,
             ownerId: user?.id,
@@ -365,6 +369,12 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               disabled={saving || pending}
             />
           )}
+          {/* HC-122: hiện checklist ở mọi bước sắp báo xong, kể cả ca làm lại bảo hành vì báo cáo của ca đó cũng cần. */}
+          {job &&
+            (job.status === 'IN_PROGRESS' ||
+              (actions?.showOnsite && canFinishInspection(job.status, onsite))) && (
+              <JobChecklist bookingId={bookingId} busy={saving || pending} />
+            )}
           {job && actions?.showOnsite && canFinishInspection(job.status, onsite) && (
             <View className="gap-3">
               <Text className="text-sm text-slate-700">
@@ -377,7 +387,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               )}
               <Pressable
                 accessibilityRole="button"
-                disabled={saving || pending}
+                disabled={!complete || saving || pending}
                 onPress={() =>
                   confirmingInspection ? void finishInspection() : setConfirmingInspection(true)
                 }

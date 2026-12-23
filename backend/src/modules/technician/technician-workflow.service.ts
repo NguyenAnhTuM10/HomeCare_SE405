@@ -425,7 +425,11 @@ export class TechnicianWorkflowService {
           bookingId,
           'WORK_DONE',
           { kind: 'TECHNICIAN', id: technicianId },
-          { photosComplete: true, serviceDomain: booking.serviceDomain },
+          {
+            checkedItems: request.checkedItems,
+            photosComplete: true,
+            serviceDomain: booking.serviceDomain,
+          },
           tx,
         );
 

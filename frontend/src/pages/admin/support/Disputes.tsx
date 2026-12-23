@@ -184,6 +184,7 @@ function Detail({ id }: { id: string }) {
           <DecisionForm
             resolutionKey={dialog.mode === 'resolve' ? dialog.key : undefined}
             lockedAmount={actions.locked ? d.refundAmount : null}
+            redoAllowed={d.redoAllowed !== false}
             disabled={blocked || !actions[dialog.mode]}
             submit={send}
             onEdit={mutation.reset}
@@ -220,12 +221,15 @@ function Photo({ path, alt, className }: { path: string; alt: string; className:
 function DecisionForm({
   resolutionKey,
   lockedAmount,
+  redoAllowed,
   disabled,
   submit,
   onEdit,
 }: {
   resolutionKey?: string;
   lockedAmount: number | null;
+  // Lịch kiểm định đồ cũ không có làm lại miễn phí (docs/specs/resale.md mục 6.1).
+  redoAllowed: boolean;
   disabled: boolean;
   submit: (d: Decision) => void;
   // Gọi khi admin đổi phương án hoặc số tiền: lỗi của lần gửi trước (ví dụ "Không thể hoàn tiền")
@@ -264,11 +268,13 @@ function DecisionForm({
                   onEdit();
                 }}
               >
-                {Object.entries(outcomes).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
+                {Object.entries(outcomes)
+                  .filter(([value]) => redoAllowed || value !== 'REDO')
+                  .map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
               </select>
             </label>
             {outcome === 'REFUND' && (

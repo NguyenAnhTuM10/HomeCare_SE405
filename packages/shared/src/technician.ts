@@ -4,6 +4,7 @@
  * HC-118: dữ liệu công việc của KTV đánh dấu ca bảo hành làm lại.
  */
 import { z } from 'zod';
+import { ServiceDomain } from './enums';
 
 export const technicianOnlineSchema = z.object({ isOnline: z.boolean() }).strict();
 export const technicianOverviewSchema = technicianOnlineSchema
@@ -62,6 +63,8 @@ export const technicianJobSchema = z
     scheduledStart: z.iso.datetime(),
     scheduledEnd: z.iso.datetime(),
     serviceName: z.string(),
+    // Spec resale §9: app KTV dùng nhóm dịch vụ để mở đúng nghiệp vụ.
+    serviceDomain: z.enum(ServiceDomain),
     warrantyRedo: z.boolean(),
     distanceM: z.number().nonnegative().nullable(),
     offerExpiresAt: z.iso.datetime().nullable(),
@@ -173,8 +176,18 @@ const technicianPhotoObjectKeySchema = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9_./-]*$/)
   .refine((key) => !key.split('/').includes('..'));
 
+export const requiredJobChecklist = [
+  { id: 'scope', label: 'Đã thực hiện đủ hạng mục' },
+  { id: 'result', label: 'Đã kiểm tra kết quả' },
+  { id: 'cleanup', label: 'Đã dọn sạch khu vực làm việc' },
+] as const;
+
+const checkedItems = z.array(z.string().max(64)).max(requiredJobChecklist.length).optional();
+export const finishInspectionSchema = z.object({ checkedItems }).strict();
+
 export const technicianJobReportRequestSchema = z
   .object({
+    checkedItems,
     beforePhotoKey: technicianPhotoObjectKeySchema,
     afterPhotoKey: technicianPhotoObjectKeySchema,
     note: z.string().trim().max(2000).optional(),
@@ -265,7 +278,8 @@ export type TechnicianDispatchSuspensionEvent = z.infer<
 
 export const techniciansQuerySchema = z
   .object({
-    skill: z.enum(['CLEANING', 'REPAIR', 'APPLIANCE']).optional(),
+    // Spec resale §6.1: kỹ năng kiểm định dùng cùng bộ nhóm dịch vụ của catalog.
+    skill: z.enum(ServiceDomain).optional(),
     area: z.string().trim().min(1).max(120).optional(),
     limit: z.coerce.number().int().min(1).max(50).default(25),
   })
@@ -285,13 +299,15 @@ export const technicianPublicSchema = z
   .object({
     id: z.uuid(),
     name: z.string(),
-    domains: z.array(z.enum(['CLEANING', 'REPAIR', 'APPLIANCE'])),
+    // Spec resale §6.1: kỹ năng kiểm định dùng cùng bộ nhóm dịch vụ của catalog.
+    domains: z.array(z.enum(ServiceDomain)),
     specialty: z.string(),
     distance: z.string().nullable(),
     area: z.string(),
     experience: z.string(),
     jobs: z.number().int().nonnegative(),
-    skills: z.array(z.enum(['CLEANING', 'REPAIR', 'APPLIANCE'])),
+    // Spec resale §6.1: kỹ năng kiểm định dùng cùng bộ nhóm dịch vụ của catalog.
+    skills: z.array(z.enum(ServiceDomain)),
     serviceAreas: z.array(z.string()),
     experienceYears: z.number().int().nonnegative(),
     rating: z.number().min(0).max(5),

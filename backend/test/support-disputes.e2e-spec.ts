@@ -52,6 +52,7 @@ describe('Disputes (e2e)', () => {
   let queue: Queue;
   let repairId: string;
   let cleaningId: string;
+  let inspectionId: string;
   let admin: Actor;
   // Ảnh coi như đã tải lên kho: head() chỉ tìm thấy khóa nằm trong tập này.
   const uploaded = new Set<string>();
@@ -81,7 +82,7 @@ describe('Disputes (e2e)', () => {
     worker.get(NotificationDispatcher).onApplicationShutdown();
     queue = worker.get<Queue>(getQueueToken(EARNING_RELEASE.queueName));
 
-    const service = (domain: 'REPAIR' | 'CLEANING') =>
+    const service = (domain: 'REPAIR' | 'CLEANING' | 'INSPECTION') =>
       prisma.service.create({
         data: {
           code: `HC63-${domain}-${randomUUID()}`,
@@ -94,6 +95,7 @@ describe('Disputes (e2e)', () => {
       });
     repairId = (await service('REPAIR')).id;
     cleaningId = (await service('CLEANING')).id;
+    inspectionId = (await service('INSPECTION')).id;
     admin = await actor('ADMIN');
   });
 
@@ -145,7 +147,7 @@ describe('Disputes (e2e)', () => {
       address = {},
     }: {
       hoursAgo?: number;
-      domain?: 'REPAIR' | 'CLEANING';
+      domain?: 'REPAIR' | 'CLEANING' | 'INSPECTION';
       status?: BookingStatus;
       address?: Record<string, string>;
     } = {},
@@ -155,7 +157,7 @@ describe('Disputes (e2e)', () => {
         code: `HC63-${randomUUID()}`,
         customerId: customer.id,
         technicianId: technician?.id,
-        serviceId: domain === 'REPAIR' ? repairId : cleaningId,
+        serviceId: { REPAIR: repairId, CLEANING: cleaningId, INSPECTION: inspectionId }[domain],
         addressSnapshot: address,
         lat: 10.78,
         lng: 106.7,
@@ -337,6 +339,47 @@ describe('Disputes (e2e)', () => {
         body(old.customer.id, old.bookingId, { kind: 'WARRANTY_REDO' }),
       ).expect(409);
       expect((b.body as { code: string }).code).toBe('DISPUTE_WINDOW_CLOSED');
+    });
+  });
+
+  // Spec resale 6.1: khiếu nại phí kiểm định trong 24 giờ như dịch vụ khác, nhưng không có làm lại miễn phí.
+  describe('inspection booking', () => {
+    const code = (res: { body: unknown }) => (res.body as { code: string }).code;
+
+    it('accepts a quality complaint but refuses WARRANTY_REDO', async () => {
+      const s = await scenario({ domain: 'INSPECTION' });
+      const redo = await open(
+        s.customer,
+        body(s.customer.id, s.bookingId, { kind: 'WARRANTY_REDO' }),
+      ).expect(409);
+      expect(code(redo)).toBe('DISPUTE_NOT_ALLOWED');
+      await open(s.customer, body(s.customer.id, s.bookingId)).expect(201);
+    });
+
+    it('refuses the REDO outcome but lets the admin refund', async () => {
+      const s = await opened({ domain: 'INSPECTION' });
+      await prisma.payment.create({
+        data: {
+          bookingId: s.bookingId,
+          amount: PAID,
+          method: 'CASH',
+          provider: 'cash',
+          status: 'SUCCEEDED',
+          txnRef: `HC63${randomUUID().replace(/-/g, '').slice(0, 20).toUpperCase()}`,
+          paidAt: new Date(),
+          expiresAt: new Date(Date.now() + HOUR_MS),
+        },
+      });
+      await admin_(`/${s.dispute.id}/review`, 'post').expect(200);
+      const redo = await resolve(s.dispute.id, { outcome: 'REDO', note: 'Làm lại' }).expect(409);
+      expect(code(redo)).toBe('DISPUTE_NOT_ALLOWED');
+      expect(await events(s.dispute.id, 'dispute.resolved')).toEqual([]);
+      const done = await resolve(s.dispute.id, {
+        outcome: 'REFUND',
+        refundAmount: PAID,
+        note: 'Phiếu chấm sai',
+      }).expect(200);
+      expect(done.body).toMatchObject({ status: 'RESOLVED', outcome: 'REFUND' });
     });
   });
 

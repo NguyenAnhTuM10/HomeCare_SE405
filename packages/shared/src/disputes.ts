@@ -66,7 +66,13 @@ export type Dispute = z.infer<typeof disputeSchema>;
 
 // `photos` là các photoId; client đọc ảnh ở `/disputes/:id/photos/:photoId` (khách) hoặc
 // `/admin/disputes/:id/photos/:photoId` (admin) với Bearer token.
-export const disputeDetailSchema = disputeSchema.extend({ photos: z.array(z.uuid()) }).strict();
+export const disputeDetailSchema = disputeSchema
+  .extend({
+    photos: z.array(z.uuid()),
+    // Chỉ API admin trả: false với lịch kiểm định đồ cũ, để màn admin ẩn "Làm lại" (spec resale 6.1).
+    redoAllowed: z.boolean().optional(),
+  })
+  .strict();
 export type DisputeDetail = z.infer<typeof disputeDetailSchema>;
 
 export const disputeListSchema = z
