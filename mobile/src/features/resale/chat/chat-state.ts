@@ -39,13 +39,7 @@ export function mergeMessages(
   incoming: ResaleMessage[],
 ): ResaleMessage[] {
   const byId = new Map(current.map((message) => [message.id, message]));
-  for (const message of incoming) {
-    const known = byId.get(message.id)?.offer;
-    byId.set(
-      message.id,
-      message.offer ? { ...message, offer: advanceOffer(known, message.offer) } : message,
-    );
-  }
+  for (const message of incoming) byId.set(message.id, message);
   return [...byId.values()].sort(
     (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
   );
@@ -74,6 +68,7 @@ export function rememberOffers(
   return next ?? known;
 }
 
+// Thẻ trong dòng thời gian lấy trạng thái theo id, nên trang tin tải muộn không lật lại thẻ đã đóng.
 export function withLatestOffers(
   messages: ResaleMessage[],
   known: ReadonlyMap<string, ResaleOffer>,
@@ -134,15 +129,6 @@ export function timeline(messages: ResaleMessage[], pending: PendingMessage[]): 
       message,
     })),
   ];
-}
-
-// Đổi trạng thái thẻ trả giá trong dòng thời gian khi có sự kiện `resale.offer_updated`.
-export function applyOffer(messages: ResaleMessage[], offer: ResaleOffer): ResaleMessage[] {
-  return messages.map((message) =>
-    message.offer?.id === offer.id
-      ? { ...message, offer: advanceOffer(message.offer, offer) }
-      : message,
-  );
 }
 
 // Danh sách chat: đưa cuộc vừa có tin lên đầu, tăng số chưa đọc nếu tin của bên kia và đang không mở cuộc đó.

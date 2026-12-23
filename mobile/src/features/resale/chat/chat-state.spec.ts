@@ -3,7 +3,6 @@
  */
 import type { ResaleMessage, ResaleOffer, ResaleThread } from '@homecare/shared';
 import {
-  applyOffer,
   bumpThread,
   chatErrorMessage,
   mergeMessages,
@@ -51,6 +50,13 @@ const offer: ResaleOffer = {
   respondedAt: null,
 };
 
+// Đường đi thật của hook: nhớ trạng thái theo id từ mọi nguồn, rồi mới vẽ thẻ.
+const shown = (messages: ResaleMessage[], ...late: (ResaleOffer | null | undefined)[]) =>
+  withLatestOffers(
+    messages,
+    rememberOffers(new Map(), [...messages.map((item) => item.offer), ...late]),
+  );
+
 describe('mergeMessages (M4a)', () => {
   it('sắp mới nhất trước theo (createdAt, id), kể cả khi tới lệch thứ tự', () => {
     const merged = mergeMessages([message('b', 2)], [message('c', 3), message('a', 2)]);
@@ -81,7 +87,7 @@ describe('tin đang gửi (M4a)', () => {
 
 it('đổi trạng thái thẻ trả giá, không đụng tin khác', () => {
   const messages = [message('a', 1, { offer }), message('b', 2)];
-  const next = applyOffer(messages, { ...offer, status: 'ACCEPTED' });
+  const next = shown(messages, { ...offer, status: 'ACCEPTED' });
   expect(next[0].offer?.status).toBe('ACCEPTED');
   expect(next[1]).toBe(messages[1]);
 });
@@ -98,8 +104,8 @@ describe('thẻ trả giá không quay ngược (§6.9)', () => {
     ['CLOSED', 'ACCEPTED'],
     ['DECLINED', 'ACCEPTED'],
     ['ACCEPTED', 'PENDING'],
-  ] as const)('applyOffer: đã %s thì bỏ sự kiện %s đến muộn', (current, late) => {
-    const next = applyOffer(card(current), { ...offer, status: late });
+  ] as const)('thẻ: đã %s thì bỏ sự kiện %s đến muộn', (current, late) => {
+    const next = shown(card(current), { ...offer, status: late });
     expect(next[0].offer?.status).toBe(current);
   });
 
@@ -108,14 +114,15 @@ describe('thẻ trả giá không quay ngược (§6.9)', () => {
     ['PENDING', 'DECLINED'],
     ['PENDING', 'CLOSED'],
     ['ACCEPTED', 'CLOSED'],
-  ] as const)('applyOffer: vẫn đổi %s sang %s', (current, next) => {
-    expect(applyOffer(card(current), { ...offer, status: next })[0].offer?.status).toBe(next);
+  ] as const)('thẻ: vẫn đổi %s sang %s', (current, next) => {
+    expect(shown(card(current), { ...offer, status: next })[0].offer?.status).toBe(next);
   });
 
   it.each(['DECLINED', 'CLOSED'] as const)(
-    'mergeMessages: tin thẻ PENDING đến muộn không lật lại %s',
+    'tin thẻ PENDING đến muộn không lật lại %s',
     (current) => {
-      const merged = mergeMessages(card(current), card('PENDING'));
+      const late = card('PENDING');
+      const merged = shown(card(current), late[0].offer);
       expect(merged[0].offer?.status).toBe(current);
     },
   );

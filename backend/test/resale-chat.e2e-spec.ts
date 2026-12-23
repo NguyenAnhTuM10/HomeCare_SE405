@@ -5,7 +5,6 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import {
   RealtimeNamespace,
   resaleMessagePageSchema,
@@ -21,86 +20,46 @@ import {
 } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test, type TestingModule } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import { io, type Socket } from 'socket.io-client';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/bootstrap';
-import { checklistTemplates, services } from '../src/common/bootstrap/catalog-data';
-import { OutboxRelay } from '../src/common/outbox/outbox.relay';
-import { PrismaService } from '../src/common/prisma/prisma.service';
-import { WorkerHost } from '../src/infra/queue';
+import type { PrismaService } from '../src/common/prisma/prisma.service';
 import { StorageService } from '../src/infra/storage';
-import { TokenService } from '../src/modules/identity';
-import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
 import { RealtimeService } from '../src/modules/realtime';
 import { ResaleModerationRepository } from '../src/modules/resale/repository/resale-moderation.repository';
 import { ResaleRepository } from '../src/modules/resale/repository/resale.repository';
 import { ReportExpiryService } from '../src/modules/resale/service/report-expiry.service';
-import { WorkerModule } from '../src/worker.module';
+import {
+  createActor,
+  seedInspectionCatalog,
+  startApi,
+  startWorker,
+  type Actor,
+} from './resale-fixtures';
 
 const API = '/api/v1';
 const PRICE = 1_000_000;
 const TIMEOUT_MS = 5000;
 
-interface Actor {
-  id: string;
-  name: string;
-  token: string;
-}
-
 describe('Resale chat and offers (e2e)', () => {
   let app: NestExpressApplication;
   let worker: TestingModule;
   let http: Server;
-  let url: string;
+  let url: string | null;
   let prisma: PrismaService;
   let checklistTemplateId: string;
   const sockets: Socket[] = [];
 
   beforeAll(async () => {
     const storage = { head: async () => null, read: async () => Buffer.alloc(0) };
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(StorageService)
-      .useValue(storage)
-      .compile();
-    app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
-    configureApp(app);
     // Cổng thật để socket.io nối được; supertest dùng chung server này.
-    await app.listen(0, '127.0.0.1');
-    http = app.getHttpServer() as Server;
-    url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
-    prisma = app.get(PrismaService);
+    ({ app, http, prisma, url } = await startApi(storage, { listen: true }));
 
     // Đổi giá và ẩn tin trả về tin kèm phiếu, nên cần một mẫu phiếu thật dù test không đi kiểm định.
-    const entry = services.find(({ code }) => code === 'inspection-washer');
-    const template = checklistTemplates.find(
-      ({ serviceCode }) => serviceCode === 'inspection-washer',
-    );
-    if (!entry || !template) throw new Error('Thiếu dữ liệu nền kiểm định máy giặt');
-    const { code, ...data } = entry;
-    const service = await prisma.service.upsert({
-      where: { code },
-      create: { code, ...data },
-      update: { ...data, isActive: true },
-    });
-    checklistTemplateId = (
-      await prisma.checklistTemplate.upsert({
-        where: { serviceId_version: { serviceId: service.id, version: 1 } },
-        create: { serviceId: service.id, version: 1, items: { create: template.items } },
-        update: {},
-      })
-    ).id;
+    const catalog = await seedInspectionCatalog(prisma);
+    checklistTemplateId = catalog['inspection-washer'].templateId;
 
-    worker = await Test.createTestingModule({ imports: [WorkerModule] })
-      .overrideProvider(WorkerHost)
-      .useValue({})
-      .compile();
-    worker.useLogger(false);
-    await worker.init();
-    // Tắt relay định kỳ: test tự quyết lúc nào giao và giao mấy lần.
-    worker.get(OutboxRelay).onApplicationShutdown();
-    worker.get(NotificationDispatcher).onApplicationShutdown();
+    worker = await startWorker();
   });
 
   afterEach(() => {
@@ -108,32 +67,21 @@ describe('Resale chat and offers (e2e)', () => {
   });
 
   afterAll(async () => {
-    await worker?.close();
-    await app?.close();
+    try {
+      await worker?.close();
+    } finally {
+      await app?.close();
+    }
   });
 
   // ---------------------------------------------------------------------------------- fixture
 
-  async function actor(role: UserRole = 'CUSTOMER'): Promise<Actor> {
-    const name = `Người chat ${randomUUID().slice(0, 8)}`;
-    const user = await prisma.user.create({
-      data: {
-        email: `chat-${randomUUID()}@example.com`,
-        fullName: name,
-        passwordHash: 'not-used',
-        role,
-        ...(role === 'TECHNICIAN'
-          ? {
-              technicianCode: `TECH-${randomUUID()}`,
-              technicianProfile: {
-                create: { skills: ['INSPECTION' as const], serviceAreas: ['Quận 1'] },
-              },
-            }
-          : {}),
-      },
+  function actor(role: UserRole = 'CUSTOMER'): Promise<Actor> {
+    return createActor(app, role, {
+      name: `Người chat ${randomUUID().slice(0, 8)}`,
+      skills: ['INSPECTION'],
+      area: 'Quận 1',
     });
-    const token = await app.get(TokenService).signAccessToken({ id: user.id, role }, randomUUID());
-    return { id: user.id, name, token };
   }
 
   // Tin đang hiện, phiếu GOOD đã phát hành còn hạn (§5); người bán có số điện thoại để hiện lại được.

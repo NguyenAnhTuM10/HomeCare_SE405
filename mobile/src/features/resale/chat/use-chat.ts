@@ -81,6 +81,7 @@ export function useResaleChat(threadId: string): ResaleChat {
         ]);
         return {
           ...old,
+          // REST nói không còn đề nghị mở thì gỡ ghim; còn thì so với đề nghị đang ghim để giữ cái mới hơn.
           thread: pinOffer(
             { ...thread, activeOffer: thread.activeOffer && (old.thread?.activeOffer ?? null) },
             thread.activeOffer,
