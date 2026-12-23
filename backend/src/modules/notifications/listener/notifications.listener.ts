@@ -13,6 +13,9 @@ import { NotificationsService } from '../service/notifications.service';
 
 const listingExpired = z.object({ listingId: z.uuid(), sellerId: z.uuid().optional() });
 
+const offerCreated = z.object({ threadId: z.uuid(), sellerId: z.uuid(), amount: z.number().int() });
+const offerAnswered = z.object({ threadId: z.uuid(), buyerId: z.uuid(), accepted: z.boolean() });
+
 interface UserRegisteredPayload {
   userId: string;
   fullName: string;
@@ -50,6 +53,33 @@ export class NotificationsListener {
       'resale.listing_expired',
       { listingId },
       { dedupeKey: `${eventId}:${sellerId}` },
+    );
+  }
+
+  // §10: chỉ chuyển trường cần hiển thị và điều hướng, chống trùng khi worker giao lại.
+  @OnEvent('resale.offer_created', { suppressErrors: false })
+  async onResaleOfferCreated(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { threadId, sellerId, amount } = offerCreated.parse(event);
+    await this.notifications.send(
+      sellerId,
+      'resale.offer_created',
+      { threadId, amount },
+      {
+        dedupeKey: `${eventId}:${sellerId}`,
+      },
+    );
+  }
+
+  @OnEvent('resale.offer_answered', { suppressErrors: false })
+  async onResaleOfferAnswered(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { threadId, buyerId, accepted } = offerAnswered.parse(event);
+    await this.notifications.send(
+      buyerId,
+      'resale.offer_answered',
+      { threadId, accepted },
+      {
+        dedupeKey: `${eventId}:${buyerId}`,
+      },
     );
   }
 

@@ -64,6 +64,15 @@ export class ResaleRepository {
     return tx.resaleListing.findFirst({ where: { ...marketVisibility(now), id }, include });
   }
 
+  // §5: dùng đúng bộ lọc của chợ khi dựng nhiều cuộc trò chuyện.
+  async marketListingIds(ids: string[], now: Date): Promise<Set<string>> {
+    const rows = await this.prisma.resaleListing.findMany({
+      where: { ...marketVisibility(now), id: { in: ids } },
+      select: { id: true },
+    });
+    return new Set(rows.map(({ id }) => id));
+  }
+
   findOwnedById(id: string, sellerId: string, tx: DbClient = this.prisma) {
     return tx.resaleListing.findFirst({ where: { id, sellerId }, include });
   }

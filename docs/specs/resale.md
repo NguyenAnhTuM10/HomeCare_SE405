@@ -338,6 +338,7 @@ Triển khai code đọc được giá trị mới trước, rồi mới seed d�
 | `booking.status_changed`                                 | `resale` (đã có sẵn sự kiện): phát hành phiếu hoặc trả tin về `DRAFT`                                   |
 | `dispute.opened`, `dispute.resolved`, `refund.succeeded` | `resale` (sự kiện có sẵn của `support` và `payments`): treo tin, gỡ treo, vô hiệu phiếu khi đã hoàn hết |
 | `resale.offer_created`, `resale.offer_answered`          | `notifications`                                                                                         |
+| `resale.offers_closed`                                   | `resale` (đọc lại đề nghị và phát trạng thái cho hai bên sau commit)                                    |
 | `resale.listing_expired`, `resale.listing_suspended`     | `notifications` (báo người bán)                                                                         |
 
 | Job (BullMQ)                 | Khi nào                 | Chạy lại                                      |

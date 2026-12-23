@@ -5,6 +5,7 @@ import { NotificationTemplate } from '@homecare/shared';
  * test bằng jest; điều hướng thật ở `open-notification.ts`.
  */
 export type NotificationTarget =
+  | { pathname: '/customer/resale/chat/[id]'; params: { id: string } }
   | { pathname: '/customer/resale/[id]'; params: { id: string } }
   | { pathname: '/customer/schedule'; params: { bookingId: string } }
   | { pathname: '/customer/payment'; params: { bookingId: string } }
@@ -56,6 +57,14 @@ export function notificationTarget(
       const { listingId } = data;
       return role === 'CUSTOMER' && typeof listingId === 'string' && listingId
         ? { pathname: '/customer/resale/[id]', params: { id: listingId } }
+        : null;
+    }
+    // §10: đề nghị và kết quả mở đúng cuộc trò chuyện đã ghi trong thông báo.
+    case NotificationTemplate.RESALE_OFFER_CREATED:
+    case NotificationTemplate.RESALE_OFFER_ANSWERED: {
+      const { threadId } = data;
+      return role === 'CUSTOMER' && typeof threadId === 'string' && threadId
+        ? { pathname: '/customer/resale/chat/[id]', params: { id: threadId } }
         : null;
     }
     case NotificationTemplate.DEVICE_MAINTENANCE_DUE:

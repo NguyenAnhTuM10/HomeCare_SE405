@@ -64,6 +64,8 @@ export function presentNotification(item: Pick<NotificationView, 'type' | 'data'
     case NotificationTemplate.PAYMENT_CASH_COLLECTED:
       return { label: 'Thanh toán', tone: 'amber' };
     // Spec resale §10: thông báo phiếu hết hạn thuộc nhóm Đồ cũ.
+    case NotificationTemplate.RESALE_OFFER_CREATED:
+    case NotificationTemplate.RESALE_OFFER_ANSWERED:
     case NotificationTemplate.RESALE_LISTING_EXPIRED:
       return { label: 'Đồ cũ', tone: 'amber' };
     case NotificationTemplate.ACCOUNT_WELCOME:

@@ -7,6 +7,7 @@ import { PrismaService, type DbClient } from '../../../common/prisma/prisma.serv
 import { assertListingTransition } from '../domain/listing.state';
 import { ResaleRepository } from '../repository/resale.repository';
 import { ResaleHistoryService } from './resale-history.service';
+import { ResaleOfferService } from './resale-offer.service';
 
 @Injectable()
 export class ReportExpiryService {
@@ -14,6 +15,7 @@ export class ReportExpiryService {
     private readonly prisma: PrismaService,
     private readonly resale: ResaleRepository,
     private readonly history: ResaleHistoryService,
+    private readonly offers: ResaleOfferService,
   ) {}
 
   async expire(id: string, inspectionId: string, tx?: DbClient): Promise<void> {
@@ -38,6 +40,8 @@ export class ReportExpiryService {
 
     assertListingTransition(row.status, 'HIDDEN');
     await this.resale.updateListing(id, { status: 'HIDDEN', hiddenReason: 'EXPIRED' }, tx);
+    // §6.9: cả job và giải phóng serial đóng đề nghị dưới cùng khóa tin.
+    await this.offers.closeForListing(id, tx);
     await this.history.record(
       {
         listingId: id,

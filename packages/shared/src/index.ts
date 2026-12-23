@@ -34,3 +34,5 @@ export * from './repair-quote';
 export * from './kpi';
 // Sàn đồ cũ có kiểm định: hợp đồng app người bán, app KTV và module resale.
 export * from './resale';
+// Sàn đồ cũ: chat và trả giá giữa hai khách.
+export * from './resale-chat';
