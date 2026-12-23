@@ -243,11 +243,12 @@ export class ResaleChatRepository {
   }
 
   // Cho listener ở worker: đề nghị kèm hai người trong cuộc.
-  findOfferWithPeople(
-    id: string,
-  ): Promise<(ResaleOffer & { thread: Pick<ResaleThread, 'buyerId' | 'sellerId'> }) | null> {
-    return this.prisma.resaleOffer.findUnique({
-      where: { id },
+  findOffersWithPeople(
+    ids: readonly string[],
+  ): Promise<(ResaleOffer & { thread: Pick<ResaleThread, 'buyerId' | 'sellerId'> })[]> {
+    if (!ids.length) return Promise.resolve([]);
+    return this.prisma.resaleOffer.findMany({
+      where: { id: { in: [...new Set(ids)] } },
       include: { thread: { select: { buyerId: true, sellerId: true } } },
     });
   }

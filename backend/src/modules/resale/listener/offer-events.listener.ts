@@ -30,9 +30,13 @@ export class OfferEventsListener {
     await this.publish(closed.parse(payload).offerIds);
   }
 
-  private async publish(ids: string[]): Promise<void> {
+  private async publish(ids: readonly string[]): Promise<void> {
+    if (!ids.length) return;
+    const offers = await this.chats.findOffersWithPeople(ids);
+    // §10: findMany không bảo đảm thứ tự, nên phát theo danh sách gốc của outbox.
+    const byId = new Map(offers.map((offer) => [offer.id.toLowerCase(), offer]));
     for (const id of ids) {
-      const offer = await this.chats.findOfferWithPeople(id);
+      const offer = byId.get(id.toLowerCase());
       if (offer)
         await this.publisher.offerUpdated(offer.thread, {
           threadId: offer.threadId,
