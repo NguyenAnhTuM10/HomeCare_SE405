@@ -8,6 +8,7 @@ import { configureApp } from '../src/bootstrap';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { REDIS } from '../src/infra/redis/redis.module';
 import { ProactiveSuggestionService, WeatherService } from '../src/modules/recommendation';
+import { vietnamDay } from '../src/modules/recommendation/domain/suggestion.message';
 
 const API = '/api/v1';
 const PASSWORD = 'Secret123';
@@ -181,7 +182,8 @@ describe('Proactive suggestion push (e2e, HC-48)', () => {
 
   it('runs one daily tick across candidates and holds the Redis day lock', async () => {
     const redis = app.get<import('ioredis').default>(REDIS);
-    const now = new Date();
+    // Cố định 10:00 giờ Việt Nam để test luôn chạy trong khung gửi.
+    const now = new Date(`${vietnamDay(new Date())}T10:00:00+07:00`);
     // Clear only this run's lock (QUEUE_PREFIX is unique per test process).
     const prefix = process.env.QUEUE_PREFIX ?? 'homecare';
     const dayKey = `${prefix}:recommendation:push:day:${new Date(now.getTime() + 7 * 3600_000)

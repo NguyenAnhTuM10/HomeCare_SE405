@@ -1,5 +1,9 @@
 import type { RecommendationItem, RecommendationReason } from '@homecare/shared';
 
+const VIETNAM_UTC_OFFSET_MS = 7 * 60 * 60 * 1000;
+const SUGGESTION_START_HOUR = 8;
+const SUGGESTION_END_HOUR = 20;
+
 /** HC-48: chỉ push gợi ý khi có lý do thật (thiết bị, nhắc, lịch sử, khu vực, thời tiết), không push fallback POPULAR. */
 export function hasMeaningfulTrigger(item: RecommendationItem): boolean {
   return item.reasons.some((reason) => reason.code !== 'POPULAR');
@@ -34,5 +38,11 @@ export function buildSuggestionMessage(item: RecommendationItem): string {
 
 /** HC-48: khóa giới hạn tần suất và dedupe theo ngày giờ Việt Nam (UTC+7, không đổi giờ mùa hè). */
 export function vietnamDay(date: Date): string {
-  return new Date(date.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return new Date(date.getTime() + VIETNAM_UTC_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+export function isSuggestionHour(date: Date): boolean {
+  // Đọc giờ UTC sau khi cộng độ lệch để kết quả không phụ thuộc múi giờ máy chủ.
+  const hour = new Date(date.getTime() + VIETNAM_UTC_OFFSET_MS).getUTCHours();
+  return hour >= SUGGESTION_START_HOUR && hour < SUGGESTION_END_HOUR;
 }

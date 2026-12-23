@@ -52,6 +52,13 @@ describe('ProactiveSuggestionService (HC-48)', () => {
     recommendations.getRecommendations.mockResolvedValue({ items: [item] });
   });
 
+  it('skips the day lock and candidate scan at 00:30 Vietnam time', async () => {
+    await expect(service.tick(new Date('2026-12-22T17:30:00Z'))).resolves.toBe(0);
+    expect(redis.set).not.toHaveBeenCalled();
+    expect(profile.listSuggestionCandidateUserIds).not.toHaveBeenCalled();
+    expect(notifications.send).not.toHaveBeenCalled();
+  });
+
   it('does nothing when another replica already holds the day lock', async () => {
     redis.set.mockResolvedValue(null);
     await expect(service.tick(new Date('2026-12-22T03:00:00Z'))).resolves.toBe(0);

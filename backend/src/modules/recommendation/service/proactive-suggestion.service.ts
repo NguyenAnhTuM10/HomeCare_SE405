@@ -7,6 +7,7 @@ import { ProfileService } from '../../profile';
 import {
   buildSuggestionMessage,
   hasMeaningfulTrigger,
+  isSuggestionHour,
   vietnamDay,
 } from '../domain/suggestion.message';
 import { RecommendationService } from './recommendation.service';
@@ -34,6 +35,9 @@ export class ProactiveSuggestionService {
 
   /** Một lượt quét hằng ngày. Trả số khách được gửi (hoặc đã có thông báo trong ngày). */
   async tick(now = new Date()): Promise<number> {
+    // Kiểm tra giờ trước để lượt ban đêm không chiếm khóa của cả ngày.
+    if (!isSuggestionHour(now)) return 0;
+
     const day = vietnamDay(now);
     // Chỉ một replica giành được khóa mỗi ngày; lỗi Redis thì bỏ lượt để tránh gửi trùng.
     const locked = await this.redis

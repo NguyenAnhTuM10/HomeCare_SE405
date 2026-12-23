@@ -12,6 +12,8 @@
 
 ## 2. Hành vi
 
+- `ProactiveSuggestionService.tick()` chỉ bắt đầu lượt gửi từ 08:00 đến trước 20:00 giờ Việt Nam (UTC+7).
+  Ngoài khung giờ này, lượt quét kết thúc trước khi lấy khóa Redis hoặc gửi thông báo.
 - Job chạy trong `worker` (`RecommendationWorkerModule`, `setInterval` theo `RECOMMENDATION_PUSH_POLL_MS`, mặc định 1 giờ).
   `ProactiveSuggestionService.tick()` giành khóa Redis `{QUEUE_PREFIX}:recommendation:push:day:{YYYY-MM-DD}` (giờ Việt Nam, TTL 23 giờ)
   nên nhiều replica cũng chỉ quét một lần mỗi ngày. Lỗi Redis thì bỏ lượt để không gửi trùng.
