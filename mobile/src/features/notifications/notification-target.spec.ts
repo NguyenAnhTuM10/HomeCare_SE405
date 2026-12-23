@@ -3,6 +3,16 @@ import { fromPushData, notificationTarget } from './notification-target';
 const BOOKING = '01938a5e-7c2a-7bb1-9d41-1a2b3c4d5e6f';
 
 describe('notificationTarget', () => {
+  it('mở tin đồ cũ hết hạn từ thông báo của người bán', () => {
+    const expired = { type: 'resale.listing_expired', data: { listingId: BOOKING } };
+    expect(notificationTarget('CUSTOMER', expired)).toEqual({
+      pathname: '/customer/resale/[id]',
+      params: { id: BOOKING },
+    });
+    expect(notificationTarget('TECHNICIAN', expired)).toBeNull();
+    expect(notificationTarget('CUSTOMER', { ...expired, data: {} })).toBeNull();
+  });
+
   it('opens the booking in "Lịch của tôi" for customers', () => {
     for (const type of [
       'booking.status_changed',

@@ -1,3 +1,5 @@
+// Lớp biểu mẫu báo cáo hoàn thành dùng chung bởi màn Báo cáo KTV.
+// Báo cáo giữ quy tắc ảnh hiện trường và chờ phiếu kiểm định theo spec resale §6.2.
 import {
   technicianJobReportRequestSchema,
   type TechnicianJob,
@@ -9,6 +11,23 @@ import { api } from '@/lib/api-client';
 
 export type Phase = 'before' | 'after';
 export type Photos = Record<Phase, string>;
+export type InspectionCompletionState = 'checking' | 'retrying' | 'missing' | 'submitted' | 'error';
+
+const inspectionMessages = {
+  checking: 'Đang kiểm tra phiếu kiểm định…',
+  retrying: 'Đang kiểm tra lại phiếu kiểm định…',
+  missing: 'Nộp phiếu kiểm định trước khi gửi báo cáo hoàn thành.',
+  submitted: null,
+  error: 'Chưa kiểm tra được phiếu kiểm định. Vui lòng thử lại.',
+};
+
+// Spec resale §6.2: chỉ mở nút gửi khi đã xác nhận có phiếu của ca kiểm định.
+export function inspectionCompletionBlocker(
+  requiresInspection: boolean,
+  state: InspectionCompletionState,
+): string | null {
+  return requiresInspection ? inspectionMessages[state] : null;
+}
 
 // HC-54: tham số điều hướng chỉ được chọn trong các job đang thực hiện của KTV.
 export function findReportJob<T extends Pick<TechnicianJob, 'id' | 'status'>>(

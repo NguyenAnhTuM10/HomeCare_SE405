@@ -3,7 +3,7 @@
  * Các use case resale gọi trong transaction, chỉ truyền định danh và trạng thái.
  */
 import { Injectable } from '@nestjs/common';
-import type { ResaleListingStatus } from '@homecare/shared';
+import type { InspectionGrade, ResaleListingStatus } from '@homecare/shared';
 import { AuditService } from '../../../common/audit/audit.service';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import type { DbClient } from '../../../common/prisma/prisma.service';
@@ -19,8 +19,14 @@ type Change = {
     | 'listing_updated'
     | 'inspection_booked'
     | 'inspection_cancelled'
-    | 'inspection_issued';
+    | 'inspection_issued'
+    | 'inspection_invalidated'
+    | 'listing_expired'
+    | 'listing_published'
+    | 'listing_hidden';
   bookingId?: string;
+  sellerId?: string;
+  expiry?: { inspectionId: string; expiresAt: string };
 };
 
 @Injectable()
@@ -30,6 +36,31 @@ export class ResaleHistoryService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
   ) {}
+
+  // §6.2: nộp phiếu chưa đổi trạng thái tin nên chỉ ghi audit, kể cả khi máy không đạt. Chỉ lưu kết luận,
+  // không lưu serial hay ghi chú (§6.5).
+  async recordReport(
+    report: {
+      inspectionId: string;
+      bookingId: string;
+      technicianId: string;
+      grade: InspectionGrade;
+    },
+    tx: DbClient,
+  ) {
+    const { inspectionId, bookingId, technicianId, grade } = report;
+    await this.audit.record(
+      {
+        action: 'resale.report_submitted',
+        entityType: 'resale_inspection',
+        entityId: inspectionId,
+        actorId: technicianId,
+        actorRole: 'TECHNICIAN',
+        metadata: { bookingId, grade },
+      },
+      tx,
+    );
+  }
 
   async record(change: Change, tx: DbClient) {
     const { listingId, from, to, actorId, reason, bookingId } = change;
@@ -52,7 +83,11 @@ export class ResaleHistoryService {
       type: action,
       aggregateType: 'resale_listing',
       aggregateId: listingId,
-      payload: metadata,
+      payload: {
+        ...metadata,
+        ...change.expiry,
+        ...(change.sellerId ? { sellerId: change.sellerId } : {}),
+      },
     });
   }
 }

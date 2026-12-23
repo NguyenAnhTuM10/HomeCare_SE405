@@ -18,7 +18,9 @@ export const labels: Record<DisputeKind, string> = {
   OTHER: 'Khác',
   CASH_MISMATCH: 'Chênh lệch tiền mặt',
 };
-export function kinds(warranty: boolean): Kind[] {
+// Spec đồ cũ mục 6.1: lịch kiểm định chỉ nhận khiếu nại thường trong 24 giờ.
+export function kinds(warranty: boolean, domain?: string): Kind[] {
+  if (domain === 'INSPECTION') return warranty ? [] : ['SERVICE_QUALITY', 'DAMAGE', 'OTHER'];
   return warranty ? ['WARRANTY_REDO'] : ['SERVICE_QUALITY', 'DAMAGE', 'WARRANTY_REDO', 'OTHER'];
 }
 export function validForm(
@@ -26,10 +28,11 @@ export function validForm(
   description: string,
   count: number,
   warranty: boolean,
+  domain?: string,
 ) {
   const length = description.trim().length;
   return (
-    kinds(warranty).some((value) => value === kind) &&
+    kinds(warranty, domain).some((value) => value === kind) &&
     length >= DISPUTE_DESCRIPTION_MIN &&
     length <= DISPUTE_DESCRIPTION_MAX &&
     count >= DISPUTE_PHOTOS_MIN &&

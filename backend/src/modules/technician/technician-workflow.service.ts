@@ -32,6 +32,7 @@ import type { BookingStatus } from '../../generated/prisma/enums';
 import { AppException } from '../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
 import { BookingQueryService, BookingTransitionService } from '../booking';
+import { ResaleInspectionService } from '../resale';
 import { ChatContactService } from '../support';
 
 const PHOTO_UPLOAD_TTL_MS = 5 * 60_000;
@@ -88,6 +89,7 @@ export class TechnicianWorkflowService {
     private readonly storage: StorageService,
     private readonly contacts: ChatContactService,
     private readonly tracking: TrackingService,
+    private readonly inspections: ResaleInspectionService,
   ) {}
 
   async onsite(technicianId: string, id: string, waiting?: string) {
@@ -421,6 +423,11 @@ export class TechnicianWorkflowService {
           },
         });
 
+        // Spec resale §6.1: dùng cùng khóa booking với lệnh nộp phiếu để xét điều kiện báo xong.
+        const inspectionContext =
+          booking.serviceDomain === 'INSPECTION'
+            ? { inspectionReported: await this.inspections.hasReport(bookingId, tx) }
+            : {};
         const updatedBooking = await this.transitions.transition(
           bookingId,
           'WORK_DONE',
@@ -429,6 +436,7 @@ export class TechnicianWorkflowService {
             checkedItems: request.checkedItems,
             photosComplete: true,
             serviceDomain: booking.serviceDomain,
+            ...inspectionContext,
           },
           tx,
         );

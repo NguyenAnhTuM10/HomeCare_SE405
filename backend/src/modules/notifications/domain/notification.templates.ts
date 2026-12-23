@@ -80,6 +80,11 @@ const TEMPLATES: {
     title: 'Đã ghi nhận tiền mặt',
     body: `Kỹ thuật viên đã ghi nhận thu ${amount.toLocaleString('vi-VN')} đ tiền mặt. Nếu chưa đúng, hãy nhắn HomeCare trong mục Chat hỗ trợ.`,
   }),
+  // Spec resale §10: giải thích vì sao tin bị ẩn và cách đăng lại.
+  'resale.listing_expired': () => ({
+    title: 'Phiếu kiểm định đã hết hạn',
+    body: 'Tin đồ cũ đã được ẩn. Hãy đặt kiểm định lại nếu bạn muốn đăng tin.',
+  }),
   'device.maintenance_due': ({ deviceName }) => ({
     title: 'Đến hạn bảo trì',
     body: `${deviceName} đã đến hạn bảo trì.`,

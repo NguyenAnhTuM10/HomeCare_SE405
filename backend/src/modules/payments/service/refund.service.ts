@@ -352,7 +352,8 @@ export class RefundService {
     );
     await this.ledger.apply(payment, refund, previous, succeededAt, tx);
     const total = await this.refunds.sum(payment.id, { status: 'SUCCEEDED' }, tx);
-    if (total + refund.amount === payment.amount) {
+    const fullyRefunded = total + refund.amount === payment.amount;
+    if (fullyRefunded) {
       await this.payments.update(payment.id, { status: 'REFUNDED' }, tx);
     }
     const succeeded = await this.refunds.succeed(
@@ -364,6 +365,8 @@ export class RefundService {
       ...this.result(payment, succeeded, succeededAt),
       customerId,
       disputeId: succeeded.disputeId,
+      // Mục đồ cũ dùng để vô hiệu phiếu kiểm định khi phí đã hoàn hết (docs/specs/resale.md mục 6.1).
+      fullyRefunded,
     });
     await this.audit.record(
       {

@@ -2,15 +2,67 @@
  * Layer repository: đọc và ghi bảng resale thay cho service (spec §6.7, §8).
  * Các use case truyền transaction để khóa và lưu một lượt thay đổi cùng nhau.
  */
+import type { ResaleMarketQuery } from '@homecare/shared';
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
-import { Prisma } from '../../../generated/prisma/client';
+import { Prisma, type ResaleCategory } from '../../../generated/prisma/client';
 
 const include = { currentInspection: true } as const;
+
+// §5: mọi lần đọc của người mua lọc ở đây, cả khi job hết hạn chưa chạy.
+function marketVisibility(
+  now: Date,
+  grade?: ResaleMarketQuery['grade'],
+): Prisma.ResaleListingWhereInput {
+  return {
+    status: 'PUBLISHED',
+    askingPrice: { not: null },
+    publishedAt: { not: null },
+    currentInspection: {
+      issuedAt: { not: null },
+      invalidatedAt: null,
+      expiresAt: { gt: now },
+      disputeOpen: false,
+      grade: grade ?? { in: ['GOOD', 'FAIR'] },
+    },
+  };
+}
 
 @Injectable()
 export class ResaleRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  listMarket(
+    { category, grade, district, minPrice, maxPrice, limit }: ResaleMarketQuery,
+    cursor: { publishedAt: Date; id: string } | null,
+    now: Date,
+    tx: DbClient = this.prisma,
+  ) {
+    return tx.resaleListing.findMany({
+      where: {
+        AND: [
+          marketVisibility(now, grade),
+          { category, district, askingPrice: { gte: minPrice, lte: maxPrice } },
+          // §7: cùng mili giây thì id phân định thứ tự còn lại, kể cả khi có tin mới chen đầu.
+          cursor
+            ? {
+                OR: [
+                  { publishedAt: { lt: cursor.publishedAt } },
+                  { publishedAt: cursor.publishedAt, id: { lt: cursor.id } },
+                ],
+              }
+            : {},
+        ],
+      },
+      include,
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+    });
+  }
+
+  findMarketListing(id: string, now: Date, tx: DbClient = this.prisma) {
+    return tx.resaleListing.findFirst({ where: { ...marketVisibility(now), id }, include });
+  }
 
   findOwnedById(id: string, sellerId: string, tx: DbClient = this.prisma) {
     return tx.resaleListing.findFirst({ where: { id, sellerId }, include });
@@ -47,6 +99,18 @@ export class ResaleRepository {
       where: { id },
       data: { ...data, version: { increment: 1 } },
       include,
+    });
+  }
+
+  // §6.2: tin đang hiện của cùng một máy mà phiếu đã hết hạn; dùng để trả chỗ serial cho tin mới.
+  findExpiredPublished(
+    machine: { category: ResaleCategory; serialKey: string },
+    now: Date,
+    tx: DbClient,
+  ) {
+    return tx.resaleListing.findMany({
+      where: { ...machine, status: 'PUBLISHED', currentInspection: { expiresAt: { lte: now } } },
+      select: { id: true, currentInspectionId: true },
     });
   }
 

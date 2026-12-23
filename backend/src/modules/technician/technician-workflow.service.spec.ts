@@ -1,3 +1,5 @@
+// Unit test của workflow KTV: kiểm ngữ cảnh chuyển trạng thái mà service gửi cho booking.
+// Spec resale §6.1 yêu cầu phiếu kiểm định bên cạnh ảnh trước/sau khi báo xong.
 import type { TrackingService } from '../tracking';
 import { Prisma } from '../../generated/prisma/client';
 import sharp from 'sharp';
@@ -6,6 +8,7 @@ import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { BookingQueryService, BookingTransitionService } from '../booking';
 import type { StorageService } from '../../infra/storage';
 import type { ChatContactService } from '../support';
+import type { ResaleInspectionService } from '../resale';
 import { TechnicianWorkflowService } from './technician-workflow.service';
 
 const technicianId = '01936b2f-0000-7000-8000-000000000001';
@@ -28,6 +31,7 @@ describe('TechnicianWorkflowService', () => {
   let tx: MockTransactionClient;
   let prisma: { $transaction: jest.Mock };
   let bookingQuery: { getWorkflowContext: jest.Mock };
+  let inspections: { hasReport: jest.Mock };
   let storage: {
     head: jest.Mock;
     signUpload: jest.Mock;
@@ -79,6 +83,7 @@ describe('TechnicianWorkflowService', () => {
       assertUploadSignature: jest.fn(),
       putOnce: jest.fn(),
     };
+    inspections = { hasReport: jest.fn() };
     service = new TechnicianWorkflowService(
       prisma as unknown as PrismaService,
       bookingQuery as unknown as BookingQueryService,
@@ -86,6 +91,7 @@ describe('TechnicianWorkflowService', () => {
       storage as unknown as StorageService,
       { latestTechnicianContact: jest.fn() } as unknown as ChatContactService,
       { latest: tx.locationPing.findFirst } as unknown as TrackingService,
+      inspections as unknown as ResaleInspectionService,
     );
   });
 
@@ -302,6 +308,36 @@ describe('TechnicianWorkflowService', () => {
     );
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
+
+  it.each([true, false])(
+    'passes inspection guard flag %s inside the work-done transaction',
+    async (reported) => {
+      bookingQuery.getWorkflowContext.mockResolvedValue({
+        bookingId,
+        technicianId,
+        status: 'IN_PROGRESS',
+        version: 0,
+        serviceDomain: 'INSPECTION',
+      });
+      transitions.transition.mockResolvedValue({ id: bookingId, status: 'WORK_DONE', version: 1 });
+      inspections.hasReport.mockResolvedValue(reported);
+      const checkedItems = ['scope', 'result', 'cleanup'];
+      await service.submitReport(technicianId, bookingId, { ...photoKeys, checkedItems });
+      expect(inspections.hasReport).toHaveBeenCalledWith(bookingId, tx);
+      expect(transitions.transition).toHaveBeenCalledWith(
+        bookingId,
+        'WORK_DONE',
+        { kind: 'TECHNICIAN', id: technicianId },
+        {
+          checkedItems,
+          photosComplete: true,
+          serviceDomain: 'INSPECTION',
+          inspectionReported: reported,
+        },
+        tx,
+      );
+    },
+  );
 
   it('rejects duplicate reports and does not run another state transition', async () => {
     bookingQuery.getWorkflowContext.mockResolvedValue({

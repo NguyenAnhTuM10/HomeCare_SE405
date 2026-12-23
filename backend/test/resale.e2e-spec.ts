@@ -2,9 +2,14 @@
  * Layer e2e: kiểm luồng HTTP và listener worker của resale (spec §4.1–§8).
  * Fixture tự tạo dữ liệu catalog, tài khoản và lịch; kho ảnh giả và outbox giao bằng tay.
  */
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { BookingStatus, ResaleListing, UserRole } from '@homecare/shared';
+import {
+  signVnpParams,
+  type CreatePaymentResponse,
+  type TechnicianInspection,
+} from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -12,6 +17,7 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
+import { AppConfig } from '../src/common/config/app-config';
 import { AuditService } from '../src/common/audit/audit.service';
 import {
   catalogSettings,
@@ -61,6 +67,9 @@ describe('Resale (e2e)', () => {
       .useValue({
         head,
         read,
+        // §6.1: ảnh trước/sau đi qua HTTP thật; fixture thay phần ký URL của kho ảnh.
+        signUpload: () => 'a'.repeat(64),
+        assertUploadSignature: () => undefined,
         putOnce: async (key: string, _type: string, bytes: Buffer) => {
           if (objects.has(key)) throw new Error('Trùng khóa ảnh');
           objects.set(key, bytes);
@@ -242,7 +251,7 @@ describe('Resale (e2e)', () => {
       worker.get(EventEmitter2).emitAsync(event.type, event.payload, { eventId: event.id });
   }
 
-  // Dựng sẵn phiếu đã nộp để kiểm riêng bước phát hành; luồng KTV nộp phiếu thuộc HC-135.
+  // Dựng sẵn phiếu đã nộp để kiểm riêng bước phát hành; luồng nộp thật nằm ở nhóm test cuối.
   async function submitted(bookingId: string, grade: 'GOOD' | 'FAILED' | 'INCONCLUSIVE' = 'GOOD') {
     return prisma.resaleInspection.update({
       where: { bookingId },
@@ -653,5 +662,505 @@ describe('Resale (e2e)', () => {
     await call(assigned, 'get', `${base}/${s.listing.photos[0]}`).expect(200);
     await call(s.seller, 'get', `${base}/${label}`).expect(200);
     await call(admin, 'get', `${base}/${label}`).expect(200);
+  });
+
+  describe('report and publishing', () => {
+    const note = 'Ghi chú riêng cần giữ trong phiếu';
+    const publish = (s: Scenario, who = s.seller) =>
+      call(who, 'post', `${LISTINGS}/${s.listing.id}/publish`).send({ askingPrice: 500_000 });
+    const hide = (s: Scenario, who = s.seller) =>
+      call(who, 'post', `${LISTINGS}/${s.listing.id}/hide`).send({ reason: 'SOLD' });
+    const png = () =>
+      sharp({ create: { width: 2, height: 2, channels: 3, background: 'white' } })
+        .png()
+        .toBuffer();
+    const postWithKey = (who: Actor, path: string, body: object, key = randomUUID()) =>
+      call(who, 'post', path).set('Idempotency-Key', key).send(body);
+    const setPhone = (seller: Actor) =>
+      prisma.user.update({
+        where: { id: seller.id },
+        data: { phone: `09${randomInt(10_000_000, 100_000_000)}` },
+      });
+    const getBooking = (id: string) => prisma.booking.findUniqueOrThrow({ where: { id } });
+    const deliver = async (aggregateId: string, type: string) => {
+      const event = await prisma.outboxEvent.findFirstOrThrow({
+        where: { aggregateId, type },
+        orderBy: { createdAt: 'desc' },
+      });
+      await worker.get(EventEmitter2).emitAsync(type, event.payload, { eventId: event.id });
+    };
+
+    // §6.1: phát sự kiện thật của lịch để điều phối, rồi cho KTV đi qua từng bước HTTP.
+    async function arrive(s: Scenario, voucherCode?: string) {
+      const area = `RSL-${randomUUID()}`;
+      const tech = await actor('TECHNICIAN', ['INSPECTION'], area);
+      await prisma.address.update({ where: { id: s.address.id }, data: { district: area } });
+      // KTV chỉ được lên đường trong 3 giờ trước hẹn, còn đặt lịch phải cách hiện tại ít nhất 2 giờ.
+      const scheduledStart = new Date(Date.now() + 2.5 * 3_600_000).toISOString();
+      const input = { ...bookingInput(s), scheduledStart, voucherCode };
+      const bookedResponse = await book(s, randomUUID(), input).expect(201);
+      const { bookingId } = bookedResponse.body as { bookingId: string };
+      await deliver(bookingId, 'booking.created');
+      expect(await prisma.dispatchOffer.findFirstOrThrow({ where: { bookingId } })).toMatchObject({
+        technicianId: tech.id,
+        status: 'PENDING',
+      });
+      const job = `/technician/jobs/${bookingId}`;
+      const status = (to: string) =>
+        request(http)
+          .put(API + job + '/status')
+          .auth(tech.token, { type: 'bearer' })
+          .send({ to })
+          .expect(200);
+      await status('ASSIGNED');
+      await status('EN_ROUTE');
+      await call(tech, 'post', job + '/location')
+        .send({ lat: 10.78, lng: 106.7, accuracy: 150, recordedAt: new Date().toISOString() })
+        .expect(201);
+      await status('ARRIVED');
+      return {
+        tech,
+        bookingId,
+        inspection: `/resale/inspections/${bookingId}`,
+        job,
+        start: () => status('IN_PROGRESS'),
+      };
+    }
+
+    type Visit = Awaited<ReturnType<typeof arrive>>;
+    async function reportInput(v: Visit, failed = false) {
+      const detail = await call(v.tech, 'get', v.inspection).expect(200);
+      const { checklist } = detail.body as TechnicianInspection;
+      const image = await call(v.tech, 'post', v.inspection + '/photos')
+        .attach('photo', await png(), 'label.png')
+        .expect(201);
+      return {
+        results: checklist.map(({ code }) => ({
+          code,
+          answer: failed && code === 'safety.power-cord' ? 'DEFECT' : 'OK',
+          ...(code === 'safety.power-cord' ? { note } : {}),
+        })),
+        serial: PRIVATE_SERIAL + v.bookingId,
+        labelPhotoKey: (image.body as { photoKey: string }).photoKey,
+      };
+    }
+
+    // §6.1: gửi ảnh đúng phiên bản sau khi nộp phiếu vì cộng phí có thể đổi version. Kèm ba mục kiểm chung
+    // của HC-122, vì kiểm định cũng phải tick đủ như dịch vụ khác.
+    async function workPhotos(v: Visit) {
+      const image = await png();
+      const keys = [];
+      for (const phase of ['before', 'after']) {
+        const issued = await call(v.tech, 'post', v.job + '/report/photos')
+          .send({ phase })
+          .expect(201);
+        const { uploadUrl, objectKey } = issued.body as { uploadUrl: string; objectKey: string };
+        await request(http)
+          .put(API + uploadUrl)
+          .auth(v.tech.token, { type: 'bearer' })
+          .attach('photo', image, 'work.png')
+          .expect(204);
+        keys.push(objectKey);
+      }
+      return {
+        beforePhotoKey: keys[0],
+        afterPhotoKey: keys[1],
+        checkedItems: ['scope', 'result', 'cleanup'],
+      };
+    }
+
+    it('enforces assignment, role, state, strict report, serial and stored photo', async () => {
+      const s = await scenario();
+      const v = await arrive(s);
+      const input = await reportInput(v);
+      const foreignBookingId = await booked(await scenario());
+      const foreignPhotoKey = input.labelPhotoKey.replace(v.bookingId, foreignBookingId);
+      objects.set(foreignPhotoKey, await png());
+      const send = (body: object, who = v.tech) => postWithKey(who, v.inspection + '/report', body);
+      for (const [who, status] of [
+        [await actor('TECHNICIAN'), 404],
+        [s.seller, 403],
+        [await actor('ADMIN'), 403],
+      ] as const) {
+        await call(who, 'get', v.inspection).expect(status);
+        await call(who, 'post', v.inspection + '/photos')
+          .attach('photo', await png(), 'label.png')
+          .expect(status);
+        await send(input, who).expect(status);
+      }
+      expect((await send(input).expect(409)).body).toMatchObject({
+        code: 'BOOKING_INVALID_TRANSITION',
+      });
+      await v.start();
+      for (const body of [
+        { ...input, grade: 'GOOD' },
+        { ...input, serial: undefined },
+        {
+          ...input,
+          results: input.results.map((item) =>
+            item.code === 'identity.serial' ? { ...item, answer: 'NOT_TESTED', note } : item,
+          ),
+        },
+        { ...input, labelPhotoKey: foreignPhotoKey },
+        { ...input, labelPhotoKey: `resale/inspections/${v.bookingId}/${randomUUID()}.jpg` },
+      ])
+        await send(body).expect(400);
+    });
+
+    it('blocks work done until submission and charges once for parallel reports', async () => {
+      const v = await arrive(await scenario());
+      await v.start();
+      const rejected = await call(v.tech, 'post', v.job + '/report')
+        .send(await workPhotos(v))
+        .expect(400);
+      expect(rejected.body).toMatchObject({ code: 'BOOKING_GUARD_FAILED' });
+      const input = await reportInput(v);
+      const keys = [randomUUID(), randomUUID()];
+      const responses = await Promise.all(
+        keys.map((key) => postWithKey(v.tech, v.inspection + '/report', input, key)),
+      );
+      expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+      expect(responses.find(({ status }) => status === 409)?.body).toMatchObject({
+        code: 'RESALE_REPORT_EXISTS',
+      });
+      const winner = responses.findIndex(({ status }) => status === 201);
+      await postWithKey(v.tech, v.inspection + '/report', input, keys[winner])
+        .expect(201)
+        .expect('Idempotent-Replayed', 'true')
+        .expect(responses[winner].body);
+      expect(await getBooking(v.bookingId)).toMatchObject({ total: 175_000, platformFee: 25_000 });
+      const done = await call(v.tech, 'post', v.job + '/report')
+        .send(await workPhotos(v))
+        .expect(201);
+      expect(done.body).toMatchObject({ status: 'WORK_DONE' });
+    });
+
+    // §6.4: dùng IPN ký như sandbox hoặc lệnh thu tiền thật; ledger chạy từ outbox đã commit.
+    async function pay(v: Visit, seller: Actor, method: string, total: number) {
+      if (method === 'cash') {
+        const cash = await postWithKey(v.tech, '/payments/cash/collected', {
+          bookingId: v.bookingId,
+        }).expect(201);
+        expect(cash.body).toMatchObject({ amount: total });
+        const { paymentId } = cash.body as { paymentId: string };
+        expect(await prisma.technicianLedgerEntry.findMany({ where: { paymentId } })).toEqual([
+          expect.objectContaining({
+            kind: 'CASH_SETTLEMENT',
+            amount: -55_000,
+            technicianId: v.tech.id,
+          }),
+        ]);
+        return paymentId;
+      }
+      const created = await postWithKey(seller, '/payments', {
+        bookingId: v.bookingId,
+        returnTo: 'MOBILE',
+      }).expect(201);
+      const payment = created.body as CreatePaymentResponse;
+      expect(payment).toMatchObject({ amount: total, status: 'PENDING' });
+      const checkout = new URL(payment.paymentUrl).searchParams;
+      const params = {
+        vnp_TmnCode: checkout.get('vnp_TmnCode')!,
+        vnp_TxnRef: checkout.get('vnp_TxnRef')!,
+        vnp_Amount: checkout.get('vnp_Amount')!,
+        vnp_OrderInfo: checkout.get('vnp_OrderInfo')!,
+        vnp_PayDate: checkout.get('vnp_CreateDate')!,
+        vnp_TransactionNo: String(Date.now()),
+        vnp_ResponseCode: '00',
+        vnp_TransactionStatus: '00',
+        vnp_BankCode: 'NCB',
+        vnp_CardType: 'ATM',
+      };
+      const vnp_SecureHash = signVnpParams(params, app.get(AppConfig).get('VNPAY_HASH_SECRET'));
+      const callback = await request(http)
+        .get(API + '/payments/vnpay/ipn')
+        .query(new URLSearchParams({ ...params, vnp_SecureHash }).toString())
+        .expect(200);
+      expect(callback.body).toMatchObject({ RspCode: '00' });
+      await deliver(payment.paymentId, 'payment.succeeded');
+      expect(
+        await prisma.technicianLedgerEntry.findUniqueOrThrow({
+          where: { sourceKey: `payment.succeeded:${payment.paymentId}` },
+        }),
+      ).toMatchObject({ technicianId: v.tech.id, amount: 120_000 });
+      return payment.paymentId;
+    }
+
+    it.each([
+      ['gateway', false, 175_000],
+      ['cash', false, 175_000],
+      ['failed', true, 165_000],
+      ['voucher', false, 160_000],
+    ] as const)('runs the real inspection-to-listing flow (%s)', async (method, failed, total) => {
+      const s = await scenario();
+      const { phone } = await setPhone(s.seller);
+      let voucherCode: string | undefined;
+      if (method === 'voucher') {
+        voucherCode = `RSL-${randomUUID()}`;
+        await prisma.voucher.create({
+          data: {
+            code: voucherCode,
+            discountType: 'PERCENT',
+            value: 10,
+            startsAt: new Date(Date.now() - 86_400_000),
+            endsAt: new Date(Date.now() + 172_800_000),
+          },
+        });
+      }
+      const v = await arrive(s, voucherCode);
+      await v.start();
+      const input = await reportInput(v, failed);
+      const result = await postWithKey(v.tech, v.inspection + '/report', input).expect(201);
+      expect(result.body).toEqual({
+        grade: failed ? 'FAILED' : 'GOOD',
+        canPublish: !failed,
+        listingFee: failed ? 0 : 10_000,
+        total,
+      });
+      await call(v.tech, 'post', v.job + '/report')
+        .send(await workPhotos(v))
+        .expect(201);
+      const paymentId = await pay(v, s.seller, method, total);
+      expect(await getBooking(v.bookingId)).toMatchObject({
+        status: 'COMPLETED',
+        paymentStatus: 'PAID',
+        total,
+        platformFee: failed ? 15_000 : 25_000,
+        discount: method === 'voucher' ? 15_000 : 0,
+      });
+      await deliver(v.bookingId, 'booking.status_changed');
+      const inspection = await prisma.resaleInspection.findUniqueOrThrow({
+        where: { bookingId: v.bookingId },
+      });
+      expect(inspection.issuedAt).toBeInstanceOf(Date);
+      expect(inspection.expiresAt!.getTime() - inspection.submittedAt!.getTime()).toBe(
+        30 * 86_400_000,
+      );
+      if (failed) {
+        expect(await row(s)).toMatchObject({ status: 'BLOCKED' });
+        expect((await publish(s).expect(409)).body).toMatchObject({
+          code: 'RESALE_INVALID_TRANSITION',
+        });
+      } else {
+        expect(await row(s)).toMatchObject({ status: 'READY' });
+        expect((await publish(s).expect(200)).body).toMatchObject({ status: 'PUBLISHED' });
+      }
+      // §6.5: rà các dấu vết của cả luồng, gồm dữ liệu riêng từ phiếu và tài khoản.
+      const ids = [v.bookingId, s.listing.id, inspection.id, paymentId];
+      const audits = await prisma.auditLog.findMany({ where: { entityId: { in: ids } } });
+      const events = await prisma.outboxEvent.findMany({ where: { aggregateId: { in: ids } } });
+      expect(audits).toContainEqual(
+        expect.objectContaining({
+          action: 'resale.report_submitted',
+          actorId: v.tech.id,
+          metadata: { bookingId: v.bookingId, grade: failed ? 'FAILED' : 'GOOD' },
+        }),
+      );
+      for (const value of [input.serial, note, phone!, PRIVATE_PHONE]) {
+        expect(JSON.stringify([audits, events])).not.toContain(value);
+      }
+    });
+
+    async function ready(s: Scenario, serial = PRIVATE_SERIAL, snapshotBrand?: string) {
+      if (snapshotBrand) {
+        await prisma.resaleListing.update({
+          where: { id: s.listing.id },
+          data: { brand: snapshotBrand },
+        });
+      }
+      const id = await booked(s);
+      const report = await submitted(id);
+      await prisma.resaleInspection.update({
+        where: { id: report.id },
+        data: { serial },
+      });
+      await (
+        await terminal(id, 'COMPLETED')
+      )();
+      return id;
+    }
+
+    // §6.1: phiếu bị khiếu nại thì treo tin; chỉ hoàn hết phí thì phiếu mất hiệu lực. Đi qua API khiếu nại thật.
+    it('suspends publishing during a dispute and invalidates the report only on a full refund', async () => {
+      const s = await scenario();
+      await setPhone(s.seller);
+      const v = await arrive(s);
+      await v.start();
+      await postWithKey(v.tech, v.inspection + '/report', await reportInput(v)).expect(201);
+      await call(v.tech, 'post', v.job + '/report')
+        .send(await workPhotos(v))
+        .expect(201);
+      await pay(v, s.seller, 'cash', 175_000);
+      await deliver(v.bookingId, 'booking.status_changed');
+      await publish(s).expect(200);
+
+      const admin = await actor('ADMIN');
+      const openDispute = async () => {
+        const photoKey = `disputes/${s.seller.id}/${randomUUID()}.jpg`;
+        objects.set(photoKey, await png());
+        const created = await postWithKey(s.seller, '/disputes', {
+          bookingId: v.bookingId,
+          kind: 'SERVICE_QUALITY',
+          description: 'Phiếu kiểm định ghi sai tình trạng máy',
+          photoKeys: [photoKey],
+        }).expect(201);
+        const { id } = created.body as { id: string };
+        await deliver(id, 'dispute.opened');
+        await call(admin, 'post', `/admin/disputes/${id}/review`).expect(200);
+        return id;
+      };
+      const seller = async () =>
+        (await call(s.seller, 'get', `${LISTINGS}/${s.listing.id}`).expect(200))
+          .body as ResaleListing;
+
+      const first = await openDispute();
+      const detail = await call(admin, 'get', `/admin/disputes/${first}`).expect(200);
+      expect(detail.body).toMatchObject({ redoAllowed: false });
+      expect((await seller()).inspection).toMatchObject({ underDispute: true });
+      await hide(s).expect(200);
+      expect((await publish(s).expect(409)).body).toMatchObject({ code: 'RESALE_SUSPENDED' });
+
+      // Bác khiếu nại: gỡ treo, phiếu vẫn dùng được. Sự kiện mở giao lại muộn không treo lần nữa.
+      await call(admin, 'post', `/admin/disputes/${first}/reject`)
+        .send({ note: 'Phiếu đúng' })
+        .expect(200);
+      await deliver(first, 'dispute.resolved');
+      await deliver(first, 'dispute.opened');
+      await publish(s).expect(200);
+
+      const refund = async (id: string, refundAmount: number) => {
+        await postWithKey(admin, `/admin/disputes/${id}/resolve`, {
+          outcome: 'REFUND',
+          refundAmount,
+          note: 'Hoàn phí kiểm định',
+        }).expect(200);
+        const { id: refundId } = await prisma.refund.findFirstOrThrow({ where: { disputeId: id } });
+        // Hai module phát hai sự kiện riêng nên thứ tự không cố định; giao trùng cũng không được đổi kết quả.
+        await deliver(refundId, 'refund.succeeded');
+        await deliver(id, 'dispute.resolved');
+        await deliver(refundId, 'refund.succeeded');
+      };
+      // Hoàn một phần: chỉ gỡ treo, phiếu vẫn đăng được.
+      await refund(await openDispute(), 150_000);
+      expect((await seller()).inspection).toMatchObject({ underDispute: false, grade: 'GOOD' });
+      await hide(s).expect(200);
+      await publish(s).expect(200);
+
+      // Hoàn nốt 25.000đ: cộng dồn đủ 175.000đ đã trả thì phiếu mất hiệu lực.
+      await refund(await openDispute(), 25_000);
+      expect(await seller()).toMatchObject({
+        status: 'HIDDEN',
+        hiddenReason: 'EXPIRED',
+        inspection: null,
+        warrantyVerified: false,
+      });
+      expect(
+        await prisma.resaleInspection.findUniqueOrThrow({ where: { bookingId: v.bookingId } }),
+      ).toMatchObject({ disputeOpen: false, invalidatedAt: expect.any(Date) });
+      expect((await publish(s).expect(409)).body).toMatchObject({ code: 'RESALE_REPORT_EXPIRED' });
+      expect(
+        await prisma.resaleListingHistory.count({
+          where: { listingId: s.listing.id, reason: 'inspection_invalidated' },
+        }),
+      ).toBe(1);
+    });
+
+    // §6.1: hoàn phí được xử lý trước khi sự kiện hoàn tất tới nơi thì phiếu sai không được phát hành.
+    it('does not issue a report that was already invalidated', async () => {
+      const s = await scenario();
+      const id = await booked(s);
+      const report = await submitted(id);
+      const complete = await terminal(id, 'COMPLETED');
+      await worker.get(EventEmitter2).emitAsync('refund.succeeded', {
+        refundId: randomUUID(),
+        paymentId: randomUUID(),
+        bookingId: id,
+        destination: 'VOUCHER',
+        amount: 175_000,
+        voucherCode: null,
+        succeededAt: new Date().toISOString(),
+        customerId: s.seller.id,
+        disputeId: null,
+        fullyRefunded: true,
+      });
+      await complete();
+      expect(await row(s)).toMatchObject({ status: 'DRAFT', currentInspectionId: null });
+      expect(
+        await prisma.resaleInspection.findUniqueOrThrow({ where: { id: report.id } }),
+      ).toMatchObject({ issuedAt: null });
+    });
+
+    // §5, §6.2: tin đang hiện mà phiếu hết hạn không được giữ chỗ serial của tin mới.
+    it('releases the serial of an expired published listing', async () => {
+      const old = await scenario();
+      const fresh = await scenario();
+      const serial = randomUUID();
+      const oldBooking = await ready(old, serial);
+      await ready(fresh, serial);
+      await Promise.all([setPhone(old.seller), setPhone(fresh.seller)]);
+      await publish(old).expect(200);
+      expect((await publish(fresh).expect(409)).body).toMatchObject({
+        code: 'RESALE_SERIAL_IN_USE',
+      });
+      await prisma.resaleInspection.update({
+        where: { bookingId: oldBooking },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      await publish(fresh).expect(200);
+      expect(await row(old)).toMatchObject({ status: 'HIDDEN', hiddenReason: 'EXPIRED' });
+    });
+
+    it('checks ownership, status, expiration and phone before publishing', async () => {
+      const s = await scenario();
+      const other = await actor('CUSTOMER');
+      await publish(s, other).expect(404);
+      await hide(s, other).expect(404);
+      expect((await publish(s).expect(409)).body).toMatchObject({
+        code: 'RESALE_INVALID_TRANSITION',
+      });
+      const id = await booked(s);
+      expect((await publish(s).expect(409)).body).toMatchObject({
+        code: 'RESALE_INVALID_TRANSITION',
+      });
+      await submitted(id);
+      await (
+        await terminal(id, 'COMPLETED')
+      )();
+      expect((await publish(s).expect(409)).body).toMatchObject({
+        code: 'RESALE_PHONE_REQUIRED',
+      });
+      await prisma.resaleInspection.update({
+        where: { bookingId: id },
+        data: { expiresAt: new Date(0) },
+      });
+      expect((await publish(s).expect(409)).body).toMatchObject({ code: 'RESALE_REPORT_EXPIRED' });
+    });
+
+    it('allows one normalized serial winner, then hides and republishes without a fee', async () => {
+      const a = await scenario();
+      const b = await scenario();
+      const serial = randomUUID();
+      const idA = await ready(a, serial);
+      // §6.2: mô phỏng snapshot cũ chứa khoảng trắng, dù DTO hiện tại đã trim hãng.
+      const idB = await ready(b, serial.toLowerCase(), 'lg ');
+      await Promise.all([setPhone(a.seller), setPhone(b.seller)]);
+      const responses = await Promise.all([publish(a), publish(b)]);
+      expect(responses.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(responses.find(({ status }) => status === 409)?.body).toMatchObject({
+        code: 'RESALE_SERIAL_IN_USE',
+      });
+      const [winner, id] = responses[0].status === 200 ? [a, idA] : [b, idB];
+      const { total } = await getBooking(id);
+      expect((await hide(winner).expect(200)).body).toMatchObject({
+        status: 'HIDDEN',
+        hiddenReason: 'SOLD',
+      });
+      expect((await publish(winner).expect(200)).body).toMatchObject({
+        status: 'PUBLISHED',
+        hiddenReason: null,
+        publishedAt: expect.any(String),
+      });
+      expect((await getBooking(id)).total).toBe(total);
+    });
   });
 });

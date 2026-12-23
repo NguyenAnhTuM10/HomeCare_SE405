@@ -5,6 +5,7 @@ import { NotificationTemplate } from '@homecare/shared';
  * test bằng jest; điều hướng thật ở `open-notification.ts`.
  */
 export type NotificationTarget =
+  | { pathname: '/customer/resale/[id]'; params: { id: string } }
   | { pathname: '/customer/schedule'; params: { bookingId: string } }
   | { pathname: '/customer/payment'; params: { bookingId: string } }
   | { pathname: '/technician/jobs/[bookingId]'; params: { bookingId: string } }
@@ -50,6 +51,13 @@ export function notificationTarget(
       if (role === 'CUSTOMER') return { pathname: '/customer/schedule', params: { bookingId } };
       if (data.status === 'CANCELLED') return { pathname: '/technician/jobs' };
       return { pathname: '/technician/jobs/[bookingId]', params: { bookingId } };
+    // Spec resale §10: người bán mở lại trang quản lý tin từ thông báo hết hạn.
+    case NotificationTemplate.RESALE_LISTING_EXPIRED: {
+      const { listingId } = data;
+      return role === 'CUSTOMER' && typeof listingId === 'string' && listingId
+        ? { pathname: '/customer/resale/[id]', params: { id: listingId } }
+        : null;
+    }
     case NotificationTemplate.DEVICE_MAINTENANCE_DUE:
       return role === 'CUSTOMER' ? { pathname: '/devices' } : null;
     case NotificationTemplate.PAYMENT_CASH_COLLECTED:

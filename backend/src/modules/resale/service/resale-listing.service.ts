@@ -5,16 +5,21 @@
 import { Injectable } from '@nestjs/common';
 import type {
   CreateResaleListingInput,
+  HideResaleListingInput,
+  PublishResaleListingInput,
   ResaleListing,
   UpdateResaleListingInput,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
-import { PrismaService } from '../../../common/prisma/prisma.service';
-import type { Prisma } from '../../../generated/prisma/client';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import { Prisma } from '../../../generated/prisma/client';
 import { CatalogService } from '../../catalog';
+import { IdentityAccountService } from '../../identity';
+import { canPublish } from '../domain/inspection-grade';
 import { assertListingTransition } from '../domain/listing.state';
 import { itemSnapshot, toListing } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
+import { ReportExpiryService } from './report-expiry.service';
 import { ResaleHistoryService } from './resale-history.service';
 import { ResalePhotoService } from './resale-photo.service';
 
@@ -32,6 +37,8 @@ export class ResaleListingService {
     private readonly photos: ResalePhotoService,
     private readonly history: ResaleHistoryService,
     private readonly catalog: CatalogService,
+    private readonly accounts: IdentityAccountService,
+    private readonly expiry: ReportExpiryService,
   ) {}
 
   async list(sellerId: string): Promise<ResaleListing[]> {
@@ -148,6 +155,9 @@ export class ResaleListingService {
         }
         Object.assign(data, {
           status: 'DRAFT',
+          ward: null,
+          district: null,
+          city: null,
           currentInspectionId: null,
           serialKey: null,
           hiddenReason: null,
@@ -164,6 +174,121 @@ export class ResaleListingService {
           to: updated.status,
           actorId: sellerId,
           reason: 'listing_updated',
+        },
+        tx,
+      );
+      return updated;
+    });
+    return this.response(row);
+  }
+
+  async publish(sellerId: string, id: string, { askingPrice }: PublishResaleListingInput) {
+    // Đọc tài khoản trước khi mở giao dịch: identity dùng kết nối riêng, đọc lồng bên trong sẽ giữ
+    // hai kết nối cùng lúc và dễ cạn pool khi nhiều người đăng tin.
+    const { phone } = await this.accounts.getAccount(sellerId);
+    const row = await this.prisma.$transaction(async (tx) => {
+      // §5, §7: khóa tin của đúng chủ trước, rồi kiểm trạng thái, hạn phiếu và số liên hệ.
+      if (!(await this.resale.lockListing(id, sellerId, tx))) throw missingListing();
+      const current = await this.resale.findOwnedById(id, sellerId, tx);
+      if (!current) throw missingListing();
+      assertListingTransition(current.status, 'PUBLISHED');
+      const report = current.currentInspection;
+      if (
+        !report?.issuedAt ||
+        !report.grade ||
+        !canPublish(report.grade) ||
+        report.invalidatedAt ||
+        !report.expiresAt ||
+        report.expiresAt.getTime() <= Date.now()
+      ) {
+        throw AppException.conflict('RESALE_REPORT_EXPIRED', 'Phiếu kiểm định không còn hiệu lực');
+      }
+
+      // §6.1: phiếu đang bị khiếu nại thì tin tạm treo, chờ admin kết luận.
+      if (report.disputeOpen)
+        throw AppException.conflict(
+          'RESALE_SUSPENDED',
+          'Tin tạm treo vì khiếu nại phiếu kiểm định chưa xử lý xong',
+        );
+
+      if (!phone?.trim())
+        throw AppException.conflict(
+          'RESALE_PHONE_REQUIRED',
+          'Bạn cần thêm số điện thoại trước khi đăng tin',
+        );
+
+      await this.releaseExpiredSerial(current, tx);
+
+      // §6.7: index duy nhất phân xử cả hai transaction đăng hai tin khác nhau cùng lúc.
+      let updated: ListingRow;
+      try {
+        updated = await this.resale.updateListing(
+          id,
+          {
+            status: 'PUBLISHED',
+            askingPrice,
+            publishedAt: new Date(),
+            hiddenReason: null,
+          },
+          tx,
+        );
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+          throw AppException.conflict(
+            'RESALE_SERIAL_IN_USE',
+            'Đã có tin đang đăng cho máy có cùng serial',
+          );
+        throw error;
+      }
+      await this.history.record(
+        {
+          listingId: id,
+          from: current.status,
+          to: 'PUBLISHED',
+          actorId: sellerId,
+          reason: 'listing_published',
+          expiry: { inspectionId: report.id, expiresAt: report.expiresAt.toISOString() },
+        },
+        tx,
+      );
+      return updated;
+    });
+    return this.response(row);
+  }
+
+  // §5, §6.2: tin cũ của cùng máy đã hết hạn phiếu thì không được giữ chỗ serial. Ẩn ngay tại đây để tin
+  // mới đăng được dù job hết hạn chưa chạy. Tin hết hạn không thể tự đăng nên khóa thêm nó không tạo vòng chờ.
+  private async releaseExpiredSerial({ category, serialKey }: ListingRow, tx: DbClient) {
+    if (!serialKey) return;
+    const now = new Date();
+    for (const { id, currentInspectionId } of await this.resale.findExpiredPublished(
+      { category, serialKey },
+      now,
+      tx,
+    )) {
+      if (currentInspectionId) await this.expiry.expire(id, currentInspectionId, tx);
+    }
+  }
+
+  async hide(sellerId: string, id: string, { reason }: HideResaleListingInput) {
+    const row = await this.prisma.$transaction(async (tx) => {
+      // §5, §6.7: khóa tin trước khi ẩn; giữ phiếu để người bán có thể đăng lại.
+      if (!(await this.resale.lockListing(id, sellerId, tx))) throw missingListing();
+      const current = await this.resale.findOwnedById(id, sellerId, tx);
+      if (!current) throw missingListing();
+      assertListingTransition(current.status, 'HIDDEN');
+      const updated = await this.resale.updateListing(
+        id,
+        { status: 'HIDDEN', hiddenReason: reason },
+        tx,
+      );
+      await this.history.record(
+        {
+          listingId: id,
+          from: current.status,
+          to: 'HIDDEN',
+          actorId: sellerId,
+          reason: 'listing_hidden',
         },
         tx,
       );
