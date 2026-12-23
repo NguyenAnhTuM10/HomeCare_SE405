@@ -218,7 +218,7 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 - Số hiện trên tin là **số của tài khoản người bán**, không cho nhập số khác, để không ai đăng số người khác nhằm quấy rối. Số này chưa được xác minh bằng OTP.
 - Lấy số qua một lời gọi riêng, phải đăng nhập, mỗi người tối đa 30 tin mỗi ngày, để không ai quét số hàng loạt.
 - Người mua không thấy ghi chú của KTV ở mục nhận dạng và giấy tờ; ghi chú ở mục khác được che serial và số điện thoại. Hệ thống không nhận ra được địa chỉ viết trong ghi chú. Người bán sửa năm mua, bảo hành hay hóa đơn sau kiểm định thì kết quả đối chiếu giấy tờ cũ cũng không hiện cho người mua nữa.
-- Chỉ bản công khai được chuẩn hóa Unicode (NFKC) và bỏ ký tự vô hình trước khi che, để số điện thoại và serial chồng lên nhau được che một lần mà vẫn giữ nguyên ghi chú gốc.
+- Ghi chú công khai và lý do kiểm duyệt trong audit được chuẩn hóa Unicode (NFKC), bỏ ký tự vô hình và che số điện thoại cùng serial của phiếu hiện tại nếu có, còn bản gốc được giữ trong dữ liệu nghiệp vụ.
 - Quy tắc "không bao giờ hiện số" (TEC-3) là của khách và KTV, **giữ nguyên**; mục đồ cũ là giữa hai khách.
 - Không ghi địa chỉ, số điện thoại, serial đầy đủ vào log, audit hay payload outbox.
 - Ảnh chỉ đọc qua API có đăng nhập, xử lý lại bằng `sharp` để bỏ metadata (theo HC-115). Khóa ảnh do server đặt theo chủ sở hữu, không nhận ảnh của người khác.
@@ -237,6 +237,7 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 - Mọi lần đổi trạng thái tin, đổi giá, đồng ý giá khóa dòng tin trước rồi mới kiểm tra điều kiện.
 - Khi sửa hồ sơ, nộp phiếu hoặc kiểm lại, server xét quyền và trạng thái trước khi kiểm ảnh. Chỉ hỏi kho ngoài giao dịch nếu cần. Sau đó khóa lại tin hoặc lịch, kiểm lại quyền, trạng thái và thay đổi thực tế trước khi trả lỗi ảnh hoặc ghi. Khi kiểm lại phải đối chiếu đúng báo giá đã duyệt và chưa bị hủy dưới khóa lịch trước khi tính tiền.
 - Partial unique index chặn hai tin cùng serial cùng hiện.
+- Trong giao dịch ghi, server kiểm khóa tài khoản trước khóa mục đồ cũ sau khi xin khóa người thao tác, còn khi KTV nộp phiếu hoặc kiểm lại thì kiểm khóa tài khoản dưới khóa lịch.
 - Đặt kiểm định và trả giá dùng `Idempotency-Key`.
 
 ### 6.8 Chat

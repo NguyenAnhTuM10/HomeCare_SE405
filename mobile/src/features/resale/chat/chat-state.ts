@@ -39,10 +39,37 @@ export function mergeMessages(
   incoming: ResaleMessage[],
 ): ResaleMessage[] {
   const byId = new Map(current.map((message) => [message.id, message]));
-  for (const message of incoming) byId.set(message.id, message);
+  for (const message of incoming) {
+    const known = byId.get(message.id)?.offer;
+    byId.set(
+      message.id,
+      message.offer ? { ...message, offer: advanceOffer(known, message.offer) } : message,
+    );
+  }
   return [...byId.values()].sort(
     (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
   );
+}
+
+// §6.9: socket và REST có thể tới lệch thứ tự, nên đề nghị chỉ đi tới: PENDING → bất kỳ, ACCEPTED → CLOSED.
+function advanceOffer(current: ResaleOffer | null | undefined, incoming: ResaleOffer): ResaleOffer {
+  if (current?.id !== incoming.id || current.status === incoming.status) return incoming;
+  if (current.status === 'PENDING') return incoming;
+  if (current.status === 'ACCEPTED' && incoming.status === 'CLOSED') return incoming;
+  return current;
+}
+
+// Đề nghị ghim trên đầu chat. Lấy trạng thái từ thẻ trong dòng thời gian, vì tin mới tới có thể là bản cũ.
+export function pinOffer(
+  thread: ResaleThread | null,
+  offer: ResaleOffer | null,
+  messages: ResaleMessage[],
+): ResaleThread | null {
+  if (!thread || !offer) return thread;
+  const latest = messages.find((message) => message.offer?.id === offer.id)?.offer ?? offer;
+  if (latest.status === 'PENDING' || latest.status === 'ACCEPTED')
+    return { ...thread, activeOffer: latest };
+  return thread.activeOffer?.id === latest.id ? { ...thread, activeOffer: null } : thread;
 }
 
 // Bỏ tin chờ đã có bản thật, kể cả khi socket báo tin về trước phản hồi REST.
@@ -77,7 +104,9 @@ export function timeline(messages: ResaleMessage[], pending: PendingMessage[]): 
 // Đổi trạng thái thẻ trả giá trong dòng thời gian khi có sự kiện `resale.offer_updated`.
 export function applyOffer(messages: ResaleMessage[], offer: ResaleOffer): ResaleMessage[] {
   return messages.map((message) =>
-    message.offer?.id === offer.id ? { ...message, offer } : message,
+    message.offer?.id === offer.id
+      ? { ...message, offer: advanceOffer(message.offer, offer) }
+      : message,
   );
 }
 

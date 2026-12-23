@@ -19,6 +19,7 @@ import {
   applyOffer,
   chatErrorMessage,
   mergeMessages,
+  pinOffer,
   timeline,
   type PendingMessage,
   type TimelineItem,
@@ -73,10 +74,11 @@ export function useResaleChat(threadId: string): ResaleChat {
       setData((old) => {
         // Trang đầu không còn chạm tin đang có (mất mạng lâu) thì lấy con trỏ mới để tải bù phần hở.
         const gap = !page.items.some((item) => old.messages.some(({ id }) => id === item.id));
+        const messages = mergeMessages(old.messages, page.items);
         return {
           ...old,
-          thread,
-          messages: mergeMessages(old.messages, page.items),
+          thread: pinOffer(thread, thread.activeOffer, messages),
+          messages,
           cursor: !old.thread || gap ? page.nextCursor : old.cursor,
         };
       });
@@ -98,20 +100,22 @@ export function useResaleChat(threadId: string): ResaleChat {
   useRealtimeReconnect(() => void load());
 
   function addMessage(message: ResaleMessage) {
-    setData((old) => ({
-      ...old,
-      messages: mergeMessages(old.messages, [message]),
-      pending: old.pending.filter((item) => item.clientMessageId !== message.clientMessageId),
-      thread: message.offer ? withOffer(old.thread, message.offer) : old.thread,
-    }));
+    setData((old) => {
+      const messages = mergeMessages(old.messages, [message]);
+      return {
+        ...old,
+        messages,
+        pending: old.pending.filter((item) => item.clientMessageId !== message.clientMessageId),
+        thread: pinOffer(old.thread, message.offer, messages),
+      };
+    });
   }
 
   function updateOffer(offer: ResaleOffer) {
-    setData((old) => ({
-      ...old,
-      messages: applyOffer(old.messages, offer),
-      thread: withOffer(old.thread, offer),
-    }));
+    setData((old) => {
+      const messages = applyOffer(old.messages, offer);
+      return { ...old, messages, thread: pinOffer(old.thread, offer, messages) };
+    });
   }
 
   useRealtime(ServerEvent.RESALE_MESSAGE_CREATED, (message: ResaleMessage) => {
@@ -235,12 +239,3 @@ const setState = (
   clientMessageId: string,
   state: PendingMessage['state'],
 ) => pending.map((item) => (item.clientMessageId === clientMessageId ? { ...item, state } : item));
-
-// Đề nghị PENDING hoặc ACCEPTED là đề nghị đang mở; trạng thái khác chỉ gỡ đúng đề nghị đang ghim.
-function withOffer(thread: ResaleThread | null, offer: ResaleOffer): ResaleThread | null {
-  if (!thread) return thread;
-  if (offer.status === 'PENDING' || offer.status === 'ACCEPTED') {
-    return { ...thread, activeOffer: offer };
-  }
-  return thread.activeOffer?.id === offer.id ? { ...thread, activeOffer: null } : thread;
-}

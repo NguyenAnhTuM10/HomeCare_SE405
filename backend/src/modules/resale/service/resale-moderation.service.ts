@@ -10,6 +10,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { UserDirectoryService } from '../../identity';
 import { AuditService } from '../../../common/audit/audit.service';
+import { redactInspectionText } from '../mapper/resale-market.mapper';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { ResaleModerationRepository } from '../repository/resale-moderation.repository';
 import { ResaleRepository } from '../repository/resale.repository';
@@ -234,7 +235,10 @@ export class ResaleModerationService {
         entityId,
         actorId: adminId,
         actorRole: 'ADMIN',
-        metadata: { listingId: listing.id, reason },
+        metadata: {
+          listingId: listing.id,
+          reason: redactInspectionText(reason, listing.currentInspection?.serial ?? null),
+        },
       },
       tx,
     );
@@ -261,7 +265,7 @@ export class ResaleModerationService {
         entityId: userId,
         actorId: adminId,
         actorRole: 'ADMIN',
-        metadata: { reason },
+        metadata: { reason: redactInspectionText(reason, null) },
       },
       tx,
     );

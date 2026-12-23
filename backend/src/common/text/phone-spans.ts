@@ -4,7 +4,10 @@ export type Span = readonly [start: number, end: number];
 type Policy = 'chat' | 'inspection';
 
 export function normalizeContactText(input: string): string {
-  return input.normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFEFF]/g, '');
+  return input
+    .normalize('NFKC')
+    .replace(/[\p{Cf}\u034F\u115F\u1160\u3164]/gu, '')
+    .replace(/(\p{Nd})[\uFE00-\uFE0F\u20E3]+/gu, '$1');
 }
 
 const DIGIT_WORDS = new Map(
@@ -41,10 +44,14 @@ interface Token {
   digits?: string;
 }
 
-function tokenize(text: string): Token[] {
-  return [...text.matchAll(/\p{L}+|\d+/gu)].map((match) => {
+// §6.5: một ngày hợp lệ chặn việc ghép số qua ngày; chuỗi phân cách liền vẫn được dò như số.
+const INSPECTION_TOKEN =
+  /(?<!\d)(?<!\d[./-])(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}(?!\d|\1\d)|\p{L}+|\d+/gu;
+
+function tokenize(text: string, inspection: boolean): Token[] {
+  return [...text.matchAll(inspection ? INSPECTION_TOKEN : /\p{L}+|\d+/gu)].map((match) => {
     const word = match[0];
-    const numeric = /^\d/.test(word);
+    const numeric = /^\d+$/.test(word);
     return {
       start: match.index,
       end: match.index + word.length,
@@ -56,9 +63,9 @@ function tokenize(text: string): Token[] {
 
 // Giữ nguyên từng cụm chữ số để không cắt một đoạn giữa mã dài thành số điện thoại.
 export function findPhoneSpans(normalized: string, policy: Policy): Span[] {
-  const tokens = tokenize(normalized);
-  const spans: Span[] = [];
   const inspection = policy === 'inspection';
+  const tokens = tokenize(normalized, inspection);
+  const spans: Span[] = [];
   const separator = inspection ? INSPECTION_SEPARATOR : CHAT_SEPARATOR;
   const phone = inspection ? INSPECTION_PHONE : CHAT_PHONE;
   for (let i = 0; i < tokens.length; i++) {
