@@ -2,7 +2,9 @@
 // Spec resale §6.2: ca kiểm định cần phiếu trước khi báo cáo hoàn thành.
 import { useAuth } from '@/auth/auth-context';
 import { JobChecklist, useChecklist } from '../checklist';
-import { readInspection } from '../inspection';
+import { readInspection } from '../inspection/report-api';
+import { readOnsite } from '../inspection/recheck-api';
+import { repairStep } from '../inspection/repair-step';
 import {
   requiredJobChecklist as tasks,
   technicianJobSchema,
@@ -159,8 +161,14 @@ function ReportForm({
       // Spec resale §6.2: kiểm lại khi quay về từ phiếu, khóa gửi nếu chưa xác nhận được.
       setInspectionState(inspectionRetry ? 'retrying' : 'checking');
       void readInspection(job.id, ownerId)
-        .then(({ report }) => {
-          if (active) setInspectionState(report ? 'submitted' : 'missing');
+        .then(async (inspection) => {
+          if (!active) return;
+          const onsite = inspection.report ? await readOnsite(job.id, ownerId) : null;
+          if (!active) return;
+          const step = repairStep(inspection, onsite?.quote ?? null);
+          if (step === 'report') setInspectionState('missing');
+          else if (step === 'waiting' || step === 'recheck') setInspectionState(step);
+          else setInspectionState('submitted');
         })
         .catch(() => {
           if (active) setInspectionState('error');
@@ -313,7 +321,11 @@ function ReportForm({
             }}
             asChild
           >
-            <Pressable accessibilityRole="button" className="min-h-11 justify-center">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Mở phiếu kiểm định"
+              className="min-h-11 justify-center"
+            >
               <Text className="font-bold text-sky-700">Mở phiếu kiểm định</Text>
             </Pressable>
           </Link>

@@ -122,6 +122,7 @@ function ListingBody({ listing }: { listing: ResaleMarketDetail }) {
       )}
       <InspectionReport
         inspection={{ grade: listing.grade, expiresAt: report.expiresAt, items: report.items }}
+        repaired={report.repaired}
       />
       <View className="gap-1 rounded-3xl border border-slate-200 bg-white p-4">
         <Text className="text-sm text-slate-700">

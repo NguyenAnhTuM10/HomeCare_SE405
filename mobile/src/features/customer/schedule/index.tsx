@@ -520,7 +520,9 @@ export default function ScheduleScreen() {
                 disabled={busy}
               />
             )}
-            {detail?.service.domain === 'REPAIR' &&
+            {/* Mục 4.1: người bán duyệt sửa ngay trong chi tiết lịch kiểm định. */}
+            {detail &&
+              (detail.service.domain === 'REPAIR' || detail.service.domain === 'INSPECTION') &&
               ['ARRIVED', 'IN_PROGRESS', 'WORK_DONE', 'COMPLETED'].includes(detail.status) && (
                 <RepairQuotes
                   key={detail.id}
