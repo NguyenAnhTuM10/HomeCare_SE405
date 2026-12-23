@@ -186,13 +186,14 @@ describe('Admin technicians (e2e, HC-42)', () => {
       .patch(`${API}/admin/technicians/${created.id}`)
       .set(auth(adminToken))
       .send({
-        skills: ['REPAIR'],
+        // Admin phải cấp được kỹ năng Kiểm định, nếu không ca kiểm định đồ cũ không có thợ nhận.
+        skills: ['REPAIR', 'INSPECTION'],
         serviceAreas: ['Quận 1'],
         experienceYears: 5,
         reason: 'Cập nhật năng lực kiểm thử',
       })
       .expect(200);
-    expect(updated.body.skills).toEqual(['REPAIR']);
+    expect(updated.body.skills).toEqual(['REPAIR', 'INSPECTION']);
     expect(updated.body.serviceAreas).toEqual(['Quận 1']);
     expect(updated.body.experienceYears).toBe(5);
   });

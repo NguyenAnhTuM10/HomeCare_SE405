@@ -333,11 +333,11 @@ export const adminTechniciansQuerySchema = z
   .strict();
 export type AdminTechniciansQuery = z.infer<typeof adminTechniciansQuerySchema>;
 
-const serviceDomainSchema = z.enum([
-  ServiceDomain.CLEANING,
-  ServiceDomain.REPAIR,
-  ServiceDomain.APPLIANCE,
-]);
+// Lấy đủ mọi nhóm, gồm Kiểm định: chỉ KTV có kỹ năng này mới nhận được ca kiểm định đồ cũ (spec resale §6.1).
+const technicianSkillsSchema = z
+  .array(z.enum(ServiceDomain))
+  .min(1, 'Chọn ít nhất một kỹ năng')
+  .max(Object.keys(ServiceDomain).length);
 const serviceAreaSchema = z.string().trim().min(1, 'Khu vực không được để trống').max(120);
 
 /** HC-42: admin tạo tài khoản KTV (mã TECH tự sinh ở server). Email/SĐT không trùng tài khoản khác. */
@@ -352,7 +352,7 @@ export const createTechnicianSchema = z
       .optional(),
     phone: phoneSchema.optional(),
     password: passwordSchema,
-    skills: z.array(serviceDomainSchema).min(1, 'Chọn ít nhất một kỹ năng').max(3),
+    skills: technicianSkillsSchema,
     serviceAreas: z.array(serviceAreaSchema).min(1, 'Nhập ít nhất một khu vực').max(30),
     experienceYears: z.coerce.number().int().min(0).max(60).default(0),
   })
@@ -362,7 +362,7 @@ export type CreateTechnicianInput = z.infer<typeof createTechnicianSchema>;
 /** HC-42: admin sửa kỹ năng/khu vực/kinh nghiệm của KTV. */
 export const updateTechnicianSchema = z
   .object({
-    skills: z.array(serviceDomainSchema).min(1, 'Chọn ít nhất một kỹ năng').max(3),
+    skills: technicianSkillsSchema,
     serviceAreas: z.array(serviceAreaSchema).min(1, 'Nhập ít nhất một khu vực').max(30),
     experienceYears: z.coerce.number().int().min(0).max(60),
     reason: z.string().trim().min(3).max(300),
