@@ -1,7 +1,8 @@
 import type { AdminAuditLogItem } from '@homecare/shared';
 import type { AuditLog } from '../../../generated/prisma/client';
+import { redactMetadata } from '../domain/redact-metadata';
 
-/** HC-69: mapper thuần, metadata giữ nguyên JSON để admin đọc được lý do khóa tài khoản. */
+/** HC-69: mapper thuần, giữ lý do và chi tiết thay đổi, che thông tin cá nhân trong metadata. */
 export function toAdminAuditLog(row: AuditLog, actorName: string | null): AdminAuditLogItem {
   return {
     id: row.id,
@@ -12,7 +13,7 @@ export function toAdminAuditLog(row: AuditLog, actorName: string | null): AdminA
     entityType: row.entityType,
     entityId: row.entityId,
     ip: row.ip,
-    metadata: row.metadata ?? null,
+    metadata: redactMetadata(row.metadata ?? null),
     createdAt: row.createdAt.toISOString(),
   };
 }
