@@ -19,6 +19,7 @@ import { canPublish } from '../domain/inspection-grade';
 import { assertListingTransition } from '../domain/listing.state';
 import { itemSnapshot, toListing } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
+import { ReportExpiryService } from './report-expiry.service';
 import { ResaleHistoryService } from './resale-history.service';
 import { ResalePhotoService } from './resale-photo.service';
 
@@ -37,6 +38,7 @@ export class ResaleListingService {
     private readonly history: ResaleHistoryService,
     private readonly catalog: CatalogService,
     private readonly accounts: IdentityAccountService,
+    private readonly expiry: ReportExpiryService,
   ) {}
 
   async list(sellerId: string): Promise<ResaleListing[]> {
@@ -153,6 +155,9 @@ export class ResaleListingService {
         }
         Object.assign(data, {
           status: 'DRAFT',
+          ward: null,
+          district: null,
+          city: null,
           currentInspectionId: null,
           serialKey: null,
           hiddenReason: null,
@@ -242,6 +247,7 @@ export class ResaleListingService {
           to: 'PUBLISHED',
           actorId: sellerId,
           reason: 'listing_published',
+          expiry: { inspectionId: report.id, expiresAt: report.expiresAt.toISOString() },
         },
         tx,
       );
@@ -255,23 +261,12 @@ export class ResaleListingService {
   private async releaseExpiredSerial({ category, serialKey }: ListingRow, tx: DbClient) {
     if (!serialKey) return;
     const now = new Date();
-    for (const { id } of await this.resale.findExpiredPublished({ category, serialKey }, now, tx)) {
-      if (!(await this.resale.lockListing(id, null, tx))) continue;
-      const stale = await this.resale.findListing(id, tx);
-      const expiresAt = stale?.currentInspection?.expiresAt;
-      if (stale?.status !== 'PUBLISHED' || !expiresAt || expiresAt > now) continue;
-      assertListingTransition(stale.status, 'HIDDEN');
-      await this.resale.updateListing(id, { status: 'HIDDEN', hiddenReason: 'EXPIRED' }, tx);
-      await this.history.record(
-        {
-          listingId: id,
-          from: 'PUBLISHED',
-          to: 'HIDDEN',
-          actorId: null,
-          reason: 'listing_expired',
-        },
-        tx,
-      );
+    for (const { id, currentInspectionId } of await this.resale.findExpiredPublished(
+      { category, serialKey },
+      now,
+      tx,
+    )) {
+      if (currentInspectionId) await this.expiry.expire(id, currentInspectionId, tx);
     }
   }
 

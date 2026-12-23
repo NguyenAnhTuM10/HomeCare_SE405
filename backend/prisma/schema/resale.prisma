@@ -43,6 +43,9 @@ model ResaleListing {
   photoKeys           String[]             @map("photo_keys")
   askingPrice         Int?                 @map("asking_price")
   publishedAt         DateTime?            @map("published_at") @db.Timestamptz(3)
+  ward                String?
+  district            String?
+  city                String?
   status              ResaleListingStatus  @default(DRAFT)
   hiddenReason        ResaleHiddenReason?  @map("hidden_reason")
   currentInspectionId String?              @unique @map("current_inspection_id") @db.Uuid
@@ -56,6 +59,8 @@ model ResaleListing {
   history           ResaleListingHistory[]
 
   @@index([sellerId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, publishedAt(sort: Desc), id(sort: Desc)])
+  @@index([status, district])
   @@map("resale_listings")
 }
 

@@ -1,6 +1,6 @@
 /**
- * Hợp đồng sàn đồ cũ có kiểm định giữa app (người bán, KTV) và server (module resale), đợt 1.
- * Theo docs/specs/resale.md mục 5, 6.2–6.5 và 7. Chỉ có enum và schema, không chứa logic.
+ * Hợp đồng sàn đồ cũ có kiểm định giữa app (người bán, KTV) và server (module resale), đợt 1 và 2.
+ * Theo docs/specs/resale.md mục 4.2, 5, 6.2–6.5 và 7. Chỉ có enum và schema, không chứa logic.
  * Mọi schema `.strict()`: kết luận, trạng thái, phí, tổng tiền và chủ sở hữu luôn do server quyết
  * (CLAUDE.md quy tắc 2, 4). Số tiền duy nhất client gửi là giá bán người bán tự đặt (mục 6.4).
  */
@@ -242,3 +242,90 @@ export const submitInspectionReportResponseSchema = z
   })
   .strict();
 export type SubmitInspectionReportResponse = z.infer<typeof submitInspectionReportResponseSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Đợt 2: trang đồ cũ cho người mua (mục 4.2, 5, 6.5, 7). Không schema nào ở đây có serial đầy đủ, ảnh nhãn
+// máy, địa chỉ, mã lịch hay mã người bán: người mua chỉ nhận đúng những gì bảng mục 6.5 cho phép.
+
+// Chỉ hai kết luận này được đăng nên cũng chỉ lọc theo chúng.
+export const RESALE_MARKET_GRADES = ['GOOD', 'FAIR'] as const;
+export const resaleMarketGradeSchema = z.enum(RESALE_MARKET_GRADES);
+export type ResaleMarketGrade = z.infer<typeof resaleMarketGradeSchema>;
+
+export const RESALE_MARKET_PAGE_SIZE = 20;
+// Mục 6.5: mỗi khách xem số của tối đa 30 tin khác nhau trong một ngày Việt Nam.
+export const RESALE_PHONE_DAILY_LIMIT = 30;
+
+// `GET /resale/listings`. `cursor` là chuỗi server trả về, app không tự dựng.
+export const resaleMarketQuerySchema = z
+  .object({
+    category: resaleCategorySchema.optional(),
+    grade: resaleMarketGradeSchema.optional(),
+    minPrice: z.coerce.number().int().min(0).max(RESALE_PRICE_MAX).optional(),
+    maxPrice: z.coerce.number().int().min(0).max(RESALE_PRICE_MAX).optional(),
+    district: z.string().trim().min(1).max(100).optional(),
+    cursor: z.string().min(1).max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(RESALE_MARKET_PAGE_SIZE),
+  })
+  .strict()
+  .refine(
+    ({ minPrice, maxPrice }) =>
+      minPrice === undefined || maxPrice === undefined || minPrice <= maxPrice,
+    'Khoảng giá không hợp lệ',
+  );
+export type ResaleMarketQuery = z.infer<typeof resaleMarketQuerySchema>;
+
+const marketFields = {
+  id: z.uuid(),
+  category: resaleCategorySchema,
+  brand: z.string(),
+  model: z.string(),
+  askingPrice: money,
+  grade: resaleMarketGradeSchema,
+  ward: z.string().nullable(),
+  district: z.string().nullable(),
+  city: z.string().nullable(),
+  publishedAt: z.iso.datetime(),
+  // Tin của chính người xem: app đổi nút Gọi thành Quản lý tin.
+  isMine: z.boolean(),
+};
+
+// Thẻ tin trong danh sách; ảnh đọc ở `/resale/media/listing/:id/:photoId`.
+export const resaleMarketCardSchema = z.object({ ...marketFields, photo: z.uuid() }).strict();
+export type ResaleMarketCard = z.infer<typeof resaleMarketCardSchema>;
+
+export const resaleMarketPageSchema = z
+  .object({
+    items: z.array(resaleMarketCardSchema),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+export type ResaleMarketPage = z.infer<typeof resaleMarketPageSchema>;
+
+// `GET /resale/listings/:id`. Tin không còn hiện thì 404 giống tin không tồn tại.
+export const resaleMarketDetailSchema = z
+  .object({
+    ...marketFields,
+    photos: z.array(z.uuid()),
+    purchaseYear: z.number().int().nullable(),
+    warrantyUntil: z.iso.date().nullable(),
+    hasInvoice: z.boolean(),
+    warrantyVerified: z.boolean(),
+    invoiceVerified: z.boolean(),
+    seller: z.object({ name: z.string(), phoneMasked: z.string() }).strict(),
+    report: z
+      .object({
+        inspectedAt: z.iso.datetime(),
+        expiresAt: z.iso.datetime(),
+        // Mục 6.5: năm ký tự cuối, đủ để so với nhãn máy khi gặp.
+        serialTail: z.string().max(5).nullable(),
+        items: sellerInspectionSchema.shape.items,
+      })
+      .strict(),
+  })
+  .strict();
+export type ResaleMarketDetail = z.infer<typeof resaleMarketDetailSchema>;
+
+// `POST /resale/listings/:id/phone`, gọi khi bấm nút Gọi.
+export const resalePhoneSchema = z.object({ phone: z.string() }).strict();
+export type ResalePhone = z.infer<typeof resalePhoneSchema>;

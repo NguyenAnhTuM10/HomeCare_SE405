@@ -4,6 +4,7 @@
  * Controller KTV nộp phiếu, workflow KTV kiểm phiếu trước khi báo xong (§6.1–§6.4).
  */
 import { Injectable } from '@nestjs/common';
+import { z } from 'zod';
 import {
   RESALE_CATEGORIES,
   type BookingStatus,
@@ -32,6 +33,11 @@ import { ResaleRepository } from '../repository/resale.repository';
 import { ResaleHistoryService } from './resale-history.service';
 import { ResalePhotoService } from './resale-photo.service';
 
+const publicArea = z.object({
+  ward: z.string().nullish(),
+  district: z.string().nullish(),
+  city: z.string().nullish(),
+});
 const REPORT_TTL_MS = 30 * 86_400_000;
 const missingInspection = () => AppException.notFound('Không tìm thấy lượt kiểm định');
 
@@ -113,6 +119,9 @@ export class ResaleInspectionService {
         listingId,
         {
           status: 'INSPECTING',
+          ward: null,
+          district: null,
+          city: null,
           currentInspectionId: inspection.id,
           serialKey: null,
           warrantyVerified: false,
@@ -348,6 +357,8 @@ export class ResaleInspectionService {
       const status = canPublish(current.grade) ? 'READY' : 'BLOCKED';
       assertListingTransition('INSPECTING', status);
 
+      // §6.5: chỉ đưa địa bàn của phiếu hiện tại vào cột dùng cho lọc tin.
+      const { ward, district, city } = publicArea.parse(current.addressSnapshot);
       // §6.3: đối chiếu giấy tờ với lời khai chụp lúc đặt; kết quả này không đổi xếp loại.
       const item = readItemSnapshot(current);
       const answers = new Map(inspectionResults(current).map(({ code, answer }) => [code, answer]));
@@ -356,6 +367,9 @@ export class ResaleInspectionService {
         listingId,
         {
           status,
+          ward: ward ?? null,
+          district: district ?? null,
+          city: city ?? null,
           serialKey: current.serial ? serialKeyOf(item.brand, current.serial) : null,
           warrantyVerified: Boolean(item.warrantyUntil) && answers.get('papers.warranty') === 'OK',
           invoiceVerified: item.hasInvoice && answers.get('papers.invoice') === 'OK',

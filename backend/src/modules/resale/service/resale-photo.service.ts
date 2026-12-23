@@ -100,7 +100,11 @@ export class ResalePhotoService {
         photoId,
       );
     }
-    const row = await this.resale.findOwnedById(id, viewer.id);
+    // §6.5: giữ quyền ảnh hồ sơ của chủ tin, khách khác chỉ xem ảnh máy còn hiện trên chợ.
+    const owned = await this.resale.findOwnedById(id, viewer.id);
+    const row =
+      owned ??
+      (viewer.role === 'CUSTOMER' ? await this.resale.findMarketListing(id, new Date()) : null);
     return this.readPhoto(row?.photoKeys ?? [], photoId);
   }
 

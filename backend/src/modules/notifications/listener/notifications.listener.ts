@@ -6,9 +6,12 @@ import {
   type DispatchOfferCreated,
   type NotificationAudience,
 } from '@homecare/shared';
+import { z } from 'zod';
 import type { OutboxDeliveryMeta } from '../../../common/outbox/outbox.relay';
 import { notifiesOnStatus } from '../domain/notification.templates';
 import { NotificationsService } from '../service/notifications.service';
+
+const listingExpired = z.object({ listingId: z.uuid(), sellerId: z.uuid().optional() });
 
 interface UserRegisteredPayload {
   userId: string;
@@ -34,6 +37,19 @@ export class NotificationsListener {
       'payment.cash_collected',
       { bookingId, amount },
       { dedupeKey: `${eventId}:${customerId}` },
+    );
+  }
+
+  // Spec resale §10: giao lại cùng event chỉ tạo một thông báo; payload cũ không có người nhận.
+  @OnEvent('resale.listing_expired', { suppressErrors: false })
+  async onListingExpired(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { listingId, sellerId } = listingExpired.parse(event);
+    if (!sellerId) return;
+    await this.notifications.send(
+      sellerId,
+      'resale.listing_expired',
+      { listingId },
+      { dedupeKey: `${eventId}:${sellerId}` },
     );
   }
 
