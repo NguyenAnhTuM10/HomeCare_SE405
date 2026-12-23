@@ -83,6 +83,41 @@ it('đổi trạng thái thẻ trả giá, không đụng tin khác', () => {
   expect(next[1]).toBe(messages[1]);
 });
 
+// §6.9: socket có thể tới muộn hoặc lệch thứ tự, thẻ trả giá chỉ được đi tới.
+describe('thẻ trả giá không quay ngược (§6.9)', () => {
+  const card = (status: ResaleOffer['status']) => [
+    message('a', 1, { offer: { ...offer, status } }),
+  ];
+
+  it.each([
+    ['DECLINED', 'PENDING'],
+    ['CLOSED', 'PENDING'],
+    ['CLOSED', 'ACCEPTED'],
+    ['DECLINED', 'ACCEPTED'],
+    ['ACCEPTED', 'PENDING'],
+  ] as const)('applyOffer: đã %s thì bỏ sự kiện %s đến muộn', (current, late) => {
+    const next = applyOffer(card(current), { ...offer, status: late });
+    expect(next[0].offer?.status).toBe(current);
+  });
+
+  it.each([
+    ['PENDING', 'ACCEPTED'],
+    ['PENDING', 'DECLINED'],
+    ['PENDING', 'CLOSED'],
+    ['ACCEPTED', 'CLOSED'],
+  ] as const)('applyOffer: vẫn đổi %s sang %s', (current, next) => {
+    expect(applyOffer(card(current), { ...offer, status: next })[0].offer?.status).toBe(next);
+  });
+
+  it.each(['DECLINED', 'CLOSED'] as const)(
+    'mergeMessages: tin thẻ PENDING đến muộn không lật lại %s',
+    (current) => {
+      const merged = mergeMessages(card(current), card('PENDING'));
+      expect(merged[0].offer?.status).toBe(current);
+    },
+  );
+});
+
 const thread = (id: string, unreadCount = 0): ResaleThread => ({
   id,
   side: 'BUYER',

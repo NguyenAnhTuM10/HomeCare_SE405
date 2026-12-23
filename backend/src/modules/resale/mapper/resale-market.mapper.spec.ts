@@ -1,7 +1,36 @@
 // Test unit lớp mapper: kiểm ghi chú công khai để tránh lộ dữ liệu cá nhân (§6.5).
 import { publicNote } from './resale-market.mapper';
 
+// §6.5: mỗi ký tự vô hình một ca riêng, để chỉ bỏ vài ký tự là đỏ.
+const INVISIBLE = [
+  0x00ad, 0x034f, 0x061c, 0x115f, 0x1160, 0x180e, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a,
+  0x202b, 0x202c, 0x202d, 0x202e, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0x2066, 0x2069, 0x3164,
+  0xfeff, 0xe0001,
+].map((code) => [
+  'U+' + code.toString(16).toUpperCase().padStart(4, '0'),
+  String.fromCodePoint(code),
+]);
+
 describe('publicNote', () => {
+  const masked = (note: string) =>
+    publicNote({ code: 'condition.door', answer: 'DEFECT', note }, null);
+
+  it.each(INVISIBLE)('§6.5 ký tự vô hình %s không làm lọt số', (_name, mark) => {
+    expect(masked(`Gọi 0912${mark}345${mark}678 nhé`)).toBe('Gọi ••••• nhé');
+  });
+
+  it('§6.5 phím số dạng emoji vẫn bị che, emoji thường giữ nguyên', () => {
+    const keycaps = [...'0912345678'].map((digit) => digit + '\uFE0F\u20E3').join('');
+    expect(masked(`Gọi ${keycaps} \u2764\uFE0F`)).toBe('Gọi ••••• \u2764\uFE0F');
+  });
+
+  it.each([
+    ['Ngày 09/12/2024 09 12 34 56 78', 'Ngày 09/12/2024 •••••'],
+    ['Ngày 09-12-2024 0912345678', 'Ngày 09-12-2024 •••••'],
+  ])('§6.5 ngày tháng không nuốt đầu số: %s', (note, expected) => {
+    expect(masked(note)).toBe(expected);
+  });
+
   it.each([
     '0901/234/567',
     '０９１２３４５６７８',
