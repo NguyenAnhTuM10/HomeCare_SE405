@@ -27,6 +27,8 @@ export * from './payouts';
 export * from './finance';
 // HC-69: hợp đồng xem và lọc nhật ký kiểm toán cho admin.
 export * from './audit';
+// HC-61: hợp đồng đọc dữ liệu đối soát thanh toán cho admin.
+export * from './admin-reconciliation';
 export * from './disputes';
 // HC-19 và HC-36 dùng chung chữ ký VNPay theo ADR-0003.
 export * from './vnpay';

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { AdminRefundsQuery } from '@homecare/shared';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
 
@@ -31,6 +32,24 @@ export class RefundRepository {
 
   findOptional(id: string, tx: DbClient) {
     return tx.refund.findUnique({ where: { id } });
+  }
+
+  // HC-61: danh sách khoản hoàn cho admin đối soát.
+  findAdminPage(query: AdminRefundsQuery) {
+    const where: Prisma.RefundWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.paymentId ? { paymentId: query.paymentId } : {}),
+    };
+    const skip = (query.page - 1) * query.pageSize;
+    return this.prisma.$transaction([
+      this.prisma.refund.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: query.pageSize,
+      }),
+      this.prisma.refund.count({ where }),
+    ]);
   }
 
   // HC-130: dùng mốc hoàn tất để tiền hoàn đang chờ không làm giảm doanh thu trong kỳ.

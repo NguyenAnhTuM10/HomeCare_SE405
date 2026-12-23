@@ -21,13 +21,7 @@ const adminNav = [
   { to: '/admin/resale', label: 'Đồ cũ', icon: Recycle, ready: true },
   { to: '/admin/dispatch', label: 'Điều phối', icon: RouteIcon, ready: true, owner: 'TV2' },
   { to: '/admin/demand-heatmap', label: 'Bản đồ nhiệt', icon: Flame, ready: true, owner: 'TV2' },
-  {
-    to: '/admin/payments',
-    label: 'Đối soát thanh toán',
-    icon: CreditCard,
-    ready: false,
-    owner: 'TV3',
-  },
+  { to: '/admin/payments', label: 'Đối soát thanh toán', icon: CreditCard, ready: true },
   { to: '/admin/live', label: 'Bản đồ realtime', icon: Activity, ready: true, owner: 'TV4' },
 ];
 
