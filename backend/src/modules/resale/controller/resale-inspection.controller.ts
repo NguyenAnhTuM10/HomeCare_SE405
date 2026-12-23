@@ -1,6 +1,8 @@
 /**
  * Layer controller: API ảnh nhãn và nộp phiếu dành cho KTV (spec §6.2, §7).
  * Kiểm vai trò và body HTTP; service kiểm phân công và xử lý giao dịch.
+ * Spring: @RestController. Đường đi: app KTV → đây → ResaleInspectionService (phiếu, ảnh) hoặc ResaleRepairService
+ * (kiểm lại).
  */
 import {
   Body,

@@ -1,6 +1,7 @@
 /**
  * Layer mapper: chọn từng trường công khai theo spec §6.5, §7.
  * Service truyền nhãn theo phiên bản checklist và thông tin liên hệ từ identity.
+ * Spring: như lớp chuyển Entity → DTO, nhưng là hàm thường, không cần inject. Service gọi trước khi trả kết quả.
  */
 import type { InspectionResult, ResaleMarketCard, ResaleMarketDetail } from '@homecare/shared';
 import type { AccountContact } from '../../identity';

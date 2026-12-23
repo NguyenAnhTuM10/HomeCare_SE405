@@ -1,6 +1,8 @@
 /**
  * Layer listener, chỉ ở worker: hẹn giờ tự từ chối cho báo giá của lịch kiểm định (spec §6.2, §10).
  * Báo giá của dịch vụ sửa chữa thường không có phiếu kiểm định nên được bỏ qua.
+ * Spring: gần với @TransactionalEventListener(AFTER_COMMIT). Đường đi: outbox → đây → hàng đợi →
+ * RepairQuoteExpiryProcessor.
  */
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';

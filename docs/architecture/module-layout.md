@@ -2,7 +2,7 @@
 
 > Áp dụng cho **module mới** và module đã chuyển (`catalog`, `booking`). Module cũ (`identity`, `realtime`) giữ nguyên cho đến khi chủ module muốn chuyển. Không bắt ai sửa code đang chạy.
 
-Mỗi module trong `backend/src/modules/<tên>/` chia thư mục theo layer, giống Spring Boot. **Chỉ tạo thư mục khi có file.** File test `*.spec.ts` đặt cạnh file nó test.
+Mỗi module trong `backend/src/modules/<tên>/` chia thư mục theo layer, giống Spring Boot. Đối chiếu từng khái niệm với Spring và một luồng mẫu từ request tới DB: [`java-nest.md`](java-nest.md). **Chỉ tạo thư mục khi có file.** File test `*.spec.ts` đặt cạnh file nó test.
 
 ```
 modules/booking/

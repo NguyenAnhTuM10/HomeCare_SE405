@@ -1,6 +1,7 @@
 /**
  * Layer mapper: đổi hàng DB của chat và đề nghị thành hợp đồng API (spec §7).
  * Không trả mã người dùng của bên kia; app chỉ cần biết ai là người mua, ai là người bán.
+ * Spring: như lớp chuyển Entity → DTO, nhưng là hàm thường, không cần inject. Service gọi trước khi trả kết quả.
  */
 import type { ResaleMessage, ResaleOffer, ResaleSide, ResaleThread } from '@homecare/shared';
 import type { ResaleOffer as OfferRow } from '../../../generated/prisma/client';

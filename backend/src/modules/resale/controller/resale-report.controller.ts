@@ -1,5 +1,6 @@
 /**
  * Layer controller: khách báo cáo tin (spec §6.6, §7).
+ * Spring: @RestController. Đường đi: app người mua → đây → ResaleReportService.
  */
 import { Body, Controller, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';

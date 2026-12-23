@@ -1,6 +1,7 @@
 /**
  * Layer listener, chỉ ở worker: báo hai bên khi đề nghị giá đổi trạng thái (spec §10).
  * Outbox giao ít nhất một lần nên đọc lại trạng thái hiện tại rồi mới phát; giao lặp chỉ phát lại cùng dữ liệu.
+ * Spring: gần với @TransactionalEventListener(AFTER_COMMIT). Đường đi: outbox → đây → ResaleChatPublisher.
  */
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';

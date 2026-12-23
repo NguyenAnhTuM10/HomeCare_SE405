@@ -3,6 +3,7 @@
  *
  * Mọi lần đổi trạng thái đề nghị đi một đường: đổi trong DB và ghi outbox cùng giao dịch, worker phát socket và
  * thông báo sau (`listener/offer-events.listener.ts`). Nhờ vậy nơi nào đóng đề nghị cũng không phải nhớ báo cho ai.
+ * Spring: @Service. Đường đi: ResaleChatController → đây → domain/offer.policy → ResaleChatRepository → mapper.
  */
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';

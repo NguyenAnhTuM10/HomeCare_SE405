@@ -1,6 +1,8 @@
 /**
  * Layer listener: hẹn job hết hạn sau khi Outbox giao sự kiện đăng tin theo spec §10.
  * Chỉ worker nạp listener; cùng phiếu dùng cùng id job khi hiện lại hoặc giao lặp.
+ * Spring: gần với @TransactionalEventListener(AFTER_COMMIT). Đường đi: outbox → đây → hàng đợi →
+ * ReportExpiryProcessor.
  */
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';

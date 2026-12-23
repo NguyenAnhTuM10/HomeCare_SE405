@@ -1,5 +1,8 @@
 /**
  * Layer controller: chat và trả giá giữa hai khách (spec §7). Mỗi route gọi đúng một hàm service.
+ * Spring: @RestController. Đường đi: app khách → đây → ResaleChatService (nhắn tin) hoặc ResaleOfferService (trả
+ * giá).
+ * Luồng `accept` ở cuối file được vẽ đầy đủ trong docs/architecture/java-nest.md.
  */
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';

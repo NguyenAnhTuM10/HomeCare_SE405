@@ -1,6 +1,7 @@
 /**
  * Layer service: đọc tin đang hiện và kiểm hạn mức lấy số theo spec §5, §6.5, §7.
  * Controller truyền id khách từ JWT; identity được gọi ngoài giao dịch.
+ * Spring: @Service. Đường đi: ResaleMarketController → đây → ResaleRepository → mapper; hạn mức xem số nằm ở Redis.
  */
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {

@@ -1,6 +1,8 @@
 /**
  * Layer service: sửa cho đạt chuẩn trong lượt kiểm định (spec §4.1, §6.2).
  * `booking` giữ báo giá và tiền; service này quyết định khi nào được báo giá và chấm kết quả lần hai.
+ * Spring: @Service. Đường đi: ResaleInspectionController → đây → domain/recheck → `booking` (tiền) và
+ * ResaleRepository (phiếu).
  */
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import type { RecheckInspectionInput, SubmitInspectionReportResponse } from '@homecare/shared';

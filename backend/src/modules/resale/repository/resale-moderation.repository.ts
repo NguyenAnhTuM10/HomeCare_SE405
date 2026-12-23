@@ -1,5 +1,6 @@
 /**
  * Layer repository: đọc ghi `resale_reports`, `resale_user_blocks` và các truy vấn dành cho admin (spec §6.6, §8).
+ * Spring: @Repository, Prisma thay cho JPA. Service truyền `tx` thì câu lệnh nằm trong giao dịch của service đó.
  */
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';

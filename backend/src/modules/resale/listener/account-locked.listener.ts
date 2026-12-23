@@ -1,6 +1,7 @@
 /**
  * Layer listener, chỉ ở worker: tài khoản bị admin khóa thì tin đang đăng cũng phải ẩn (spec §5, §6.6).
  * `identity` không biết gì về đồ cũ, chỉ phát sự kiện.
+ * Spring: gần với @TransactionalEventListener(AFTER_COMMIT). Đường đi: outbox → đây → ResaleModerationService.
  */
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';

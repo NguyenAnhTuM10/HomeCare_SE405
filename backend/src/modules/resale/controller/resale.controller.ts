@@ -1,6 +1,8 @@
 /**
  * Layer controller: HTTP hồ sơ, ảnh và đặt kiểm định (spec §7).
  * Lấy người gọi từ JWT, chuyển DTO và mã tài nguyên xuống service kiểm quyền sở hữu.
+ * Spring: @RestController. Đường đi: app người bán → đây → ResaleListingService, ResaleInspectionService,
+ * ResalePhotoService.
  */
 import {
   Body,

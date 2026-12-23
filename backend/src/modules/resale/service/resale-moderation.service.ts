@@ -1,6 +1,8 @@
 /**
  * Layer service: quyết định của admin (spec §5, §6.6) và phần ẩn tin khi tài khoản bị khóa.
  * Mọi hàm ghi: khóa đúng thứ tự → đổi dữ liệu → lịch sử tin, audit kèm lý do, outbox trong cùng giao dịch.
+ * Spring: @Service. Đường đi: ResaleAdminController hoặc AccountLockedListener → đây → hai repository, audit,
+ * outbox.
  */
 import { Injectable } from '@nestjs/common';
 import type { AdminResaleResolveInput, AdminResaleRestoreInput } from '@homecare/shared';

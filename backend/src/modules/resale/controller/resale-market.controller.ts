@@ -1,6 +1,7 @@
 /**
  * Layer controller: nhận yêu cầu xem tin và lấy số của khách theo spec §7.
  * Xác thực vai trò và chuyển dữ liệu đã kiểm tra xuống service.
+ * Spring: @RestController. Đường đi: app người mua → đây → ResaleMarketService.
  */
 import {
   Controller,
