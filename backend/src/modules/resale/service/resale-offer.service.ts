@@ -70,11 +70,7 @@ export class ResaleOfferService {
         { listingId, buyerId, sellerId: listing.sellerId },
         tx,
       );
-      await this.recordClosed(
-        listingId,
-        await this.chats.closeOffers({ listingId, buyerId }, tx),
-        tx,
-      );
+      await this.closeForBuyer(listingId, buyerId, tx);
       const offer = await this.chats.createOffer(
         {
           threadId: thread.id,
@@ -119,8 +115,7 @@ export class ResaleOfferService {
     return this.prisma.$transaction(async (tx) => {
       // §6.7: lần đọc đầu chỉ tìm mã tin của đúng người bán; mọi quyết định ở dưới khóa.
       const reference = await this.chats.findOfferForSeller(offerId, sellerId, tx);
-      await this.access.lockUsers(reference ? [sellerId, reference.buyerId] : [sellerId], tx);
-      await this.access.assertAllowed(sellerId, tx);
+      await this.access.lockAndAssertAllowed(sellerId, reference ? [reference.buyerId] : [], tx);
       if (!reference || !(await this.resale.lockListing(reference.listingId, sellerId, tx)))
         throw AppException.notFound('Không tìm thấy đề nghị trả giá');
       const offer = await this.chats.findOfferForSeller(offerId, sellerId, tx);

@@ -129,9 +129,8 @@ export class ResaleChatService {
     const reference = await this.requireThread(userId, threadId);
     const result = await this.prisma.$transaction(async (tx) => {
       // §6.8: người kia bị khóa cũng làm chat chỉ đọc; giữ khóa cả hai trước khi khóa tin.
-      await this.access.lockUsers([reference.buyerId, reference.sellerId], tx);
-      await this.access.assertAllowed(userId, tx);
       const otherId = reference.buyerId === userId ? reference.sellerId : reference.buyerId;
+      await this.access.lockAndAssertAllowed(userId, [reference.buyerId, reference.sellerId], tx);
       const participantBlocked = Boolean(await this.moderation.activeBlock(otherId, tx));
       // §6.8: đọc lại chế độ dưới khóa tin để khiếu nại và gửi mới có thứ tự rõ ràng.
       if (!(await this.resale.lockListing(reference.listingId, null, tx)))

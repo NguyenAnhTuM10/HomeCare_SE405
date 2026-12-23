@@ -385,9 +385,7 @@ export class ResaleInspectionService {
   async handleBookingStatus(bookingId: string, to: BookingStatus): Promise<void> {
     if (to !== 'COMPLETED' && to !== 'CANCELLED') return;
     await this.prisma.$transaction(async (tx) => {
-      const reference = await this.resale.findInspection(bookingId, tx);
-      if (!reference || !(await this.resale.lockListing(reference.listingId, null, tx))) return;
-      const current = await this.resale.findInspection(bookingId, tx);
+      const current = await this.lockInspection(bookingId, tx);
       // §5, §6.2: sau khi khóa tin, đối chiếu lượt hiện tại để bỏ qua giao trễ và giao lặp.
       if (
         !current ||

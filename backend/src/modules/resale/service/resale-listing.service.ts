@@ -27,6 +27,7 @@ import { ResaleHistoryService } from './resale-history.service';
 import { ResaleOfferService } from './resale-offer.service';
 import { ResalePhotoService, deferPhotoError } from './resale-photo.service';
 
+type ListingEditPlan = NonNullable<ReturnType<typeof planListingEdit>>;
 type ListingRow = NonNullable<Awaited<ReturnType<ResaleRepository['findOwnedById']>>>;
 
 const missingListing = () => AppException.notFound('Không tìm thấy tin đăng');
@@ -103,82 +104,112 @@ export class ResaleListingService {
     id: string,
     input: UpdateResaleListingInput,
   ): Promise<ResaleListing> {
-    let photoCheck: { error: void | AppException } | undefined;
-    for (;;) {
-      const row = await this.prisma.$transaction(async (tx) => {
-        await this.access.assertAllowed(sellerId, tx);
-        // §6.7: khóa tin trước, nên sửa hồ sơ và đặt kiểm định không thể xen vào nhau.
-        if (!(await this.resale.lockListing(id, sellerId, tx))) throw missingListing();
-        const current = await this.resale.findOwnedById(id, sellerId, tx);
-        if (!current) throw missingListing();
-        const plan = planListingEdit(
-          { ...itemSnapshot(current), status: current.status, askingPrice: current.askingPrice },
-          input,
-        );
-        if (!plan) throw invalidEdit();
-        const { identityChanged, papersChanged, priceChanged, needsPhotoCheck } = plan;
-        if (!identityChanged && !papersChanged && !priceChanged) return current;
-        if (needsPhotoCheck && input.photoKeys) {
-          // §6.7: chưa kiểm ảnh thì nhả khóa, lần sau xét lại từ quyền đến thay đổi thực tế.
-          if (!photoCheck) return { checkKeys: input.photoKeys };
-          if (photoCheck.error) throw photoCheck.error;
-        }
-        const { warrantyUntil } = input;
-        const data: Prisma.ResaleListingUncheckedUpdateInput = {
-          ...input,
-          warrantyUntil:
-            warrantyUntil === undefined
-              ? undefined
-              : warrantyUntil === null
-                ? null
-                : new Date(warrantyUntil),
-        };
-        // §5, §6.3: đổi nhận dạng thì vô hiệu phiếu; đổi giấy tờ chỉ bỏ hai nhãn đối chiếu.
-        if (identityChanged && current.status !== 'DRAFT') {
-          assertListingTransition(current.status, 'DRAFT');
-          if (current.currentInspectionId) {
-            await this.resale.updateInspection(
-              current.currentInspectionId,
-              { invalidatedAt: new Date() },
-              tx,
-            );
-          }
-          Object.assign(data, {
-            status: 'DRAFT',
-            ward: null,
-            district: null,
-            city: null,
-            currentInspectionId: null,
-            serialKey: null,
-            hiddenReason: null,
-            publishedAt: null,
-          });
-        }
-        if (papersChanged || identityChanged)
-          Object.assign(data, { invoiceVerified: false, warrantyVerified: false });
-        const updated = await this.resale.updateListing(id, data, tx);
-        // §6.9: đóng giá cũ cùng giao dịch khi đổi giá hoặc bỏ phiếu hiện tại.
-        if (priceChanged || (identityChanged && current.currentInspectionId))
-          await this.offers.closeForListing(id, tx);
-        await this.history.record(
-          {
-            listingId: id,
-            from: current.status,
-            to: updated.status,
-            actorId: sellerId,
-            reason: 'listing_updated',
-          },
+    const prepare = async (tx: DbClient) => {
+      await this.access.assertAllowed(sellerId, tx);
+      const current = await this.lockOwnedListing(id, sellerId, tx);
+      const plan = planListingEdit(
+        { ...itemSnapshot(current), status: current.status, askingPrice: current.askingPrice },
+        input,
+      );
+      if (!plan) throw invalidEdit();
+      return { current, plan };
+    };
+
+    // §6.7: nếu không cần hỏi kho, ghi ngay trong giao dịch đang giữ khóa.
+    const first = await this.prisma.$transaction(async (tx) => {
+      const { current, plan } = await prepare(tx);
+      if (plan.needsPhotoCheck && input.photoKeys) return { checkKeys: input.photoKeys };
+      return this.saveEdit(current, input, plan, tx);
+    });
+    if (!('checkKeys' in first)) return this.response(first);
+
+    const photoError = await this.photos
+      .assertPhotosUploaded(sellerId, first.checkKeys)
+      .catch(deferPhotoError);
+    const row = await this.prisma.$transaction(async (tx) => {
+      // §6.7: trong lúc chờ kho, quyền, trạng thái và nhu cầu kiểm ảnh có thể thay đổi.
+      const { current, plan } = await prepare(tx);
+      if (plan.needsPhotoCheck && photoError) throw photoError;
+      return this.saveEdit(current, input, plan, tx);
+    });
+    return this.response(row);
+  }
+
+  // §6.7: khóa tin trước, nên sửa hồ sơ và đặt kiểm định không thể xen vào nhau.
+  private async lockOwnedListing(id: string, sellerId: string, tx: DbClient) {
+    if (!(await this.resale.lockListing(id, sellerId, tx))) throw missingListing();
+    const current = await this.resale.findOwnedById(id, sellerId, tx);
+    if (!current) throw missingListing();
+    return current;
+  }
+
+  private async saveEdit(
+    current: ListingRow,
+    input: UpdateResaleListingInput,
+    plan: ListingEditPlan,
+    tx: DbClient,
+  ) {
+    const { identityChanged, papersChanged, priceChanged } = plan;
+    if (!identityChanged && !papersChanged && !priceChanged) return current;
+    const { id, sellerId } = current;
+    const data = await this.prepareUpdateAndInvalidateReport(current, input, plan, tx);
+    const updated = await this.resale.updateListing(id, data, tx);
+    // §6.9: đóng giá cũ cùng giao dịch khi đổi giá hoặc bỏ phiếu hiện tại.
+    if (priceChanged || (identityChanged && current.currentInspectionId))
+      await this.offers.closeForListing(id, tx);
+    await this.history.record(
+      {
+        listingId: id,
+        from: current.status,
+        to: updated.status,
+        actorId: sellerId,
+        reason: 'listing_updated',
+      },
+      tx,
+    );
+    return updated;
+  }
+
+  private async prepareUpdateAndInvalidateReport(
+    current: ListingRow,
+    input: UpdateResaleListingInput,
+    { identityChanged, papersChanged }: ListingEditPlan,
+    tx: DbClient,
+  ) {
+    const { warrantyUntil } = input;
+    const data: Prisma.ResaleListingUncheckedUpdateInput = {
+      ...input,
+      warrantyUntil:
+        warrantyUntil === undefined
+          ? undefined
+          : warrantyUntil === null
+            ? null
+            : new Date(warrantyUntil),
+    };
+    // §5, §6.3: đổi nhận dạng thì vô hiệu phiếu; đổi giấy tờ chỉ bỏ hai nhãn đối chiếu.
+    if (identityChanged && current.status !== 'DRAFT') {
+      assertListingTransition(current.status, 'DRAFT');
+      if (current.currentInspectionId) {
+        await this.resale.updateInspection(
+          current.currentInspectionId,
+          { invalidatedAt: new Date() },
           tx,
         );
-        return updated;
+      }
+      Object.assign(data, {
+        status: 'DRAFT',
+        ward: null,
+        district: null,
+        city: null,
+        currentInspectionId: null,
+        serialKey: null,
+        hiddenReason: null,
+        publishedAt: null,
       });
-      if (!('checkKeys' in row)) return this.response(row);
-      photoCheck = {
-        error: await this.photos
-          .assertPhotosUploaded(sellerId, row.checkKeys)
-          .catch(deferPhotoError),
-      };
     }
+    if (papersChanged || identityChanged)
+      Object.assign(data, { invoiceVerified: false, warrantyVerified: false });
+    return data;
   }
 
   async publish(sellerId: string, id: string, { askingPrice }: PublishResaleListingInput) {
@@ -188,9 +219,7 @@ export class ResaleListingService {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.access.assertAllowed(sellerId, tx);
       // §5, §7: khóa tin của đúng chủ trước, rồi kiểm trạng thái, hạn phiếu và số liên hệ.
-      if (!(await this.resale.lockListing(id, sellerId, tx))) throw missingListing();
-      const current = await this.resale.findOwnedById(id, sellerId, tx);
-      if (!current) throw missingListing();
+      const current = await this.lockOwnedListing(id, sellerId, tx);
       if (current.suspended)
         throw AppException.conflict('RESALE_SUSPENDED', 'Tin đang bị tạm treo');
       assertListingTransition(current.status, 'PUBLISHED');
@@ -277,9 +306,7 @@ export class ResaleListingService {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.access.assertAllowed(sellerId, tx);
       // §5, §6.7: khóa tin trước khi ẩn; giữ phiếu để người bán có thể đăng lại.
-      if (!(await this.resale.lockListing(id, sellerId, tx))) throw missingListing();
-      const current = await this.resale.findOwnedById(id, sellerId, tx);
-      if (!current) throw missingListing();
+      const current = await this.lockOwnedListing(id, sellerId, tx);
       assertListingTransition(current.status, 'HIDDEN');
       const updated = await this.resale.updateListing(
         id,
