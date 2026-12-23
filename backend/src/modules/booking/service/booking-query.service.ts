@@ -86,6 +86,7 @@ export interface BookingDisputeContext {
   completedAt: Date | null;
 }
 
+/** Spring: @Service. Đường đi: BookingController và các module khác → đây → BookingRepository để đọc lịch theo quyền. */
 @Injectable()
 export class BookingQueryService {
   liveAssignments() {

@@ -23,6 +23,7 @@ import { CatalogService } from '../service/catalog.service';
  */
 // Khai báo rõ "chỉ cần đăng nhập" cho cả controller: từ khi `dev` bật deny-by-default ở RolesGuard,
 // route không có @Public/@Authenticated/@Roles sẽ bị 403 và test route-access fail.
+/** Spring: @RestController. Đường đi: HTTP → đây → CatalogService để tra danh mục. */
 @Authenticated()
 @ApiTags('catalog')
 @ApiBearerAuth()

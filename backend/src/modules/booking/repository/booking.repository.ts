@@ -62,6 +62,7 @@ type BookingPageCriteria = {
   cursor?: string;
 };
 
+/** Spring: @Repository. Đường đi: mọi service của booking → đây → Prisma, trong giao dịch của service khi được truyền `tx`. */
 @Injectable()
 export class BookingRepository {
   liveAssignments() {
@@ -72,6 +73,69 @@ export class BookingRepository {
         code: true,
         status: true,
         technician: { select: { userId: true, user: { select: { fullName: true } } } },
+      },
+    });
+  }
+
+  async hasReview(bookingId: string, tx: DbClient): Promise<boolean> {
+    return !!(await tx.bookingReview.findUnique({
+      where: { bookingId },
+      select: { bookingId: true },
+    }));
+  }
+
+  createReview(data: Prisma.BookingReviewUncheckedCreateInput, tx: DbClient) {
+    return tx.bookingReview.create({ data });
+  }
+
+  async averageTechnicianStars(technicianId: string, tx: DbClient): Promise<number | null> {
+    const { _avg } = await tx.bookingReview.aggregate({
+      where: { technicianId },
+      _avg: { stars: true },
+    });
+    return _avg.stars;
+  }
+
+  findOwnedQuotePhotos(
+    bookingId: string,
+    quoteId: string,
+    customerId: string,
+    tx: DbClient = this.prisma,
+  ) {
+    return tx.repairQuote.findFirst({
+      where: { id: quoteId, bookingId, booking: { customerId } },
+      select: { photos: true },
+    });
+  }
+
+  listQuotes(bookingId: string, tx: DbClient = this.prisma) {
+    return tx.repairQuote.findMany({
+      where: { bookingId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      omit: { decidedAt: true },
+    });
+  }
+
+  createQuote(data: Prisma.RepairQuoteUncheckedCreateInput, tx: DbClient) {
+    return tx.repairQuote.create({ data });
+  }
+
+  setQuoteDecision(quoteId: string, approved: boolean, decidedAt: Date, tx: DbClient) {
+    return tx.repairQuote.update({ where: { id: quoteId }, data: { approved, decidedAt } });
+  }
+
+  async updateBookingForQuote(
+    bookingId: string,
+    adjustment: { amount: number; total: number } | null,
+    tx: DbClient,
+  ): Promise<void> {
+    await tx.booking.update({
+      where: { id: bookingId },
+      data: {
+        version: { increment: 1 },
+        ...(adjustment
+          ? { subtotal: { increment: adjustment.amount }, total: adjustment.total }
+          : {}),
       },
     });
   }
