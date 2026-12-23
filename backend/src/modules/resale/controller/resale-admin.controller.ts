@@ -1,6 +1,8 @@
 /**
  * Layer controller: quản trị sàn đồ cũ (spec §7), chỉ ADMIN. Mỗi route gọi đúng một hàm service.
  * Lệnh ghi trả lại chi tiết mới nhất để web cập nhật ngay, không phải đoán.
+ * Spring: @RestController. Đường đi: web admin → đây → ResaleAdminQueryService (đọc) hoặc ResaleModerationService
+ * (quyết định).
  */
 import {
   Body,

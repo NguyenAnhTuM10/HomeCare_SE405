@@ -1,6 +1,7 @@
 /**
  * Layer mapper resale (spec §6.2, §7): đổi hàng DB và snapshot thành hợp đồng API.
  * Service cung cấp nhãn checklist đã chốt theo phiên bản của phiếu.
+ * Spring: như lớp chuyển Entity → DTO, nhưng là hàm thường, không cần inject. Service gọi trước khi trả kết quả.
  */
 import type {
   AdminResaleListing,

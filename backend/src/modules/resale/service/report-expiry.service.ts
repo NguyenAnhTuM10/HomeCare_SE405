@@ -1,6 +1,8 @@
 /**
  * Layer service: ẩn tin hết hạn và ghi lịch sử, audit, outbox theo spec §5, §10.
  * Processor và luồng đăng tin cùng máy dùng chung giao dịch và điều kiện bảo vệ.
+ * Spring: @Service. Đường đi: ReportExpiryProcessor (đến hạn) hoặc ResaleListingService (đăng máy trùng serial) →
+ * đây → ResaleRepository.
  */
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';

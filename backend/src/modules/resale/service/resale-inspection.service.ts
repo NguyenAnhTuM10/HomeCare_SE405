@@ -2,6 +2,8 @@
  * Layer service: đặt lịch theo hồ sơ và phát hành phiếu khi booking kết thúc (spec §4.1, §5, §6.2).
  * Controller gọi lúc đặt; listener worker gọi sau khi trạng thái booking đã commit.
  * Controller KTV nộp phiếu, workflow KTV kiểm phiếu trước khi báo xong (§6.1–§6.4).
+ * Spring: @Service. Đường đi: controller hoặc listener → đây → `booking` (lịch, tiền) và ResaleRepository (phiếu,
+ * tin).
  */
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';

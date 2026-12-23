@@ -1,6 +1,8 @@
 /**
  * Layer processor: tới hạn thì nhờ `booking` tự từ chối báo giá còn đang chờ (spec §6.2).
  * `expirePending` kiểm dưới khóa booking nên chạy sớm, chạy lặp hay chạy sau khi khách đã trả lời đều vô hại.
+ * Spring: gần với một tác vụ hẹn giờ của TaskScheduler, nhưng lịch hẹn lưu ở Redis. Đường đi: hàng đợi → đây →
+ * RepairQuoteService của `booking`.
  */
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';

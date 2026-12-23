@@ -1,6 +1,7 @@
 /**
  * Layer service: chuẩn hóa ảnh tải lên và kiểm quyền xem (spec §6.5, §7).
  * Controller và service hồ sơ dùng chung kiểm tra khóa trước khi gọi kho ảnh.
+ * Spring: @Service. Đường đi: controller hoặc service khác → đây → kho ảnh (StorageService); không ghi DB.
  */
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';

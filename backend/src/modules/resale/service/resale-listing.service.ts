@@ -1,6 +1,7 @@
 /**
  * Layer service: tạo, đọc và sửa hồ sơ của người bán (spec §4.1, §5, §6.7).
  * Controller gọi service để khóa tin trước khi xét thay đổi và ghi dấu vết cùng transaction.
+ * Spring: @Service. Đường đi: ResaleController → đây → domain (luật) → ResaleRepository → mapper.
  */
 import { Injectable } from '@nestjs/common';
 import type {

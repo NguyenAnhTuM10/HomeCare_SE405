@@ -1,6 +1,8 @@
 /**
  * Layer service: chat giữa người mua và người bán của một tin (spec §6.8).
  * Mọi hàm mở đầu bằng `require...` để người ngoài nhận 404. Không che số, không gắn với lịch hẹn hay KTV.
+ * Spring: @Service. Đường đi: ResaleChatController → đây → ResaleChatRepository → mapper; tin mới phát qua
+ * ResaleChatPublisher.
  */
 import { Injectable } from '@nestjs/common';
 import type {

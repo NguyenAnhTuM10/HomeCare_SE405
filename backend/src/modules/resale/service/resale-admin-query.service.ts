@@ -1,6 +1,7 @@
 /**
  * Layer service: phần đọc của trang quản trị (spec §7). Tách khỏi phần quyết định để hai file đều ngắn.
  * Tên người dùng lấy qua cổng công khai của `identity`, mỗi người một lần cho cả trang.
+ * Spring: @Service, chỉ đọc. Đường đi: ResaleAdminController → đây → hai repository → mapper.
  */
 import { Injectable } from '@nestjs/common';
 import type {

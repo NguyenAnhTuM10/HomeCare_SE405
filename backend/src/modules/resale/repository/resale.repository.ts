@@ -1,6 +1,7 @@
 /**
  * Layer repository: đọc và ghi bảng resale thay cho service (spec §6.7, §8).
  * Các use case truyền transaction để khóa và lưu một lượt thay đổi cùng nhau.
+ * Spring: @Repository, Prisma thay cho JPA. Các hàm `lock…` tương đương PESSIMISTIC_WRITE (SELECT … FOR UPDATE).
  */
 import type { ResaleMarketQuery } from '@homecare/shared';
 import { Injectable } from '@nestjs/common';

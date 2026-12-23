@@ -1,5 +1,6 @@
 /**
  * Layer service: khách báo cáo tin (spec §6.6). Báo cáo không đổi trạng thái tin; chỉ admin mới quyết.
+ * Spring: @Service. Đường đi: ResaleReportController → đây → ResaleModerationRepository.
  */
 import { Injectable } from '@nestjs/common';
 import type { CreateResaleReportInput } from '@homecare/shared';

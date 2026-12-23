@@ -1,6 +1,7 @@
 /**
  * Layer repository: nơi duy nhất đọc ghi `resale_threads`, `resale_messages`, `resale_offers` (spec §6.8, 6.9).
  * Hàm nào nhận `userId` đều tự lọc theo hai bên của cuộc trò chuyện, nên service không thể quên kiểm quyền.
+ * Spring: @Repository, Prisma thay cho JPA. Service truyền `tx` thì câu lệnh nằm trong giao dịch của service đó.
  */
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';

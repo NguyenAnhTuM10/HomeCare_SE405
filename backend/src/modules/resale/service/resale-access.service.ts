@@ -4,6 +4,7 @@
  * Mọi lệnh ghi của khách gọi `assertAllowed` ở dòng đầu giao dịch; lệnh khóa gọi `lockUsers`. Cả hai cùng xin một khóa
  * theo người dùng (`pg_advisory_xact_lock`) nên một trong hai phải xong trước: hoặc thao tác thấy đã bị khóa, hoặc lệnh
  * khóa thấy tin vừa đăng và ẩn nó. Thứ tự khóa toàn hệ thống: booking → người dùng (theo id tăng dần) → tin → đề nghị.
+ * Spring: @Service. Đường đi: các service ghi dữ liệu của khách → đây → ResaleModerationRepository.
  */
 import { Injectable } from '@nestjs/common';
 import { AppException } from '../../../common/http/app.exception';
