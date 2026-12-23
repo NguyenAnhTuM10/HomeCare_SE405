@@ -22,6 +22,19 @@ const invalidPhoto = () =>
   new AppException('RESALE_PHOTO_INVALID', 'Ảnh máy không hợp lệ hoặc chưa được tải lên', 400);
 const missingPhoto = () => AppException.notFound('Không tìm thấy ảnh');
 
+export type InspectionPhotoScope =
+  { kind: 'label'; bookingId: string } | { kind: 'recheck'; bookingId: string; quoteId: string };
+
+function recheckPrefix(bookingId: string, quoteId: string) {
+  return `resale/inspections/${bookingId}/recheck/${quoteId}`;
+}
+
+// §6.7: chỉ hoãn lỗi ảnh dự kiến để quyền và trạng thái dưới khóa được xét trước.
+export function deferPhotoError(error: unknown): AppException {
+  if (error instanceof AppException && error.code === 'RESALE_PHOTO_INVALID') return error;
+  throw error;
+}
+
 type Viewer = { id: string; role: string };
 
 @Injectable()
@@ -41,9 +54,15 @@ export class ResalePhotoService {
     return this.uploadJpeg(`resale/listings/${sellerId}`, bytes);
   }
 
-  async uploadLabelPhoto(bookingId: string, bytes?: Buffer): Promise<ResalePhotoUpload> {
-    // §6.2, §6.5: ảnh nhãn thuộc lượt kiểm định và dùng chung bước bỏ metadata.
-    return this.uploadJpeg(`resale/inspections/${bookingId}`, bytes);
+  async uploadInspectionPhoto(
+    scope: InspectionPhotoScope,
+    bytes?: Buffer,
+  ): Promise<ResalePhotoUpload> {
+    const prefix =
+      scope.kind === 'recheck'
+        ? recheckPrefix(scope.bookingId, scope.quoteId)
+        : `resale/inspections/${scope.bookingId}`;
+    return this.uploadJpeg(prefix, bytes);
   }
 
   private async uploadJpeg(prefix: string, bytes?: Buffer): Promise<ResalePhotoUpload> {
@@ -67,7 +86,7 @@ export class ResalePhotoService {
     return { photoKey };
   }
 
-  async assertPhotosUploaded(sellerId: string, keys: string[]): Promise<void> {
+  async assertPhotosUploaded(sellerId: string, keys: readonly string[]): Promise<void> {
     return this.assertUploaded(`resale/listings/${sellerId}`, keys);
   }
 
@@ -75,7 +94,15 @@ export class ResalePhotoService {
     return this.assertUploaded(`resale/inspections/${bookingId}`, [key]);
   }
 
-  private async assertUploaded(prefix: string, keys: string[]): Promise<void> {
+  async assertRecheckPhotosUploaded(
+    bookingId: string,
+    quoteId: string,
+    keys: readonly string[],
+  ): Promise<void> {
+    return this.assertUploaded(recheckPrefix(bookingId, quoteId), keys);
+  }
+
+  private async assertUploaded(prefix: string, keys: readonly string[]): Promise<void> {
     // §6.5: xác minh đúng thư mục và tên server cấp trước khi hỏi kho về object.
     const pattern = new RegExp(`^${prefix}/${UUID_V4}\\.jpg$`);
     if (!keys.every((key) => pattern.test(key))) throw invalidPhoto();
@@ -139,7 +166,7 @@ export class ResalePhotoService {
     return this.readPhoto(report?.photoKeys ?? [], photoId);
   }
 
-  private async readPhoto(keys: string[], photoId: string): Promise<Buffer> {
+  private async readPhoto(keys: readonly string[], photoId: string): Promise<Buffer> {
     // §7: khóa của ảnh ngoài hồ sơ trả 404 trước khi chạm kho, giống ảnh không tồn tại.
     const key = keys.find((candidate) => photoIdOf(candidate) === photoId.toLowerCase());
     if (!key) throw missingPhoto();

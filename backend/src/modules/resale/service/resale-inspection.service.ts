@@ -40,7 +40,11 @@ import { ResaleRepository } from '../repository/resale.repository';
 import { ResaleAccessService } from './resale-access.service';
 import { ResaleHistoryService } from './resale-history.service';
 import { ResaleOfferService } from './resale-offer.service';
-import { ResalePhotoService } from './resale-photo.service';
+import {
+  ResalePhotoService,
+  deferPhotoError,
+  type InspectionPhotoScope,
+} from './resale-photo.service';
 
 const publicArea = z.object({
   ward: z.string().nullish(),
@@ -182,9 +186,27 @@ export class ResaleInspectionService {
     return inspection;
   }
 
-  async uploadLabelPhoto(technicianId: string, bookingId: string, bytes?: Buffer) {
-    const inspection = await this.technicianInspection(technicianId, bookingId);
-    return this.photos.uploadLabelPhoto(inspection.bookingId, bytes);
+  async uploadInspectionPhoto(technicianId: string, bookingId: string, bytes?: Buffer) {
+    // §6.2: chốt giai đoạn cùng phân công, nhả khóa trước khi xử lý JPEG và ghi kho.
+    const scope = await this.prisma.$transaction(async (tx): Promise<InspectionPhotoScope> => {
+      const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx);
+      if (booking.technicianId !== technicianId || booking.serviceDomain !== 'INSPECTION')
+        throw missingInspection();
+      const report = await this.resale.findInspection(bookingId, tx);
+      if (!report) throw missingInspection();
+      if (
+        booking.status === 'IN_PROGRESS' &&
+        report.submittedAt &&
+        report.grade === 'FAILED' &&
+        !report.recheckedAt
+      ) {
+        const quote = await this.booking.getApprovedQuote(bookingId, tx);
+        if (quote && !quote.voidedAt)
+          return { kind: 'recheck', bookingId: report.bookingId, quoteId: quote.id };
+      }
+      return { kind: 'label', bookingId: report.bookingId };
+    });
+    return this.photos.uploadInspectionPhoto(scope, bytes);
   }
 
   async hasReport(bookingId: string, tx: DbClient): Promise<boolean> {
@@ -201,13 +223,11 @@ export class ResaleInspectionService {
     bookingId: string,
     input: SubmitInspectionReportInput,
   ): Promise<SubmitInspectionReportResponse> {
-    // §6.2: mẫu phiếu đã chốt lúc đặt nên không đổi; đọc trước giao dịch để không giữ thêm một kết nối
-    // DB khi đang khóa booking. Quyền và trạng thái được kiểm lại dưới khóa bên dưới.
-    const { checklistTemplateId } = await this.technicianInspection(technicianId, bookingId);
-    const template = await this.catalog.getChecklistTemplate(checklistTemplateId);
-    return this.prisma.$transaction(async (tx) => {
-      // §6.2: khóa booking trước khi kiểm phân công và phiếu; không cần khóa tin.
-      const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx);
+    const { results, serial, labelPhotoKey } = input;
+    const checkReport = async (tx?: DbClient) => {
+      const booking = await this.bookingQuery.getWorkflowContext(bookingId, tx ?? this.prisma, {
+        lock: !!tx,
+      });
       if (booking.technicianId !== technicianId || booking.serviceDomain !== 'INSPECTION')
         throw missingInspection();
       const inspection = await this.resale.findInspection(booking.bookingId, tx);
@@ -220,21 +240,35 @@ export class ResaleInspectionService {
       if (inspection.submittedAt)
         throw AppException.conflict('RESALE_REPORT_EXISTS', 'Phiếu kiểm định đã được nộp');
 
-      // §6.2: chấm theo mẫu đã chốt, chỉ lưu serial khi KTV đọc được trên nhãn.
-      const { results, serial, labelPhotoKey } = input;
-      assertInspectionResults(template.items, results);
-      const serialRead = results.some(
-        ({ code, answer }) => code === 'identity.serial' && answer === 'OK',
+      return { booking, inspection };
+    };
+
+    // §6.2: mẫu đã chốt lúc đặt nên chỉ đọc một lần, ngoài giao dịch ghi.
+    const prepared = await checkReport();
+    const template = await this.catalog.getChecklistTemplate(
+      prepared.inspection.checklistTemplateId,
+    );
+    // §6.2: chấm theo mẫu đã chốt, chỉ lưu serial khi KTV đọc được trên nhãn.
+    assertInspectionResults(template.items, results);
+    const serialRead = results.some(
+      ({ code, answer }) => code === 'identity.serial' && answer === 'OK',
+    );
+    if (serialRead !== (serial !== undefined))
+      throw new AppException(
+        'VALIDATION_FAILED',
+        serialRead
+          ? 'Vui lòng nhập serial đã đọc trên nhãn máy'
+          : 'Chỉ nhập serial khi đọc được nhãn máy',
+        400,
       );
-      if (serialRead !== (serial !== undefined))
-        throw new AppException(
-          'VALIDATION_FAILED',
-          serialRead
-            ? 'Vui lòng nhập serial đã đọc trên nhãn máy'
-            : 'Chỉ nhập serial khi đọc được nhãn máy',
-          400,
-        );
-      await this.photos.assertLabelPhotoUploaded(booking.bookingId, labelPhotoKey);
+
+    const photoError = await this.photos
+      .assertLabelPhotoUploaded(prepared.booking.bookingId, labelPhotoKey)
+      .catch(deferPhotoError);
+    return this.prisma.$transaction(async (tx) => {
+      // §6.7: phân công hoặc phiếu có thể đã đổi trong lúc chờ kho.
+      const { booking, inspection } = await checkReport(tx);
+      if (photoError) throw photoError;
       const grade = gradeInspection(results);
       const publishable = canPublish(grade);
       const submittedAt = new Date();

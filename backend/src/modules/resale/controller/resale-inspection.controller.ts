@@ -1,5 +1,5 @@
 /**
- * Layer controller: API ảnh nhãn và nộp phiếu dành cho KTV (spec §6.2, §7).
+ * Layer controller: API ảnh kiểm định và nộp phiếu dành cho KTV (spec §6.2, §7).
  * Kiểm vai trò và body HTTP; service kiểm phân công và xử lý giao dịch.
  * Spring: @RestController. Đường đi: app KTV → đây → ResaleInspectionService (phiếu, ảnh) hoặc ResaleRepairService
  * (kiểm lại).
@@ -43,7 +43,7 @@ export class ResaleInspectionController {
     @Param('bookingId', new ParseUUIDPipe()) bookingId: string,
     @UploadedFile() file?: { buffer: Buffer },
   ) {
-    return this.inspections.uploadLabelPhoto(user.id, bookingId, file?.buffer);
+    return this.inspections.uploadInspectionPhoto(user.id, bookingId, file?.buffer);
   }
 
   // §6.4: phát lại kết quả theo khóa để thao tác thử lại không cộng phí lần nữa.
