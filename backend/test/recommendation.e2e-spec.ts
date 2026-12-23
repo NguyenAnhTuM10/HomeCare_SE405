@@ -125,50 +125,55 @@ describe('Recommendation API (e2e, HC-43)', () => {
     ]) {
       await prisma.deviceType.upsert({ where: { type: type.type }, update: type, create: type });
     }
-    await prisma.service.createMany({
-      data: [
-        {
-          code: 'cleaning-aircon',
-          domain: 'CLEANING',
-          title: 'Vệ sinh máy lạnh',
-          subtitle: 'Dàn lạnh, lưới lọc',
-          description: 'Vệ sinh máy lạnh',
-          basePrice: 180_000,
-          durationMin: 60,
-          demandLabel: 'Cao',
-        },
-        {
-          code: 'appliance-fridge',
-          domain: 'APPLIANCE',
-          title: 'Bảo trì tủ lạnh',
-          subtitle: 'Kiểm tra block',
-          description: 'Bảo trì tủ lạnh',
-          basePrice: 220_000,
-          durationMin: 75,
-          demandLabel: 'Định kỳ',
-        },
-        {
-          code: 'repair-water',
-          domain: 'REPAIR',
-          title: 'Sửa chữa nước',
-          subtitle: 'Rò rỉ, nghẹt lavabo',
-          description: 'Sửa chữa nước',
-          basePrice: 240_000,
-          durationMin: 90,
-          demandLabel: 'Nhanh',
-        },
-        {
-          code: 'cleaning-deep-home',
-          domain: 'CLEANING',
-          title: 'Tổng vệ sinh căn hộ',
-          subtitle: 'Toàn bộ căn hộ',
-          description: 'Tổng vệ sinh căn hộ',
-          basePrice: 520_000,
-          durationMin: 180,
-          demandLabel: 'Cao',
-        },
-      ],
-    });
+    // File e2e khác có thể đã để lại dịch vụ cùng mã trong DB dùng chung, nên ghi đè thay vì tạo mới.
+    for (const service of [
+      {
+        code: 'cleaning-aircon',
+        domain: 'CLEANING' as const,
+        title: 'Vệ sinh máy lạnh',
+        subtitle: 'Dàn lạnh, lưới lọc',
+        description: 'Vệ sinh máy lạnh',
+        basePrice: 180_000,
+        durationMin: 60,
+        demandLabel: 'Cao',
+      },
+      {
+        code: 'appliance-fridge',
+        domain: 'APPLIANCE' as const,
+        title: 'Bảo trì tủ lạnh',
+        subtitle: 'Kiểm tra block',
+        description: 'Bảo trì tủ lạnh',
+        basePrice: 220_000,
+        durationMin: 75,
+        demandLabel: 'Định kỳ',
+      },
+      {
+        code: 'repair-water',
+        domain: 'REPAIR' as const,
+        title: 'Sửa chữa nước',
+        subtitle: 'Rò rỉ, nghẹt lavabo',
+        description: 'Sửa chữa nước',
+        basePrice: 240_000,
+        durationMin: 90,
+        demandLabel: 'Nhanh',
+      },
+      {
+        code: 'cleaning-deep-home',
+        domain: 'CLEANING' as const,
+        title: 'Tổng vệ sinh căn hộ',
+        subtitle: 'Toàn bộ căn hộ',
+        description: 'Tổng vệ sinh căn hộ',
+        basePrice: 520_000,
+        durationMin: 180,
+        demandLabel: 'Cao',
+      },
+    ]) {
+      await prisma.service.upsert({
+        where: { code: service.code },
+        update: service,
+        create: service,
+      });
+    }
 
     // 2 KTV phục vụ Quận 7 để có yếu tố "thợ gần".
     for (let i = 0; i < 2; i += 1) {
