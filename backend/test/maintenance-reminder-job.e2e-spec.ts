@@ -114,8 +114,14 @@ describe('Maintenance reminder worker job (e2e, HC-70)', () => {
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   it('creates reminders only for due devices by their type cycle and is idempotent on rerun', async () => {
+    // Job quét mọi thiết bị trong DB, kể cả thiết bị quá hạn do file e2e khác để lại. Vì vậy đối chiếu số job
+    // báo với số nhắc tự động thật sự tăng thêm, còn đúng 2 nhắc thì kiểm trên bốn thiết bị của bài này.
+    const autoReminders = { sourceKey: { not: null } };
+    const before = await prisma.maintenanceReminder.count({ where: autoReminders });
     const first = await job.runDueReminders();
-    expect(first.created).toBe(2);
+    expect(first.created).toBe(
+      (await prisma.maintenanceReminder.count({ where: autoReminders })) - before,
+    );
 
     const reminders = await prisma.maintenanceReminder.findMany({
       where: {
@@ -123,6 +129,12 @@ describe('Maintenance reminder worker job (e2e, HC-70)', () => {
       },
       include: { history: true },
     });
+    expect(
+      reminders
+        .filter((row) => row.sourceKey !== null)
+        .map((row) => row.deviceId)
+        .sort(),
+    ).toEqual([dueAircon.id, dueFridge.id].sort());
     const airconReminder = reminders.find((row) => row.deviceId === dueAircon.id && row.sourceKey);
     const fridgeReminder = reminders.find((row) => row.deviceId === dueFridge.id && row.sourceKey);
     expect(airconReminder).toMatchObject({
