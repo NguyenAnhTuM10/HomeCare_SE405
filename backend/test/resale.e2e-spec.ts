@@ -12,37 +12,27 @@ import {
 } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test, type TestingModule } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import sharp from 'sharp';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/bootstrap';
 import { AppConfig } from '../src/common/config/app-config';
 import { AuditService } from '../src/common/audit/audit.service';
-import {
-  catalogSettings,
-  checklistTemplates,
-  services,
-} from '../src/common/bootstrap/catalog-data';
-import { OutboxRelay } from '../src/common/outbox/outbox.relay';
-import { PrismaService } from '../src/common/prisma/prisma.service';
-import { WorkerHost } from '../src/infra/queue';
-import { StorageService } from '../src/infra/storage';
-import { TokenService } from '../src/modules/identity';
-import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
+import type { PrismaService } from '../src/common/prisma/prisma.service';
 import { dispatchCandidates } from '../src/modules/technician';
-import { WorkerModule } from '../src/worker.module';
+import {
+  createActor,
+  memoryStorage,
+  seedInspectionCatalog,
+  startApi,
+  startWorker,
+  type Actor,
+} from './resale-fixtures';
 
 const API = '/api/v1';
 const LISTINGS = '/resale/my/listings';
 const PRIVATE_LINE = 'Địa chỉ riêng 319';
 const PRIVATE_PHONE = '0912345678';
 const PRIVATE_SERIAL = 'RSL-PRIVATE-SERIAL';
-
-interface Actor {
-  id: string;
-  token: string;
-}
 
 describe('Resale (e2e)', () => {
   let app: NestExpressApplication;
@@ -52,77 +42,21 @@ describe('Resale (e2e)', () => {
   let serviceId: string;
   const objects = new Map<string, Buffer>();
   let onHead: ((key: string) => Promise<void>) | undefined;
+  const storage = memoryStorage(objects);
   const head = jest.fn(async (key: string) => {
     if (onHead) await onHead(key);
-    const bytes = objects.get(key);
-    return bytes ? { size: bytes.length, contentType: 'image/jpeg' } : null;
+    return storage.head(key);
   });
-  const read = jest.fn(async (key: string) => {
-    const bytes = objects.get(key);
-    if (!bytes) throw new Error('Thiếu ảnh fixture');
-    return bytes;
-  });
+  const read = jest.fn(storage.read);
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(StorageService)
-      .useValue({
-        head,
-        read,
-        // §6.1: ảnh trước/sau đi qua HTTP thật; fixture thay phần ký URL của kho ảnh.
-        signUpload: () => 'a'.repeat(64),
-        assertUploadSignature: () => undefined,
-        putOnce: async (key: string, _type: string, bytes: Buffer) => {
-          if (objects.has(key)) throw new Error('Trùng khóa ảnh');
-          objects.set(key, bytes);
-        },
-      })
-      .compile();
-    app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
-    configureApp(app);
-    await app.init();
-    http = app.getHttpServer() as Server;
-    prisma = app.get(PrismaService);
+    ({ app, http, prisma } = await startApi({ ...storage, head, read }));
 
-    // Catalog của fixture có đủ cấu hình định giá và phiên bản checklist, kể cả DB chưa seed.
-    for (const key of Object.keys(catalogSettings) as (keyof typeof catalogSettings)[]) {
-      const value = catalogSettings[key];
-      await prisma.catalogSetting.upsert({
-        where: { key },
-        create: { key, value },
-        update: { value },
-      });
-    }
-    for (const entry of services.filter(({ domain }) => domain === 'INSPECTION')) {
-      const { code, ...data } = entry;
-      const service = await prisma.service.upsert({
-        where: { code },
-        create: { code, ...data },
-        update: { ...data, isActive: true },
-      });
-      if (code === 'inspection-washer') serviceId = service.id;
-      const template = checklistTemplates.find(({ serviceCode }) => serviceCode === code);
-      if (!template) throw new Error('Thiếu mẫu phiếu kiểm định cho fixture');
-      await prisma.checklistTemplate.upsert({
-        where: { serviceId_version: { serviceId: service.id, version: 1 } },
-        create: {
-          serviceId: service.id,
-          version: 1,
-          items: { create: template.items },
-        },
-        update: {},
-      });
-    }
+    const catalog = await seedInspectionCatalog(prisma);
+    serviceId = catalog['inspection-washer'].serviceId;
 
     // Nạp WorkerModule thật để kiểm listener; tắt relay định kỳ để test quyết định thứ tự giao.
-    worker = await Test.createTestingModule({ imports: [WorkerModule] })
-      .overrideProvider(WorkerHost)
-      .useValue({})
-      .compile();
-    worker.useLogger(false);
-    await worker.init();
-    worker.get(OutboxRelay).onApplicationShutdown();
-    worker.get(NotificationDispatcher).onApplicationShutdown();
+    worker = await startWorker();
   });
 
   afterEach(() => {
@@ -131,33 +65,24 @@ describe('Resale (e2e)', () => {
   });
 
   afterAll(async () => {
-    await worker?.close();
-    await app?.close();
+    try {
+      await worker?.close();
+    } finally {
+      await app?.close();
+    }
   });
 
-  async function actor(
+  function actor(
     role: UserRole,
     skills: ('INSPECTION' | 'REPAIR')[] = [],
     area = 'Quận kiểm thử',
-  ) {
-    const user = await prisma.user.create({
-      data: {
-        email: `b1-${randomUUID()}@example.com`,
-        fullName: 'Người dùng kiểm thử đồ cũ',
-        passwordHash: 'not-used',
-        role,
-        ...(role === 'TECHNICIAN'
-          ? {
-              technicianCode: `TECH-${randomUUID()}`,
-              technicianProfile: { create: { skills, serviceAreas: [area], isOnline: true } },
-            }
-          : {}),
-      },
+  ): Promise<Actor> {
+    return createActor(app, role, {
+      name: 'Người dùng kiểm thử đồ cũ',
+      skills,
+      area,
+      online: true,
     });
-    return {
-      id: user.id,
-      token: await app.get(TokenService).signAccessToken({ id: user.id, role }, randomUUID()),
-    };
   }
 
   const call = (who: Actor, method: 'get' | 'post' | 'patch', path: string) =>

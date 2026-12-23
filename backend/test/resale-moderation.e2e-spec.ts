@@ -19,34 +19,22 @@ import {
 } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test, type TestingModule } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/bootstrap';
+import type { PrismaService } from '../src/common/prisma/prisma.service';
 import {
-  catalogSettings,
-  checklistTemplates,
-  services,
-} from '../src/common/bootstrap/catalog-data';
-import { OutboxRelay } from '../src/common/outbox/outbox.relay';
-import { PrismaService } from '../src/common/prisma/prisma.service';
-import { WorkerHost } from '../src/infra/queue';
-import { StorageService } from '../src/infra/storage';
-import { TokenService } from '../src/modules/identity';
-import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
-import { WorkerModule } from '../src/worker.module';
+  createActor,
+  seedInspectionCatalog,
+  startApi,
+  startWorker,
+  type Actor,
+} from './resale-fixtures';
 
 const API = '/api/v1';
 const PRICE = 1_000_000;
 const REASON = 'Ảnh và phiếu không khớp nhau';
 const DESCRIPTION = 'Máy thực tế khác hẳn phiếu kiểm định';
 const DAY = 86_400_000;
-
-interface Actor {
-  id: string;
-  name: string;
-  token: string;
-}
 
 interface ListingOptions {
   status?: ResaleListingStatus;
@@ -73,82 +61,31 @@ describe('Resale moderation (e2e)', () => {
         objects.add(key);
       },
     };
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(StorageService)
-      .useValue(storage)
-      .compile();
-    app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
-    configureApp(app);
-    await app.init();
-    http = app.getHttpServer() as Server;
-    prisma = app.get(PrismaService);
+    ({ app, http, prisma } = await startApi(storage));
 
-    for (const key of Object.keys(catalogSettings) as (keyof typeof catalogSettings)[]) {
-      const value = catalogSettings[key];
-      await prisma.catalogSetting.upsert({
-        where: { key },
-        create: { key, value },
-        update: { value },
-      });
-    }
-    const entry = services.find(({ code }) => code === 'inspection-washer');
-    const template = checklistTemplates.find(
-      ({ serviceCode }) => serviceCode === 'inspection-washer',
-    );
-    if (!entry || !template) throw new Error('Thiếu dữ liệu nền kiểm định máy giặt');
-    const { code, ...data } = entry;
-    const service = await prisma.service.upsert({
-      where: { code },
-      create: { code, ...data },
-      update: { ...data, isActive: true },
-    });
-    checklistTemplateId = (
-      await prisma.checklistTemplate.upsert({
-        where: { serviceId_version: { serviceId: service.id, version: 1 } },
-        create: { serviceId: service.id, version: 1, items: { create: template.items } },
-        update: {},
-      })
-    ).id;
+    const catalog = await seedInspectionCatalog(prisma);
+    checklistTemplateId = catalog['inspection-washer'].templateId;
 
-    worker = await Test.createTestingModule({ imports: [WorkerModule] })
-      .overrideProvider(WorkerHost)
-      .useValue({})
-      .compile();
-    worker.useLogger(false);
-    await worker.init();
-    // Tắt relay định kỳ: test tự quyết lúc nào giao và giao mấy lần.
-    worker.get(OutboxRelay).onApplicationShutdown();
-    worker.get(NotificationDispatcher).onApplicationShutdown();
+    worker = await startWorker();
   });
 
   afterAll(async () => {
-    await worker?.close();
-    await app?.close();
+    try {
+      await worker?.close();
+    } finally {
+      await app?.close();
+    }
   });
 
   // ---------------------------------------------------------------------------------- fixture
 
-  async function actor(role: UserRole = 'CUSTOMER'): Promise<Actor> {
-    const name = `Người kiểm duyệt ${randomUUID()}`;
-    const user = await prisma.user.create({
-      data: {
-        email: `mod-${randomUUID()}@example.com`,
-        fullName: name,
-        passwordHash: 'not-used',
-        role,
-        phone: `09${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`,
-        ...(role === 'TECHNICIAN'
-          ? {
-              technicianCode: `TECH-${randomUUID()}`,
-              technicianProfile: {
-                create: { skills: ['INSPECTION' as const], serviceAreas: ['Quận 1'] },
-              },
-            }
-          : {}),
-      },
+  function actor(role: UserRole = 'CUSTOMER'): Promise<Actor> {
+    return createActor(app, role, {
+      name: `Người kiểm duyệt ${randomUUID()}`,
+      phone: `09${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`,
+      skills: ['INSPECTION'],
+      area: 'Quận 1',
     });
-    const token = await app.get(TokenService).signAccessToken({ id: user.id, role }, randomUUID());
-    return { id: user.id, name, token };
   }
 
   const photoKey = (userId: string) => {
