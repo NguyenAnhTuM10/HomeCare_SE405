@@ -49,7 +49,7 @@ export default function MyListings() {
   return (
     <ResaleScreen
       title="Đồ cũ của tôi"
-      back={() => router.navigate('/customer/home')}
+      back={() => router.dismissTo('/customer/resale')}
       footer={!!data?.length && <BookingButton label="Tạo hồ sơ máy" onPress={openNew} />}
     >
       {!data ? (
