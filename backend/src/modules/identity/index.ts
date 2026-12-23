@@ -5,6 +5,13 @@
 export { IdentityModule } from './identity.module';
 export { UserDirectoryModule } from './user-directory.module';
 export { UserDirectoryService, type UserContact } from './user-directory.service';
+// HC-42: tạo tài khoản KTV + liệt kê cho màn quản lý (không kéo JWT/controller vào worker).
+export {
+  TechnicianAccountAdminService,
+  TechnicianCodeConflictError,
+  type AdminTechnicianAccount,
+  type TechnicianAccountRow,
+} from './technician-account-admin.service';
 export { JwtAuthGuard } from './guards/jwt-auth.guard';
 export { RolesGuard } from './guards/roles.guard';
 export { TokenService } from './token.service';

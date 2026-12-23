@@ -6,6 +6,7 @@ import {
   Recycle,
   Route as RouteIcon,
   Users,
+  Wrench,
 } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 import { UserMenu } from './UserMenu';
@@ -13,6 +14,7 @@ import { UserMenu } from './UserMenu';
 const adminNav = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: Activity, ready: true, owner: 'TV1' },
   { to: '/admin/users', label: 'Người dùng', icon: Users, ready: true, owner: 'TV1' },
+  { to: '/admin/technicians', label: 'Kỹ thuật viên', icon: Wrench, ready: true, owner: 'TV1' },
   { to: '/admin/support', label: 'Hỗ trợ', icon: Headset, ready: true },
   { to: '/admin/resale', label: 'Đồ cũ', icon: Recycle, ready: true },
   { to: '/admin/dispatch', label: 'Điều phối', icon: RouteIcon, ready: true, owner: 'TV2' },
