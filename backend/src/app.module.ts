@@ -15,6 +15,7 @@ import { IdempotencyInterceptor } from './common/http/idempotency';
 import { MetricsController } from './common/metrics/metrics';
 import { REDIS } from './infra/redis/redis.module';
 import { AssistantModule } from './modules/assistant';
+import { AuditLogModule } from './modules/audit-log';
 import { CatalogModule } from './modules/catalog';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { NotificationsModule } from './modules/notifications';
@@ -65,6 +66,8 @@ import { ResaleModule } from './modules/resale';
     KpiModule,
     // HC-43: gợi ý theo ngữ cảnh (đọc profile/booking/catalog/technician qua service công khai).
     RecommendationModule,
+    // HC-69: admin xem và lọc audit log.
+    AuditLogModule,
     NotificationsModule,
     AssistantModule,
   ],

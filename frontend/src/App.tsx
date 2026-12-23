@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { RequireAuth } from './auth/RequireAuth';
 import { PortalLoading } from './auth/PortalLoading';
 import { AdminLayout } from './layouts/AdminLayout';
+import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminDemandHeatmapPage } from './pages/admin/AdminDemandHeatmapPage';
 import { AdminDispatchPage } from './pages/admin/AdminDispatchPage';
@@ -80,6 +81,7 @@ export function App() {
         <Route path="live" element={<AdminLivePage />} />
         <Route path="dispatch" element={<AdminDispatchPage />} />
         <Route path="demand-heatmap" element={<AdminDemandHeatmapPage />} />
+        <Route path="audit-logs" element={<AdminAuditLogsPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="technicians" element={<AdminTechniciansPage />} />
         <Route path="support" element={<AdminSupportPage />} />

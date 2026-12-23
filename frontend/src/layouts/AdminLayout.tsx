@@ -5,6 +5,7 @@ import {
   Headset,
   Recycle,
   Route as RouteIcon,
+  ScrollText,
   Users,
   Wrench,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ const adminNav = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: Activity, ready: true, owner: 'TV1' },
   { to: '/admin/users', label: 'Người dùng', icon: Users, ready: true, owner: 'TV1' },
   { to: '/admin/technicians', label: 'Kỹ thuật viên', icon: Wrench, ready: true, owner: 'TV1' },
+  { to: '/admin/audit-logs', label: 'Nhật ký kiểm toán', icon: ScrollText, ready: true },
   { to: '/admin/support', label: 'Hỗ trợ', icon: Headset, ready: true },
   { to: '/admin/resale', label: 'Đồ cũ', icon: Recycle, ready: true },
   { to: '/admin/dispatch', label: 'Điều phối', icon: RouteIcon, ready: true, owner: 'TV2' },
