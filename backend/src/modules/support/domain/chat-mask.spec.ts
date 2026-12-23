@@ -1,6 +1,30 @@
 import { LINK_PLACEHOLDER, PHONE_PLACEHOLDER, maskContactInfo } from './chat-mask';
 
+// §6.5: mỗi ký tự vô hình một ca riêng, để chỉ bỏ vài ký tự là đỏ.
+const INVISIBLE = [
+  0x00ad, 0x034f, 0x061c, 0x115f, 0x1160, 0x180e, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a,
+  0x202b, 0x202c, 0x202d, 0x202e, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0x2066, 0x2069, 0x3164,
+  0xfeff, 0xe0001,
+].map((code) => [
+  'U+' + code.toString(16).toUpperCase().padStart(4, '0'),
+  String.fromCodePoint(code),
+]);
+
 describe('maskContactInfo', () => {
+  it.each(INVISIBLE)('TEC-3: ký tự vô hình %s không làm lọt số', (_name, mark) => {
+    expect(maskContactInfo(`gọi 0912${mark}345${mark}678 nhé`)).toEqual({
+      text: `gọi ${PHONE_PLACEHOLDER} nhé`,
+      kinds: ['PHONE'],
+    });
+  });
+
+  it('TEC-3: phím số dạng emoji không làm lọt số, emoji thường giữ nguyên', () => {
+    const keycaps = [...'0912345678'].map((digit) => digit + '\uFE0F\u20E3').join('');
+    expect(maskContactInfo(`gọi ${keycaps} \u2764\uFE0F`).text).toBe(
+      `gọi ${PHONE_PLACEHOLDER} \u2764\uFE0F`,
+    );
+  });
+
   it.each([
     '0912345678',
     'gọi em 0912.345.678 nhé',

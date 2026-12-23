@@ -64,12 +64,15 @@ describe('Resale repair during inspection (e2e)', () => {
   let prisma: PrismaService;
   const objects = new Map<string, Buffer>();
   const quoteIds: string[] = [];
+  // §6.7: cho phép giữ lời gọi kho để chen thay đổi vào giữa lúc kiểm ảnh và lúc ghi.
+  let onHead: ((key: string) => Promise<void>) | undefined;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(StorageService)
       .useValue({
         head: async (key: string) => {
+          if (onHead) await onHead(key);
           const bytes = objects.get(key);
           return bytes ? { size: bytes.length, contentType: 'image/jpeg' } : null;
         },
@@ -1121,5 +1124,141 @@ describe('Resale repair during inspection (e2e)', () => {
     expect(await listingRow(v)).toMatchObject({ status: 'HIDDEN', hiddenReason: 'EXPIRED' });
     await call(buyer, 'get', `/resale/listings/${v.listing.id}`).expect(404);
     expect((await publish(v).expect(409)).body).toMatchObject({ code: 'RESALE_REPORT_EXPIRED' });
+  });
+
+  // §6.7: chỉ chen giao dịch khi đúng ảnh đã tới kho, luôn nhả kho kể cả khi việc chen hỏng.
+  async function duringHead(key: string, pending: request.Test, work: () => Promise<void>) {
+    let signal!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      signal = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    onHead = async (current) => {
+      if (current !== key) return;
+      signal();
+      await held;
+    };
+    const response = pending.then((res) => res);
+    try {
+      await Promise.race([
+        entered,
+        response.then((res) => {
+          throw new Error('HTTP ' + res.status + ' trước khi kiểm ảnh');
+        }),
+      ]);
+      await work();
+    } finally {
+      onHead = undefined;
+      release();
+      await response;
+    }
+    return response;
+  }
+
+  const ACCOUNT_LOCKED = {
+    code: 'AUTH_ACCOUNT_LOCKED',
+    message: 'Tài khoản đã bị khóa. Vui lòng liên hệ hỗ trợ',
+  };
+  const NO_VISIT = { code: 'NOT_FOUND', message: 'Không tìm thấy lượt kiểm định' };
+  const lockAccount = async (who: Actor) => {
+    await prisma.user.update({ where: { id: who.id }, data: { status: 'LOCKED' } });
+  };
+  async function reportBody(v: Visit) {
+    const { checklist } = await detail(v);
+    return {
+      results: checklist.map(({ code }) => answer(code, 'OK')),
+      serial: `M7-${v.bookingId}`,
+      labelPhotoKey: await inspectionPhoto(v),
+    };
+  }
+  // Mọi thứ một lần nộp hoặc kiểm lại có thể ghi: phiếu, tiền, lịch sử tin.
+  const written = async (v: Visit) => ({
+    report: await getReport(v.bookingId),
+    money: await money(v.bookingId),
+    history: await prisma.resaleListingHistory.findMany({
+      where: { listingId: v.listing.id },
+      orderBy: { id: 'asc' },
+    }),
+  });
+
+  it('§6.7 KTV bị khóa tài khoản khi chờ kho thì không nộp được phiếu', async () => {
+    const v = await visit();
+    const body = await reportBody(v);
+    const before = await written(v);
+    const send = postWithKey(v.tech, v.inspection + '/report', body);
+    const res = await duringHead(body.labelPhotoKey, send, () => lockAccount(v.tech));
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject(ACCOUNT_LOCKED);
+    expect(await written(v)).toEqual(before);
+  });
+
+  it('§6.7 KTV bị khóa tài khoản khi chờ kho thì kiểm lại không ghi và không đổi tiền', async () => {
+    const { v } = await approved();
+    const body = await recheckBody(v, BROKEN);
+    const before = await written(v);
+    const res = await duringHead(body.photoKeys[0], recheck(v, body), () => lockAccount(v.tech));
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject(ACCOUNT_LOCKED);
+    expect(await written(v)).toEqual(before);
+    expect(before.money).toEqual(APPROVED);
+  });
+
+  it('§6.7 đổi KTV khi chờ kho ở bước kiểm lại thì không ghi phiếu, không đổi tiền', async () => {
+    const { v } = await approved();
+    const other = await actor('TECHNICIAN', ['INSPECTION']);
+    // Kết quả vẫn hỏng để phát hiện cả việc trừ nhầm tiền sửa.
+    const body = await recheckBody(v, BROKEN);
+    const before = await written(v);
+    const res = await duringHead(body.photoKeys[0], recheck(v, body), async () => {
+      await prisma.booking.update({
+        where: { id: v.bookingId },
+        data: { technicianId: other.id },
+      });
+    });
+    expect(res.status).toBe(404);
+    expect(res.body).toMatchObject(NO_VISIT);
+    expect(await written(v)).toEqual(before);
+    expect(before.money).toEqual(APPROVED);
+  });
+
+  // §7: sai chủ trả 404 giống hệt không tồn tại, kể cả khi lịch đã có báo giá được duyệt.
+  it('§7 lịch của KTV khác và lịch không tồn tại trả cùng một 404 ở cả ba đường', async () => {
+    const { v } = await approved();
+    const other = await actor('TECHNICIAN', ['INSPECTION']);
+    const report = await reportBody(v);
+    const second = await recheckBody(v);
+    const image = await png();
+    const before = await written(v);
+    const routes = [
+      (path: string) => call(other, 'post', path + '/photos').attach('photo', image, 'photo.png'),
+      (path: string) => postWithKey(other, path + '/report', report),
+      (path: string) => postWithKey(other, path + '/recheck', second),
+    ];
+    for (const route of routes) {
+      const missing = await route(`/resale/inspections/${randomUUID()}`);
+      const foreign = await route(v.inspection);
+      for (const response of [missing, foreign]) {
+        expect(response.status).toBe(404);
+        expect(response.body).toMatchObject(NO_VISIT);
+      }
+    }
+    expect(await written(v)).toEqual(before);
+  });
+
+  // §6.5: ảnh tải khi báo giá còn chờ là ảnh trước sửa, không làm bằng chứng kiểm lại được.
+  it('§6.5 ảnh tải lúc báo giá đang chờ duyệt không dùng được sau khi duyệt', async () => {
+    const v = await visit();
+    await submit(v, BROKEN);
+    const quoteId = await quoted(v);
+    const early = await inspectionPhoto(v);
+    await decide(v, quoteId, true).expect(200);
+    const { results } = await recheckBody(v, BROKEN);
+    const before = await written(v);
+    const rejected = await recheck(v, { results, photoKeys: [early] }).expect(400);
+    expect(rejected.body).toMatchObject({ code: 'RESALE_PHOTO_INVALID' });
+    expect(await written(v)).toEqual(before);
   });
 });

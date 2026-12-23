@@ -374,6 +374,26 @@ describe('Resale (e2e)', () => {
     expect(await history()).toEqual(previous);
   });
 
+  // §6.7: guard đã cho qua trước khi khóa tài khoản, nên chỉ giao dịch ghi mới chặn được.
+  it('§6.7 tài khoản người bán bị khóa khi chờ kho thì 403, hồ sơ không đổi', async () => {
+    const s = await scenario();
+    const key = photo(s.seller);
+    const history = () =>
+      prisma.resaleListingHistory.findMany({ where: { listingId: s.listing.id } });
+    const before = await row(s);
+    const previous = await history();
+    const res = await duringHead(key, patch(s, { photoKeys: [key] }), async () => {
+      await prisma.user.update({ where: { id: s.seller.id }, data: { status: 'LOCKED' } });
+    });
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({
+      code: 'AUTH_ACCOUNT_LOCKED',
+      message: 'Tài khoản đã bị khóa. Vui lòng liên hệ hỗ trợ',
+    });
+    expect(await row(s)).toEqual(before);
+    expect(await history()).toEqual(previous);
+  });
+
   it('rejects unauthenticated, wrong-role, and wrong-owner access before storage', async () => {
     const s = await scenario();
     const other = await actor('CUSTOMER');
