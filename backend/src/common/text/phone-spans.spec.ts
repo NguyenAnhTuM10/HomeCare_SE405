@@ -42,9 +42,9 @@ describe('phone spans', () => {
     expect(normalizeContactText(text)).toBe(text);
   });
 
-  // §6.5: ngày tháng đứng trước không được nuốt đầu số điện thoại.
+  // §6.5: thà che nhầm còn hơn lộ; chỉ chừa lại ngày đủ dd/mm/yyyy đi liền giờ hoặc đứng một mình.
   it.each([
-    ['Ngày 09/12/2024 09 12 34 56 78', 'Ngày 09/12/2024 •••••'],
+    ['Ngày 09/12/2024 09 12 34 56 78', 'Ngày •••••'],
     ['Ngày 09-12-2024 0912345678', 'Ngày 09-12-2024 •••••'],
     ['Ngày 09.12.2024 0912345678', 'Ngày 09.12.2024 •••••'],
     ['Ngày 08/03/1999 0912345678', 'Ngày 08/03/1999 •••••'],
@@ -95,5 +95,96 @@ describe('phone spans', () => {
     expect(replaceMergedSpans(text, [[start, start + 6], ...spans], '•••••')).toBe(
       '🔧 ••••• và •••••',
     );
+  });
+
+  // §6.5: các ca ngày giả làm số, giờ sau ngày, và nhiều số đứng liền nhau.
+  it.each([
+    ['Ngày 09/12/2024 0912345678', 'Ngày 09/12/2024 •••••'],
+    ['Ngày 09/12/2024 09 12 ba bốn năm sáu bảy tám', 'Ngày •••••'],
+    ['Thay ngày 09/12/2024', 'Thay ngày 09/12/2024'],
+    ['Gọi 09 12/03/2024', 'Gọi •••••'],
+    ['Gọi 09/12/2024 năm sáu', 'Gọi •••••'],
+    ['Gọi 09.12.1987 65:30', 'Gọi •••••:30'],
+  ])('§6.5 thà che nhầm còn hơn lộ: %s', (input, expected) => {
+    const spans = findPhoneSpans(input, 'inspection');
+    expect(replaceMergedSpans(input, spans, '•••••')).toBe(expected);
+  });
+
+  it('§6.5 hai số đứng liền đều bị che', () => {
+    const text = 'Gọi 0912345678 0987654321';
+    const masked = replaceMergedSpans(text, findPhoneSpans(text, 'inspection'), '•••••');
+    expect(masked).not.toMatch(/\d/);
+    expect(masked.startsWith('Gọi •••••')).toBe(true);
+  });
+
+  it.each(['chat', 'inspection'] as const)(
+    '§6.5 %s trả mọi khoảng chồng nhau, tăng dần theo đầu',
+    (policy) => {
+      // Cả "09 08 12 34 56" lẫn "08 12 34 56 78" đều là số hợp lệ.
+      const text = '09 08 12 34 56 78';
+      expect(findPhoneSpans(text, policy)).toEqual([
+        [0, text.length - ' 78'.length],
+        [3, text.length],
+      ]);
+    },
+  );
+
+  // Ngoại lệ giờ chỉ dành cho ngày hợp lệ và giờ hợp lệ.
+  it.each(['Thay 09/12/2024 0:00', 'Thay 09/12/2024 23:59', 'Thay 09-12-1999 9:05'])(
+    '§6.5 giữ nguyên ngày kèm giờ hợp lệ: %s',
+    (text) => {
+      expect(findPhoneSpans(text, 'inspection')).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['tháng 13', 'Gọi 09/13/2024 12:30', 'Gọi •••••:30'],
+    ['tháng 0', 'Gọi 09/00/2024 12:30', 'Gọi •••••:30'],
+    ['năm 21xx', 'Gọi 09/12/2124 12:30', 'Gọi •••••:30'],
+    ['năm 18xx', 'Gọi 09/12/1824 12:30', 'Gọi •••••:30'],
+    ['giờ 24', 'Gọi 09/12/2024 24:00', 'Gọi •••••:00'],
+    ['phút 60', 'Gọi 09/12/2024 12:60', 'Gọi •••••:60'],
+    ['hai dấu khác nhau', 'Gọi 09/12-2024 12:30', 'Gọi •••••:30'],
+  ])('§6.5 %s không được hưởng ngoại lệ giờ', (_name, input, expected) => {
+    const spans = findPhoneSpans(input, 'inspection');
+    expect(replaceMergedSpans(input, spans, '•••••')).toBe(expected);
+  });
+
+  it.each([
+    ['inspection', [' ', '.', '-', '/']],
+    ['chat', [' ', '.', '-']],
+  ] as const)(
+    '§6.5 quét mọi cách ngắt số, policy %s không để lộ chữ số nào',
+    (policy, separators) => {
+      const leaked: string[] = [];
+      for (const phone of ['0912345678', '0987654321', '02838221234', '84912345678'])
+        for (const separator of separators)
+          for (let cuts = 0; cuts < 1 << (phone.length - 1); cuts++) {
+            let written = phone[0];
+            for (let i = 1; i < phone.length; i++)
+              written += (cuts & (1 << (i - 1)) ? separator : '') + phone[i];
+            const text = 'Gọi ' + written;
+            const masked = replaceMergedSpans(text, findPhoneSpans(text, policy), '•••••');
+            if (masked !== 'Gọi •••••') leaked.push(written);
+          }
+      expect(leaked.slice(0, 5)).toEqual([]);
+    },
+    2_000,
+  );
+
+  it('§6.5 bỏ mọi ký tự định dạng (Cf) của Unicode, không chỉ các mẫu liệt kê', () => {
+    const left: string[] = [];
+    for (let code = 0; code <= 0xe007f; code++) {
+      const mark = String.fromCodePoint(code);
+      if (/\p{Cf}/u.test(mark) && normalizeContactText(`09${mark}12`) !== '0912')
+        left.push(code.toString(16));
+    }
+    expect(left).toEqual([]);
+  });
+
+  it('§6.5 chuẩn hóa lại sau khi bỏ ký tự vô hình', () => {
+    const text = normalizeContactText('kho\u200E\u0302ng chín một hai ba bốn năm sáu bảy tám');
+    expect(text).toBe('không chín một hai ba bốn năm sáu bảy tám');
+    expect(replaceMergedSpans(text, findPhoneSpans(text, 'inspection'), '•••••')).toBe('•••••');
   });
 });

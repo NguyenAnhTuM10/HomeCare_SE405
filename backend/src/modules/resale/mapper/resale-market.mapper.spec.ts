@@ -25,7 +25,7 @@ describe('publicNote', () => {
   });
 
   it.each([
-    ['Ngày 09/12/2024 09 12 34 56 78', 'Ngày 09/12/2024 •••••'],
+    ['Ngày 09/12/2024 09 12 34 56 78', 'Ngày •••••'],
     ['Ngày 09-12-2024 0912345678', 'Ngày 09-12-2024 •••••'],
   ])('§6.5 ngày tháng không nuốt đầu số: %s', (note, expected) => {
     expect(masked(note)).toBe(expected);
@@ -106,5 +106,27 @@ describe('publicNote', () => {
 
   it.each(['identity.serial', 'papers.warranty'])('ẩn toàn bộ ghi chú mục %s', (code) => {
     expect(publicNote({ code, answer: 'OK', note: 'Đã kiểm tra' }, null)).toBeNull();
+  });
+
+  it.each([
+    ['Ngày 09/12/2024 0912345678', 'Ngày 09/12/2024 •••••'],
+    ['Thay 09/12/2024 12:30', 'Thay 09/12/2024 12:30'],
+    ['Thay ngày 09/12/2024', 'Thay ngày 09/12/2024'],
+    ['Gọi 09.12.1987 65', 'Gọi •••••'],
+    ['Gọi 09 12/03/2024', 'Gọi •••••'],
+    ['Gọi 09/12/2024 năm sáu', 'Gọi •••••'],
+    ['Gọi 09.12.1987 65:30', 'Gọi •••••:30'],
+    ['Gọi kho\u200E\u0302ng chín một hai ba bốn năm sáu bảy tám', 'Gọi •••••'],
+  ])('§6.5 ghi chú công khai thà che nhầm còn hơn lộ: %s', (note, expected) => {
+    expect(masked(note)).toBe(expected);
+  });
+
+  it.each([
+    ['Gọi 09/12/2024 56 1234AB', '1234AB'],
+    ['Gọi 0912345678 0987654321', null],
+  ])('§6.5 không còn chữ số của số điện thoại hay serial: %s', (note, serial) => {
+    const result = publicNote({ code: 'condition.door', answer: 'DEFECT', note }, serial);
+    expect(result).not.toMatch(/\d/);
+    expect(result).toContain('Gọi •••••');
   });
 });

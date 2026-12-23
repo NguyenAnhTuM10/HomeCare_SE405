@@ -115,4 +115,11 @@ describe('ResaleAccessService với tài khoản LOCKED', () => {
     await expect(active.service.assertAccountActive(actor, tx)).resolves.toBeUndefined();
     expect(active.lockUser).not.toHaveBeenCalled();
   });
+
+  it('§6.7 tài khoản LOCKED thì chưa đọc tới khóa mục đồ cũ', async () => {
+    const { service, activeBlock } = setup(true, true);
+    await expect(service.assertAllowed(actor, tx)).rejects.toMatchObject(LOCKED);
+    await expect(service.lockAndAssertAllowed(actor, [other], tx)).rejects.toMatchObject(LOCKED);
+    expect(activeBlock).not.toHaveBeenCalled();
+  });
 });

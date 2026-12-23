@@ -12,8 +12,10 @@ import {
   pinOffer,
   previewText,
   quickOffers,
+  rememberOffers,
   settlePending,
   timeline,
+  withLatestOffers,
   type PendingMessage,
 } from './chat-state';
 
@@ -121,23 +123,111 @@ describe('thẻ trả giá không quay ngược (§6.9)', () => {
   // Phản hồi REST hoặc sự kiện cũ tới sau khi đề nghị đã đóng không được ghim lại nút trả lời.
   it('pinOffer: bản cũ ACCEPTED đến muộn không ghim lại đề nghị đã đóng', () => {
     const stale = { ...offer, status: 'ACCEPTED' as const };
-    expect(
-      pinOffer({ ...thread('t1'), activeOffer: null }, stale, card('CLOSED'))?.activeOffer,
-    ).toBeNull();
-    expect(
-      pinOffer({ ...thread('t1'), activeOffer: stale }, stale, card('CLOSED'))?.activeOffer,
-    ).toBeNull();
+    const known = knownAfter('CLOSED');
+    expect(pinOffer({ ...thread('t1'), activeOffer: null }, stale, known)?.activeOffer).toBeNull();
+    expect(pinOffer({ ...thread('t1'), activeOffer: stale }, stale, known)?.activeOffer).toBeNull();
   });
 
   it('pinOffer: đề nghị khác đã đóng thì giữ đề nghị đang ghim', () => {
     const pinned = { ...offer, id: 'offer-moi', status: 'PENDING' as const };
     const closed = { ...offer, status: 'CLOSED' as const };
-    const next = pinOffer({ ...thread('t1'), activeOffer: pinned }, closed, card('CLOSED'));
+    const known = rememberOffers(new Map(), [pinned, closed]);
+    const next = pinOffer({ ...thread('t1'), activeOffer: pinned }, closed, known);
     expect(next?.activeOffer).toBe(pinned);
   });
 
   it('pinOffer: đề nghị mới được ghim, kể cả khi thẻ chưa về', () => {
-    expect(pinOffer({ ...thread('t1'), activeOffer: null }, offer, [])?.activeOffer).toBe(offer);
+    const known = rememberOffers(new Map(), [offer]);
+    expect(pinOffer({ ...thread('t1'), activeOffer: null }, offer, known)?.activeOffer).toBe(offer);
+    expect(pinOffer(null, offer, known)).toBeNull();
+  });
+});
+
+// Trạng thái đã nhớ sau khi nhận lần lượt các sự kiện của cùng một đề nghị.
+const knownAfter = (...statuses: ResaleOffer['status'][]) =>
+  statuses.reduce<ReadonlyMap<string, ResaleOffer>>(
+    (known, status) => rememberOffers(known, [{ ...offer, status }]),
+    new Map(),
+  );
+
+// §6.9: trạng thái mới nhất nhớ theo id đề nghị, không phụ thuộc trang tin nhắn đã tải.
+describe('nhớ trạng thái đề nghị (§6.9)', () => {
+  const as = (status: ResaleOffer['status']): ResaleOffer => ({ ...offer, status });
+  const card = (status: ResaleOffer['status']) => [message('a', 1, { offer: as(status) })];
+  const empty = (): ResaleThread => ({ ...thread('t1'), activeOffer: null });
+
+  it.each([
+    [['PENDING', 'ACCEPTED'], 'ACCEPTED'],
+    [['PENDING', 'DECLINED'], 'DECLINED'],
+    [['PENDING', 'CLOSED'], 'CLOSED'],
+    [['ACCEPTED', 'CLOSED'], 'CLOSED'],
+    [['ACCEPTED', 'PENDING'], 'ACCEPTED'],
+    [['CLOSED', 'PENDING'], 'CLOSED'],
+    [['CLOSED', 'ACCEPTED'], 'CLOSED'],
+    [['DECLINED', 'PENDING'], 'DECLINED'],
+    [['DECLINED', 'ACCEPTED'], 'DECLINED'],
+    [['CLOSED', 'ACCEPTED', 'PENDING'], 'CLOSED'],
+    [['CLOSED', 'PENDING', 'ACCEPTED'], 'CLOSED'],
+    [['ACCEPTED', 'CLOSED', 'PENDING'], 'CLOSED'],
+    [['ACCEPTED', 'PENDING', 'CLOSED'], 'CLOSED'],
+    [['PENDING', 'CLOSED', 'ACCEPTED'], 'CLOSED'],
+  ] as const)('rememberOffers: nhận %j thì còn %s', (statuses, expected) => {
+    expect(knownAfter(...statuses).get(offer.id)?.status).toBe(expected);
+  });
+
+  it('rememberOffers: bỏ qua null, undefined, nhớ riêng từng id và không sửa bản đồ cũ', () => {
+    const before = knownAfter('PENDING');
+    const other = { ...offer, id: 'o2' };
+    const next = rememberOffers(before, [null, as('CLOSED'), undefined, other]);
+    expect([...next.values()].map(({ id, status }) => [id, status])).toEqual([
+      ['o1', 'CLOSED'],
+      ['o2', 'PENDING'],
+    ]);
+    expect(before.get('o1')?.status).toBe('PENDING');
+    expect(before.has('o2')).toBe(false);
+  });
+
+  it('withLatestOffers: thẻ tải lại bản cũ lấy trạng thái đã nhớ, tin khác giữ nguyên', () => {
+    const messages = [...card('PENDING'), message('b', 2)];
+    const next = withLatestOffers(messages, knownAfter('CLOSED'));
+    expect(next[0].offer?.status).toBe('CLOSED');
+    expect(next[1]).toEqual(messages[1]);
+    expect(withLatestOffers(messages, new Map())).toEqual(messages);
+  });
+
+  it('thẻ chưa tải nhận CLOSED, tải lại, rồi ACCEPTED đến muộn: không ghim lại', () => {
+    let known = rememberOffers(new Map(), [as('CLOSED')]);
+    let pinned = pinOffer(empty(), as('CLOSED'), known);
+    expect(pinned?.activeOffer).toBeNull();
+    // Tải lại: REST không còn đề nghị đang mở, thẻ về theo trang tin nhắn.
+    pinned = empty();
+    known = rememberOffers(known, [as('ACCEPTED')]);
+    expect(pinOffer(pinned, as('ACCEPTED'), known)?.activeOffer).toBeNull();
+    expect(withLatestOffers(card('PENDING'), known)[0].offer?.status).toBe('CLOSED');
+  });
+
+  it('thẻ cũ PENDING, REST trả activeOffer ACCEPTED: thẻ và ghim cùng là ACCEPTED', () => {
+    const known = rememberOffers(rememberOffers(new Map(), [as('PENDING')]), [as('ACCEPTED')]);
+    const next = pinOffer({ ...empty(), activeOffer: as('ACCEPTED') }, as('ACCEPTED'), known);
+    expect(next?.activeOffer?.status).toBe('ACCEPTED');
+    expect(withLatestOffers(card('PENDING'), known)[0].offer?.status).toBe('ACCEPTED');
+  });
+
+  it('đề nghị B mới đang ghim không bị A cũ thay', () => {
+    const b = { ...offer, id: 'o2', createdAt: at(3) };
+    let known = rememberOffers(new Map(), [as('CLOSED'), b]);
+    known = rememberOffers(known, [as('ACCEPTED')]);
+    expect(pinOffer({ ...empty(), activeOffer: b }, as('ACCEPTED'), known)?.activeOffer).toEqual(b);
+  });
+
+  it('ACCEPTED hợp lệ vẫn được ghim, rồi CLOSED thì gỡ', () => {
+    let known = knownAfter('PENDING');
+    let pinned = pinOffer(empty(), as('PENDING'), known);
+    known = rememberOffers(known, [as('ACCEPTED')]);
+    pinned = pinOffer(pinned, as('ACCEPTED'), known);
+    expect(pinned?.activeOffer?.status).toBe('ACCEPTED');
+    known = rememberOffers(known, [as('CLOSED')]);
+    expect(pinOffer(pinned, as('CLOSED'), known)?.activeOffer).toBeNull();
   });
 });
 
