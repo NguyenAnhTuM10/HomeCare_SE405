@@ -53,6 +53,11 @@ describe('phone spans', () => {
     ['Gọi 09/12/34/56/78', 'Gọi •••••'],
     ['Gọi 09.12.34.56.78', 'Gọi •••••'],
     ['Gọi 09/12/2024/56', 'Gọi •••••'],
+    // Số viết trông như ngày: phần sau chỉ còn vừa đủ thì là số điện thoại, không phải ngày.
+    ['Gọi 09.12.1987 65', 'Gọi •••••'],
+    ['Gọi 09/12/1987-65', 'Gọi •••••'],
+    ['Gọi 09-12-1987 6 5', 'Gọi •••••'],
+    ['Thay 09/12/2024 5 cm', 'Thay 09/12/2024 5 cm'],
   ])('§6.5 phiếu công khai: %s', (input, expected) => {
     const spans = findPhoneSpans(input, 'inspection');
     expect(replaceMergedSpans(input, spans, '•••••')).toBe(expected);

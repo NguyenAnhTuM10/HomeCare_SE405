@@ -44,9 +44,10 @@ interface Token {
   digits?: string;
 }
 
-// §6.5: một ngày hợp lệ chặn việc ghép số qua ngày; chuỗi phân cách liền vẫn được dò như số.
+// §6.5: ngày hợp lệ là một token riêng để không ghép vào đầu số điện thoại đứng sau.
+// "09.12.1987 65" lại chính là 0912198765: chỉ còn 2–4 chữ số rồi hết thì không coi là ngày, trừ khi đó là giờ "12:30".
 const INSPECTION_TOKEN =
-  /(?<!\d)(?<!\d[./-])(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}(?!\d|\1\d)|\p{L}+|\d+/gu;
+  /(?<!\d)(?<!\d[./-])(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}(?!\d|\1\d)(?![\s\p{Pd}./()_+]*\d(?:[\s\p{Pd}./()_+]*\d){1,3}(?![\s\p{Pd}./()_+]*\d|:\d))|\p{L}+|\d+/gu;
 
 function tokenize(text: string, inspection: boolean): Token[] {
   return [...text.matchAll(inspection ? INSPECTION_TOKEN : /\p{L}+|\d+/gu)].map((match) => {

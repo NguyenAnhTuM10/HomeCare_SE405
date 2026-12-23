@@ -9,6 +9,7 @@ import {
   mergeMessages,
   offerInputError,
   offerStatusLabel,
+  pinOffer,
   previewText,
   quickOffers,
   settlePending,
@@ -116,6 +117,28 @@ describe('thẻ trả giá không quay ngược (§6.9)', () => {
       expect(merged[0].offer?.status).toBe(current);
     },
   );
+
+  // Phản hồi REST hoặc sự kiện cũ tới sau khi đề nghị đã đóng không được ghim lại nút trả lời.
+  it('pinOffer: bản cũ ACCEPTED đến muộn không ghim lại đề nghị đã đóng', () => {
+    const stale = { ...offer, status: 'ACCEPTED' as const };
+    expect(
+      pinOffer({ ...thread('t1'), activeOffer: null }, stale, card('CLOSED'))?.activeOffer,
+    ).toBeNull();
+    expect(
+      pinOffer({ ...thread('t1'), activeOffer: stale }, stale, card('CLOSED'))?.activeOffer,
+    ).toBeNull();
+  });
+
+  it('pinOffer: đề nghị khác đã đóng thì giữ đề nghị đang ghim', () => {
+    const pinned = { ...offer, id: 'offer-moi', status: 'PENDING' as const };
+    const closed = { ...offer, status: 'CLOSED' as const };
+    const next = pinOffer({ ...thread('t1'), activeOffer: pinned }, closed, card('CLOSED'));
+    expect(next?.activeOffer).toBe(pinned);
+  });
+
+  it('pinOffer: đề nghị mới được ghim, kể cả khi thẻ chưa về', () => {
+    expect(pinOffer({ ...thread('t1'), activeOffer: null }, offer, [])?.activeOffer).toBe(offer);
+  });
 });
 
 const thread = (id: string, unreadCount = 0): ResaleThread => ({
