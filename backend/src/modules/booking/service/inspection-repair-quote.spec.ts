@@ -47,7 +47,8 @@ function setup(discount = 0) {
   const bookings = {
     createQuote: jest.fn(async (data) => (quote = { ...pending, ...data })),
     setQuoteDecision: jest.fn(async (_id: string, approved: boolean, decidedAt: Date) => {
-      quote = { ...quote!, approved, decidedAt };
+      // Prisma update trả về dòng vừa ghi; service dùng dòng đó để ghi lịch sử.
+      return (quote = { ...quote!, approved, decidedAt });
     }),
     updateBookingForQuote: jest.fn(
       async (_id: string, adjustment: { amount: number; total: number } | null) => {
