@@ -227,7 +227,7 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
           <Text accessibilityRole="header" className="text-2xl font-bold text-slate-900">
             Phiếu kiểm định
           </Text>
-          {error ? (
+          {error && !showForm ? (
             <Text accessibilityRole="alert" className="text-rose-700">
               {error}
             </Text>
@@ -435,6 +435,12 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
         {/* §11: thanh thao tác nằm ngoài vùng cuộn và đi lên cùng bàn phím. */}
         {(canContinue && !loading && !reconnecting) || showForm ? (
           <SafeAreaView edges={['bottom']} className="border-t border-slate-200 bg-white">
+            {/* Nút nộp nằm ngoài vùng cuộn, nên lỗi phải ở ngay cạnh nút; để đầu trang thì KTV đang ở cuối phiếu không thấy. */}
+            {error && showForm ? (
+              <Text accessibilityRole="alert" className="px-4 pt-2 text-sm text-rose-700">
+                {error}
+              </Text>
+            ) : null}
             <View className="flex-row items-center justify-end gap-3 px-4 py-2">
               {canContinue ? (
                 <Pressable

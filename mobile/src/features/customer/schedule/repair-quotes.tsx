@@ -186,8 +186,8 @@ function QuoteCard({
           <Text className="font-semibold text-white">{money(line.price)}</Text>
         </View>
       ))}
-      <View className="flex-row justify-between border-t border-slate-700 pt-4">
-        <Text className="font-bold text-white">{view.totalLabel}</Text>
+      <View className="flex-row justify-between gap-4 border-t border-slate-700 pt-4">
+        <Text className="flex-1 font-bold text-white">{view.totalLabel}</Text>
         <Text className="font-bold text-orange-300">{money(view.total)}</Text>
       </View>
       {(view.canDecide || expired) && (
