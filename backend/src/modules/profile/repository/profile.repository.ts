@@ -106,6 +106,17 @@ export class ProfileRepository {
     return (tx ?? this.prisma).deviceType.findMany({ orderBy: { type: 'asc' } });
   }
 
+  /** HC-48: danh sách khách có thiết bị, mỗi khách một lần, cho job gợi ý chủ động. */
+  async findCandidateUserIds(limit: number): Promise<string[]> {
+    const rows = await this.prisma.device.findMany({
+      distinct: ['userId'],
+      select: { userId: true },
+      orderBy: { userId: 'asc' },
+      take: limit,
+    });
+    return rows.map((row) => row.userId);
+  }
+
   findDevices(userId: string, tx?: DbClient): Promise<Device[]> {
     return (tx ?? this.prisma).device.findMany({
       where: { userId },

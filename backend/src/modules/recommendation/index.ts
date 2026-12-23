@@ -1,5 +1,7 @@
 export { RecommendationModule } from './recommendation.module';
+export { RecommendationWorkerModule } from './recommendation-worker.module';
 export { RecommendationService } from './service/recommendation.service';
+export { ProactiveSuggestionService } from './service/proactive-suggestion.service';
 export { WeatherService } from './weather/weather.service';
 
 type Coordinates = { lat: number; lng: number };

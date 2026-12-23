@@ -18,6 +18,8 @@ export const NotificationTemplate = {
   RESALE_OFFER_CREATED: 'resale.offer_created',
   RESALE_OFFER_ANSWERED: 'resale.offer_answered',
   RESALE_LISTING_SUSPENDED: 'resale.listing_suspended',
+  /** HC-48: gợi ý chủ động (push + in-app), nội dung dựng từ dữ liệu thật lúc gửi. */
+  RECOMMENDATION_SUGGESTED: 'recommendation.suggested',
 } as const;
 export type NotificationTemplate = (typeof NotificationTemplate)[keyof typeof NotificationTemplate];
 
@@ -49,6 +51,14 @@ export type NotificationData = {
   'resale.offer_answered': { threadId: string; accepted: boolean };
   /** Mục 10: admin treo tin. Không nêu ai báo cáo */
   'resale.listing_suspended': { listingId: string };
+  /** HC-48: gợi ý dịch vụ kèm lý do; `message` chứa số liệu thật tại thời điểm gửi. */
+  'recommendation.suggested': {
+    serviceId: string;
+    serviceCode: string;
+    serviceTitle: string;
+    message: string;
+    deviceId: string | null;
+  };
 };
 
 /**

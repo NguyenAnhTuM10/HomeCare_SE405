@@ -46,13 +46,21 @@ function findSerialSpans(text: string, serial: string | null): Span[] {
   return [...text.matchAll(pattern)].map((match) => [match.index, match.index + match[0].length]);
 }
 
+// §6.5: dùng cùng khoảng đã chuẩn hóa để che cả phần giao giữa serial và số điện thoại.
+export function redactInspectionText(input: string, ...serials: (string | null)[]): string {
+  const text = normalizeContactText(input);
+  const spans = [
+    ...findPhoneSpans(text, 'inspection'),
+    ...serials.flatMap((serial) => findSerialSpans(text, serial)),
+  ];
+  return replaceMergedSpans(text, spans, '•••••');
+}
+
 // §6.5: KTV gõ ghi chú tự do nên có thể chép cả serial, tên hay số trên giấy tờ. Bỏ ghi chú của mục nhận dạng và giấy
 // tờ, che serial và số điện thoại ở các mục còn lại để người mua vẫn đọc được tình trạng máy.
 export function publicNote({ code, note }: InspectionResult, serial: string | null): string | null {
   if (!note || code.startsWith('identity.') || code.startsWith('papers.')) return null;
-  const text = normalizeContactText(note);
-  const spans = [...findPhoneSpans(text, 'inspection'), ...findSerialSpans(text, serial)];
-  return replaceMergedSpans(text, spans, '•••••');
+  return redactInspectionText(note, serial);
 }
 
 export function toMarketCard(row: MarketRow, buyerId: string): ResaleMarketCard {

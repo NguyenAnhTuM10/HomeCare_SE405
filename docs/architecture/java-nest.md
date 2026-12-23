@@ -41,8 +41,9 @@ sequenceDiagram
   S->>R: khóa người dùng, khóa tin, đọc lại đề nghị (đều truyền tx)
   Note over S: assertAnswerable: luật ở domain/, sai thì ném AppException
   S->>R: ghi ACCEPTED và một dòng outbox (cùng tx)
+  Note over S: toOffer (mapper) chạy trong giao dịch
   S->>DB: commit
-  S-->>App: toOffer (mapper) → 200
+  S-->>App: trả DTO → 200
   W->>DB: đọc outbox sau commit
   W-->>App: socket báo cho người mua và người bán
 ```

@@ -31,6 +31,8 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   'resale.offer_answered': { outbound: ['PUSH'] },
   'device.maintenance_due': { outbound: ['PUSH'], preference: 'maintenanceDue' },
   'dispatch.offer_created': { outbound: ['PUSH'] },
+  // HC-48: gợi ý chủ động dùng chung công tắc cảnh báo bảo trì; tắt thì chỉ còn trong danh sách in-app.
+  'recommendation.suggested': { outbound: ['PUSH'], preference: 'maintenanceDue' },
 };
 
 /** The switch to read before sending this template, if any */

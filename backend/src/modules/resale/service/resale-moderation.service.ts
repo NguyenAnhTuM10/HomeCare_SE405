@@ -10,6 +10,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { UserDirectoryService } from '../../identity';
 import { AuditService } from '../../../common/audit/audit.service';
+import { redactInspectionText } from '../mapper/resale-market.mapper';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { ResaleModerationRepository } from '../repository/resale-moderation.repository';
 import { ResaleRepository } from '../repository/resale.repository';
@@ -83,12 +84,25 @@ export class ResaleModerationService {
       // §6.6: chỉ một admin được xử lý báo cáo; khóa tin cũng tuần tự hóa việc đóng các báo cáo cùng tin.
       if (!(await this.moderation.resolveReports({ id: reportId }, resolution, tx)))
         throw invalidTransition();
+      // §6.5: giữ serial của phiếu được báo cáo để che audit kể cả khi tin đã đổi phiếu.
+      const reportedInspection = report.inspectionId
+        ? await this.resale.findInspectionById(report.inspectionId, tx)
+        : null;
       if (suspend) {
         if (!listing.suspended) await this.suspendListing(listing, input.reason, tx);
-        if (input.invalidateReport) await this.invalidate(report.inspectionId, tx);
+        if (input.invalidateReport && reportedInspection)
+          await this.inspections.invalidateInspection(reportedInspection, tx);
         await this.moderation.resolveReports({ listingId: listing.id }, resolution, tx);
       }
-      await this.recordDecision('report_resolved', adminId, input.reason, listing, tx, reportId);
+      await this.recordDecision(
+        'report_resolved',
+        adminId,
+        input.reason,
+        listing,
+        tx,
+        reportId,
+        reportedInspection?.serial,
+      );
     });
   }
 
@@ -213,6 +227,7 @@ export class ResaleModerationService {
     listing: Listing,
     tx: DbClient,
     reportId?: string,
+    reportedSerial: string | null = null,
   ): Promise<void> {
     const updated = await this.resale.findListing(listing.id, tx);
     await this.resale.addHistory(
@@ -234,7 +249,14 @@ export class ResaleModerationService {
         entityId,
         actorId: adminId,
         actorRole: 'ADMIN',
-        metadata: { listingId: listing.id, reason },
+        metadata: {
+          listingId: listing.id,
+          reason: redactInspectionText(
+            reason,
+            listing.currentInspection?.serial ?? null,
+            reportedSerial,
+          ),
+        },
       },
       tx,
     );
@@ -261,7 +283,7 @@ export class ResaleModerationService {
         entityId: userId,
         actorId: adminId,
         actorRole: 'ADMIN',
-        metadata: { reason },
+        metadata: { reason: redactInspectionText(reason, null) },
       },
       tx,
     );
