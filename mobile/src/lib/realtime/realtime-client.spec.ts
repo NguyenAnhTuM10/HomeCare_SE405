@@ -67,10 +67,17 @@ class FakeSocket {
     this.fire('connect_error', new Error('websocket error'));
   }
 
-  /** Server closed the connection (for example when the access token expired) */
+  /** Mất kết nối tầng transport: socket.io-client tự nối lại. */
   drop(): void {
     this.connected = false;
     this.fire('disconnect', 'transport close');
+  }
+
+  /** `socket.disconnect(true)` ở server, ví dụ khi access token hết hạn. Lý do đã thử với socket.io thật. */
+  cutByServer(): void {
+    this.connected = false;
+    this.active = false;
+    this.fire('disconnect', 'io server disconnect');
   }
 }
 
@@ -175,6 +182,50 @@ describe('realtime client', () => {
     socket.transportError();
     await jest.advanceTimersByTimeAsync(60_000);
 
+    expect(refreshSession).not.toHaveBeenCalled();
+    expect(socket.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it('làm mới token rồi nối lại khi server ngắt vì token hết hạn', async () => {
+    jest.mocked(refreshSession).mockResolvedValue(null);
+    const client = createRealtimeClient();
+    const reload = jest.fn();
+    client.onReconnect(reload);
+    client.start();
+    socket.accept();
+
+    socket.cutByServer();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    expect(socket.connect).toHaveBeenCalledTimes(2);
+
+    socket.accept();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('mất mạng đúng lúc token hết hạn thì vẫn thử lại tới khi làm mới được', async () => {
+    // Lỗi mạng: refreshSession trả null và giữ token cũ, nên lần nối kế tiếp bị từ chối.
+    jest.mocked(refreshSession).mockResolvedValue(null);
+    createRealtimeClient().start();
+    socket.accept();
+
+    socket.cutByServer();
+    await jest.advanceTimersByTimeAsync(0);
+    socket.refuse('UNAUTHENTICATED');
+    await jest.advanceTimersByTimeAsync(2_000);
+
+    expect(refreshSession).toHaveBeenCalledTimes(2);
+    expect(socket.connect).toHaveBeenCalledTimes(3);
+  });
+
+  it('không nối lại khi chính app ngắt hoặc chỉ mất transport', async () => {
+    const client = createRealtimeClient();
+    client.start();
+    socket.accept();
+    socket.drop();
+    client.stop();
+    socket.cutByServer();
+    await jest.advanceTimersByTimeAsync(60_000);
     expect(refreshSession).not.toHaveBeenCalled();
     expect(socket.connect).toHaveBeenCalledTimes(1);
   });
