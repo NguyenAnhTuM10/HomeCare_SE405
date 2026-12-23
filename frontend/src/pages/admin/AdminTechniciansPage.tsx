@@ -15,6 +15,7 @@ const SKILLS: { value: ServiceDomain; label: string }[] = [
   { value: 'CLEANING', label: 'Dọn dẹp' },
   { value: 'REPAIR', label: 'Sửa chữa' },
   { value: 'APPLIANCE', label: 'Thiết bị gia dụng' },
+  { value: 'INSPECTION', label: 'Kiểm định' },
 ];
 
 const AREA_SUGGESTIONS = [
