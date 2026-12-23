@@ -43,6 +43,7 @@ export const ErrorCode = {
   IDEMPOTENCY_IN_PROGRESS: 'IDEMPOTENCY_IN_PROGRESS',
   IDEMPOTENCY_KEY_REUSED: 'IDEMPOTENCY_KEY_REUSED',
   TECHNICIAN_PROFILE_MISSING: 'TECHNICIAN_PROFILE_MISSING',
+  TECHNICIAN_CHECKLIST_INCOMPLETE: 'TECHNICIAN_CHECKLIST_INCOMPLETE',
   // HC-42: email/SĐT của tài khoản KTV trùng tài khoản khách hoặc tài khoản khác (ACC-6).
   TECHNICIAN_IDENTIFIER_TAKEN: 'TECHNICIAN_IDENTIFIER_TAKEN',
   TECHNICIAN_REPORT_ALREADY_EXISTS: 'TECHNICIAN_REPORT_ALREADY_EXISTS',
@@ -76,6 +77,24 @@ export const ErrorCode = {
   DISPUTE_INVALID_TRANSITION: 'DISPUTE_INVALID_TRANSITION',
   // HC-63: khoản hoàn tiền của khiếu nại đã được giữ chỗ, không đổi quyết định được nữa.
   DISPUTE_REFUND_IN_PROGRESS: 'DISPUTE_REFUND_IN_PROGRESS',
+  // Sàn đồ cũ (docs/specs/resale.md mục 5, 6.2, 7): sai bảng trạng thái tin, phiếu đã nộp hoặc hết
+  // hạn, máy đã có tin đang đăng, người bán chưa có số điện thoại, ảnh không hợp lệ.
+  RESALE_INVALID_TRANSITION: 'RESALE_INVALID_TRANSITION',
+  RESALE_REPORT_EXISTS: 'RESALE_REPORT_EXISTS',
+  RESALE_REPORT_EXPIRED: 'RESALE_REPORT_EXPIRED',
+  RESALE_SERIAL_IN_USE: 'RESALE_SERIAL_IN_USE',
+  RESALE_PHONE_REQUIRED: 'RESALE_PHONE_REQUIRED',
+  // Mục 6.1: khiếu nại về phiếu kiểm định chưa xử lý xong nên tin tạm treo.
+  RESALE_SUSPENDED: 'RESALE_SUSPENDED',
+  RESALE_PHOTO_INVALID: 'RESALE_PHOTO_INVALID',
+  // Mục 7: tự gọi, nhắn hoặc trả giá vào tin của chính mình.
+  RESALE_OWN_LISTING: 'RESALE_OWN_LISTING',
+  // Mục 6.9: trả giá ngoài khung, quá số lần, hoặc trả lời đề nghị không còn hiệu lực.
+  RESALE_OFFER_TOO_LOW: 'RESALE_OFFER_TOO_LOW',
+  RESALE_OFFER_LIMIT: 'RESALE_OFFER_LIMIT',
+  RESALE_OFFER_INVALID: 'RESALE_OFFER_INVALID',
+  // Mục 6.6: người dùng bị khóa mục đồ cũ.
+  RESALE_BLOCKED_USER: 'RESALE_BLOCKED_USER',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

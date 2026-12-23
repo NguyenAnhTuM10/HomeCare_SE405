@@ -64,10 +64,13 @@ export const disputeSchema = z
   .strict();
 export type Dispute = z.infer<typeof disputeSchema>;
 
-// Chỉ chi tiết có URL đọc ảnh tạm thời để tránh lưu URL hết hạn trong phản hồi tạo và xử lý.
+// `photos` là các photoId; client đọc ảnh ở `/disputes/:id/photos/:photoId` (khách) hoặc
+// `/admin/disputes/:id/photos/:photoId` (admin) với Bearer token.
 export const disputeDetailSchema = disputeSchema
   .extend({
-    photos: z.array(z.object({ key: z.string(), url: z.url() }).strict()),
+    photos: z.array(z.uuid()),
+    // Chỉ API admin trả: false với lịch kiểm định đồ cũ, để màn admin ẩn "Làm lại" (spec resale 6.1).
+    redoAllowed: z.boolean().optional(),
   })
   .strict();
 export type DisputeDetail = z.infer<typeof disputeDetailSchema>;
@@ -77,10 +80,8 @@ export const disputeListSchema = z
   .strict();
 export type DisputeList = z.infer<typeof disputeListSchema>;
 
-// Xin URL tải ảnh bằng chứng: không cần tham số, server tự đặt khóa theo id khách.
-export const disputePhotoUploadSchema = z
-  .object({ photoKey: z.string(), uploadUrl: z.string() })
-  .strict();
+// Kết quả tải ảnh bằng chứng (multipart, trường `photo`): server tự đặt khóa theo id khách.
+export const disputePhotoUploadSchema = z.object({ photoKey: z.string() }).strict();
 export type DisputePhotoUpload = z.infer<typeof disputePhotoUploadSchema>;
 
 export const createDisputeSchema = z

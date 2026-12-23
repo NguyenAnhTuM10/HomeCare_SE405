@@ -1,14 +1,16 @@
 /** Lớp HTTP của HC-19 và HC-80 điều phối phiên, biểu mẫu thẻ/QR và lần gửi kết quả.
  * Điểm vào tạo server. Router gọi domain thuần, HTML và IPN theo ADR-0003. */
 import {
+  formatVnpDate,
   isMobilePaymentReturnUrl,
-  SANDBOX_REFUND_PATH,
   VNP_RESPONSE_CODE,
   VNP_RESPONSE_MESSAGE,
+  VNPAY_TRANSACTION_PATH,
 } from '@homecare/shared';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { SandboxConfig } from '../config';
 import {
+  matchesPaymentRequest,
   paymentOutcome,
   submitCard,
   submitOtp,
@@ -19,9 +21,10 @@ import { isIpnScenario, type IpnScenario } from '../domain/scenario';
 import { buildSignedCallback, callbackUrl, sendIpn, type SandboxLog } from '../ipn/sender';
 import { escapeHtml, layout } from './layout';
 import { checkoutPage, checkoutPath } from './pages';
-import { refundHandler } from './refund';
 import { readForm, readPaymentRequest } from './request';
 import { SessionStore, type CheckoutSession } from './session-store';
+import { transactionHandler } from './transaction-api';
+import { TransactionStore } from './transaction-store';
 
 const PAYMENT_PATH = '/paymentv2/vpcpay.html';
 const CHECKOUT_PATH = /^\/checkout\/([a-f0-9-]{36})$/;
@@ -35,10 +38,21 @@ function redirect(response: ServerResponse, url: URL | string, status = 302): vo
   response.writeHead(status, { Location: String(url) }).end();
 }
 
-export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
+export function createSandboxServer(
+  config: SandboxConfig,
+  log: SandboxLog,
+  // Cho phép đặt giờ kiểm tra hạn mở mà không đổi thời gian lưu phiên.
+  now: () => Date = () => new Date(),
+) {
   const sessions = new SessionStore();
-  const handleRefund = refundHandler(config);
+  const transactions = new TransactionStore(config.refundDirectory ?? '.sandbox-refunds');
   let lastTransactionNo = 0;
+  // Mã giao dịch VNPay tối đa 15 chữ số, dùng chung cho khoản thu và khoản hoàn.
+  const nextTransactionNo = () => {
+    lastTransactionNo = Math.max(Date.now() * TXN_NUMBERS_PER_MILLISECOND, lastTransactionNo + 1);
+    return String(lastTransactionNo);
+  };
+  const handleTransaction = transactionHandler(config, transactions, sessions, nextTransactionNo);
 
   function finish(
     session: CheckoutSession,
@@ -47,13 +61,16 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
   ): Promise<URL> {
     // Một phiên chỉ chốt một kết quả. Hai POST đồng thời dùng chung lần gửi đã bắt đầu.
     if (!session.completion) {
-      lastTransactionNo = Math.max(Date.now() * TXN_NUMBERS_PER_MILLISECOND, lastTransactionNo + 1);
-      const params = buildSignedCallback(
-        session.payment,
-        outcome,
-        String(lastTransactionNo),
-        new Date(),
-        config.hashSecret,
+      // HC-128: lưu kết quả TRƯỚC khi gửi IPN để querydr đúng kể cả khi IPN mất hay tiến trình tắt giữa chừng.
+      const { callback: params } = transactions.finalize(
+        session.payment.createDate,
+        buildSignedCallback(
+          session.payment,
+          outcome,
+          nextTransactionNo(),
+          new Date(),
+          config.hashSecret,
+        ),
       );
       // ADR-0009: trình duyệt nhận tham số để hiển thị, chỉ IPN hợp lệ mới cập nhật HomeCare.
       session.completion = sendIpn(config, params, scenario, log).then(() =>
@@ -65,18 +82,19 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
 
   async function returnToMerchant(
     response: ServerResponse,
-    session: CheckoutSession,
-    completion: Promise<URL>,
+    // Nhận đích riêng để kết quả trên đĩa cũng quay về được khi phiên đã mất.
+    returnUrl: URL,
+    completion: Promise<URL> | URL,
   ): Promise<void> {
     const url = await completion;
-    if (!isMobilePaymentReturnUrl(session.payment.returnUrl)) return redirect(response, url);
+    if (!isMobilePaymentReturnUrl(returnUrl)) return redirect(response, url);
     // HC-38: thao tác chạm mở app trên Chrome Custom Tab và Safari, không chuyển dữ liệu IPN.
     return html(
       response,
       200,
       layout(
         'Quay lại HomeCare',
-        `<p>Mở ứng dụng để kiểm tra trạng thái thanh toán.</p><p><a href="${escapeHtml(session.payment.returnUrl.href)}">Quay lại HomeCare</a></p>`,
+        `<p>Mở ứng dụng để kiểm tra trạng thái thanh toán.</p><p><a href="${escapeHtml(returnUrl.href)}">Quay lại HomeCare</a></p>`,
       ),
     );
   }
@@ -95,7 +113,9 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
     if (sessions.get(session.id) !== session) {
       return html(response, 404, layout('Không tìm thấy phiên thanh toán', ''));
     }
-    if (session.completion) return returnToMerchant(response, session, session.completion);
+    if (session.completion) {
+      return returnToMerchant(response, session.payment.returnUrl, session.completion);
+    }
 
     const step = session.step;
     const action = form.get('action');
@@ -108,7 +128,7 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
         const method = action === 'cancel-qr' && step.kind === 'method' ? 'qr' : 'card';
         return returnToMerchant(
           response,
-          session,
+          session.payment.returnUrl,
           finish(session, paymentOutcome(method, VNP_RESPONSE_CODE.CANCELLED), scenario),
         );
       }
@@ -126,7 +146,11 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
         return redirect(response, nextPage, 303);
       case 'finish':
         if (step.kind !== 'result') break;
-        return returnToMerchant(response, session, finish(session, step.outcome, scenario));
+        return returnToMerchant(
+          response,
+          session.payment.returnUrl,
+          finish(session, step.outcome, scenario),
+        );
       case 'qr-paid':
       case 'qr-short': {
         if (step.kind !== 'method') break;
@@ -134,7 +158,7 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
         const code = action === 'qr-paid' ? VNP_RESPONSE_CODE.SUCCESS : VNP_RESPONSE_CODE.DECLINED;
         return returnToMerchant(
           response,
-          session,
+          session.payment.returnUrl,
           finish(session, paymentOutcome('qr', code), scenario),
         );
       }
@@ -160,12 +184,12 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
     );
     const url = new URL(request.url ?? '/', 'http://localhost');
 
-    if (url.pathname === SANDBOX_REFUND_PATH) {
+    if (url.pathname === VNPAY_TRANSACTION_PATH) {
       if (request.method !== 'POST') {
         response.writeHead(405, { Allow: 'POST' }).end();
         return;
       }
-      return handleRefund(request, response);
+      return handleTransaction(request, response);
     }
 
     if (request.method === 'GET' && url.pathname === '/') {
@@ -180,14 +204,41 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
     }
     if (request.method === 'GET' && url.pathname === PAYMENT_PATH) {
       const payment = readPaymentRequest(url.searchParams, config);
-      const session = payment && sessions.open(payment);
-      if (!session)
-        return html(
-          response,
-          400,
-          layout(VNP_RESPONSE_MESSAGE[VNP_RESPONSE_CODE.INVALID_SIGNATURE], ''),
-        );
-      if (session.completion) return returnToMerchant(response, session, session.completion);
+      const invalidPayment = () =>
+        html(response, 400, layout(VNP_RESPONSE_MESSAGE[VNP_RESPONSE_CODE.INVALID_SIGNATURE], ''));
+      if (!payment) return invalidPayment();
+
+      // S1: phiên đã mở được ưu tiên vì khách có thể vẫn đang thao tác sau hạn mở.
+      if (!sessions.findByTxnRef(payment.txnRef)) {
+        const stored = transactions.find(payment.tmnCode, payment.txnRef);
+        if (stored) {
+          // S2: dùng lại đúng kết quả đã chốt, với đích từ URL vừa xác minh và không gửi lại IPN.
+          if (
+            !matchesPaymentRequest(payment, {
+              vnpAmount: stored.callback.vnp_Amount ?? '',
+              orderInfo: stored.callback.vnp_OrderInfo ?? '',
+              createDate: stored.createDate,
+            })
+          ) {
+            return invalidPayment();
+          }
+          return returnToMerchant(
+            response,
+            payment.returnUrl,
+            callbackUrl(payment.returnUrl, stored.callback),
+          );
+        }
+        // S3: chỉ xét hạn khi thực sự cần mở phiên mới, kể cả đúng giây hết hạn.
+        if (payment.expireDate !== undefined && formatVnpDate(now()) >= payment.expireDate) {
+          return html(response, 400, layout(VNP_RESPONSE_MESSAGE[VNP_RESPONSE_CODE.TIMEOUT], ''));
+        }
+      }
+
+      const session = sessions.open(payment);
+      if (!session) return invalidPayment();
+      if (session.completion) {
+        return returnToMerchant(response, session.payment.returnUrl, session.completion);
+      }
       return html(response, 200, checkoutPage(session, 'card'));
     }
 
@@ -199,7 +250,9 @@ export function createSandboxServer(config: SandboxConfig, log: SandboxLog) {
       response.setHeader('Allow', 'GET, POST');
       return html(response, 405, layout('Phương thức HTTP không được hỗ trợ', ''));
     }
-    if (session.completion) return returnToMerchant(response, session, session.completion);
+    if (session.completion) {
+      return returnToMerchant(response, session.payment.returnUrl, session.completion);
+    }
     const method: PaymentMethod = url.searchParams.get('method') === 'qr' ? 'qr' : 'card';
     html(response, 200, checkoutPage(session, method));
   }

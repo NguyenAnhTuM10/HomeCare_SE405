@@ -1,24 +1,32 @@
 /**
  * Thành phần ảnh HC-99 cho bản nháp POST /disputes và GET /disputes/:id.
- * Dùng chung trình xem cho ảnh trên máy và URL đọc tạm thời.
+ * Dùng chung trình xem cho ảnh trên máy và ảnh đọc qua API (có header Authorization).
  */
 import { useState } from 'react';
 import { Image, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Trash2 } from 'lucide-react-native';
 
-export function Photos({ uris, remove }: { uris: string[]; remove?: (index: number) => void }) {
-  const [preview, setPreview] = useState('');
+type Source = { uri: string; headers?: Record<string, string> };
+
+export function Photos({
+  sources,
+  remove,
+}: {
+  sources: Source[];
+  remove?: (index: number) => void;
+}) {
+  const [preview, setPreview] = useState<Source | null>(null);
   return (
     <View className="flex-row flex-wrap gap-3">
-      {uris.map((uri, index) => (
-        <View key={uri}>
+      {sources.map((source, index) => (
+        <View key={source.uri}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={'Xem ảnh ' + (index + 1)}
-            onPress={() => setPreview(uri)}
+            onPress={() => setPreview(source)}
           >
-            <Image className="h-24 w-24 rounded-xl bg-slate-200" source={{ uri }} />
+            <Image className="h-24 w-24 rounded-xl bg-slate-200" source={source} />
           </Pressable>
           {remove && (
             <Pressable
@@ -33,17 +41,17 @@ export function Photos({ uris, remove }: { uris: string[]; remove?: (index: numb
           )}
         </View>
       ))}
-      {!!preview && (
-        <Modal onRequestClose={() => setPreview('')}>
+      {preview && (
+        <Modal onRequestClose={() => setPreview(null)}>
           <SafeAreaView className="flex-1 bg-black">
             <Pressable
               accessibilityRole="button"
               className="self-end p-4"
-              onPress={() => setPreview('')}
+              onPress={() => setPreview(null)}
             >
               <Text className="font-semibold text-white">Đóng</Text>
             </Pressable>
-            <Image className="flex-1" resizeMode="contain" source={{ uri: preview }} />
+            <Image className="flex-1" resizeMode="contain" source={preview} />
           </SafeAreaView>
         </Modal>
       )}

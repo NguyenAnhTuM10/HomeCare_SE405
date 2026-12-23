@@ -9,12 +9,18 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  hasStoredRefreshToken,
   onSessionChange,
   refreshSession,
   register as apiRegister,
   signIn as apiSignIn,
   signOut as apiSignOut,
 } from '../lib/api-client';
+import {
+  authenticateWithBiometric,
+  biometricAvailable,
+  isBiometricEnabled,
+} from '../lib/biometric';
 import { unregisterFromPush } from '../lib/push';
 
 type Status = 'loading' | 'authenticated' | 'anonymous';
@@ -25,6 +31,8 @@ interface AuthContextValue {
   signIn(input: LoginInput, options?: { persist?: boolean }): Promise<AuthUser>;
   register(input: RegisterInput, options?: { persist?: boolean }): Promise<AuthUser>;
   signOut(): Promise<void>;
+  /** HC-46: mở khóa phiên đã lưu bằng vân tay / Face ID. Trả null nếu hủy hoặc lỗi. */
+  unlockWithBiometric(): Promise<AuthUser | null>;
   /** HC-32: đổi tên xong thì lời chào và các màn khác hiện tên mới ngay, không chờ phiên gia hạn. */
   updateName(fullName: string): void;
 }
@@ -47,16 +55,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     let cancelled = false;
-    void refreshSession().then((next) => {
+    void (async () => {
+      // HC-46: đã bật vân tay/Face ID và còn phiên đã lưu thì hỏi vân tay trước khi gia hạn token.
+      if (
+        (await isBiometricEnabled()) &&
+        (await biometricAvailable()) &&
+        (await hasStoredRefreshToken())
+      ) {
+        const ok = await authenticateWithBiometric();
+        if (!ok) {
+          // Hủy vân tay: giữ refresh token, hiện màn đăng nhập có nút mở khóa bằng vân tay.
+          if (!cancelled) {
+            setUser(null);
+            setStatus('anonymous');
+          }
+          return;
+        }
+      }
+      const next = await refreshSession();
       if (cancelled) return;
       setUser(next);
       setStatus(next ? 'authenticated' : 'anonymous');
-    });
+    })();
 
     return () => {
       cancelled = true;
       unsubscribe();
     };
+  }, []);
+
+  const unlockWithBiometric = useCallback(async () => {
+    if (!(await isBiometricEnabled()) || !(await hasStoredRefreshToken())) return null;
+    if (!(await authenticateWithBiometric())) return null;
+    const next = await refreshSession();
+    if (next) {
+      setUser(next);
+      setStatus('authenticated');
+    }
+    return next;
   }, []);
 
   const signIn = useCallback(async (input: LoginInput, options?: { persist?: boolean }) => {
@@ -89,8 +125,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, user, signIn, register, signOut, updateName }),
-    [status, user, signIn, register, signOut, updateName],
+    () => ({ status, user, signIn, register, signOut, unlockWithBiometric, updateName }),
+    [status, user, signIn, register, signOut, unlockWithBiometric, updateName],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

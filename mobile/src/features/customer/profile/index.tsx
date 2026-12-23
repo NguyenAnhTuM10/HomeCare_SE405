@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
 import { HotlineCard } from '@/components/HotlineCard';
 import { SignOutCard } from '@/components/SignOutCard';
+import { BiometricCard } from '@/features/auth/biometric-card';
 import { ChangePasswordCard } from '@/features/auth/change-password';
 import { BookingButton, BookingNotice } from '@/features/customer/booking/booking-controls';
 import { NotificationPreferencesCard } from '@/features/notifications/preferences-card';
@@ -99,6 +100,7 @@ export default function CustomerProfileScreen() {
           </ProfileGroup>
           <ProfileGroup title="Cài đặt và hỗ trợ">
             <NotificationPreferencesCard />
+            <BiometricCard />
             <ChangePasswordCard />
             <HotlineCard />
             <View className={rowsClass}>

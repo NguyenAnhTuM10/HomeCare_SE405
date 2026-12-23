@@ -89,6 +89,8 @@ export default function CustomerLayout() {
       <Tabs.Screen name="assistant" options={fullScreenRoute} />
       {/* HC-93: màn Thông báo (Chuông), mở từ nút chuông ở Tổng quan hoặc khi bấm push. */}
       <Tabs.Screen name="notifications" options={fullScreenRoute} />
+      {/* Spec đồ cũ mục 11: mở màn người bán từ Tổng quan và giữ nguyên các tab chính. */}
+      <Tabs.Screen name="resale" options={fullScreenRoute} />
     </Tabs>
   );
 }

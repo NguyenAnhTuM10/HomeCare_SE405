@@ -58,6 +58,17 @@ export function quotePhotoSource(bookingId: string, quoteId: string, photoId: st
     headers: { Authorization: 'Bearer ' + accessToken },
   };
 }
+export function disputePhotoSource(disputeId: string, photoId: string) {
+  return {
+    uri:
+      API_BASE_URL +
+      '/disputes/' +
+      encodeURIComponent(disputeId) +
+      '/photos/' +
+      encodeURIComponent(photoId),
+    headers: { Authorization: 'Bearer ' + accessToken },
+  };
+}
 let memoryRefreshToken: string | null = null;
 let persistRefreshToken = true;
 let refreshInFlight: Promise<AuthUser | null> | null = null;
@@ -276,6 +287,13 @@ async function doRefresh(): Promise<AuthUser | null> {
 /** Restores the session on app start (refresh tokens rotate; access tokens last 15 minutes). */
 export function restoreSession(): Promise<AuthUser | null> {
   return refreshSession();
+}
+
+/** HC-46: kiểm tra còn refresh token đã lưu để mở khóa bằng vân tay/Face ID hay không. */
+export async function hasStoredRefreshToken(): Promise<boolean> {
+  if (memoryRefreshToken) return true;
+  const token = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY).catch(() => null);
+  return !!token;
 }
 
 /** Authenticated request with one refresh-and-retry on 401, like the web `api()` helper. */

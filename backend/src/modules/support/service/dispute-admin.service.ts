@@ -1,7 +1,9 @@
 /**
  * Layer service (HC-63): admin xử lý khiếu nại, đi theo bảng trạng thái OPEN -> REVIEWING -> RESOLVED | REJECTED.
  * Luật: docs/specs/luong-nghiep-vu.md mục 5.8 (hoàn tiền ≤ số đã trả, ACC-2/ACC-3, thu hồi qua sổ cái PAY-5).
- * Gọi RefundService của payments qua index.ts (quy tắc 1) để hoàn tiền; kết thúc phát `dispute.resolved` cho payments mở khóa thu nhập.
+ * Gọi RefundService của payments qua index.ts (quy tắc 1) để hoàn tiền; kết thúc phát `dispute.resolved` cho payments mở khóa thu nhập
+ * và RedoBookingListener tạo ca làm lại khi REDO (HC-119).
+ * Lịch kiểm định không được REDO (spec resale 6.1): đọc nhóm dịch vụ qua BookingQueryService.
  */
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
@@ -21,9 +23,11 @@ import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import type { Dispute as DisputeRow } from '../../../generated/prisma/client';
 import { StorageService } from '../../../infra/storage';
+import { BookingQueryService } from '../../booking';
 import { RefundService } from '../../payments';
+import { assertRedoAllowed, isRedoAllowed } from '../domain/dispute-window.policy';
 import { assertDisputeTransition } from '../domain/dispute.state';
-import { toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
+import { findPhotoKey, toDispute, toDisputeDetail } from '../mapper/dispute.mapper';
 import { DisputeRepository, type DisputeTransitionData } from '../repository/dispute.repository';
 
 export const DISPUTE_RESOLVED = 'dispute.resolved';
@@ -41,6 +45,7 @@ export class DisputeAdminService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly storage: StorageService,
+    private readonly bookings: BookingQueryService,
   ) {}
 
   async list(query: DisputeListQuery): Promise<DisputeList> {
@@ -60,7 +65,16 @@ export class DisputeAdminService {
   }
 
   async get(id: string): Promise<DisputeDetail> {
-    return toDisputeDetail(await this.find(id), this.storage);
+    const dispute = await this.find(id);
+    // Spec resale 6.1: cho màn admin biết trước lịch này có được làm lại không, khỏi chọn rồi mới bị từ chối.
+    const { serviceDomain } = await this.bookings.getDisputeContext(dispute.bookingId);
+    return { ...toDisputeDetail(dispute), redoAllowed: isRedoAllowed(serviceDomain) };
+  }
+
+  async photo(id: string, photoId: string): Promise<Buffer> {
+    const key = findPhotoKey(await this.find(id), photoId);
+    if (!key) throw AppException.notFound('Không tìm thấy ảnh');
+    return this.storage.read(key);
   }
 
   // OPEN -> REVIEWING: admin nhận xử lý. Chưa có sự kiện cho payments (thu nhập đã HELD từ lúc mở).
@@ -84,6 +98,12 @@ export class DisputeAdminService {
       dispute.refundAmount === (input.refundAmount ?? null)
     ) {
       return toDispute(dispute);
+    }
+
+    // Spec resale 6.1: chặn REDO trước mọi lần ghi, nếu không RedoBookingListener sẽ tạo ca kiểm định miễn phí.
+    if (input.outcome === 'REDO') {
+      const booking = await this.bookings.getDisputeContext(dispute.bookingId);
+      assertRedoAllowed(booking.serviceDomain);
     }
 
     if (dispute.status === 'REVIEWING' && dispute.outcome === 'REFUND') {

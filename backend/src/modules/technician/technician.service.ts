@@ -1,7 +1,12 @@
 import { BookingQueryService, isFreeRedo } from '../booking';
 import { UserDirectoryService } from '../identity';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import type { TechnicianBookingStatus, TechnicianJob, TechnicianJobsQuery } from '@homecare/shared';
+import type {
+  ServiceDomain,
+  TechnicianBookingStatus,
+  TechnicianJob,
+  TechnicianJobsQuery,
+} from '@homecare/shared';
 import { AppException } from '../../common/http/app.exception';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { TechnicianOverview } from '@homecare/shared';
@@ -177,7 +182,8 @@ export type BookingForJob = {
   status: string;
   scheduledStart: Date;
   scheduledEnd: Date;
-  service: { title: string };
+  // Spec resale §9: nhóm lấy từ dịch vụ của booking cho cả offer và việc đã nhận.
+  service: { title: string; domain: ServiceDomain };
   customer?: { fullName: string };
   addressSnapshot: unknown;
   parentBookingId: string | null;
@@ -206,6 +212,8 @@ export function toTechnicianJob(
     scheduledStart: booking.scheduledStart.toISOString(),
     scheduledEnd: booking.scheduledEnd.toISOString(),
     serviceName: booking.service.title,
+    // Spec resale §9: app chọn phiếu theo nhóm thực tế của booking.
+    serviceDomain: booking.service.domain,
     // HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: lịch có ca gốc là ca làm lại miễn phí.
     // Kiểm thêm tổng tiền bằng 0 để app chỉ áp dụng ngoại lệ cho ca miễn phí.
     warrantyRedo: isFreeRedo(booking),
