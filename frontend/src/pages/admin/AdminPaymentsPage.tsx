@@ -11,6 +11,7 @@ import { Loader2, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../../auth/auth-context';
 import { ApiError, api } from '../../lib/api-client';
+import { ManualRefunds } from './payments/ManualRefunds';
 import { RefundDialog } from './payments/RefundDialog';
 
 type Tab = 'payments' | 'events' | 'refunds' | 'ledger' | 'payouts';
@@ -484,6 +485,7 @@ export function AdminPaymentsPage() {
 
       {tab === 'refunds' && (
         <>
+          {user && <ManualRefunds adminId={user.id} onNotice={setNotice} />}
           <div className="flex flex-wrap gap-2">
             <Select
               label="Trạng thái hoàn tiền"
