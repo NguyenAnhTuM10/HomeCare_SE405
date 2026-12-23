@@ -1,11 +1,9 @@
 /**
- * Unit test lớp provider HC-125: URL gửi sang cổng VNPay chính thức và việc từ chối hoàn tiền tạm thời.
+ * Unit test lớp provider HC-125: URL gửi sang cổng VNPay chính thức.
  * Kiểm đúng đặc tả VNPay 2.1.0 (ADR-0003) mà không cần mạng hay database.
  */
-import { randomUUID } from 'node:crypto';
-import { Logger } from '@nestjs/common';
 import type { AppConfig } from '../../../common/config/app-config';
-import { GatewayRefundRejectedError, type CheckoutPayment } from './payment-provider';
+import type { CheckoutPayment } from './payment-provider';
 import { VnpayProvider } from './vnpay.provider';
 
 const values: Record<string, string> = {
@@ -106,27 +104,5 @@ describe('VnpayProvider.createPaymentUrl', () => {
     ['2001:db8::8a2e:370:7334', '2001:db8::8a2e:370:7334'],
   ])('sends IP %p as %p', (input, expected) => {
     expect(build({}, input).searchParams.get('vnp_IpAddr')).toBe(expected);
-  });
-});
-
-describe('VnpayProvider.refund', () => {
-  beforeAll(() => {
-    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-  });
-
-  // Tạm thời đến HC-127: từ chối dứt khoát để RefundService đóng khoản hoàn, không gọi mạng.
-  it('refuses definitively without any network call', async () => {
-    const fetchSpy = jest.spyOn(global, 'fetch');
-    await expect(
-      new VnpayProvider(config).refund({
-        refundId: randomUUID(),
-        txnRef: 'TXN1',
-        providerTxnNo: '1',
-        amount: 10_000,
-        paidAmount: 20_000,
-      }),
-    ).rejects.toBeInstanceOf(GatewayRefundRejectedError);
-    expect(fetchSpy).not.toHaveBeenCalled();
-    fetchSpy.mockRestore();
   });
 });

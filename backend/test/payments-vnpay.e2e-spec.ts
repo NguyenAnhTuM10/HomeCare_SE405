@@ -1,12 +1,18 @@
 /**
  * E2E HC-125: ứng dụng chạy với VNPAY_PROVIDER=vnpay, dùng HTTP và PostgreSQL thật.
- * Kiểm IPN của cổng chính thức, luật đổi cổng khi còn phiên chờ và việc từ chối hoàn tiền tạm thời.
+ * Kiểm IPN của cổng chính thức, luật đổi cổng khi còn phiên chờ và hoàn tiền qua API của VNPay (HC-127).
  */
 // Phải đứng trước AppModule: đặt env của cổng chính thức trước khi ConfigModule đọc.
 import { MOCK_HASH_SECRET } from './vnpay-env';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
-import { signVnpParams, type CreatePaymentResponse, type UserRole } from '@homecare/shared';
+import {
+  signVnpFields,
+  signVnpParams,
+  VNP_REFUND_RESPONSE_FIELDS,
+  type CreatePaymentResponse,
+  type UserRole,
+} from '@homecare/shared';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -299,28 +305,106 @@ describe('Official VNPay gateway (e2e)', () => {
     });
   });
 
-  // Tạm thời đến HC-127: chưa gọi API hoàn tiền nên phải từ chối, đóng khoản và trả lại hạn mức (HC-62).
-  it('refuses a refund without calling the gateway and frees the refund limit', async () => {
-    const { booking, checkout } = await paidBooking();
-    const fetchSpy = jest.spyOn(global, 'fetch');
-    const refund = () =>
-      post(
-        '/refunds',
-        { bookingId: booking.id, amount: TOTAL, reason: 'Hoàn thử' },
-        adminToken,
-      ).expect(409);
-    try {
-      expect((await refund()).body.code).toBe('REFUND_NOT_ALLOWED');
+  // HC-127: ba nhánh của câu trả lời hoàn tiền. Fetch giả đóng vai VNPay, không gọi ra mạng.
+  describe('a refund through the VNPay API', () => {
+    // Trả lời đúng theo yêu cầu vừa nhận, ký bằng khóa của cổng như VNPay.
+    const gateway = (answer: (sent: Record<string, string>) => Record<string, string>) =>
+      jest.spyOn(global, 'fetch').mockImplementation((_url, init) => {
+        const sent = JSON.parse(init!.body as string) as Record<string, string>;
+        return Promise.resolve(new Response(JSON.stringify(answer(sent))));
+      });
+    const signedAnswer = (sent: Record<string, string>, override: Record<string, string> = {}) => {
+      const body = {
+        vnp_ResponseId: randomUUID().replaceAll('-', ''),
+        vnp_Command: 'refund',
+        vnp_ResponseCode: '00',
+        vnp_Message: 'Success',
+        vnp_TmnCode: sent.vnp_TmnCode!,
+        vnp_TxnRef: sent.vnp_TxnRef!,
+        vnp_Amount: sent.vnp_Amount!,
+        vnp_TransactionNo: String(++transactionNo),
+        vnp_TransactionType: sent.vnp_TransactionType!,
+        vnp_TransactionStatus: '05',
+        ...override,
+      };
+      const secret = config.get('VNPAY_HASH_SECRET');
+      return { ...body, vnp_SecureHash: signVnpFields(body, VNP_REFUND_RESPONSE_FIELDS, secret) };
+    };
+    const refund = (bookingId: string, key: string) =>
+      post('/refunds', { bookingId, amount: TOTAL, reason: 'Hoàn thử' }, adminToken).set(
+        'Idempotency-Key',
+        key,
+      );
+    const rows = (paymentId: string) => prisma.refund.findMany({ where: { paymentId } });
+    const paymentStatus = async (id: string) =>
+      (await prisma.payment.findUniqueOrThrow({ where: { id } })).status;
+    let fetchSpy: jest.SpyInstance | undefined;
+    afterEach(() => fetchSpy?.mockRestore());
+
+    it('completes the refund when VNPay accepts it', async () => {
+      const { booking, checkout } = await paidBooking();
+      const spy = gateway((sent) => signedAnswer(sent));
+      fetchSpy = spy;
+      await refund(booking.id, randomUUID()).expect(201);
+      expect(await rows(checkout.paymentId)).toMatchObject([
+        { status: 'SUCCEEDED', providerRefundRef: String(transactionNo) },
+      ]);
+      expect(await paymentStatus(checkout.paymentId)).toBe('REFUNDED');
+      // Ngày giao dịch gửi đi phải đúng vnp_CreateDate đã ký lúc mở checkout.
+      const sent = JSON.parse(spy.mock.calls[0]![1]!.body as string) as Record<string, string>;
+      expect(sent).toMatchObject({
+        vnp_TransactionDate: new URL(checkout.paymentUrl).searchParams.get('vnp_CreateDate'),
+        vnp_TransactionType: '02',
+        vnp_Amount: String(TOTAL * 100),
+      });
+    });
+
+    it('keeps the refund PENDING on an unsigned 99 and retries with the same request id', async () => {
+      const { booking, checkout } = await paidBooking();
+      const key = randomUUID();
+      const spy = gateway(() => ({ vnp_ResponseCode: '99', vnp_Message: 'Unexpected error' }));
+      fetchSpy = spy;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await refund(booking.id, key).expect(503);
+        expect(response.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+      }
+      expect(await rows(checkout.paymentId)).toMatchObject([{ status: 'PENDING' }]);
+      expect(await paymentStatus(checkout.paymentId)).toBe('SUCCEEDED');
+      const ids = spy.mock.calls.map(
+        ([, init]) => (JSON.parse(init!.body as string) as Record<string, string>).vnp_RequestId,
+      );
+      expect(ids).toHaveLength(2);
+      expect(ids[0]).toBe(ids[1]);
+    });
+
+    // Khoản hoàn đã gửi qua cổng khác trước khi đổi VNPAY_PROVIDER: hỏi nhầm cổng sẽ đóng khoản và nhả hạn mức.
+    it('does not ask this gateway about a pending refund of the other one', async () => {
+      const { booking, checkout } = await paidBooking();
+      const key = randomUUID();
+      const spy = gateway(() => ({ vnp_ResponseCode: '99' }));
+      fetchSpy = spy;
+      await refund(booking.id, key).expect(503);
+      const where = { id: checkout.paymentId };
+      await prisma.payment.update({ where, data: { provider: OTHER_PROVIDER } });
+      const response = await refund(booking.id, key).expect(503);
+      expect(response.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(await rows(checkout.paymentId)).toMatchObject([{ status: 'PENDING' }]);
+    });
+
+    it('closes the refund as FAILED on a signed refusal and frees the limit', async () => {
+      const { booking, checkout } = await paidBooking();
+      fetchSpy = gateway((sent) => signedAnswer(sent, { vnp_ResponseCode: '95' }));
       // Lần hai hoàn lại toàn bộ: nếu khoản trước còn chiếm hạn mức thì mã lỗi đã là REFUND_AMOUNT_EXCEEDED.
-      expect((await refund()).body.code).toBe('REFUND_NOT_ALLOWED');
-      expect(fetchSpy).not.toHaveBeenCalled();
-    } finally {
-      fetchSpy.mockRestore();
-    }
-    const refunds = await prisma.refund.findMany({ where: { paymentId: checkout.paymentId } });
-    expect(refunds.map(({ status }) => status)).toEqual(['FAILED', 'FAILED']);
-    expect(
-      await prisma.payment.findUniqueOrThrow({ where: { id: checkout.paymentId } }),
-    ).toMatchObject({ status: 'SUCCEEDED' });
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await refund(booking.id, randomUUID()).expect(409);
+        expect(response.body.code).toBe('REFUND_NOT_ALLOWED');
+      }
+      expect((await rows(checkout.paymentId)).map(({ status }) => status)).toEqual([
+        'FAILED',
+        'FAILED',
+      ]);
+      expect(await paymentStatus(checkout.paymentId)).toBe('SUCCEEDED');
+    });
   });
 });

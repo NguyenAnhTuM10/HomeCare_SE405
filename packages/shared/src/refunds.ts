@@ -31,7 +31,8 @@ const refundFields = {
 export const refundResultSchema = z
   .object({
     ...refundFields,
-    destination: z.enum(['GATEWAY', 'VOUCHER']),
+    // HC-127: BANK_TRANSFER là khoản admin tự chuyển khoản trả khách khi cổng không xác nhận.
+    destination: z.enum(['GATEWAY', 'VOUCHER', 'BANK_TRANSFER']),
   })
   .strict();
 
@@ -44,6 +45,41 @@ export const refundSucceededSchema = refundResultSchema.extend({
 
 export type RefundResult = z.output<typeof refundResultSchema>;
 
+// HC-127: client chỉ gửi mã chuyển khoản và lý do. Số tiền lấy từ khoản hoàn đã lưu.
+export const confirmManualRefundSchema = z
+  .object({
+    reference: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9._-]{4,64}$/),
+    note: reason,
+  })
+  .strict();
+export type ConfirmManualRefund = z.output<typeof confirmManualRefundSchema>;
+
+// HC-127: bỏ nhận xử lý mở lại đường hoàn qua cổng nên phải có lý do. `claimedAt` là giờ nhận admin đang thấy:
+// lệnh bỏ nhận gửi lại muộn không được xóa lượt nhận của người đến sau.
+export const releaseManualRefundSchema = z
+  .object({ note: reason, claimedAt: z.iso.datetime() })
+  .strict();
+export type ReleaseManualRefund = z.output<typeof releaseManualRefundSchema>;
+
+export const pendingRefundSchema = z
+  .object({
+    refundId: z.uuid(),
+    paymentId: z.uuid(),
+    bookingId: z.uuid(),
+    amount,
+    reason: z.string(),
+    provider: z.string(),
+    providerTransactionNo: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    // HC-127: admin đang chuyển khoản tay cho khoản này. Có giá trị thì đường hoàn qua cổng bị khóa.
+    manualClaim: z.object({ adminId: z.uuid(), claimedAt: z.iso.datetime() }).strict().nullable(),
+  })
+  .strict();
+export type PendingRefund = z.output<typeof pendingRefundSchema>;
+
 // HC-62: cổng từ chối dứt khoát thì khoản hoàn đóng ở FAILED, không còn chiếm hạn mức.
 export const refundFailedSchema = z
   .object({
@@ -52,39 +88,5 @@ export const refundFailedSchema = z
     bookingId: z.uuid(),
     amount,
     disputeId: z.uuid().nullable(),
-  })
-  .strict();
-
-// Hợp đồng riêng của cổng thử, dùng VND × 100 theo quy ước VNPay.
-const sandboxAmount = z
-  .string()
-  .regex(/^[1-9]\d{0,9}00$/)
-  .refine((value) => Number(value) / 100 <= 2_147_483_647);
-
-export const SANDBOX_REFUND_PATH = '/api/refunds';
-export const sandboxRefundRequestSchema = z
-  .object({
-    vnp_Command: z.literal('refund'),
-    vnp_TmnCode: z.string().regex(/^[a-z0-9]{8}$/i),
-    vnp_TxnRef: z.string().regex(/^[A-Z0-9]{1,25}$/),
-    vnp_TransactionNo: z.string().regex(/^\d{1,20}$/),
-    vnp_RequestId: z.uuid(),
-    vnp_Amount: sandboxAmount,
-    vnp_PaidAmount: sandboxAmount,
-    vnp_SecureHash: z.string().regex(/^[a-f0-9]{128}$/i),
-  })
-  .strict();
-// Phản hồi từ chối của cổng thử khi khoản hoàn vượt phần còn lại (không có chữ ký, không ghi nhận gì).
-export const sandboxRefundRejectionSchema = z
-  .object({ vnp_ResponseCode: z.literal('04') })
-  .strict();
-export const sandboxRefundSuccessSchema = z
-  .object({
-    vnp_ResponseCode: z.literal('00'),
-    vnp_TxnRef: z.string(),
-    vnp_RequestId: z.uuid(),
-    vnp_Amount: z.string(),
-    vnp_RefundRef: z.uuid(),
-    vnp_SecureHash: z.string().regex(/^[a-f0-9]{128}$/i),
   })
   .strict();

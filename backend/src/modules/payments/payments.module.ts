@@ -28,10 +28,23 @@ import { EarningService } from './service/earning.service';
 // HC-130: báo cáo tài chính chỉ phục vụ tiến trình API.
 import { FinanceSummaryService } from './service/finance-summary.service';
 import { PaymentExpiryService } from './service/payment-expiry.service';
+import { PaymentReconcileRepository } from './repository/payment-reconcile.repository';
+import { PaymentSettlementService } from './service/payment-settlement.service';
+import { PaymentReturnService } from './service/payment-return.service';
+import { PaymentReconcileService } from './service/payment-reconcile.service';
+import {
+  PAYMENT_RECONCILE,
+  PaymentReconcileProcessor,
+  PaymentReconcileScheduler,
+} from './processor/payment-reconcile.processor';
 import { PaymentIpnService } from './service/payment-ipn.service';
 import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
 import { RecentPaymentService } from './service/recent-payment.service';
+import { BookingSettlementService } from './service/booking-settlement.service';
+import { TopUpSettlementService } from './service/top-up-settlement.service';
+import { ManualRefundService } from './service/manual-refund.service';
+import { RefundCompletionService } from './service/refund-completion.service';
 import { RefundService } from './service/refund.service';
 import { RefundLedgerService } from './service/refund-ledger.service';
 import { DispatchLimitService } from './service/dispatch-limit.service';
@@ -41,7 +54,15 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
 @Module({
   imports: [BookingModule, CatalogModule, CustomerDebtsModule],
   controllers: [PaymentsController],
-  exports: [RefundService, RecentPaymentService],
+  exports: [
+    RefundService,
+    RecentPaymentService,
+    PaymentReconcileService,
+    PaymentRepository,
+    LedgerRepository,
+    DispatchLimitService,
+    EarningService,
+  ],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
     LedgerRepository,
@@ -52,6 +73,9 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     DebtCollectionService,
     PaymentService,
     RefundService,
+    // HC-127: luồng cổng và admin cùng khóa và đóng khoản hoàn qua một service.
+    RefundCompletionService,
+    ManualRefundService,
     RecentPaymentService,
     RefundLedgerService,
     PayoutService,
@@ -59,6 +83,13 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     FinanceSummaryService,
     RefundRepository,
     PaymentIpnService,
+    PaymentSettlementService,
+    // Dùng chung điều phối IPN, return và worker, mỗi đích giữ nghiệp vụ ghi riêng.
+    BookingSettlementService,
+    TopUpSettlementService,
+    PaymentReturnService,
+    PaymentReconcileRepository,
+    PaymentReconcileService,
     CashPaymentService,
     TechnicianCollectionService,
     MockVnpayProvider,
@@ -80,19 +111,18 @@ export class PaymentsModule {}
 // HC-105/HC-57: worker dùng service chung với API; HC-86 giao queue riêng cho mỗi processor.
 @Module({
   imports: [
-    BookingModule,
-    CatalogModule,
+    // HC-128: cùng provider và service tất toán với API, chỉ worker đăng ký queue và timer.
+    PaymentsModule,
+    QueueModule.registerQueue({ name: PAYMENT_RECONCILE.queueName }),
     QueueModule.registerQueue({ name: PAYMENT_EXPIRY.queueName }),
     QueueModule.registerQueue({ name: EARNING_RELEASE.queueName }),
   ],
   providers: [
-    PaymentRepository,
+    PaymentReconcileProcessor,
+    PaymentReconcileScheduler,
     PaymentCreatedListener,
     PaymentExpiryService,
     PaymentExpiryProcessor,
-    LedgerRepository,
-    DispatchLimitService,
-    EarningService,
     DispatchLimitBootstrapService,
     EarningEventsListener,
     EarningReleaseProcessor,

@@ -4,8 +4,7 @@
  * RefundService gọi qua token PAYMENT_PROVIDER.
  */
 import { isIP, isIPv4 } from 'node:net';
-import { Injectable, Logger } from '@nestjs/common';
-import { GatewayRefundRejectedError, type GatewayRefund } from './payment-provider';
+import { Injectable } from '@nestjs/common';
 import { VnpayGatewayProvider } from './vnpay-gateway.provider';
 
 const MAX_ORDER_INFO_LENGTH = 255;
@@ -16,7 +15,6 @@ const FALLBACK_IP = '127.0.0.1';
 @Injectable()
 export class VnpayProvider extends VnpayGatewayProvider {
   readonly name = 'vnpay';
-  private readonly logger = new Logger(VnpayProvider.name);
 
   // Đặc tả VNPay 2.1.0: vnp_OrderInfo là tiếng Việt không dấu, không ký tự đặc biệt, tối đa 255 ký tự.
   // đ/Đ không tách được dấu bằng NFD nên đổi riêng.
@@ -39,12 +37,5 @@ export class VnpayProvider extends VnpayGatewayProvider {
     const mapped = /^::ffff:(.+)$/i.exec(ipAddr)?.[1];
     const ip = mapped && isIPv4(mapped) ? mapped : ipAddr;
     return isIP(ip) && ip.length >= MIN_IP_LENGTH && ip.length <= MAX_IP_LENGTH ? ip : FALLBACK_IP;
-  }
-
-  // TẠM THỜI, HC-127 sẽ thay bằng lời gọi API hoàn tiền đúng đặc tả. Chưa gọi mạng nên chắc chắn không có
-  // tiền nào được hoàn: báo từ chối dứt khoát để RefundService đóng khoản ở FAILED, trả lại hạn mức (HC-62).
-  refund(refund: GatewayRefund): Promise<string> {
-    this.logger.warn({ refundId: refund.refundId }, 'Chưa hỗ trợ hoàn tiền qua cổng VNPay');
-    return Promise.reject(new GatewayRefundRejectedError());
   }
 }

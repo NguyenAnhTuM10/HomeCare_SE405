@@ -11,6 +11,7 @@ const MAX_AMOUNT_VND = 2_147_483_647;
 const MAX_ORDER_INFO_LENGTH = 255;
 const MAX_FORM_BYTES = 4_096;
 const FORM_MEDIA_TYPE = 'application/x-www-form-urlencoded';
+const JSON_MEDIA_TYPE = 'application/json';
 
 export function readPaymentRequest(
   query: URLSearchParams,
@@ -35,7 +36,9 @@ export function readPaymentRequest(
     vnp_ReturnUrl: returnTarget,
     vnp_OrderInfo: orderInfo,
     vnp_CreateDate: createDate,
+    vnp_ExpireDate: expireDate,
   } = params;
+  // Hạn mở là trường tùy chọn; nếu đã ký kèm thì phải đúng định dạng để so theo giờ Việt Nam.
   if (
     tmnCode !== config.tmnCode ||
     !txnRef ||
@@ -46,7 +49,8 @@ export function readPaymentRequest(
     !orderInfo?.trim() ||
     orderInfo.length > MAX_ORDER_INFO_LENGTH ||
     !createDate ||
-    !/^\d{14}$/.test(createDate)
+    !/^\d{14}$/.test(createDate) ||
+    (expireDate !== undefined && !/^\d{14}$/.test(expireDate))
   ) {
     return undefined;
   }
@@ -59,12 +63,12 @@ export function readPaymentRequest(
   if (!returnUrl || !Number.isInteger(amountVnd) || amountVnd <= 0 || amountVnd > MAX_AMOUNT_VND) {
     return undefined;
   }
-  return { tmnCode, txnRef, vnpAmount, amountVnd, returnUrl, orderInfo, createDate };
+  return { tmnCode, txnRef, vnpAmount, amountVnd, returnUrl, orderInfo, createDate, expireDate };
 }
 
-// Giới hạn lượng dữ liệu nhận vào và chỉ đọc biểu mẫu do sandbox cung cấp.
-export async function readForm(request: IncomingMessage): Promise<URLSearchParams | undefined> {
-  if (request.headers['content-type']?.split(';')[0]?.trim() !== FORM_MEDIA_TYPE) {
+// Giới hạn lượng dữ liệu nhận vào và chỉ đọc đúng kiểu nội dung mong đợi.
+async function readBody(request: IncomingMessage, mediaType: string): Promise<string | undefined> {
+  if (request.headers['content-type']?.split(';')[0]?.trim() !== mediaType) {
     request.resume();
     return undefined;
   }
@@ -78,5 +82,21 @@ export async function readForm(request: IncomingMessage): Promise<URLSearchParam
     }
     chunks.push(chunk);
   }
-  return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+// Biểu mẫu trình duyệt do sandbox cung cấp.
+export async function readForm(request: IncomingMessage): Promise<URLSearchParams | undefined> {
+  const body = await readBody(request, FORM_MEDIA_TYPE);
+  return body === undefined ? undefined : new URLSearchParams(body);
+}
+
+// Yêu cầu máy chủ tới máy chủ của API querydr/refund; nội dung hỏng được coi như không có.
+export async function readJson(request: IncomingMessage): Promise<unknown> {
+  const body = await readBody(request, JSON_MEDIA_TYPE);
+  try {
+    return JSON.parse(body ?? '') as unknown;
+  } catch {
+    return undefined;
+  }
 }

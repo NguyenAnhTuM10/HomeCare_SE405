@@ -5,7 +5,7 @@
 
 ## 1. Mục tiêu
 
-Khách trả tổng tiền đã chốt sau khi công việc hoàn thành. Hệ thống ghi nhận khoản thu một lần và hoàn tất lịch từ IPN đã xác thực hoặc khi KTV được gán xác nhận đã thu tiền mặt theo PAY-6.
+Khách trả tổng tiền đã chốt sau khi công việc hoàn thành. Hệ thống ghi nhận khoản thu một lần và hoàn tất lịch từ IPN, trang quay về hoặc QueryDR đã xác thực hoặc khi KTV được gán xác nhận đã thu tiền mặt theo PAY-6.
 
 ## 2. Phạm vi
 
@@ -34,29 +34,35 @@ sequenceDiagram
 
 ## 4. API (hợp đồng)
 
-| Method | Path                         | Vai trò                | Request                                              | Response                                                     | Lỗi                                                                                                                                                           |
-| ------ | ---------------------------- | ---------------------- | ---------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/api/v1/payments`           | CUSTOMER, chính chủ    | `Idempotency-Key`, body strict `{ bookingId: uuid }` | `201` với `paymentId, status, amount, expiresAt, paymentUrl` | `400 IDEMPOTENCY_KEY_REQUIRED` hoặc `VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 PAYMENT_NOT_ALLOWED` hoặc xung đột key |
-| GET    | `/api/v1/payments/vnpay/ipn` | Sandbox, xác thực HMAC | Query VNPay đã ký                                    | `200` với `{ RspCode, Message }`                             | Xem bảng dưới                                                                                                                                                 |
-| GET    | `/api/v1/payments/:id`       | CUSTOMER, chính chủ    | UUID của payment                                     | `200` với `bookingId, status, amount, paidAt, expiresAt`     | `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`                                                                              |
+| Method | Path                            | Vai trò                  | Request                                              | Response                                                     | Lỗi                                                                                                                                                           |
+| ------ | ------------------------------- | ------------------------ | ---------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/v1/payments`              | CUSTOMER, chính chủ      | `Idempotency-Key`, body strict `{ bookingId: uuid }` | `201` với `paymentId, status, amount, expiresAt, paymentUrl` | `400 IDEMPOTENCY_KEY_REQUIRED` hoặc `VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 PAYMENT_NOT_ALLOWED` hoặc xung đột key |
+| GET    | `/api/v1/payments/vnpay/ipn`    | Sandbox, xác thực HMAC   | Query VNPay đã ký                                    | `200` với `{ RspCode, Message }`                             | Xem bảng dưới                                                                                                                                                 |
+| GET    | `/api/v1/payments/vnpay/return` | Công khai, xác thực HMAC | Query VNPay                                          | 200 HTML                                                     | Trang chung khi không xác minh được                                                                                                                           |
+| GET    | `/api/v1/payments/:id`          | CUSTOMER, chính chủ      | UUID của payment                                     | `200` với `bookingId, status, amount, paidAt, expiresAt`     | `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`                                                                              |
 
 API trả số tiền nguyên VND, thời gian ISO 8601 UTC và `paidAt: null` cho lượt chưa thu được tiền. Gửi lại cùng `Idempotency-Key` trả phản hồi đã lưu. Dùng key mới khi mở lượt mới sau khi giao dịch cũ kết thúc.
 
 ### Quyết định IPN
 
-Mỗi lần nhận được ghi `PaymentEvent` trước khi tra payment. Bảng xét theo thứ tự từ trên xuống. Cột mã là phản hồi của merchant, độc lập với `vnp_ResponseCode` của cổng. [Đặc tả VNPay 2.1](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html)
+Mỗi lần nhận được ghi `PaymentEvent` trước khi tra payment, trong cùng transaction nên lỗi DB rollback cả dòng này. Giao dịch đã thu mà chưa lưu mã của cổng thì không so mã, trả `02`. Lượt thu trùng giữ nguyên trạng thái của nó. Bảng xét theo thứ tự từ trên xuống. Cột mã là phản hồi của merchant, độc lập với `vnp_ResponseCode` của cổng. [Đặc tả VNPay 2.1](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html)
 
-| Điều kiện                                                | RspCode | Hiệu lực                                           |
-| -------------------------------------------------------- | ------- | -------------------------------------------------- |
-| Query không hợp lệ, trùng trường hoặc mã merchant sai    | `99`    | Chỉ ghi lần gửi                                    |
-| Chữ ký sai                                               | `97`    | Ghi `signatureValid=false`                         |
-| Không tìm thấy `txnRef` của cổng                         | `01`    | Chỉ ghi lần gửi                                    |
-| `vnp_Amount` khác `Payment.amount × 100`                 | `04`    | Ghi lần gửi với payment tìm được                   |
-| Payment đã kết thúc hoặc đã tới `expiresAt`              | `02`    | Ghi lần gửi, không lặp audit hay outbox            |
-| Cả `vnp_ResponseCode` và `vnp_TransactionStatus` là `00` | `00`    | Payment `SUCCEEDED`, booking `COMPLETED` và `PAID` |
-| `vnp_ResponseCode=24`                                    | `00`    | Payment `CANCELLED`, giữ booking `WORK_DONE`       |
-| Kết quả cổng còn lại                                     | `00`    | Payment `FAILED`, giữ booking `WORK_DONE`          |
-| Giao dịch DB lỗi                                         | `99`    | Rollback toàn bộ lần ghi để cổng thử lại           |
+| Điều kiện                                                                                | RspCode | Hiệu lực                                           |
+| ---------------------------------------------------------------------------------------- | ------- | -------------------------------------------------- |
+| Query không hợp lệ, trùng trường hoặc mã merchant sai                                    | `99`    | Chỉ ghi lần gửi                                    |
+| Chữ ký sai                                                                               | `97`    | Ghi `signatureValid=false`                         |
+| Không tìm thấy `txnRef` của cổng                                                         | `01`    | Chỉ ghi lần gửi                                    |
+| `vnp_Amount` khác `Payment.amount × 100`                                                 | `04`    | Ghi sai lệch `AMOUNT`                              |
+| Một trong hai mã cổng là `07`, hoặc `vnp_TransactionStatus` là `04`                      | `00`    | Ghi `REVIEW`, không đổi trạng thái                 |
+| Đã thất bại hoặc hủy, cổng báo thành công                                                | `00`    | Ghi `REVIEW`, không đổi trạng thái                 |
+| Đã thành công hoặc hoàn tiền, cổng báo thành công với `vnp_TransactionNo` khác mã đã lưu | `02`    | Ghi `DOUBLE_PAYMENT`, không đổi trạng thái         |
+| Các trường hợp còn lại của giao dịch đã thành công, hoàn tiền, thất bại hoặc hủy         | `02`    | Không lặp audit hay outbox                         |
+| Cổng báo thành công nhưng lịch hoặc nợ đã được trả qua khoản khác                        | `02`    | Ghi `DOUBLE_PAYMENT` để admin hoàn thủ công        |
+| Đã tới hạn hoặc `EXPIRED`, cổng không báo thành công                                     | `02`    | Không đổi trạng thái                               |
+| Cả `vnp_ResponseCode` và `vnp_TransactionStatus` là `00`                                 | `00`    | Payment `SUCCEEDED`, booking `COMPLETED` và `PAID` |
+| `vnp_ResponseCode=24`                                                                    | `00`    | Payment `CANCELLED`, giữ booking `WORK_DONE`       |
+| Kết quả cổng còn lại                                                                     | `00`    | Payment `FAILED`, giữ booking `WORK_DONE`          |
+| Giao dịch DB lỗi                                                                         | `99`    | Rollback toàn bộ lần ghi để cổng thử lại           |
 
 ## 5. Dữ liệu
 
@@ -66,24 +72,25 @@ Dùng `Payment` và `PaymentEvent` hiện có. Với cổng, `txnRef` là 24 ký
 
 - Theo PAY-7, booking phải ở `WORK_DONE`, chưa `PAID` và có tổng dương theo hợp đồng sandbox. Lệnh tạo khóa booking của khách trước khi đọc giao dịch chờ còn hạn. Các request song song dùng chung lượt đó. Checkout trả `409 PAYMENT_NOT_ALLOWED` sau khi tiền mặt đã ghi nhận thành công.
 - IPN hợp lệ khóa booking rồi khóa payment theo cùng thứ tự với luồng tạo. Thành công cập nhật trạng thái, lịch sử booking, audit và outbox trong một transaction theo ADR-0009.
-- `VNPAY_RETURN_URL` chỉ là đích hiển thị của trình duyệt. Sau khi quay về, app đọc trạng thái qua API có kiểm tra quyền sở hữu.
-- Lượt trả hết hiệu lực đúng 15 phút sau khi tạo. Worker lấy hạn tuyệt đối từ sự kiện đã commit và đặt job Redis `payment.expire`. Job chỉ đổi `PENDING` đã tới hạn thành `EXPIRED` và ghi audit một lần. Booking tiếp tục ở `WORK_DONE` để khách mở lượt mới. IPN đến muộn bị từ chối cả khi job chưa cập nhật dòng.
+- HC-126 dùng `VNPAY_RETURN_URL` để xác minh kết quả và trả HTML. Sau khi quay về, app đọc trạng thái qua API có kiểm tra quyền sở hữu.
+- Lượt trả hết hiệu lực đúng 15 phút sau khi tạo. Worker lấy hạn tuyệt đối từ sự kiện đã commit và đặt job Redis `payment.expire`. Job chỉ đổi `PENDING` đã tới hạn thành `EXPIRED` và ghi audit một lần. Booking tiếp tục ở `WORK_DONE` để khách mở lượt mới. Xác nhận đã trừ đúng tiền vẫn được ghi nhận sau hạn cho cả `PENDING` và `EXPIRED` nếu chưa trả. Khoản nạp muộn cũng được ghi có đúng một lần.
 - Khi chạy sandbox, đặt `SANDBOX_TMN_CODE` và `SANDBOX_HASH_SECRET` trùng với `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET`. Đặt `SANDBOX_IPN_URL` tới route IPN mà sandbox truy cập được. `VNPAY_PAYMENT_URL` mặc định trỏ tới sandbox cổng 4100. Đặt `VNPAY_RETURN_URL` tới trang hiển thị. Trên môi trường deploy, cấu hình `VNPAY_HASH_SECRET` dưới dạng secret và các giá trị merchant/URL trong GitHub environment variables.
 
 ## 7. Event
 
 - `payment.created` gồm `paymentId, bookingId, amount, expiresAt`. Worker dùng `paymentId` làm khóa job ổn định để relay gửi lại vẫn chỉ đặt một job.
-- `payment.succeeded` gồm `paymentId, bookingId, amount, paidAt`. Booking đã hoàn tất trong transaction xử lý IPN trước khi relay phát sự kiện.
+- `payment.succeeded` gồm `paymentId, bookingId, amount, paidAt`. Booking đã hoàn tất trong transaction xác nhận khoản thu trước khi relay phát sự kiện.
 
 ## 8. Kiểm thử
 
 - Unit kiểm thứ tự quyết định IPN, gửi lặp, mốc hết hạn tuyệt đối, hủy và thất bại.
 - E2E kiểm quyền và hợp đồng API, tạo song song, ký giống sandbox, phản hồi IPN lỗi, hai IPN thành công đồng thời, rollback, và tạo lại sau khi processor hết hạn một lần.
 
-## 9. Câu hỏi mở
+## 9. Trang quay về (HC-126)
 
-- HC-38 sẽ chọn địa chỉ returnUrl chính thức và cách app giữ `paymentId` để đọc kết quả.
-- Chốt cách xử lý booking có tổng bằng 0 qua cổng và quy trình đối soát giao dịch cổng báo thu sau mốc hết hạn trước khi triển khai cổng thật.
+Với `vnpay`, cả ba loại checkout luôn ký `VNPAY_RETURN_URL=https://<DOMAIN>/api/v1/payments/vnpay/return`, kể cả khi chọn MOBILE. Với `mock-vnpay`, MOBILE vẫn dùng `homecare://`. API ghi sự kiện `return`, kiểm chữ ký, merchant và mã giao dịch như IPN. Tham số trùng hoặc ngoài nhóm `vnp_`, chữ ký sai và mã lạ chỉ nhận trang chung, không có liên kết.
+
+HTML báo đã thanh toán, chưa thành công hoặc đang xác nhận. Trang dùng meta refresh và nút quay lại app theo mã lịch, mã nợ hoặc màn thu nhập KTV từ bản ghi đã xác minh. Không chèn query, script hay tài nguyên ngoài. Trình duyệt nhận CSP nghiêm ngặt, `no-store` và `no-referrer`. Lỗi transaction trả trang đang xác nhận để IPN hoặc worker có thể thử lại.
 
 ## 10. Tiền mặt kiểu COD (HC-105, PAY-6)
 
@@ -200,8 +207,42 @@ Tổng số dư khả dụng là tổng các dòng `AVAILABLE`. Thu nhập `PEND
 
 ### Hoàn tiền bị cổng từ chối (HC-62)
 
-- Cổng trả HTTP 409 kèm `vnp_ResponseCode = 04`: khoản hoàn chuyển `PENDING → FAILED`, ghi audit và Outbox `refund.failed` cùng transaction, API trả `409 REFUND_NOT_ALLOWED`. Khoản `FAILED` không chiếm hạn mức và được gỡ `disputeId` (lưu trong audit) để khiếu nại đó hoàn lại được bằng `Idempotency-Key` mới.
-- Timeout, mất mạng hoặc phản hồi khác (kể cả `97`, `99`): chưa rõ kết quả, giữ `PENDING` để thử lại cùng mã.
+- Cổng trả lời **có chữ ký đúng** với `vnp_ResponseCode` `04`, `13`, `91`, `93`, `95` hoặc `vnp_TransactionStatus = 09`: khoản hoàn chuyển `PENDING → FAILED`, ghi audit và Outbox `refund.failed` cùng transaction, API trả `409 REFUND_NOT_ALLOWED`. Khoản `FAILED` không chiếm hạn mức và được gỡ `disputeId` (lưu trong audit) để khiếu nại đó hoàn lại được bằng `Idempotency-Key` mới.
+- Timeout, mất mạng, lỗi HTTP, phản hồi không chữ ký hoặc sai chữ ký và mọi mã khác (`02`, `03`, `94`, `97`, `98`, `99`): chưa rõ kết quả, API trả `503 DEPENDENCY_UNAVAILABLE`, khoản giữ `PENDING`. Admin gửi lại cùng `Idempotency-Key` thì cổng nhận đúng `vnp_RequestId` cũ.
+
+### Hoàn thủ công khi cổng không xác nhận (HC-127)
+
+Khoản hoàn `PENDING` chiếm hạn mức cho đến khi có kết quả. Nếu cổng không bao giờ trả lời, admin chuyển khoản trả khách theo hai bước: **nhận xử lý** để khóa đường qua cổng, chuyển khoản, rồi **xác nhận** kèm mã chuyển khoản.
+
+| Method | Path                                          | Quyền | Body                  | Thành công                                  |
+| ------ | --------------------------------------------- | ----- | --------------------- | ------------------------------------------- |
+| GET    | `/api/v1/payments/refunds/pending`            | ADMIN |                       | `200`, tối đa 100 khoản, chờ lâu nhất trước |
+| POST   | `/api/v1/payments/refunds/:id/manual/claim`   | ADMIN |                       | `200`, khoản hoàn kèm `manualClaim`         |
+| POST   | `/api/v1/payments/refunds/:id/manual/release` | ADMIN | `{ note, claimedAt }` | `200`, khoản hoàn với `manualClaim = null`  |
+| POST   | `/api/v1/payments/refunds/:id/manual`         | ADMIN | `{ reference, note }` | `201`, `destination = BANK_TRANSFER`        |
+
+`manualClaim` là `{ adminId, claimedAt }` hoặc `null`, có trong cả danh sách chờ và hai thao tác nhận, bỏ nhận.
+
+**Luật**
+
+- **R1. Một khoản chỉ đi một đường.** Khi đã có người nhận xử lý, mọi lần hoàn qua cổng của khoản đó (admin gửi lại, admin giải quyết khiếu nại) trả `503 DEPENDENCY_UNAVAILABLE`, không gọi cổng và giữ `PENDING`. Dùng `503` vì kết quả vẫn chưa chốt: mã `4xx` làm module khiếu nại hiểu là hoàn thất bại và gỡ quyết định.
+- **R2. Không nhận khi lệnh qua cổng có thể còn chạy.** Mỗi lần gọi cổng ghi `gateway_requested_at` dưới khóa trước khi gửi. Nhận xử lý cần lần gửi gần nhất (hoặc lúc tạo khoản hoàn, nếu chưa gửi lần nào) đã qua ít nhất 1 phút, nếu không trả `409 CONFLICT`. Lệnh đã ghi mốc mà quá 30 giây chưa gửi được (tiến trình bị treo) thì bỏ, trả `503 DEPENDENCY_UNAVAILABLE`.
+- **R3. Một người nhận.** Khoản đã có admin khác nhận trả `409 CONFLICT`. Chính người đó gọi lại nhận cùng kết quả, giữ nguyên `claimedAt`, không ghi audit lần hai.
+- **R4. Chỉ người đã nhận được xác nhận.** Chưa ai nhận trả `409 REFUND_NOT_ALLOWED`, người khác nhận trả `409 CONFLICT`. Số tiền lấy từ khoản hoàn đã lưu.
+- **R5. Mã chuyển khoản dùng một lần.** Mã đã dùng cho khoản khác trả `409 CONFLICT` (DB chặn trùng). Gửi lại đúng mã của khoản đã xác nhận trả kết quả cũ, không ghi thêm gì.
+- **R6. Bỏ nhận xử lý** mở lại đường qua cổng. Mọi admin đều làm được để khoản không kẹt khi người nhận vắng, bắt buộc có lý do. `claimedAt` là giờ nhận admin đang thấy trong danh sách; khác lượt nhận hiện tại thì trả `409 CONFLICT`, để lệnh gửi lại muộn không xóa lượt nhận của người đến sau. Trước khi bỏ nhận phải chắc chắn chưa ai chuyển khoản, hệ thống không tự biết điều này.
+- **Thứ tự xét, dưới khóa:** không có khoản hoàn `404 NOT_FOUND` → giao dịch tiền mặt `409 REFUND_NOT_ALLOWED` → (chỉ khi xác nhận) khoản đã xong bằng đúng mã này thì trả kết quả cũ, kể cả khi admin khác gửi bằng `note` hoặc `Idempotency-Key` mới (dùng lại khóa cũ với nội dung khác vẫn là `409 IDEMPOTENCY_KEY_REUSED` như mọi route) → khoản không còn `PENDING` `409 REFUND_NOT_ALLOWED` → luật về người nhận (R3, R4, R6) → mốc 1 phút (R2). Người đang giữ gọi lại nhận vẫn được dù chưa qua mốc.
+- Bỏ nhận khoản chưa ai nhận trả `409 REFUND_NOT_ALLOWED`, không ghi audit. Người nhận và giờ nhận được giữ lại sau khi xác nhận để tra cứu.
+- Mã chuyển khoản phân biệt hoa thường và duy nhất trên toàn hệ thống. Khoản đã xong mà gửi mã khác trả `409 REFUND_NOT_ALLOWED`.
+- **Cổng trả lời muộn** (chỉ xảy ra khi tiến trình bị treo lâu hơn 1 phút sau lúc gửi):
+  - Báo đã hoàn, khoản còn `PENDING`: ghi `SUCCEEDED` theo đường cổng, kể cả khi đang có người nhận. Xác nhận thủ công sau đó trả `409 REFUND_NOT_ALLOWED`.
+  - Báo đã hoàn, khoản đã đóng bằng kết quả khác: giữ kết quả cũ và ghi audit `refund.gateway_conflict` để admin đối soát, vì khách có thể đã nhận tiền hai lần.
+  - Báo từ chối khi đang có người nhận hoặc khi đã có lượt gửi mới hơn: giữ `PENDING`, trả `503 DEPENDENCY_UNAVAILABLE`. Chỉ câu trả lời của lượt gửi gần nhất được đóng khoản.
+- **Giới hạn đã biết:** hệ thống không biết admin đã chuyển khoản hay chưa cho tới khi xác nhận, nên admin xem lại danh sách chờ ngay trước khi chuyển. Người nhận đã chuyển khoản nhưng mất quyền trước khi xác nhận thì hiện chưa có thao tác chuyển giao.
+- Xác nhận yêu cầu `Idempotency-Key`. Nhận và bỏ nhận không tạo tiền nên không cần. `reference` gồm 4–64 ký tự chữ, số, `.`, `_`, `-`; `note` là lý do.
+- Xác nhận cho kết quả giống hoàn qua cổng (sổ cái, trạng thái payment, `refund.succeeded`), thêm audit `refund.manually_confirmed`. Nhận và bỏ nhận ghi audit `refund.manual_claimed`, `refund.manual_released` cùng transaction.
+- Trước khi chuyển khoản, admin kiểm tra với cổng rằng khoản hoàn chưa được thực hiện. Hệ thống tin mã chuyển khoản do admin nhập.
+- Khiếu nại đang chờ khoản hoàn này được đóng bằng cách gửi lại quyết định hoàn tiền sau khi đã xác nhận: payments trả kết quả đã có, không hoàn thêm.
 
 ### Kiểm thử
 
@@ -220,7 +261,8 @@ Unit kiểm công thức từng khoản, làm tròn, chia từng phần hoàn v�
 - `payoutsPending` gồm tổng số dư `AVAILABLE` dương và số KTV có số dư đó tại thời điểm báo cáo, sau khi loại KTV đã được chi trong tuần hiện tại theo giờ Việt Nam.
 - `technicianDebt` gồm tổng trị tuyệt đối của số dư `AVAILABLE` âm và số KTV có số dư âm tại thời điểm báo cáo.
 - `customerDebt` gồm tổng tiền và số khoản nợ `OPEN` tại thời điểm báo cáo.
-- `invalidCallbacks` là số sự kiện thanh toán có `signatureValid = false` và `createdAt` trong kỳ. HC-128 sẽ bổ sung số liệu giao dịch lệch từ worker đối soát.
+- `invalidCallbacks` là số sự kiện thanh toán có `signatureValid = false` và `createdAt` trong kỳ.
+- `mismatched` đếm số sai lệch ghi nhận lần đầu trong kỳ, gồm cả lượt nạp, theo mục 15.
 
 ## 14. Hai cổng thanh toán (HC-125)
 
@@ -233,7 +275,7 @@ Unit kiểm công thức từng khoản, làm tròn, chia từng phần hoàn v�
 
 Khi là `vnpay`:
 
-- Ứng dụng từ chối khởi động ở mọi `NODE_ENV` nếu `VNPAY_TMN_CODE` là `HCDEMO01`, `VNPAY_HASH_SECRET` bắt đầu bằng `dev-` hoặc `stack-local-only`, hay `VNPAY_PAYMENT_URL` không phải HTTPS. Thông báo lỗi chỉ nêu tên biến.
+- Ứng dụng từ chối khởi động ở mọi `NODE_ENV` nếu `VNPAY_TMN_CODE` là `HCDEMO01`, `VNPAY_HASH_SECRET` bắt đầu bằng `dev-` hoặc `stack-local-only`, hay `VNPAY_PAYMENT_URL` hoặc `VNPAY_RETURN_URL` không phải HTTPS. Thông báo lỗi chỉ nêu tên biến.
 - `vnp_OrderInfo` được bỏ dấu (đ thành d), chỉ giữ chữ, số, khoảng trắng và `. , -`, tối đa 255 ký tự.
 - `vnp_IpAddr`: `::ffff:a.b.c.d` đổi thành `a.b.c.d`; địa chỉ rỗng, không hợp lệ hoặc ngắn hơn 7 ký tự (như `::1`) đổi thành `127.0.0.1`.
 - Không gửi `vnp_BankCode`: khách chọn thẻ hoặc QR trên trang của VNPay.
@@ -242,8 +284,31 @@ Khi là `vnpay`:
 
 Phiên `PENDING` còn hạn lưu `provider` đã mở nó. Nếu khác cổng đang cấu hình, tạo thanh toán lịch, trả nợ (kể cả nợ dịch vụ dùng lại phiên của lịch) và nạp tiền của KTV trả `409 PAYMENT_NOT_ALLOWED`, không tạo dòng mới và không trả URL. Phiên hết hạn (tối đa 15 phút) thì mở lại được bằng cổng hiện tại.
 
-IPN của phiên mở bởi cổng cũ không còn khớp sau khi đổi (trả `97` hoặc `01`). Vì vậy đổi `VNPAY_PROVIDER` lúc không còn phiên chờ. Giao dịch đã thu bằng cổng cũ cũng không hoàn được qua cổng mới (`409 REFUND_NOT_ALLOWED`).
+IPN của phiên mở bởi cổng cũ không còn khớp sau khi đổi (trả `97` hoặc `01`). Vì vậy đổi `VNPAY_PROVIDER` lúc không còn phiên chờ. Giao dịch đã thu bằng cổng cũ cũng không hoàn được qua cổng mới: khoản hoàn mới trả `409 REFUND_NOT_ALLOWED`, khoản đang `PENDING` trả `503 DEPENDENCY_UNAVAILABLE` và giữ nguyên vì có thể đã gửi sang cổng cũ. Gửi lại đúng `Idempotency-Key` đã mở phiên thì vẫn nhận phản hồi cũ kèm URL của cổng cũ.
 
-### Giới hạn hiện tại: hoàn tiền
+Với `VNPAY_PROVIDER=vnpay`, API không khởi động nếu `VNPAY_RETURN_URL` không phải HTTPS hoặc không trỏ đúng đường dẫn `/api/v1/payments/vnpay/return` (so đúng từng ký tự, không có `/` ở cuối). Thông báo lỗi chỉ nêu tên biến. Cổng mock không bị ràng buộc này.
 
-Đến khi HC-127 gọi API hoàn tiền đúng đặc tả, cổng `vnpay` từ chối mọi khoản hoàn mà không gọi mạng: khoản hoàn đóng ở `FAILED`, không chiếm hạn mức và API trả `409 REFUND_NOT_ALLOWED` như mục 12. Đối soát bằng QueryDR thuộc HC-128.
+### Hoàn tiền và truy vấn giao dịch (HC-127, HC-128)
+
+Cả hai cổng dùng một giao thức VNPay 2.1.0: `POST` JSON tới `/merchant_webapi/api/transaction`, chữ ký HMAC-SHA512 trên các trường nối bằng `|` (thứ tự ở `packages/shared/src/vnpay-transaction.ts`). Địa chỉ là `VNPAY_REFUND_URL` nếu đặt (dùng cho cả hai lệnh), nếu không lấy máy chủ của `VNPAY_PAYMENT_URL`. Mỗi lần gọi chờ tối đa 10 giây.
+
+Hoàn tiền: `vnp_RequestId` là UUID khoản hoàn bỏ gạch nối; `vnp_TransactionType` là `02` khi hoàn đúng toàn bộ số đã thu, còn lại `03`; `vnp_TransactionDate` là thời điểm tạo giao dịch thanh toán; `vnp_CreateBy` lấy từ id admin. Thành công khi chữ ký đúng, mã `00`, đúng merchant, mã giao dịch, số tiền và `vnp_TransactionStatus` là `00`, `05` hoặc `06`. Từ chối và chưa rõ theo mục 12.
+
+Truy vấn (`queryTransaction`, không ném lỗi): chỉ tin câu trả lời có chữ ký đúng, đúng merchant và mã giao dịch.
+
+| Câu trả lời                                                                     | Kết quả                                            |
+| ------------------------------------------------------------------------------- | -------------------------------------------------- |
+| mã `00`, loại `01`, trạng thái `00`                                             | `paid` kèm số tiền cổng báo (service tự đối chiếu) |
+| mã `00`, trạng thái `07` hoặc `04`                                              | `review`                                           |
+| mã `91`, hoặc mã `00` với trạng thái `01`/`02`                                  | `not_paid`                                         |
+| mọi trường hợp khác, kể cả `99` không chữ ký của sandbox chính thức và lỗi mạng | `unknown`                                          |
+
+Giới hạn đã biết: ngày 22/12/2026 sandbox chính thức trả QueryDR bằng `99` không chữ ký cho giao dịch đã thu. Lệnh hoàn tiền chưa được thử trên sandbox này; nếu nhận câu trả lời tương tự, khoản hoàn sẽ ở `PENDING` và vẫn chiếm hạn mức.
+
+## 15. Đối soát (HC-128)
+
+- Chỉ worker đặt job `payment.reconcile` vào queue `payments-reconcile`. Mỗi khoảng `PAYMENT_RECONCILE_INTERVAL_MS` (mặc định 60000, tối thiểu 5000) dùng chung một jobId giữa các replica.
+- Mỗi lượt quét lấy tối đa 50 giao dịch cổng và khoản nạp của provider hiện tại, trạng thái `PENDING` hoặc `EXPIRED`, tuổi từ 1 phút đến 24 giờ. Ưu tiên lượt chưa hỏi rồi lượt có `last_queried_at` cũ nhất. Mỗi lượt cách nhau ít nhất 5 phút (VNPay trả mã 94 nếu hỏi sớm hơn), sau một giờ chỉ hỏi tối đa một lần mỗi giờ. Lượt đã ghi `DOUBLE_PAYMENT` không hỏi lại.
+- Gọi QueryDR ngoài transaction. Kết quả đã thu và cần kiểm tra đi qua cùng quy tắc với IPN. Chưa thu, chưa rõ (gồm mã 99 thiếu chữ ký) hoặc lỗi mạng giữ nguyên trạng thái và tiếp tục lô. Chỉ job hết hạn chuyển sang `EXPIRED`. Log và `payment_reconcile_total` đếm theo kết quả, không chứa query.
+- Bảng `payment_mismatches` lưu lần đầu theo loại sai lệch, loại và ID giao dịch, mã giao dịch cổng. Lưu số tiền dự kiến và nhận được (VND), provider, nguồn và thời điểm. Không lưu chữ ký hoặc payload. Admin xử lý thu trùng thủ công.
+- `GET /api/v1/payments/mismatches?limit=50` trả mảng mới nhất trước. Chỉ ADMIN (401 khi thiếu JWT, 403 nếu sai vai trò). Chỉ nhận `limit` nguyên từ 1 đến 100, mặc định 50. Tham số sai trả 400 `VALIDATION_FAILED`.
