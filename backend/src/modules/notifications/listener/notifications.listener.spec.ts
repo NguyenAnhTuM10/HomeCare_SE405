@@ -111,6 +111,26 @@ describe('NotificationsListener', () => {
     ]);
   });
 
+  it('tells the customer about a cycle maintenance reminder with the device name', async () => {
+    const event = {
+      userId: '00000000-0000-7000-8000-000000000010',
+      deviceId: '00000000-0000-7000-8000-000000000011',
+      deviceName: 'Máy lạnh phòng ngủ',
+      reminderId: '00000000-0000-7000-8000-000000000012',
+      dueDate: '2026-12-22',
+      cycleDays: 90,
+    };
+    await listener.onDeviceMaintenanceDue(event, meta);
+    expect(send.mock.calls).toEqual([
+      [
+        event.userId,
+        'device.maintenance_due',
+        { deviceId: event.deviceId, deviceName: event.deviceName },
+        { dedupeKey: `e1:${event.userId}` },
+      ],
+    ]);
+  });
+
   it('lets a failure through so the outbox retries the event', async () => {
     send.mockRejectedValue(new Error('db down'));
     await expect(

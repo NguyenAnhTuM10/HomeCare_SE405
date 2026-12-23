@@ -108,6 +108,8 @@ export const envSchema = z
     OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1000),
     /** HC-48: worker poll for proactive suggestion pushes, in ms (default 1 hour; Redis day-lock sends once/day) */
     RECOMMENDATION_PUSH_POLL_MS: z.coerce.number().int().positive().default(3_600_000),
+    /** HC-70: worker quét thiết bị đến hạn bảo trì theo chu kỳ, tính bằng ms. */
+    MAINTENANCE_REMINDER_POLL_MS: z.coerce.number().int().positive().default(3_600_000),
     /** Redis key prefix of every BullMQ queue (separates environments sharing one Redis) */
     // Hai biến của hàng đợi job (HC-86): tiền tố khóa Redis và số lần thử mặc định. Cả hai có mặc định nên không bắt buộc cấu hình.
     QUEUE_PREFIX: z.string().min(1).default('homecare'),
