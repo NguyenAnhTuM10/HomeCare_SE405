@@ -7,6 +7,7 @@ import { DeviceController } from './controller/device.controller';
 import { ProfileController } from './controller/profile.controller';
 import { ReminderController } from './controller/reminder.controller';
 import { ProfileRepository } from './repository/profile.repository';
+import { MaintenanceReminderService } from './service/maintenance-reminder.service';
 import { ProfileService } from './service/profile.service';
 
 /**
@@ -24,7 +25,7 @@ import { ProfileService } from './service/profile.service';
     DeviceAccessController,
     ReminderController,
   ],
-  providers: [ProfileRepository, ProfileService],
-  exports: [ProfileService],
+  providers: [ProfileRepository, ProfileService, MaintenanceReminderService],
+  exports: [ProfileService, MaintenanceReminderService],
 })
 export class ProfileModule {}

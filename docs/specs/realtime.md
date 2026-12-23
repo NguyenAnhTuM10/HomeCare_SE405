@@ -25,7 +25,7 @@ Một kênh realtime dùng chung cho theo dõi vị trí, chat khách–thợ, c
 4. Muốn theo dõi booking hoặc ticket, client gửi `booking.watch` / `ticket.watch`. Server hỏi hàm kiểm tra quyền, được phép thì mới cho vào phòng.
 5. Khi nối lại, server tự cho vào phòng `user`; client phải gửi lại `*.watch`. Sự kiện phát trong lúc mất kết nối không được gửi bù, client tải lại dữ liệu qua REST (HC-87 cần theo quy tắc này).
 6. Sau `connect_error`, `socket.io-client` không tự thử lại. Client phải gọi lại `connect()`: gặp `INTERNAL` thì giãn dần khoảng cách giữa các lần thử, gặp `UNAUTHENTICATED` thì làm mới access token trước.
-7. Token chỉ được kiểm tra lúc handshake, nên server ngắt socket khi access token của nó hết hạn (đóng transport). Client có thể thấy `transport close` và tự nối lại; dù thế nào cũng phải làm mới access token rồi mới nối, nếu không handshake bị `UNAUTHENTICATED` (HC-87 cần theo quy tắc này).
+7. Token chỉ được kiểm tra lúc handshake, nên server ngắt socket khi access token của nó hết hạn (đóng transport). Client thấy `io server disconnect` và `socket.io-client` **không** tự nối lại: app phải làm mới access token rồi tự gọi nối, nếu không handshake bị `UNAUTHENTICATED` (HC-87 cần theo quy tắc này).
 
 ```mermaid
 sequenceDiagram

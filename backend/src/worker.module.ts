@@ -11,6 +11,7 @@ import { OutboxRelay } from './common/outbox/outbox.relay';
 import { AssistantWorkerModule } from './modules/assistant';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
+import { ProfileWorkerModule } from './modules/profile';
 import { QueueDemoModule } from './modules/queue-demo';
 import { SupportWorkerModule } from './modules/support';
 import { ResaleWorkerModule } from './modules/resale';
@@ -60,6 +61,8 @@ class WorkerMetrics implements OnApplicationBootstrap, OnApplicationShutdown {
     TechnicianModule,
     NotificationsWorkerModule,
     PaymentsWorkerModule,
+    // HC-70: job tạo nhắc bảo trì định kỳ theo chu kỳ thiết bị.
+    ProfileWorkerModule,
     // HC-95: support bot (outbox listener + queue processor)
     AssistantWorkerModule,
     // HC-119: khiếu nại REDO -> ca làm lại (outbox listener)
