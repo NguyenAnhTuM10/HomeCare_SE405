@@ -1,19 +1,33 @@
-import type { RecommendationItem, RecommendationResponse } from '@homecare/shared';
+import type {
+  CustomerHomeOverview,
+  HomeOverviewAlert,
+  HomeOverviewBooking,
+  HomeOverviewDevice,
+  HomeOverviewPayment,
+  RecommendationItem,
+  RecommendationResponse,
+} from '@homecare/shared';
 import * as Location from 'expo-location';
 import { Link, router, useFocusEffect } from 'expo-router';
 import {
+  Activity,
   AlertTriangle,
+  ArrowUpRight,
   CalendarClock,
+  ChevronRight,
   ClipboardList,
   CloudRain,
+  CreditCard,
   Home,
   MapPin,
+  PackageCheck,
   Plus,
   Sparkles,
   Sun,
   TrendingUp,
-  Wrench,
+  UserRound,
   WalletCards,
+  Wrench,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
@@ -21,14 +35,40 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/auth-context';
 import { NotificationBell } from '@/features/notifications/notification-bell';
 import { api, ApiError } from '@/lib/api-client';
+import { statusLabels } from '../schedule/schedule-state';
 
 interface Coords {
   lat: number;
   lng: number;
 }
 
-function errorMessage(cause: unknown) {
-  return cause instanceof ApiError ? cause.message : 'Không thể tải gợi ý. Vui lòng thử lại.';
+const toneBg: Record<string, string> = {
+  sky: 'bg-sky-50',
+  indigo: 'bg-indigo-50',
+  rose: 'bg-rose-50',
+  emerald: 'bg-emerald-50',
+  amber: 'bg-amber-50',
+  violet: 'bg-violet-50',
+};
+
+const barTone: Record<string, string> = {
+  emerald: 'bg-emerald-500',
+  sky: 'bg-sky-500',
+  amber: 'bg-amber-500',
+  rose: 'bg-rose-500',
+};
+
+const paymentStatusLabels: Record<string, string> = {
+  PENDING: 'Chờ thanh toán',
+  SUCCEEDED: 'Thành công',
+  FAILED: 'Thất bại',
+  CANCELLED: 'Đã hủy',
+  EXPIRED: 'Hết hạn',
+  REFUNDED: 'Đã hoàn tiền',
+};
+
+function errorMessage(cause: unknown, fallback: string) {
+  return cause instanceof ApiError ? cause.message : fallback;
 }
 
 function formatCurrency(value: number) {
@@ -37,6 +77,15 @@ function formatCurrency(value: number) {
     currency: 'VND',
     maximumFractionDigits: 0,
   }).format(value);
+}
+
+function formatDateTime(value: string) {
+  return new Date(value).toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 function reasonIcon(code: string) {
@@ -61,26 +110,213 @@ function reasonIcon(code: string) {
   }
 }
 
-function QuickAction({
+function StatCard({
+  icon,
+  label,
+  value,
+  detail,
+  tone,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  detail: string;
+  tone: string;
+}) {
+  return (
+    <View className="min-w-0 flex-1 basis-[45%] gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <View
+        className={`h-10 w-10 items-center justify-center rounded-xl ${toneBg[tone] ?? 'bg-slate-100'}`}
+      >
+        {icon}
+      </View>
+      <Text className="text-sm font-semibold text-slate-500">{label}</Text>
+      <Text className="text-2xl font-bold text-slate-950">{value}</Text>
+      <Text className="text-xs leading-4 text-slate-500">{detail}</Text>
+    </View>
+  );
+}
+
+function ActionCard({
   icon,
   title,
   detail,
+  tone,
   onPress,
 }: {
   icon: React.ReactNode;
   title: string;
   detail: string;
+  tone: string;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
       onPress={onPress}
       className="min-w-0 flex-1 basis-[45%] gap-2 rounded-2xl border border-slate-200 bg-white p-4 active:bg-slate-50"
     >
-      <View className="h-10 w-10 items-center justify-center rounded-xl bg-slate-100">{icon}</View>
+      <View className="flex-row items-start justify-between gap-2">
+        <View
+          className={`h-10 w-10 items-center justify-center rounded-xl ${toneBg[tone] ?? 'bg-slate-100'}`}
+        >
+          {icon}
+        </View>
+        <ArrowUpRight size={18} color="#94a3b8" />
+      </View>
       <Text className="font-bold text-slate-950">{title}</Text>
       <Text className="text-sm text-slate-500">{detail}</Text>
+    </Pressable>
+  );
+}
+
+function Panel({
+  title,
+  description,
+  actionLabel,
+  onAction,
+  children,
+}: {
+  title: string;
+  description: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <View className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <View className="flex-row items-center justify-between gap-3 border-b border-slate-100 p-4">
+        <View className="min-w-0 flex-1">
+          <Text className="text-lg font-bold text-slate-950">{title}</Text>
+          <Text className="mt-1 text-sm text-slate-500">{description}</Text>
+        </View>
+        {actionLabel && onAction && (
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={onAction}>
+            <Text className="text-sm font-semibold text-sky-700">{actionLabel}</Text>
+          </Pressable>
+        )}
+      </View>
+      <View className="gap-3 p-4">{children}</View>
+    </View>
+  );
+}
+
+function DeviceRow({ device, onPress }: { device: HomeOverviewDevice; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      className="gap-2 rounded-xl border border-slate-100 p-3 active:bg-slate-50"
+    >
+      <View className="flex-row items-start gap-3">
+        <View
+          className={`mt-1.5 h-2.5 w-2.5 rounded-full ${barTone[device.tone] ?? 'bg-slate-400'}`}
+        />
+        <View className="min-w-0 flex-1">
+          <Text className="font-bold text-slate-950">{device.name}</Text>
+          <Text className="mt-1 text-sm text-slate-500">
+            {device.room} · {device.status}
+          </Text>
+        </View>
+      </View>
+      <View className="flex-row items-center gap-3">
+        <View className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+          <View
+            className={`h-2 rounded-full ${barTone[device.tone] ?? 'bg-slate-400'}`}
+            style={{ width: `${Math.max(0, Math.min(100, device.health))}%` }}
+          />
+        </View>
+        <Text className="w-10 text-right text-sm font-bold text-slate-700">{device.health}%</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function BookingCard({ booking, onPress }: { booking: HomeOverviewBooking; onPress: () => void }) {
+  const domainLabel =
+    booking.domain === 'INSPECTION'
+      ? 'Kiểm định'
+      : booking.domain === 'CLEANING'
+        ? 'Cleaning'
+        : booking.domain === 'REPAIR'
+          ? 'Repair'
+          : 'Appliance';
+  const statusText = statusLabels[booking.status] ?? booking.status;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      className="gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 active:bg-sky-50"
+    >
+      <View className="flex-row items-start justify-between gap-3">
+        <View className="min-w-0 flex-1">
+          <Text className="text-xs font-bold uppercase tracking-wide text-slate-400">
+            {booking.code}
+          </Text>
+          <Text className="mt-1 font-bold text-slate-950">{booking.serviceTitle}</Text>
+        </View>
+        <View className="rounded-full bg-white px-2.5 py-1">
+          <Text className="text-xs font-bold text-slate-600">{domainLabel}</Text>
+        </View>
+      </View>
+      <View className="flex-row items-center justify-between gap-3">
+        <Text className="text-sm font-semibold text-slate-600">
+          {formatDateTime(booking.scheduledStart)}
+        </Text>
+        <Text className="text-sm font-bold text-sky-700">{statusText}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function AlertItem({ alert, onPress }: { alert: HomeOverviewAlert; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      className="w-full gap-2 rounded-xl border border-rose-100 bg-rose-50 p-4 active:bg-rose-100"
+    >
+      <View className="flex-row items-start gap-3">
+        <View className="mt-0.5 h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white">
+          <AlertTriangle size={18} color="#e11d48" />
+        </View>
+        <View className="min-w-0 flex-1 gap-1">
+          <View className="flex-row items-start justify-between gap-3">
+            <Text className="flex-1 font-bold text-rose-900">{alert.title}</Text>
+            <View className="shrink-0 rounded-full bg-white px-2.5 py-1">
+              <Text className="text-xs font-bold text-rose-700">
+                {alert.level === 'high' ? 'Cao' : 'Trung bình'}
+              </Text>
+            </View>
+          </View>
+          <Text className="text-sm text-rose-700">{alert.description}</Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+function PaymentItem({ payment, onPress }: { payment: HomeOverviewPayment; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      className="flex-row items-center justify-between gap-3 rounded-xl border border-slate-100 p-3 active:bg-slate-50"
+    >
+      <View className="min-w-0 flex-1">
+        <Text className="font-bold text-slate-950">{payment.serviceTitle}</Text>
+        <Text className="mt-1 text-xs text-slate-500">
+          {payment.method === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản'} ·{' '}
+          {payment.paidAt ? formatDateTime(payment.paidAt) : formatDateTime(payment.createdAt)}
+        </Text>
+      </View>
+      <View className="items-end gap-1">
+        <Text className="font-bold text-slate-950">{formatCurrency(payment.amount)}</Text>
+        <Text className="text-xs font-semibold text-sky-700">
+          {paymentStatusLabels[payment.status] ?? payment.status}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -139,6 +375,10 @@ function RecommendationCard({ item }: { item: RecommendationItem }) {
 
 export default function CustomerHomeScreen() {
   const { user } = useAuth();
+  const [overview, setOverview] = useState<CustomerHomeOverview | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+
   const [data, setData] = useState<RecommendationResponse | null>(null);
   const [coords, setCoords] = useState<Coords | null>(null);
   const [loading, setLoading] = useState(true);
@@ -147,23 +387,41 @@ export default function CustomerHomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
 
+  // HC-98: số liệu tài khoản luôn đọc lại mỗi lần màn được focus để cập nhật ngay sau khi đặt lịch mới.
+  const loadOverview = useCallback(async () => {
+    try {
+      setOverview(await api<CustomerHomeOverview>('/home/overview'));
+      setOverviewError(null);
+    } catch (cause) {
+      setOverviewError(errorMessage(cause, 'Không thể tải tổng quan. Vui lòng thử lại.'));
+    } finally {
+      setOverviewLoading(false);
+    }
+  }, []);
+
+  // "Gợi ý cho bạn" gọi thẳng API gợi ý (HC-43), độc lập với API tổng quan.
   const load = useCallback(async () => {
     setError(null);
     try {
       const query = coords ? `?lat=${coords.lat}&lng=${coords.lng}&limit=5` : '?limit=5';
       setData(await api<RecommendationResponse>(`/recommendations${query}`));
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(errorMessage(cause, 'Không thể tải gợi ý. Vui lòng thử lại.'));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [coords]);
 
+  const refreshAll = useCallback(() => {
+    void loadOverview();
+    void load();
+  }, [loadOverview, load]);
+
   useFocusEffect(
     useCallback(() => {
-      void load();
-    }, [load]),
+      refreshAll();
+    }, [refreshAll]),
   );
 
   // Chỉ dùng vị trí khi khách đã cấp quyền trước đó; chưa cấp thì không hỏi tự động.
@@ -213,6 +471,8 @@ export default function CustomerHomeScreen() {
   }
 
   const firstName = user?.fullName?.trim().split(/\s+/).at(-1) ?? 'bạn';
+  const stats = overview?.stats;
+  const hasOverview = stats && overview;
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-50">
@@ -224,7 +484,7 @@ export default function CustomerHomeScreen() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void load();
+              refreshAll();
             }}
           />
         }
@@ -232,7 +492,7 @@ export default function CustomerHomeScreen() {
         <View className="overflow-hidden rounded-3xl bg-slate-950 p-5 text-white">
           <View className="flex-row items-center justify-between gap-3">
             <View className="flex-row items-center gap-2 rounded-full bg-white/10 px-3 py-1">
-              <Sparkles size={16} color="#bae6fd" />
+              <Activity size={16} color="#bae6fd" />
               <Text className="text-sm font-semibold text-sky-100">Tổng quan HomeCare</Text>
             </View>
             <NotificationBell />
@@ -241,10 +501,13 @@ export default function CustomerHomeScreen() {
             accessibilityRole="header"
             className="mt-5 text-3xl font-bold leading-tight text-white"
           >
-            Xin chào {firstName}, ngôi nhà hôm nay thế nào?
+            {hasOverview
+              ? `${stats.devices} thiết bị đang được quản lý, ${stats.alerts} cảnh báo cần chú ý.`
+              : `Xin chào ${firstName}, ngôi nhà hôm nay thế nào?`}
           </Text>
           <Text className="mt-3 text-sm leading-6 text-slate-300">
-            Theo dõi thiết bị, lịch dịch vụ và gợi ý chăm sóc phù hợp với ngữ cảnh của bạn.
+            Điều phối nhanh Cleaning, Repair, Appliance, Booking, Tracking và Payment ngay từ tổng
+            quan.
           </Text>
           <View className="mt-5 flex-row flex-wrap gap-2">
             <Pressable
@@ -267,32 +530,196 @@ export default function CustomerHomeScreen() {
           </View>
         </View>
 
-        <View className="flex-row flex-wrap gap-2">
-          <QuickAction
-            icon={<Sparkles size={20} color="#047857" />}
-            title="Đặt vệ sinh"
-            detail="Cleaning"
-            onPress={() => router.push('/customer/cleaning')}
-          />
-          <QuickAction
-            icon={<Wrench size={20} color="#b45309" />}
-            title="Sửa chữa"
-            detail="Repair"
-            onPress={() => router.push('/customer/repair')}
-          />
-          <QuickAction
-            icon={<Home size={20} color="#0369a1" />}
-            title="Thiết bị"
-            detail="Sức khỏe & bảo trì"
-            onPress={() => router.push('/devices')}
-          />
-          <QuickAction
-            icon={<WalletCards size={20} color="#6d28d9" />}
-            title="Thanh toán"
-            detail="Payment"
-            onPress={() => router.push('/customer/payment')}
-          />
-        </View>
+        {overviewError && (
+          <View
+            accessibilityRole="alert"
+            className="flex-row items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4"
+          >
+            <Text className="flex-1 text-sm font-semibold text-rose-800">{overviewError}</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setOverviewLoading(true);
+                void loadOverview();
+              }}
+            >
+              <Text className="text-sm font-bold text-rose-800">Thử lại</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {overviewLoading && !overview ? (
+          <View className="items-center gap-2 rounded-2xl border border-slate-200 bg-white p-5">
+            <ActivityIndicator accessibilityLabel="Đang tải tổng quan" />
+            <Text className="text-sm text-slate-500">Đang tải tổng quan…</Text>
+          </View>
+        ) : hasOverview ? (
+          <>
+            <View className="flex-row flex-wrap gap-3">
+              <StatCard
+                icon={<PackageCheck size={20} color="#0369a1" />}
+                label="Thiết bị"
+                value={stats.devices}
+                detail={`${stats.devicesNeedingAttention} cần kiểm tra`}
+                tone="sky"
+              />
+              <StatCard
+                icon={<CalendarClock size={20} color="#4338ca" />}
+                label="Lịch hẹn"
+                value={stats.upcomingBookings}
+                detail={`${stats.upcomingBookings} chưa hoàn tất`}
+                tone="indigo"
+              />
+              <StatCard
+                icon={<AlertTriangle size={20} color="#be123c" />}
+                label="Cảnh báo"
+                value={stats.alerts}
+                detail="Từ dữ liệu tài khoản"
+                tone="rose"
+              />
+              <StatCard
+                icon={<WalletCards size={20} color="#047857" />}
+                label="Thanh toán"
+                value={stats.recentPayments}
+                detail="Giao dịch từ backend"
+                tone="emerald"
+              />
+            </View>
+
+            <View className="flex-row flex-wrap gap-3">
+              <ActionCard
+                icon={<Sparkles size={20} color="#047857" />}
+                title="Đặt vệ sinh"
+                detail="Cleaning"
+                tone="emerald"
+                onPress={() => router.push('/customer/cleaning')}
+              />
+              <ActionCard
+                icon={<Wrench size={20} color="#b45309" />}
+                title="Sửa chữa"
+                detail="Repair"
+                tone="amber"
+                onPress={() => router.push('/customer/repair')}
+              />
+              <ActionCard
+                icon={<MapPin size={20} color="#0369a1" />}
+                title="Theo dõi"
+                detail="Tracking"
+                tone="sky"
+                onPress={() => router.push('/customer/schedule')}
+              />
+              <ActionCard
+                icon={<CreditCard size={20} color="#6d28d9" />}
+                title="Thanh toán"
+                detail="Payment"
+                tone="violet"
+                onPress={() => router.push('/customer/payment')}
+              />
+              {/* Spec đồ cũ mục 11: lối vào trang đồ cũ dùng thẻ lối tắt của Tổng quan. */}
+              <ActionCard
+                icon={<PackageCheck size={20} color="#4338ca" />}
+                title="Đồ cũ"
+                detail="Mua bán máy đã kiểm định"
+                tone="indigo"
+                onPress={() => router.push('/customer/resale')}
+              />
+            </View>
+
+            <Panel
+              title="Thiết bị trong nhà"
+              description="Sức khỏe, phòng và trạng thái bảo trì"
+              actionLabel="Xem tất cả"
+              onAction={() => router.push('/devices')}
+            >
+              {overview.devices.length === 0 ? (
+                <Text className="text-sm text-slate-500">Chưa có thiết bị nào.</Text>
+              ) : (
+                overview.devices.map((device) => (
+                  <DeviceRow
+                    key={device.id}
+                    device={device}
+                    onPress={() => router.push('/devices')}
+                  />
+                ))
+              )}
+            </Panel>
+
+            <Panel
+              title="Lịch dịch vụ sắp tới"
+              description="Các ca đang chờ xử lý từ Booking"
+              actionLabel="Xem tất cả"
+              onAction={() => router.push('/customer/schedule')}
+            >
+              {overview.upcomingBookings.length === 0 ? (
+                <Text className="text-sm text-slate-500">Chưa có lịch hẹn sắp tới.</Text>
+              ) : (
+                overview.upcomingBookings.map((booking) => (
+                  <BookingCard
+                    key={booking.id}
+                    booking={booking}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/customer/schedule',
+                        params: { bookingId: booking.id },
+                      })
+                    }
+                  />
+                ))
+              )}
+            </Panel>
+
+            <Panel
+              title="Theo dõi kỹ thuật viên"
+              description="Trạng thái điều phối từ booking"
+              actionLabel="Chi tiết"
+              onAction={() => router.push('/customer/schedule')}
+            >
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/customer/schedule')}
+                className="w-full flex-row items-center gap-3 rounded-xl bg-sky-50 p-4 active:bg-sky-100"
+              >
+                <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white">
+                  <UserRound size={20} color="#0369a1" />
+                </View>
+                <View className="min-w-0 flex-1">
+                  <Text className="font-bold text-slate-950">Chưa phân công kỹ thuật viên</Text>
+                  <Text className="mt-1 text-sm text-slate-600">Chưa có cập nhật điều phối</Text>
+                </View>
+                <ChevronRight size={19} color="#0369a1" />
+              </Pressable>
+            </Panel>
+
+            <Panel title="Cảnh báo thiết bị" description="Ưu tiên xử lý trong hôm nay">
+              {overview.alerts.length === 0 ? (
+                <Text className="text-sm text-slate-500">Không có cảnh báo nào.</Text>
+              ) : (
+                overview.alerts.map((alert) => (
+                  <AlertItem key={alert.id} alert={alert} onPress={() => router.push('/devices')} />
+                ))
+              )}
+            </Panel>
+
+            <Panel
+              title="Thanh toán gần đây"
+              description="Đối soát dịch vụ đã ghi nhận"
+              actionLabel="Xem tất cả"
+              onAction={() => router.push('/customer/payment')}
+            >
+              {overview.recentPayments.length === 0 ? (
+                <Text className="text-sm text-slate-500">Chưa có giao dịch nào.</Text>
+              ) : (
+                overview.recentPayments.map((payment) => (
+                  <PaymentItem
+                    key={payment.id}
+                    payment={payment}
+                    onPress={() => router.push('/customer/payment')}
+                  />
+                ))
+              )}
+            </Panel>
+          </>
+        ) : null}
 
         <View className="gap-3 rounded-3xl border border-slate-200 bg-white p-4">
           <View className="flex-row items-start justify-between gap-3">
@@ -386,6 +813,17 @@ export default function CustomerHomeScreen() {
               </Text>
             )
           )}
+        </View>
+
+        <View className="items-center gap-1 border-t border-slate-200 pt-4">
+          <Text className="font-bold text-slate-700">HomeCare Super App</Text>
+          <Text className="text-center text-xs leading-5 text-slate-500">
+            Kết nối dịch vụ vệ sinh, sửa chữa, theo dõi kỹ thuật viên và thanh toán trong một hệ
+            sinh thái.
+          </Text>
+          <Text className="text-xs font-semibold text-slate-500">
+            © {new Date().getFullYear()} HomeCare · Hỗ trợ 24/7
+          </Text>
         </View>
       </ScrollView>
     </SafeAreaView>

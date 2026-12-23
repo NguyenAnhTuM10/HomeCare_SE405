@@ -4,4 +4,6 @@
  */
 export { PaymentsModule, PaymentsWorkerModule } from './payments.module';
 export { RefundService, type RefundInput } from './service/refund.service';
+// HC-98: profile đọc giao dịch gần đây của khách qua cổng công khai này.
+export { RecentPaymentService } from './service/recent-payment.service';
 export { dispatchBlocks } from './repository/dispatch-blocks';

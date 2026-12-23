@@ -10,6 +10,20 @@ export interface PaymentRequest {
   returnUrl: URL;
   orderInfo: string;
   createDate: string;
+  // Hạn mở checkout do merchant ký, tách khỏi thời gian lưu phiên của cổng.
+  expireDate?: string;
+}
+
+// S1/S2 đối chiếu cùng ba trường để một mã giao dịch luôn chỉ đại diện cho một khoản thu.
+export function matchesPaymentRequest(
+  payment: PaymentRequest,
+  previous: Pick<PaymentRequest, 'vnpAmount' | 'orderInfo' | 'createDate'>,
+): boolean {
+  return (
+    previous.vnpAmount === payment.vnpAmount &&
+    previous.orderInfo === payment.orderInfo &&
+    previous.createDate === payment.createDate
+  );
 }
 
 export const TEST_CARD = {

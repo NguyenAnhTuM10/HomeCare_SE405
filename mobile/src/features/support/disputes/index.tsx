@@ -1,6 +1,6 @@
 /**
  * Màn theo dõi HC-99. GET /disputes/me phân trang theo cursor.
- * GET /disputes/:id cấp URL ảnh mới mỗi lần mở chi tiết.
+ * Ảnh của GET /disputes/:id đọc qua /disputes/:id/photos/:photoId kèm Bearer token (HC-115).
  */
 import type {
   Dispute,
@@ -14,7 +14,7 @@ import { ChevronRight } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { formatBookingAmount } from '@/features/customer/booking/booking-draft';
-import { api } from '@/lib/api-client';
+import { api, disputePhotoSource } from '@/lib/api-client';
 import { leaveSupport, SupportScreen } from '../screen';
 import { Photos } from './photos';
 import { labels } from './state';
@@ -53,7 +53,7 @@ function Detail({ item }: { item: DisputeDetail }) {
       <View className="gap-4 rounded-2xl border border-slate-200 bg-white p-4">
         <Summary item={item} />
         <Text className="leading-6 text-slate-700">{item.description}</Text>
-        <Photos uris={item.photos.map((photo) => photo.url)} />
+        <Photos sources={item.photos.map((photoId) => disputePhotoSource(item.id, photoId))} />
       </View>
       <View className="gap-2 rounded-2xl border border-slate-200 bg-white p-4">
         <Text className="font-bold text-slate-950">Cách xử lý</Text>

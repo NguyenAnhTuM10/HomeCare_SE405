@@ -4,6 +4,7 @@
   "private": true,
   "description": "HomeCare API - NestJS modular monolith (HTTP + realtime + worker roles)",
   "scripts": {
+    "demo:route": "tsx scripts/demo-route.ts",
     "dev": "nest start --watch",
     "build": "nest build",
     "start": "node dist/main.js",
@@ -19,6 +20,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:bootstrap": "tsx prisma/bootstrap.ts",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio"
   },

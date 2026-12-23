@@ -7,6 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { ProfileService } from '../../profile';
 import type { OwnedDevicePort } from './owned-device.port';
 
+/** Spring: @Component. Đường đi: BookingCommandService → đây → ProfileService để kiểm tra chủ thiết bị. */
 @Injectable()
 export class ProfileDeviceAdapter implements OwnedDevicePort {
   constructor(private readonly profiles: ProfileService) {}

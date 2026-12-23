@@ -1,0 +1,28 @@
+# Dedicated hc117 project. No host ports for the seeded stores.
+x-test-env: &test-env
+  NODE_ENV: test
+  S3_ACCESS_KEY: hc68
+  S3_SECRET_KEY: hc68-local-only
+
+services:
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  migrate:
+    image: hc117-migrate
+  api:
+    image: hc117-api
+    depends_on: !override
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    environment:
+      <<: *test-env
+      THROTTLE_DISABLED: 'true'
+  worker:
+    image: hc117-api
+    environment: *test-env
+  k6:
+    image: grafana/k6:1.2.3
+    volumes:
+      - ../tests/load:/load:ro

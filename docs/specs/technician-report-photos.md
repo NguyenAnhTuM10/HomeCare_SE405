@@ -6,7 +6,7 @@
 
 Chỉ KTV đang được giao booking `IN_PROGRESS` mới được cấp URL, tải ảnh và gửi báo cáo. Giải mã và PUT chạy ngoài transaction. API xác minh quyền, trạng thái và phiên bản trước và sau khi ghi ảnh. Object ghi trùng lúc booking đổi phiên bản vẫn thuộc phiên bản cũ và không được dùng trong báo cáo mới. API khóa booking khi ghi báo cáo. Chữ ký gắn với key và thời hạn. MinIO chỉ nhận lần ghi đầu tiên cho mỗi key.
 
-Module khác có thể nhập `StorageModule` để dùng `StorageService.presignPut`, `putOnce` và `head`. Module gọi tự chịu trách nhiệm về phân quyền, namespace và điều kiện nghiệp vụ. Compose dùng Silo tương thích MinIO và tạo bucket riêng tư `homecare-photos` qua `minio-init`. Production bắt buộc khai báo `S3_ACCESS_KEY` và `S3_SECRET_KEY`. Stack lấy chúng từ biến triển khai `MINIO_ROOT_USER` và secret `MINIO_ROOT_PASSWORD`.
+Module khác có thể nhập `StorageModule` để dùng `StorageService.putOnce` và `head`. Module gọi tự chịu trách nhiệm về phân quyền, namespace và điều kiện nghiệp vụ. Compose dùng Silo tương thích MinIO và tạo bucket riêng tư `homecare-photos` qua `minio-init`. Production bắt buộc khai báo `S3_ACCESS_KEY` và `S3_SECRET_KEY`. Stack lấy chúng từ biến triển khai `MINIO_ROOT_USER` và secret `MINIO_ROOT_PASSWORD`.
 
 E2E dùng Postgres, Redis và MinIO thật. Chạy `pnpm infra:up` trước `pnpm test:e2e technician.e2e-spec.ts`. Màn hình chụp ảnh trên app thuộc HC-54.
 

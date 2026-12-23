@@ -1,3 +1,7 @@
+/**
+ * E2E HC-107/HC-128: Jest gọi API nạp tiền và kiểm số dư KTV qua Prisma.
+ * ADR-0009 yêu cầu chỉ ghi có một lần kể cả khi cổng xác nhận sau hạn.
+ */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { signVnpParams, type CreateTopUpResponse } from '@homecare/shared';
@@ -282,9 +286,15 @@ describe('Technician debt top-up (e2e)', () => {
           .expect(200)
       ).body.status,
     ).toBe('EXPIRED');
-    expect((await ipn(old.paymentUrl).expect(200)).body.RspCode).toBe('02');
+    // HC-128: khoản nạp cũ được ghi có đúng một lần, chỉ mở lại phần còn thiếu.
+    expect(
+      (await ipn(old.paymentUrl, { vnp_TransactionNo: '107000000002' }).expect(200)).body.RspCode,
+    ).toBe('00');
+    expect(
+      (await ipn(old.paymentUrl, { vnp_TransactionNo: '107000000002' }).expect(200)).body.RspCode,
+    ).toBe('02');
     const fresh = (await post().expect(201)).body as CreateTopUpResponse;
     expect(fresh.topUpId).not.toBe(old.topUpId);
-    expect(fresh.amount).toBe(60_000);
+    expect(fresh.amount).toBe(10_000);
   });
 });

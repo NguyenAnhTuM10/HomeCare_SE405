@@ -83,16 +83,23 @@ function nodeCrypto() {
   return crypto;
 }
 
-// ADR-0003 dùng HMAC-SHA512 với khóa chung để bên nhận phát hiện query bị sửa.
-export function signVnpParams(params: VnpParams, secret: string): string {
-  return nodeCrypto().createHmac('sha512', secret).update(buildVnpQuery(params)).digest('hex');
+// HMAC-SHA512 dùng chung cho query thanh toán và chuỗi '|' của API querydr/refund (vnpay-transaction.ts).
+export function hmacVnpData(data: string, secret: string): string {
+  return nodeCrypto().createHmac('sha512', secret).update(data).digest('hex');
 }
 
 // [QUAN TRỌNG] Kiểm tra 128 ký tự hex trước khi giải mã để hai buffer có đúng 64 byte.
 // So sánh constant-time để thời gian xử lý không tiết lộ phần chữ ký trùng nhau.
-export function verifyVnpSignature(params: VnpParams, secret: string): boolean {
-  const received = params[HASH_FIELD];
+export function matchesVnpHash(received: string | undefined, expected: string): boolean {
   if (!received || !SHA512_HEX.test(received)) return false;
-  const expected = signVnpParams(params, secret);
   return nodeCrypto().timingSafeEqual(Buffer.from(received, 'hex'), Buffer.from(expected, 'hex'));
+}
+
+// ADR-0003 dùng HMAC-SHA512 với khóa chung để bên nhận phát hiện query bị sửa.
+export function signVnpParams(params: VnpParams, secret: string): string {
+  return hmacVnpData(buildVnpQuery(params), secret);
+}
+
+export function verifyVnpSignature(params: VnpParams, secret: string): boolean {
+  return matchesVnpHash(params[HASH_FIELD], signVnpParams(params, secret));
 }
