@@ -51,7 +51,9 @@ describe('Resale (e2e)', () => {
   let prisma: PrismaService;
   let serviceId: string;
   const objects = new Map<string, Buffer>();
+  let onHead: ((key: string) => Promise<void>) | undefined;
   const head = jest.fn(async (key: string) => {
+    if (onHead) await onHead(key);
     const bytes = objects.get(key);
     return bytes ? { size: bytes.length, contentType: 'image/jpeg' } : null;
   });
@@ -281,6 +283,95 @@ describe('Resale (e2e)', () => {
       })),
     );
     expect(worker.get(EventEmitter2).listenerCount('booking.status_changed')).toBeGreaterThan(0);
+  });
+
+  // §6.7: chỉ chen giao dịch khi đúng ảnh đã tới kho, luôn nhả kho kể cả khi khóa bị timeout.
+  async function duringHead(key: string, pending: request.Test, work: () => Promise<void>) {
+    let signal!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      signal = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    onHead = async (current) => {
+      if (current !== key) return;
+      signal();
+      await held;
+    };
+    const response = pending.then((res) => res);
+    try {
+      await Promise.race([
+        entered,
+        response.then((res) => {
+          throw new Error('HTTP ' + res.status + ' trước khi kiểm ảnh');
+        }),
+      ]);
+      await work();
+    } finally {
+      onHead = undefined;
+      release();
+      await response;
+    }
+    return response;
+  }
+
+  const blockSeller = (admin: Actor, s: Scenario) =>
+    call(admin, 'post', `/admin/resale/users/${s.seller.id}/block`)
+      .send({ reason: 'Kiểm tra khóa tài khoản khi sửa ảnh tin đăng' })
+      .expect(204);
+
+  it('C6 sửa ảnh không giữ khóa tin trong lúc chờ kho', async () => {
+    const s = await scenario();
+    const key = photo(s.seller);
+    const res = await duringHead(key, patch(s, { photoKeys: [key] }), async () => {
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL lock_timeout = '1s'`;
+        expect(
+          await tx.$queryRaw`SELECT id FROM resale_listings WHERE id = ${s.listing.id}::uuid FOR UPDATE`,
+        ).toEqual([{ id: s.listing.id }]);
+      });
+    });
+    expect(res.status).toBe(200);
+    expect((await row(s)).photoKeys).toEqual([key]);
+  });
+
+  it('C7 sai chủ, bị khóa hoặc đang kiểm định đều được báo trước lỗi ảnh', async () => {
+    const s = await scenario();
+    const other = await actor('CUSTOMER');
+    const invalid = { photoKeys: ['anh-sai.jpg'] };
+    head.mockClear();
+    const denied = await call(other, 'patch', `${LISTINGS}/${s.listing.id}`)
+      .send(invalid)
+      .expect(404);
+    expect(denied.body).toMatchObject({ code: 'NOT_FOUND' });
+    await booked(s);
+    expect((await patch(s, invalid).expect(409)).body).toMatchObject({
+      code: 'RESALE_INVALID_TRANSITION',
+    });
+    await blockSeller(await actor('ADMIN'), s);
+    expect((await patch(s, invalid).expect(403)).body).toMatchObject({
+      code: 'RESALE_BLOCKED_USER',
+    });
+    expect(head).not.toHaveBeenCalled();
+  });
+
+  it('C7 người bán bị khóa khi chờ kho thì không sửa tin hay ghi lịch sử', async () => {
+    const s = await scenario();
+    const admin = await actor('ADMIN');
+    const key = photo(s.seller);
+    const history = () =>
+      prisma.resaleListingHistory.findMany({ where: { listingId: s.listing.id } });
+    const before = await row(s);
+    const previous = await history();
+    const res = await duringHead(key, patch(s, { photoKeys: [key] }), async () => {
+      await blockSeller(admin, s);
+    });
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ code: 'RESALE_BLOCKED_USER' });
+    expect(await row(s)).toEqual(before);
+    expect(await history()).toEqual(previous);
   });
 
   it('rejects unauthenticated, wrong-role, and wrong-owner access before storage', async () => {
@@ -768,6 +859,77 @@ describe('Resale (e2e)', () => {
         checkedItems: ['scope', 'result', 'cleanup'],
       };
     }
+
+    it('C6 nộp phiếu lần đầu không giữ khóa lịch trong lúc chờ kho', async () => {
+      const v = await arrive(await scenario());
+      await v.start();
+      const input = await reportInput(v);
+      const send = postWithKey(v.tech, v.inspection + '/report', input);
+      const res = await duringHead(input.labelPhotoKey, send, async () => {
+        await prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SET LOCAL lock_timeout = '1s'`;
+          expect(
+            await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${v.bookingId}::uuid FOR UPDATE`,
+          ).toEqual([{ id: v.bookingId }]);
+        });
+      });
+      expect(res.status).toBe(201);
+    });
+
+    it('C7 sai thợ, chưa bắt đầu và đã nộp đều được báo trước lỗi ảnh nhãn', async () => {
+      const v = await arrive(await scenario());
+      const input = await reportInput(v);
+      const path = v.inspection + '/report';
+      const invalid = (who: Actor) =>
+        postWithKey(who, path, { ...input, labelPhotoKey: 'anh-sai.jpg' });
+      head.mockClear();
+      expect((await invalid(await actor('TECHNICIAN')).expect(404)).body).toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      expect((await invalid(v.tech).expect(409)).body).toMatchObject({
+        code: 'BOOKING_INVALID_TRANSITION',
+      });
+      expect(head).not.toHaveBeenCalled();
+      await v.start();
+      await postWithKey(v.tech, path, input).expect(201);
+      head.mockClear();
+      expect((await invalid(v.tech).expect(409)).body).toMatchObject({
+        code: 'RESALE_REPORT_EXISTS',
+      });
+      expect(head).not.toHaveBeenCalled();
+    });
+
+    it('C7 đổi thợ khi chờ kho thì không ghi phiếu, phí hay lịch sử', async () => {
+      const s = await scenario();
+      const v = await arrive(s);
+      await v.start();
+      const input = await reportInput(v);
+      const other = await actor('TECHNICIAN', ['INSPECTION']);
+      const where = { bookingId: v.bookingId };
+      const snapshot = async () => ({
+        report: await prisma.resaleInspection.findUniqueOrThrow({ where }),
+        booking: await getBooking(v.bookingId),
+        history: await prisma.bookingStatusHistory.findMany({ where, orderBy: { id: 'asc' } }),
+        listingHistory: await prisma.resaleListingHistory.findMany({
+          where: { listingId: s.listing.id },
+          orderBy: { id: 'asc' },
+        }),
+      });
+      const before = await snapshot();
+      const send = postWithKey(v.tech, v.inspection + '/report', input);
+      const res = await duringHead(input.labelPhotoKey, send, async () => {
+        await prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SET LOCAL lock_timeout = '1s'`;
+          await tx.booking.update({ where: { id: v.bookingId }, data: { technicianId: other.id } });
+        });
+      });
+      expect(res.status).toBe(404);
+      expect(res.body).toMatchObject({ code: 'NOT_FOUND' });
+      expect(await snapshot()).toEqual({
+        ...before,
+        booking: { ...before.booking, technicianId: other.id, updatedAt: expect.any(Date) },
+      });
+    });
 
     it('enforces assignment, role, state, strict report, serial and stored photo', async () => {
       const s = await scenario();

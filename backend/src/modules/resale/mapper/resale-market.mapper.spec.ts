@@ -3,6 +3,29 @@ import { publicNote } from './resale-market.mapper';
 
 describe('publicNote', () => {
   it.each([
+    '0901/234/567',
+    '０９１２３４５６７８',
+    '0912\u200b345678',
+    'không chín một hai ba bốn năm sáu bảy tám',
+  ])('che %s và giữ nguyên mô tả kỹ thuật', (phone) => {
+    const note = 'Móp 12,5 cm từ 2022, không lạnh sau hai giờ. 220 V, 50 Hz. Gọi ' + phone;
+    expect(publicNote({ code: 'operation.cooling', answer: 'DEFECT', note }, null)).toBe(
+      'Móp 12,5 cm từ 2022, không lạnh sau hai giờ. 220 V, 50 Hz. Gọi •••••',
+    );
+  });
+
+  it.each([
+    ['ＡＢ０９１２３４５６７８', 'AB0912'],
+    ['０９１２３４５６７８', '１２３４５'],
+    ['０９１２３４５６７８ＡＢ', '５６７８ＡＢ'],
+  ])('chỉ che một lần khi serial chồng số toàn khổ %s', (value, serial) => {
+    const note = '🔧 Tem ' + value + ', gọi 0901/234/567 5 cm.';
+    expect(publicNote({ code: 'condition.body', answer: 'DEFECT', note }, serial)).toBe(
+      '🔧 Tem •••••, gọi ••••• 5 cm.',
+    );
+  });
+
+  it.each([
     '0912345678',
     '0912 345 678',
     '+84.912.345.678',

@@ -15,7 +15,7 @@ import { assertRecheckResults, mergeRecheck } from '../domain/recheck';
 import { firstInspectionResults, readItemSnapshot } from '../mapper/resale.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
 import { ResaleHistoryService } from './resale-history.service';
-import { ResalePhotoService } from './resale-photo.service';
+import { ResalePhotoService, deferPhotoError } from './resale-photo.service';
 
 const missingInspection = () => AppException.notFound('Không tìm thấy lượt kiểm định');
 
@@ -58,20 +58,22 @@ export class ResaleRepairService implements OnModuleInit {
   ): Promise<SubmitInspectionReportResponse> {
     // §6.2, §7: kiểm phân công trước khi đọc mẫu và kho ảnh; người ngoài nhận cùng lỗi 404.
     const inspection = await this.resale.findInspection(bookingId);
-    const booking = inspection && (await this.bookingQuery.getChatContext(bookingId));
-    if (!inspection || booking?.technicianId !== technicianId) throw missingInspection();
+    const booking =
+      inspection &&
+      (await this.bookingQuery.getWorkflowContext(bookingId, this.prisma, { lock: false }));
+    if (
+      !inspection ||
+      booking?.technicianId !== technicianId ||
+      booking.serviceDomain !== 'INSPECTION'
+    )
+      throw missingInspection();
     const template = await this.catalog.getChecklistTemplate(inspection.checklistTemplateId);
     assertRecheckResults(template.items, input.results);
-    await Promise.all(
-      input.photoKeys.map((key) => this.photos.assertLabelPhotoUploaded(bookingId, key)),
-    );
-
-    return this.prisma.$transaction(async (tx) => {
-      // §6.2: khóa booking trước rồi đọc lại quyền, phiếu và báo giá trong cùng giao dịch.
-      const locked = await this.bookingQuery.getWorkflowContext(bookingId, tx);
+    const checkRecheck = async (tx?: DbClient) => {
+      const locked = tx ? await this.bookingQuery.getWorkflowContext(bookingId, tx) : booking;
       if (locked.technicianId !== technicianId || locked.serviceDomain !== 'INSPECTION')
         throw missingInspection();
-      const report = await this.resale.findInspection(bookingId, tx);
+      const report = tx ? await this.resale.findInspection(bookingId, tx) : inspection;
       if (!report) throw missingInspection();
       if (report.recheckedAt)
         throw AppException.conflict('RESALE_REPORT_EXISTS', 'Kết quả kiểm lại đã được nộp');
@@ -80,13 +82,25 @@ export class ResaleRepairService implements OnModuleInit {
           'BOOKING_GUARD_FAILED',
           'Chỉ kiểm lại phiếu không đạt khi lịch kiểm định đang thực hiện',
         );
-      const quote = await this.booking.getApprovedQuote(bookingId, tx);
-      if (!quote)
+      const quote = await this.booking.getApprovedQuote(bookingId, tx ?? this.prisma);
+      if (!quote || quote.voidedAt)
         throw AppException.conflict('BOOKING_GUARD_FAILED', 'Báo giá sửa chưa được duyệt');
 
-      // §6.2: đối chiếu phiếu dưới khóa để ảnh cũ không được dùng làm bằng chứng sau sửa.
-      if (report.labelPhotoKey && input.photoKeys.includes(report.labelPhotoKey))
-        throw new AppException('RESALE_PHOTO_INVALID', 'Ảnh kiểm lại trùng ảnh nhãn lần đầu', 400);
+      return { locked, report, quote };
+    };
+
+    // §6.2: chưa duyệt thì trả 409 trước cả bước kiểm thư mục ảnh.
+    const prepared = await checkRecheck();
+    const photoError = await this.photos
+      .assertRecheckPhotosUploaded(prepared.report.bookingId, prepared.quote.id, input.photoKeys)
+      .catch(deferPhotoError);
+
+    return this.prisma.$transaction(async (tx) => {
+      // §6.7: chỉ ghi tiền cho đúng báo giá đã kiểm ảnh và vẫn còn hiệu lực.
+      const { locked, report, quote } = await checkRecheck(tx);
+      if (quote.id !== prepared.quote.id)
+        throw AppException.conflict('BOOKING_GUARD_FAILED', 'Báo giá sửa đã thay đổi');
+      if (photoError) throw photoError;
 
       const grade = gradeInspection(mergeRecheck(firstInspectionResults(report), input.results));
       const publishable = canPublish(grade);
