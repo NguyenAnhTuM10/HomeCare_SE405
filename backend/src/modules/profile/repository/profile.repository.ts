@@ -106,6 +106,40 @@ export class ProfileRepository {
     return (tx ?? this.prisma).deviceType.findMany({ orderBy: { type: 'asc' } });
   }
 
+  /** HC-48: danh sách khách có thiết bị, mỗi khách một lần, cho job gợi ý chủ động. */
+  async findCandidateUserIds(afterUserId: string | undefined, limit: number): Promise<string[]> {
+    const rows = await this.prisma.device.findMany({
+      where: afterUserId ? { userId: { gt: afterUserId } } : undefined,
+      distinct: ['userId'],
+      select: { userId: true },
+      orderBy: { userId: 'asc' },
+      take: limit,
+    });
+    return rows.map((row) => row.userId);
+  }
+
+  /** HC-70: đọc thiết bị theo lô (con trỏ id) để worker quét định kỳ không tải cả bảng một lúc. */
+  findDeviceBatch(cursorId: string | undefined, take: number): Promise<Device[]> {
+    return this.prisma.device.findMany({
+      where: cursorId ? { id: { gt: cursorId } } : undefined,
+      orderBy: { id: 'asc' },
+      take,
+    });
+  }
+
+  /** HC-70: thiết bị đã có nhắc đang mở thì không tạo thêm nhắc tự động. */
+  findOpenReminderForDevice(deviceId: string, tx: DbClient) {
+    return tx.maintenanceReminder.findFirst({
+      where: { deviceId, status: { in: ['PENDING', 'SCHEDULED'] } },
+      select: { id: true },
+    });
+  }
+
+  /** HC-70: `skipDuplicates` theo unique `sourceKey` để hai worker chạy cùng lúc chỉ tạo một nhắc. */
+  createAutoReminder(data: Prisma.MaintenanceReminderUncheckedCreateInput, tx: DbClient) {
+    return tx.maintenanceReminder.createManyAndReturn({ data: [data], skipDuplicates: true });
+  }
+
   findDevices(userId: string, tx?: DbClient): Promise<Device[]> {
     return (tx ?? this.prisma).device.findMany({
       where: { userId },

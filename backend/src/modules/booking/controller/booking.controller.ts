@@ -1,9 +1,10 @@
 /**
  * Layer controller (HC-33): nhận yêu cầu đặt lịch, xem danh sách và chi tiết từ khách đã xác thực.
+ * HC-121: đọc checklist của lịch cho khách chủ đơn, KTV được gán và admin.
  * Gọi BookingCommandService hoặc BookingQueryService sau khi Nest kiểm quyền và đầu vào.
  */
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type {
   BookingCancellationResult,
   BookingDetail,
@@ -13,6 +14,7 @@ import type {
 import { Idempotent } from '../../../common/http/idempotency';
 import { CurrentUser, Roles, type AuthenticatedUser } from '../../identity';
 import {
+  BookingChecklistResponseDto,
   CancelBookingRequestDto,
   CreateBookingRequestDto,
   ListBookingsQueryDto,
@@ -25,14 +27,20 @@ import { BookingTransitionService } from '../service/booking-transition.service'
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UseInterceptors, UploadedFile, StreamableFile, Header } from '@nestjs/common';
 import { technicianReportPhotoMaxBytes } from '@homecare/shared';
-import { repairProposalSchema, repairDecisionSchema } from '@homecare/shared';
+import {
+  finishInspectionSchema,
+  repairProposalSchema,
+  repairDecisionSchema,
+} from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
 import { RepairQuoteService } from '../service/repair-quote.service';
 import { BookingReviewService } from '../service/booking-review.service';
 import { bookingReviewSchema } from '@homecare/shared';
+class FinishInspectionDto extends createZodDto(finishInspectionSchema) {}
 class ReviewDto extends createZodDto(bookingReviewSchema) {}
 class ProposalDto extends createZodDto(repairProposalSchema) {}
 class DecisionDto extends createZodDto(repairDecisionSchema) {}
+/** Spring: @RestController. Đường đi: HTTP → đây → các service đặt lịch, tra cứu, chuyển trạng thái, báo giá và đánh giá. */
 @ApiTags('booking')
 @ApiBearerAuth()
 @Controller('bookings')
@@ -94,12 +102,16 @@ export class BookingController {
   @Post(':id/finish-inspection')
   @Roles('TECHNICIAN')
   @Idempotent('booking:inspection')
-  async finish(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+  async finish(
+    @Body() body: FinishInspectionDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     const { status, version } = await this.transitions.transition(
       id,
       'WORK_DONE',
       { kind: 'TECHNICIAN', id: user.id },
-      {},
+      { checkedItems: body.checkedItems },
     );
     return { status, version };
   }
@@ -168,6 +180,17 @@ export class BookingController {
     @Query() query: ListBookingsQueryDto,
   ): Promise<BookingListResponse> {
     return this.queries.listOwned(user.id, query);
+  }
+
+  // HC-121: lấy vai trò và ID từ JWT để service lọc quyền trên từng lịch.
+  @Get(':id/checklist')
+  @Roles('CUSTOMER', 'TECHNICIAN', 'ADMIN')
+  @ApiOkResponse({ type: BookingChecklistResponseDto })
+  getChecklist(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<BookingChecklistResponseDto> {
+    return this.queries.getChecklist(id, user);
   }
 
   // UUID sai bị chặn ở biên; service dùng cả id và danh tính khách để kiểm sở hữu (chống IDOR).

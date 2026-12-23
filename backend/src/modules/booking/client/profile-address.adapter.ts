@@ -7,6 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { ProfileService } from '../../profile';
 import type { OwnedAddress, OwnedAddressPort } from './owned-address.port';
 
+/** Spring: @Component. Đường đi: BookingCommandService → đây → ProfileService để kiểm tra chủ địa chỉ. */
 @Injectable()
 export class ProfileAddressAdapter implements OwnedAddressPort {
   constructor(private readonly profiles: ProfileService) {}

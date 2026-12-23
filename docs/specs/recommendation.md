@@ -57,7 +57,7 @@
 - `booking.getCustomerServiceHistory` trả số lần đã hoàn tất theo `serviceId` trong 180 ngày.
 - `booking.getAreaServiceDemand` gom các booking `COMPLETED` trong 60 ngày theo ô lưới `round(lat,2),round(lng,2)`
   (~1,1 km). Chỉ khóa ô + `serviceId` + số lượt rời khỏi module; **toạ độ thô không được lưu cho phân tích**.
-- `technician.countServingArea(district)` đếm KTV không bị tạm ngưng có khu vực phục vụ quận gần nhất.
+- `TechnicianDirectoryService.countAvailableByDomain(district)` đếm KTV ở quận gần nhất theo từng nhóm dịch vụ, cùng điều kiện với điều phối: đang bật nhận việc, tài khoản không bị khóa, không bị tạm ngưng vì nợ. Mỗi dịch vụ chỉ tính thợ đúng kỹ năng.
 - Thời tiết: Open-Meteo `current=temperature_2m,precipitation,weather_code`, không cần key; cache Redis theo ô lưới;
   lỗi mạng/parse → `weather = null`, gợi ý vẫn chạy.
 - **HC-41 seed:** 233 booking `COMPLETED` giả lập trên 22 quận/huyện TP.HCM, có toạ độ, thời gian trong 90 ngày và
@@ -99,5 +99,5 @@
 ## 10. Câu hỏi mở
 
 1. Có cần lưu ảnh chụp (snapshot) nhu cầu khu vực theo ngày thay vì gom lúc đọc khi dữ liệu lớn?
-2. Vị trí KTV hiện chỉ có khu vực phục vụ dạng chữ; khi có toạ độ nhà thợ, thay `countServingArea` bằng khoảng cách thật.
+2. Vị trí KTV hiện chỉ có khu vực phục vụ dạng chữ; khi có toạ độ nhà thợ, thay `countAvailableByDomain` bằng khoảng cách thật.
 3. Trọng số từng luật có cần học từ dữ liệu đặt lịch thật sau khi có đủ mẫu?

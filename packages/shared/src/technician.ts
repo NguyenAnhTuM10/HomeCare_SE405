@@ -1,4 +1,11 @@
+/**
+ * Layer hợp đồng chung: Zod xác thực dữ liệu thao tác KTV giữa API và client.
+ * HC-118: phản hồi báo cáo hỗ trợ ca bảo hành hoàn tất ngay.
+ * HC-118: dữ liệu công việc của KTV đánh dấu ca bảo hành làm lại.
+ */
 import { z } from 'zod';
+import { passwordSchema, phoneSchema } from './auth';
+import { ServiceDomain } from './enums';
 
 export const technicianOnlineSchema = z.object({ isOnline: z.boolean() }).strict();
 export const technicianOverviewSchema = technicianOnlineSchema
@@ -57,6 +64,9 @@ export const technicianJobSchema = z
     scheduledStart: z.iso.datetime(),
     scheduledEnd: z.iso.datetime(),
     serviceName: z.string(),
+    // Spec resale §9: app KTV dùng nhóm dịch vụ để mở đúng nghiệp vụ.
+    serviceDomain: z.enum(ServiceDomain),
+    warrantyRedo: z.boolean(),
     distanceM: z.number().nonnegative().nullable(),
     offerExpiresAt: z.iso.datetime().nullable(),
     customer: z
@@ -148,6 +158,16 @@ export const technicianJobLocationSchema = z
   .strict();
 export type TechnicianJobLocation = z.infer<typeof technicianJobLocationSchema>;
 
+export const technicianRouteSchema = z
+  .object({
+    bookingId: z.uuid(),
+    points: z
+      .array(technicianJobLocationSchema.pick({ lat: true, lng: true }).strict())
+      .min(2)
+      .max(100),
+  })
+  .strict();
+
 /** Opaque storage keys; reject URLs and traversal segments. */
 const technicianPhotoObjectKeySchema = z
   .string()
@@ -157,8 +177,18 @@ const technicianPhotoObjectKeySchema = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9_./-]*$/)
   .refine((key) => !key.split('/').includes('..'));
 
+export const requiredJobChecklist = [
+  { id: 'scope', label: 'Đã thực hiện đủ hạng mục' },
+  { id: 'result', label: 'Đã kiểm tra kết quả' },
+  { id: 'cleanup', label: 'Đã dọn sạch khu vực làm việc' },
+] as const;
+
+const checkedItems = z.array(z.string().max(64)).max(requiredJobChecklist.length).optional();
+export const finishInspectionSchema = z.object({ checkedItems }).strict();
+
 export const technicianJobReportRequestSchema = z
   .object({
+    checkedItems,
     beforePhotoKey: technicianPhotoObjectKeySchema,
     afterPhotoKey: technicianPhotoObjectKeySchema,
     note: z.string().trim().max(2000).optional(),
@@ -224,7 +254,8 @@ export type TechnicianJobActionResponse = z.infer<typeof technicianJobActionResp
 export const technicianJobReportResponseSchema = z
   .object({
     bookingId: z.uuid(),
-    status: z.literal('WORK_DONE'),
+    // HC-118, mục 5.8: ca bảo hành hoàn tất ngay trong giao dịch gửi báo cáo.
+    status: z.enum(['WORK_DONE', 'COMPLETED']),
     version: z.number().int(),
     beforePhotoKey: z.string(),
     afterPhotoKey: z.string(),
@@ -248,7 +279,8 @@ export type TechnicianDispatchSuspensionEvent = z.infer<
 
 export const techniciansQuerySchema = z
   .object({
-    skill: z.enum(['CLEANING', 'REPAIR', 'APPLIANCE']).optional(),
+    // Spec resale §6.1: kỹ năng kiểm định dùng cùng bộ nhóm dịch vụ của catalog.
+    skill: z.enum(ServiceDomain).optional(),
     area: z.string().trim().min(1).max(120).optional(),
     limit: z.coerce.number().int().min(1).max(50).default(25),
   })
@@ -268,13 +300,15 @@ export const technicianPublicSchema = z
   .object({
     id: z.uuid(),
     name: z.string(),
-    domains: z.array(z.enum(['CLEANING', 'REPAIR', 'APPLIANCE'])),
+    // Spec resale §6.1: kỹ năng kiểm định dùng cùng bộ nhóm dịch vụ của catalog.
+    domains: z.array(z.enum(ServiceDomain)),
     specialty: z.string(),
     distance: z.string().nullable(),
     area: z.string(),
     experience: z.string(),
     jobs: z.number().int().nonnegative(),
-    skills: z.array(z.enum(['CLEANING', 'REPAIR', 'APPLIANCE'])),
+    // Spec resale §6.1: kỹ năng kiểm định dùng cùng bộ nhóm dịch vụ của catalog.
+    skills: z.array(z.enum(ServiceDomain)),
     serviceAreas: z.array(z.string()),
     experienceYears: z.number().int().nonnegative(),
     rating: z.number().min(0).max(5),
@@ -282,6 +316,81 @@ export const technicianPublicSchema = z
   })
   .strict();
 export type TechnicianPublic = z.infer<typeof technicianPublicSchema>;
+
+/** HC-42: admin creates technician accounts and manages their skills and service areas. */
+export const adminTechniciansQuerySchema = z
+  .object({
+    status: z.enum(['ACTIVE', 'LOCKED']).optional(),
+    /** "true"/"false" from a query string; omitted = both. */
+    dispatchSuspended: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+    q: z.string().trim().max(100).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .strict();
+export type AdminTechniciansQuery = z.infer<typeof adminTechniciansQuerySchema>;
+
+// Lấy đủ mọi nhóm, gồm Kiểm định: chỉ KTV có kỹ năng này mới nhận được ca kiểm định đồ cũ (spec resale §6.1).
+const technicianSkillsSchema = z
+  .array(z.enum(ServiceDomain))
+  .min(1, 'Chọn ít nhất một kỹ năng')
+  .max(Object.keys(ServiceDomain).length);
+const serviceAreaSchema = z.string().trim().min(1, 'Khu vực không được để trống').max(120);
+
+/** HC-42: admin tạo tài khoản KTV (mã TECH tự sinh ở server). Email/SĐT không trùng tài khoản khác. */
+export const createTechnicianSchema = z
+  .object({
+    fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .pipe(z.email({ message: 'Email không hợp lệ' }))
+      .optional(),
+    phone: phoneSchema.optional(),
+    password: passwordSchema,
+    skills: technicianSkillsSchema,
+    serviceAreas: z.array(serviceAreaSchema).min(1, 'Nhập ít nhất một khu vực').max(30),
+    experienceYears: z.coerce.number().int().min(0).max(60).default(0),
+  })
+  .strict();
+export type CreateTechnicianInput = z.infer<typeof createTechnicianSchema>;
+
+/** HC-42: admin sửa kỹ năng/khu vực/kinh nghiệm của KTV. */
+export const updateTechnicianSchema = z
+  .object({
+    skills: technicianSkillsSchema,
+    serviceAreas: z.array(serviceAreaSchema).min(1, 'Nhập ít nhất một khu vực').max(30),
+    experienceYears: z.coerce.number().int().min(0).max(60),
+    reason: z.string().trim().min(3).max(300),
+  })
+  .strict();
+export type UpdateTechnicianInput = z.infer<typeof updateTechnicianSchema>;
+
+/** HC-42: admin thấy cả hai trạng thái: khóa đăng nhập (identity) và tạm ngưng nhận việc (sổ cái). */
+export interface AdminTechnicianView {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  technicianCode: string;
+  status: 'ACTIVE' | 'LOCKED';
+  /** Khóa tạm 15 phút do nhập sai mật khẩu nhiều lần. */
+  loginLocked: boolean;
+  /** Tạm ngưng nhận việc do nợ vượt hạn mức (chỉ xem ở màn quản lý). */
+  dispatchSuspended: boolean;
+  isOnline: boolean;
+  skills: ServiceDomain[];
+  serviceAreas: string[];
+  experienceYears: number;
+  rating: number;
+  completedJobs: number;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
 
 export const technicianAvailabilitySchema = z
   .object({

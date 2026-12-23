@@ -1,3 +1,4 @@
+import { ChecklistProvider } from '@/features/technician/checklist';
 import { useProgressSync } from '@/features/technician/jobs/progress';
 import { Tabs } from 'expo-router';
 import { Platform } from 'react-native';
@@ -15,6 +16,13 @@ export const unstable_settings = { anchor: 'jobs' };
 /** Prototype technician navigation (sidebar) becomes the phone's bottom tab bar. */
 export default function TechnicianLayout() {
   useProgressSync();
+  return (
+    <ChecklistProvider>
+      <TechnicianTabs />
+    </ChecklistProvider>
+  );
+}
+function TechnicianTabs() {
   return (
     <Tabs
       screenOptions={{

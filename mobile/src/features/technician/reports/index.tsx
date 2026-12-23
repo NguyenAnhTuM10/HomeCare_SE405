@@ -1,16 +1,35 @@
-import { technicianJobSchema, type TechnicianJob } from '@homecare/shared';
+// Màn báo cáo hoàn thành nhận công việc từ tab Báo cáo hoặc chi tiết công việc KTV.
+// Spec resale §6.2: ca kiểm định cần phiếu trước khi báo cáo hoàn thành.
+import { useAuth } from '@/auth/auth-context';
+import { JobChecklist, useChecklist } from '../checklist';
+import { readInspection } from '../inspection/report-api';
+import { readOnsite } from '../inspection/recheck-api';
+import { repairStep } from '../inspection/repair-step';
+import {
+  requiredJobChecklist as tasks,
+  technicianJobSchema,
+  type TechnicianJob,
+} from '@homecare/shared';
 import { Link, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
-import { Camera, Check } from 'lucide-react-native';
+import { Camera } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, ApiError } from '@/lib/api-client';
 import { Capture } from './capture';
-import { findReportJob, missingReportParts, submitReport, type Phase, type Photos } from './report';
+import {
+  findReportJob,
+  inspectionCompletionBlocker,
+  missingReportParts,
+  submitReport,
+  type InspectionCompletionState,
+  type Phase,
+  type Photos,
+} from './report';
 import { syncTracking } from '@/lib/location';
 
 const labels = { before: 'Trước khi làm', after: 'Sau khi làm' };
-const tasks = ['Đã thực hiện đủ hạng mục', 'Đã kiểm tra kết quả', 'Đã dọn sạch khu vực làm việc'];
+
 function message(e: unknown) {
   return e instanceof ApiError ? e.message : 'Có lỗi xảy ra. Vui lòng thử lại.';
 }
@@ -115,7 +134,7 @@ export default function TechnicianReportsScreen() {
   );
 }
 
-type ReportDraft = { photos: Photos; checked: string[]; note: string };
+type ReportDraft = { photos: Photos; note: string };
 
 function ReportForm({
   job,
@@ -130,12 +149,43 @@ function ReportForm({
   onDraft: (draft: ReportDraft) => void;
   onSent: () => void;
 }) {
+  const { user } = useAuth();
+  const ownerId = user?.id;
+  const requiresInspection = job.serviceDomain === 'INSPECTION';
+  const [inspectionState, setInspectionState] = useState<InspectionCompletionState>('checking');
+  const [inspectionRetry, retryInspection] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      if (!requiresInspection || !ownerId) return;
+      let active = true;
+      // Spec resale §6.2: kiểm lại khi quay về từ phiếu, khóa gửi nếu chưa xác nhận được.
+      setInspectionState(inspectionRetry ? 'retrying' : 'checking');
+      void readInspection(job.id, ownerId)
+        .then(async (inspection) => {
+          if (!active) return;
+          const onsite = inspection.report ? await readOnsite(job.id, ownerId) : null;
+          if (!active) return;
+          const step = repairStep(inspection, onsite?.quote ?? null);
+          if (step === 'report') setInspectionState('missing');
+          else if (step === 'waiting' || step === 'recheck') setInspectionState(step);
+          else setInspectionState('submitted');
+        })
+        .catch(() => {
+          if (active) setInspectionState('error');
+        });
+      return () => {
+        active = false;
+      };
+    }, [inspectionRetry, job.id, ownerId, requiresInspection]),
+  );
+  const inspectionBlocker = inspectionCompletionBlocker(requiresInspection, inspectionState);
+
   const [photos, setPhotos] = useState<Photos>(draft?.photos ?? { before: '', after: '' });
   const [phase, open] = useState<Phase>();
-  const [checked, tick] = useState<string[]>(draft?.checked ?? []);
+  const { checked, tick } = useChecklist(job.id);
   const [note, edit] = useState(draft?.note ?? '');
   // Lưu ngay tại chỗ người dùng thao tác, không dùng effect để lần gửi xong không ghi nháp trở lại.
-  const save = (change: Partial<ReportDraft>) => onDraft({ photos, checked, note, ...change });
+  const save = (change: Partial<ReportDraft>) => onDraft({ photos, note, ...change });
   const [busy, lock] = useState(false);
   const [error, fail] = useState('');
   const [done, finish] = useState(false);
@@ -144,13 +194,15 @@ function ReportForm({
 
   async function send() {
     // HC-54: khóa ngay để tránh tải ảnh và gửi báo cáo hai lần trước khi nút bị tắt.
-    if (sending.current) return;
+    if (sending.current || inspectionBlocker) return;
     sending.current = true;
     lock(true);
     fail('');
     try {
-      await submitReport(job.id, photos, note);
-      void syncTracking({ bookingId: job.id, status: 'WORK_DONE' });
+      // HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: dừng theo dõi theo trạng thái server trả về.
+      const report = await submitReport(job.id, photos, note, checked);
+      tick([]);
+      void syncTracking({ bookingId: report.bookingId, status: report.status });
       finish(true);
       onSent();
     } catch (e) {
@@ -254,38 +306,40 @@ function ReportForm({
         placeholder="Ghi chú công việc (không bắt buộc)"
         className="min-h-24 rounded-xl border border-slate-200 bg-white p-4"
       />
-      <View className="gap-4 rounded-2xl bg-white p-4">
-        <Text className="text-lg font-bold">
-          Kiểm tra hoàn thành · {checked.length}/{tasks.length}
-        </Text>
-        {tasks.map((task) => {
-          const on = checked.includes(task);
-          return (
-            <Pressable
-              key={task}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              disabled={busy}
-              className="flex-row items-center gap-3 py-1"
-              onPress={() => {
-                const next = on ? checked.filter((t) => t !== task) : [...checked, task];
-                tick(next);
-                save({ checked: next });
-              }}
-            >
-              <View
-                className={
-                  on ? 'rounded-md bg-sky-600 p-1' : 'h-6 w-6 rounded-md border border-slate-300'
-                }
-              >
-                {on && <Check size={16} color="white" />}
-              </View>
-              <Text className="flex-1">{task}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <JobChecklist bookingId={job.id} busy={busy} />
 
+      {inspectionBlocker && (
+        <View className="gap-2 rounded-2xl bg-sky-50 p-4">
+          <Text accessibilityLiveRegion="polite" className="text-sky-900">
+            {inspectionBlocker}
+          </Text>
+          <Link
+            push
+            href={{
+              pathname: '/technician/jobs/inspection/[bookingId]',
+              params: { bookingId: job.id },
+            }}
+            asChild
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Mở phiếu kiểm định"
+              className="min-h-11 justify-center"
+            >
+              <Text className="font-bold text-sky-700">Mở phiếu kiểm định</Text>
+            </Pressable>
+          </Link>
+          {inspectionState === 'error' && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => retryInspection((value) => value + 1)}
+              className="min-h-11 justify-center"
+            >
+              <Text className="font-bold text-sky-700">Kiểm tra lại</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       {!!error && <Text className="text-red-700">{error}</Text>}
       {/* Nút bị khóa khi còn thiếu, nên phải nói thiếu gì để thợ không bấm mãi mà không hiểu. */}
       {missing.length > 0 && (
@@ -295,7 +349,7 @@ function ReportForm({
       )}
       <Pressable
         accessibilityRole="button"
-        disabled={busy || missing.length > 0}
+        disabled={busy || !!inspectionBlocker || missing.length > 0}
         onPress={send}
         className="rounded-2xl bg-slate-950 p-4 disabled:opacity-40"
       >

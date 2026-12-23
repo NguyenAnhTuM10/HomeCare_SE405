@@ -1,14 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  DemandHeatmapQuery,
+  DemandHeatmapResponse,
   ListRecommendationsQuery,
   RecommendationResponse,
   RecommendationService as RecommendationServiceView,
   RecommendationWeather,
+  ServiceDomain,
 } from '@homecare/shared';
 import { BookingQueryService } from '../../booking';
 import { CatalogService } from '../../catalog';
 import { ProfileService } from '../../profile';
-import { TechnicianService } from '../../technician';
+import { TechnicianDirectoryService } from '../../technician';
+import { buildDemandHeatmap } from '../domain/demand-heatmap';
 import { nearestDistrict } from '../domain/hcmc';
 import { scoreRecommendations } from '../domain/recommendation.scoring';
 import { WeatherService } from '../weather/weather.service';
@@ -18,7 +22,7 @@ import { WeatherService } from '../weather/weather.service';
  * - profile: thiết bị + nhắc còn mở (không đọc bảng profile trực tiếp).
  * - booking: lịch sử đã hoàn tất + nhu cầu theo ô lưới (không trả toạ độ thô ra ngoài).
  * - catalog: danh mục dịch vụ đang bán.
- * - technician: số KTV phục vụ quận gần nhất.
+ * - technician: số KTV đang nhận việc ở quận gần nhất, theo nhóm dịch vụ.
  * - weather: Open-Meteo, cache Redis, lỗi thì bỏ yếu tố thời tiết.
  */
 @Injectable()
@@ -27,7 +31,7 @@ export class RecommendationService {
     private readonly profile: ProfileService,
     private readonly bookings: BookingQueryService,
     private readonly catalog: CatalogService,
-    private readonly technicians: TechnicianService,
+    private readonly technicians: TechnicianDirectoryService,
     private readonly weather: WeatherService,
   ) {}
 
@@ -46,7 +50,7 @@ export class RecommendationService {
     let district: string | null = null;
     let weather: RecommendationWeather | null = null;
     let area: Array<{ serviceId: string; count: number }> = [];
-    let nearbyTechnicianCount = 0;
+    let nearbyTechnicians: Partial<Record<ServiceDomain, number>> = {};
 
     if (hasLocation) {
       const nearest = nearestDistrict(query.lat!, query.lng!);
@@ -54,10 +58,10 @@ export class RecommendationService {
       const [currentWeather, areaRows, nearby] = await Promise.all([
         this.weather.getCurrent(query.lat!, query.lng!),
         this.bookings.getAreaServiceDemand(query.lat!, query.lng!),
-        this.technicians.countServingArea(nearest.name),
+        this.technicians.countAvailableByDomain(nearest.name),
       ]);
       weather = currentWeather;
-      nearbyTechnicianCount = nearby;
+      nearbyTechnicians = nearby;
 
       // Gộp nhiều ô lưới quanh khách thành một con số theo dịch vụ trước khi chấm điểm.
       const byService = new Map<string, number>();
@@ -75,7 +79,7 @@ export class RecommendationService {
       history,
       area,
       weather,
-      nearbyTechnicianCount,
+      nearbyTechnicians,
       district,
     }).slice(0, query.limit);
 
@@ -85,5 +89,11 @@ export class RecommendationService {
       weather,
       items,
     };
+  }
+
+  /** HC-79: bản đồ nhiệt nhu cầu cho admin (đọc lịch đã hoàn tất qua cổng công khai của booking). */
+  async getDemandHeatmap(query: DemandHeatmapQuery): Promise<DemandHeatmapResponse> {
+    const rows = await this.bookings.getCompletedDemandRows(query.days, query.serviceId);
+    return buildDemandHeatmap(rows, query.days);
   }
 }

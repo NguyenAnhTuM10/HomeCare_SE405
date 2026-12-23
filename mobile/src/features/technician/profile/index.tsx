@@ -4,6 +4,7 @@ import { Overview } from '../overview';
 import { HotlineCard } from '@/components/HotlineCard';
 import { SignOutCard } from '@/components/SignOutCard';
 import { PushPermissionNotice } from '@/features/notifications/preferences-card';
+import { BiometricCard } from '@/features/auth/biometric-card';
 import { ChangePasswordCard } from '@/features/auth/change-password';
 
 /** HC-90 · Hồ sơ kỹ thuật viên. */
@@ -14,6 +15,7 @@ export default function TechnicianProfileScreen() {
       footer={
         <>
           <PushPermissionNotice />
+          <BiometricCard />
           <ChangePasswordCard />
           <HotlineCard />
           <SignOutCard />

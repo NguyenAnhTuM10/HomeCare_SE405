@@ -1,7 +1,8 @@
 /**
  * E2E HC-63: khiếu nại của khách và xử lý của admin (module support) trên HTTP, PostgreSQL thật, Outbox và sổ cái.
- * Ảnh bằng chứng: StorageService.head được giả lập (không cần MinIO). Outbox được giao thủ công cho worker thử
+ * Ảnh bằng chứng: StorageService được giả lập (không cần MinIO). Outbox được giao thủ công cho worker thử
  * nghiệm, giống payments.e2e-spec, vì OutboxRelay không chạy trong bộ e2e.
+ * HC-119: thêm luồng REDO -> ca làm lại -> điều phối, dùng WorkerModule thật để kiểm cả việc nạp listener.
  */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
@@ -9,18 +10,22 @@ import {
   disputeOpenedSchema,
   disputeResolvedSchema,
   disputeDetailSchema,
+  technicianReportPhotoMaxBytes,
   type BookingStatus,
   type Dispute,
   type UserRole,
 } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { HttpStatus } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
+import sharp from 'sharp';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
-import { CoreModule } from '../src/common/core.module';
+import { AppException } from '../src/common/http/app.exception';
+import { OutboxRelay } from '../src/common/outbox/outbox.relay';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { getQueueToken, jobIdOf, WorkerHost } from '../src/infra/queue';
 import { StorageService } from '../src/infra/storage';
@@ -28,8 +33,9 @@ import { TokenService } from '../src/modules/identity';
 import { EARNING_RELEASE } from '../src/modules/payments/processor/earning-release.job';
 import { MockVnpayProvider } from '../src/modules/payments/provider/mock-vnpay.provider';
 import { GatewayRefundRejectedError } from '../src/modules/payments/provider/payment-provider';
-import { PaymentsWorkerModule } from '../src/modules/payments';
+import { NotificationDispatcher } from '../src/modules/notifications/processor/notification.dispatcher';
 import { DisputeRepository } from '../src/modules/support/repository/dispute.repository';
+import { WorkerModule } from '../src/worker.module';
 
 const API = '/api/v1';
 const HOUR_MS = 3_600_000;
@@ -48,6 +54,7 @@ describe('Disputes (e2e)', () => {
   let queue: Queue;
   let repairId: string;
   let cleaningId: string;
+  let inspectionId: string;
   let admin: Actor;
   // Ảnh coi như đã tải lên kho: head() chỉ tìm thấy khóa nằm trong tập này.
   const uploaded = new Set<string>();
@@ -66,17 +73,18 @@ describe('Disputes (e2e)', () => {
         Promise.resolve(uploaded.has(key) ? { size: 1024, contentType: 'image/jpeg' } : null),
       );
 
-    // Worker thử nghiệm: giữ listener thật của payments (thu nhập), bỏ WorkerHost.
-    worker = await Test.createTestingModule({
-      imports: [CoreModule, PaymentsWorkerModule],
-    })
+    // Worker thử nghiệm: đủ listener như khi chạy thật, bỏ WorkerHost và tắt các bộ hẹn giờ.
+    worker = await Test.createTestingModule({ imports: [WorkerModule] })
       .overrideProvider(WorkerHost)
       .useValue({})
       .compile();
+    worker.useLogger(false);
     await worker.init();
+    worker.get(OutboxRelay).onApplicationShutdown();
+    worker.get(NotificationDispatcher).onApplicationShutdown();
     queue = worker.get<Queue>(getQueueToken(EARNING_RELEASE.queueName));
 
-    const service = (domain: 'REPAIR' | 'CLEANING') =>
+    const service = (domain: 'REPAIR' | 'CLEANING' | 'INSPECTION') =>
       prisma.service.create({
         data: {
           code: `HC63-${domain}-${randomUUID()}`,
@@ -89,13 +97,8 @@ describe('Disputes (e2e)', () => {
       });
     repairId = (await service('REPAIR')).id;
     cleaningId = (await service('CLEANING')).id;
+    inspectionId = (await service('INSPECTION')).id;
     admin = await actor('ADMIN');
-  });
-
-  beforeEach(() => {
-    jest
-      .spyOn(app.get(StorageService, { strict: false }), 'presignGet')
-      .mockImplementation((key) => Promise.resolve(`https://photos.test/${key}`));
   });
 
   afterEach(async () => {
@@ -143,10 +146,12 @@ describe('Disputes (e2e)', () => {
       hoursAgo = 1,
       domain = 'REPAIR',
       status = 'COMPLETED',
+      address = {},
     }: {
       hoursAgo?: number;
-      domain?: 'REPAIR' | 'CLEANING';
+      domain?: 'REPAIR' | 'CLEANING' | 'INSPECTION';
       status?: BookingStatus;
+      address?: Record<string, string>;
     } = {},
   ) => {
     const row = await prisma.booking.create({
@@ -154,8 +159,8 @@ describe('Disputes (e2e)', () => {
         code: `HC63-${randomUUID()}`,
         customerId: customer.id,
         technicianId: technician?.id,
-        serviceId: domain === 'REPAIR' ? repairId : cleaningId,
-        addressSnapshot: {},
+        serviceId: { REPAIR: repairId, CLEANING: cleaningId, INSPECTION: inspectionId }[domain],
+        addressSnapshot: address,
         lat: 10.78,
         lng: 106.7,
         scheduledStart: new Date(Date.now() - 48 * HOUR_MS),
@@ -186,6 +191,8 @@ describe('Disputes (e2e)', () => {
     uploaded.add(key);
     return key;
   };
+
+  const photoIdOf = (key: string) => key.slice(key.lastIndexOf('/') + 1, -'.jpg'.length);
 
   const body = (customerId: string, bookingId: string, extra: Record<string, unknown> = {}) => ({
     bookingId,
@@ -260,15 +267,51 @@ describe('Disputes (e2e)', () => {
       .expect(200);
   });
 
-  it('issues an upload url under the caller folder', async () => {
-    const customer = await actor('CUSTOMER');
-    const res = await http_()
-      .post(`${API}/disputes/photos`)
-      .set('Authorization', `Bearer ${customer.token}`)
-      .expect(201);
-    const { photoKey, uploadUrl } = res.body as { photoKey: string; uploadUrl: string };
-    expect(photoKey).toMatch(new RegExp(`^disputes/${customer.id}/[0-9a-f-]{36}\\.jpg$`));
-    expect(uploadUrl).toContain(photoKey);
+  // HC-115: ảnh đi qua API (điện thoại ngoài mạng không tới được MinIO), server chuẩn hóa rồi mới ghi kho.
+  describe('photo upload', () => {
+    const upload = (who: Actor, bytes?: Buffer) => {
+      const call = http_()
+        .post(`${API}/disputes/photos`)
+        .set('Authorization', `Bearer ${who.token}`);
+      return bytes ? call.attach('photo', bytes, 'photo') : call;
+    };
+    const spyPut = () =>
+      jest.spyOn(app.get(StorageService, { strict: false }), 'putOnce').mockResolvedValue();
+
+    const png = (width: number, height: number) =>
+      sharp({ create: { width, height, channels: 3, background: 'orange' } })
+        .png()
+        .toBuffer();
+
+    it('stores a resized JPEG under the caller folder and returns only its key', async () => {
+      const customer = await actor('CUSTOMER');
+      const put = spyPut();
+      const res = await upload(customer, await png(2400, 1200)).expect(201);
+      const { photoKey } = res.body as { photoKey: string };
+      expect(res.body).toEqual({ photoKey });
+      expect(photoKey).toMatch(new RegExp(`^disputes/${customer.id}/[0-9a-f-]{36}\\.jpg$`));
+      expect(put).toHaveBeenCalledTimes(1);
+      const [key, contentType, stored] = put.mock.calls[0];
+      expect([key, contentType]).toEqual([photoKey, 'image/jpeg']);
+      expect(await sharp(stored).metadata()).toMatchObject({
+        format: 'jpeg',
+        width: 1920,
+        height: 960,
+      });
+    });
+
+    it('rejects a missing, unreadable or too large file and other roles without storing', async () => {
+      const customer = await actor('CUSTOMER');
+      const put = spyPut();
+      // Ảnh quá 4 MP bị từ chối trước khi giải mã: nhiều ảnh lớn cùng lúc làm API hết RAM.
+      for (const bytes of [undefined, Buffer.from('not a photo'), await png(2400, 2000)]) {
+        const res = await upload(customer, bytes).expect(400);
+        expect((res.body as { code: string }).code).toBe('DISPUTE_PHOTO_MISSING');
+      }
+      await upload(customer, Buffer.alloc(technicianReportPhotoMaxBytes + 1)).expect(413);
+      await upload(await actor('TECHNICIAN'), Buffer.from('x')).expect(403);
+      expect(put).not.toHaveBeenCalled();
+    });
   });
 
   // AC2: cửa sổ 24 giờ / 7 ngày bảo hành sửa chữa (mốc completedAt chỉnh trong DB test).
@@ -298,6 +341,47 @@ describe('Disputes (e2e)', () => {
         body(old.customer.id, old.bookingId, { kind: 'WARRANTY_REDO' }),
       ).expect(409);
       expect((b.body as { code: string }).code).toBe('DISPUTE_WINDOW_CLOSED');
+    });
+  });
+
+  // Spec resale 6.1: khiếu nại phí kiểm định trong 24 giờ như dịch vụ khác, nhưng không có làm lại miễn phí.
+  describe('inspection booking', () => {
+    const code = (res: { body: unknown }) => (res.body as { code: string }).code;
+
+    it('accepts a quality complaint but refuses WARRANTY_REDO', async () => {
+      const s = await scenario({ domain: 'INSPECTION' });
+      const redo = await open(
+        s.customer,
+        body(s.customer.id, s.bookingId, { kind: 'WARRANTY_REDO' }),
+      ).expect(409);
+      expect(code(redo)).toBe('DISPUTE_NOT_ALLOWED');
+      await open(s.customer, body(s.customer.id, s.bookingId)).expect(201);
+    });
+
+    it('refuses the REDO outcome but lets the admin refund', async () => {
+      const s = await opened({ domain: 'INSPECTION' });
+      await prisma.payment.create({
+        data: {
+          bookingId: s.bookingId,
+          amount: PAID,
+          method: 'CASH',
+          provider: 'cash',
+          status: 'SUCCEEDED',
+          txnRef: `HC63${randomUUID().replace(/-/g, '').slice(0, 20).toUpperCase()}`,
+          paidAt: new Date(),
+          expiresAt: new Date(Date.now() + HOUR_MS),
+        },
+      });
+      await admin_(`/${s.dispute.id}/review`, 'post').expect(200);
+      const redo = await resolve(s.dispute.id, { outcome: 'REDO', note: 'Làm lại' }).expect(409);
+      expect(code(redo)).toBe('DISPUTE_NOT_ALLOWED');
+      expect(await events(s.dispute.id, 'dispute.resolved')).toEqual([]);
+      const done = await resolve(s.dispute.id, {
+        outcome: 'REFUND',
+        refundAmount: PAID,
+        note: 'Phiếu chấm sai',
+      }).expect(200);
+      expect(done.body).toMatchObject({ status: 'RESOLVED', outcome: 'REFUND' });
     });
   });
 
@@ -371,7 +455,7 @@ describe('Disputes (e2e)', () => {
     });
   });
 
-  // Chỉ trả URL của đúng các ảnh đã gắn với khiếu nại, theo thứ tự khách gửi.
+  // Chỉ trả photoId của đúng các ảnh đã gắn với khiếu nại, theo thứ tự khách gửi.
   it.each(['admin', 'owner'])('returns dispute photos to the %s', async (role) => {
     const { customer, bookingId } = await scenario();
     const photoKeys = [photo(customer.id), photo(customer.id)];
@@ -384,9 +468,50 @@ describe('Disputes (e2e)', () => {
     const res = await detail.expect(200);
     const dispute = disputeDetailSchema.parse(res.body);
     expect(dispute.photoKeys).toEqual(photoKeys);
-    expect(dispute.photos).toEqual(
-      photoKeys.map((key) => ({ key, url: `https://photos.test/${key}` })),
-    );
+    expect(dispute.photos).toEqual(photoKeys.map(photoIdOf));
+  });
+
+  // HC-115: ảnh được đọc qua API, chỉ chủ khiếu nại và admin xem được, và chỉ ảnh gắn với đúng khiếu nại đó.
+  describe('photo download', () => {
+    const image = (path: string, who: Actor) =>
+      http_().get(`${API}${path}`).set('Authorization', `Bearer ${who.token}`);
+
+    it('streams the photo to the owner and to admin', async () => {
+      const { customer, dispute } = await opened();
+      const bytes = Buffer.from('jpeg bytes');
+      const read = jest
+        .spyOn(app.get(StorageService, { strict: false }), 'read')
+        .mockResolvedValue(bytes);
+      const path = `/${dispute.id}/photos/${photoIdOf(dispute.photoKeys[0])}`;
+      for (const res of [
+        await image(`/disputes${path}`, customer).expect(200),
+        await image(`/admin/disputes${path}`, admin).expect(200),
+      ]) {
+        expect(res.headers['content-type']).toBe('image/jpeg');
+        expect(res.headers['cache-control']).toBe('private, no-store');
+        expect(res.body).toEqual(bytes);
+      }
+      expect(read.mock.calls).toEqual([[dispute.photoKeys[0]], [dispute.photoKeys[0]]]);
+    });
+
+    it('refuses strangers, other disputes and unknown photos without reading storage', async () => {
+      const s = await opened();
+      const other = await opened();
+      const read = jest.spyOn(app.get(StorageService, { strict: false }), 'read');
+      const mine = photoIdOf(s.dispute.photoKeys[0]);
+      const path = `/disputes/${s.dispute.id}/photos`;
+      for (const who of [other.customer, s.technician]) {
+        await image(`${path}/${mine}`, who).expect(404);
+      }
+      await http_().get(`${API}${path}/${mine}`).expect(401);
+      await image(`/admin${path}/${mine}`, s.customer).expect(403);
+      await image(`${path}/not-a-uuid`, s.customer).expect(400);
+      // Ảnh của khiếu nại khác không đọc được qua khiếu nại này, kể cả với admin.
+      const foreign = photoIdOf(other.dispute.photoKeys[0]);
+      await image(`${path}/${foreign}`, s.customer).expect(404);
+      await image(`/admin${path}/${foreign}`, admin).expect(404);
+      expect(read).not.toHaveBeenCalled();
+    });
   });
 
   // AC4: IDOR (sai chủ là 404, không lộ tồn tại) và phân quyền admin.
@@ -403,8 +528,6 @@ describe('Disputes (e2e)', () => {
           .set('Authorization', `Bearer ${who.token}`)
           .expect(404);
       }
-      // Trả 404 phải chặn cả việc ký URL để không cấp quyền đọc ảnh cho người khác.
-      expect(app.get(StorageService, { strict: false }).presignGet).not.toHaveBeenCalled();
       // Danh sách của người khác không chứa khiếu nại này.
       const list = await http_()
         .get(`${API}/disputes/me`)
@@ -558,6 +681,112 @@ describe('Disputes (e2e)', () => {
       });
       expect(await events(id, 'dispute.resolved')).toEqual([]);
     };
+
+    // Đi qua quyết định REFUND thật để khoản chờ gắn với khiếu nại cần gửi lại.
+    const claimedGatewayRefund = async () => {
+      const s = await reviewing('GATEWAY');
+      const payload = { outcome: 'REFUND', refundAmount: 50_000, note: 'Hoàn một phần' };
+      const gateway = jest
+        .spyOn(app.get(MockVnpayProvider), 'refund')
+        .mockRejectedValue(
+          new AppException(
+            'DEPENDENCY_UNAVAILABLE',
+            'Cổng không trả lời',
+            HttpStatus.SERVICE_UNAVAILABLE,
+          ),
+        );
+      const first = await resolve(s.dispute.id, payload).expect(503);
+      expect(first.body).toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+      expect(gateway).toHaveBeenCalledTimes(1);
+      gateway.mockClear();
+      const refund = await prisma.refund.findFirstOrThrow({
+        where: { paymentId: s.pay.id, disputeId: s.dispute.id, status: 'PENDING' },
+      });
+      await prisma.refund.update({
+        where: { id: refund.id },
+        data: { gatewayRequestedAt: new Date(Date.now() - 5 * 60_000) },
+      });
+      await http_()
+        .post(`${API}/payments/refunds/${refund.id}/manual/claim`)
+        .auth(admin.token, { type: 'bearer' })
+        .expect(200);
+      return { ...s, payload, refund, gateway };
+    };
+
+    // 503 giữ quyết định hoàn tiền đang chờ để người khác không thể từ chối khiếu nại.
+    it('A2 keeps a claimed gateway refund and its dispute pending on decision retry', async () => {
+      const { dispute, payload, refund, gateway } = await claimedGatewayRefund();
+      expect((await resolve(dispute.id, payload).expect(503)).body).toMatchObject({
+        code: 'DEPENDENCY_UNAVAILABLE',
+      });
+      expect(
+        (
+          await admin_(`/${dispute.id}/reject`, 'post')
+            .send({ note: 'Thử từ chối khi đang hoàn' })
+            .expect(409)
+        ).body,
+      ).toMatchObject({ code: 'DISPUTE_REFUND_IN_PROGRESS' });
+      expect(await prisma.dispute.findUniqueOrThrow({ where: { id: dispute.id } })).toMatchObject({
+        status: 'REVIEWING',
+        outcome: 'REFUND',
+      });
+      expect(await prisma.refund.findUniqueOrThrow({ where: { id: refund.id } })).toMatchObject({
+        status: 'PENDING',
+        manualClaimedBy: admin.id,
+      });
+      expect(await events(dispute.id, 'dispute.resolved')).toEqual([]);
+      expect(gateway).not.toHaveBeenCalled();
+    });
+
+    // Sau xác nhận thủ công, gửi quyết định lại chỉ đóng khiếu nại bằng khoản hoàn hiện có.
+    it('A19 resolves the dispute on retry after manual confirmation without another refund', async () => {
+      const { dispute, pay, payload, refund, gateway } = await claimedGatewayRefund();
+      await http_()
+        .post(`${API}/payments/refunds/${refund.id}/manual`)
+        .auth(admin.token, { type: 'bearer' })
+        .set('Idempotency-Key', randomUUID())
+        .send({ reference: `FT-${randomUUID()}`, note: 'Đã chuyển khoản trả khách' })
+        .expect(201);
+      expect((await resolve(dispute.id, payload).expect(200)).body).toMatchObject({
+        status: 'RESOLVED',
+        outcome: 'REFUND',
+      });
+      expect(await prisma.dispute.findUniqueOrThrow({ where: { id: dispute.id } })).toMatchObject({
+        status: 'RESOLVED',
+        outcome: 'REFUND',
+      });
+      expect(await prisma.refund.findMany({ where: { paymentId: pay.id } })).toMatchObject([
+        { id: refund.id, disputeId: dispute.id, status: 'SUCCEEDED' },
+      ]);
+      expect(await events(refund.id, 'refund.succeeded')).toHaveLength(1);
+      expect(await events(dispute.id, 'dispute.resolved')).toHaveLength(1);
+      expect(gateway).not.toHaveBeenCalled();
+    });
+
+    // Khóa của lần hoàn đã bị từ chối được gửi lại khi khiếu nại đang có một khoản hoàn khác chờ xử lý.
+    it('A32 follows the refund held by the dispute, not an older failed one with the same key', async () => {
+      const s = await reviewing('GATEWAY');
+      const payload = { outcome: 'REFUND', refundAmount: 50_000, note: 'Hoàn một phần' };
+      const gateway = jest
+        .spyOn(app.get(MockVnpayProvider), 'refund')
+        .mockRejectedValueOnce(new GatewayRefundRejectedError())
+        .mockRejectedValue(
+          new AppException(
+            'DEPENDENCY_UNAVAILABLE',
+            'Cổng không trả lời',
+            HttpStatus.SERVICE_UNAVAILABLE,
+          ),
+        );
+      const refusedKey = randomUUID();
+      await resolve(s.dispute.id, payload, refusedKey).expect(409);
+      await resolve(s.dispute.id, payload).expect(503);
+      expect(gateway).toHaveBeenCalledTimes(2);
+      await resolve(s.dispute.id, payload, refusedKey).expect(503);
+      expect(await prisma.dispute.findUniqueOrThrow({ where: { id: s.dispute.id } })).toMatchObject(
+        { status: 'REVIEWING', outcome: 'REFUND' },
+      );
+      await admin_(`/${s.dispute.id}/reject`, 'post').send({ note: 'Từ chối' }).expect(409);
+    });
 
     it('keeps REVIEWING when the amount exceeds what was paid', async () => {
       const s = await reviewing('CASH');
@@ -786,5 +1015,101 @@ describe('Disputes (e2e)', () => {
     expect(
       (await prisma.technicianLedgerEntry.findUniqueOrThrow({ where: { id: entry.id } })).status,
     ).not.toBe('HELD');
+  });
+
+  // HC-119: admin chốt REDO -> worker tạo ca làm lại liên kết ca gốc và đưa vào điều phối.
+  describe('redo outcome', () => {
+    /** Giao một sự kiện outbox đã commit cho worker, như OutboxRelay làm. */
+    const deliver = async (aggregateId: string, type: string) => {
+      const [event] = await events(aggregateId, type);
+      await worker.get(EventEmitter2).emitAsync(event.type, event.payload, { eventId: event.id });
+    };
+
+    /** Khiếu nại đã chốt REDO, ca gốc nằm ở một quận riêng để chỉ thợ của test này là ứng viên. */
+    const redoResolved = async () => {
+      const district = `HC119-${randomUUID()}`;
+      const s = await opened({ address: { line1: '12 Nguyễn Du', district, city: 'HC119' } });
+      await admin_(`/${s.dispute.id}/review`, 'post').expect(200);
+      await resolve(s.dispute.id, { outcome: 'REDO', note: 'Cử thợ làm lại' }).expect(200);
+      return { ...s, district };
+    };
+    const redosOf = (parentBookingId: string) =>
+      prisma.booking.findMany({ where: { parentBookingId } });
+    const goOnline = (technician: Actor, district: string, rating: number) =>
+      prisma.technicianProfile.update({
+        where: { userId: technician.id },
+        data: { isOnline: true, serviceAreas: [district], rating },
+      });
+
+    // AC1 của HC-119.
+    it('creates exactly one free redo waiting for dispatch', async () => {
+      const s = await redoResolved();
+      expect(await redosOf(s.bookingId)).toEqual([]);
+
+      await deliver(s.dispute.id, 'dispute.resolved');
+
+      expect(await redosOf(s.bookingId)).toMatchObject([
+        {
+          sourceDisputeId: s.dispute.id,
+          customerId: s.customer.id,
+          status: 'PENDING_DISPATCH',
+          technicianId: null,
+          preferredTechnicianId: s.technician.id,
+          total: 0,
+        },
+      ]);
+    });
+
+    // AC2 của HC-119: giao lại ngay, rồi giao lại khi ca làm lại đã có thợ.
+    // Hai lần tạo tranh nhau cùng lúc: main-flow.e2e-spec (HC-118).
+    it('creates no second redo when the event is delivered again', async () => {
+      const s = await redoResolved();
+      await deliver(s.dispute.id, 'dispute.resolved');
+      await deliver(s.dispute.id, 'dispute.resolved');
+      const [redo] = await redosOf(s.bookingId);
+      await prisma.booking.update({
+        where: { id: redo.id },
+        data: { status: 'ASSIGNED', technicianId: s.technician.id },
+      });
+      await deliver(s.dispute.id, 'dispute.resolved');
+
+      expect(await redosOf(s.bookingId)).toMatchObject([{ id: redo.id, status: 'ASSIGNED' }]);
+      expect(await events(redo.id, 'booking.created')).toHaveLength(1);
+    });
+
+    it.each(['NO_ACTION', 'REJECTED'])('creates no redo for outcome %s', async (outcome) => {
+      const s = await opened();
+      if (outcome === 'REJECTED') {
+        await admin_(`/${s.dispute.id}/reject`, 'post')
+          .send({ note: 'Không đủ căn cứ' })
+          .expect(200);
+      } else {
+        await admin_(`/${s.dispute.id}/review`, 'post').expect(200);
+        await resolve(s.dispute.id, { outcome, note: 'Đã liên hệ khách' }).expect(200);
+      }
+
+      await deliver(s.dispute.id, 'dispute.resolved');
+
+      expect(await redosOf(s.bookingId)).toEqual([]);
+    });
+
+    // Thợ khác điểm cao hơn: offer chỉ đến thợ cũ khi đúng là được ưu tiên.
+    it.each([
+      ['the original technician first', true],
+      ['another technician when the original one is offline', false],
+    ])('offers the redo to %s', async (_case, originalOnline) => {
+      const s = await redoResolved();
+      const rival = await actor('TECHNICIAN');
+      await goOnline(rival, s.district, 5);
+      if (originalOnline) await goOnline(s.technician, s.district, 1);
+
+      await deliver(s.dispute.id, 'dispute.resolved');
+      const [redo] = await redosOf(s.bookingId);
+      await deliver(redo.id, 'booking.created');
+
+      expect(await prisma.dispatchOffer.findMany({ where: { bookingId: redo.id } })).toMatchObject([
+        { technicianId: originalOnline ? s.technician.id : rival.id, status: 'PENDING' },
+      ]);
+    });
   });
 });

@@ -120,7 +120,23 @@ describe('Booking changes (HC-71)', () => {
     });
     await review(b.id).expect(409);
     await db.booking.update({ where: { id: b.id }, data: { status: 'COMPLETED' } });
-    const results = await Promise.all([review(a.id), review(a.id), review(b.id, customerToken, 5)]);
+    const details = {
+      checklist: { scope: true, result: false, cleanup: true },
+      punctuality: 1,
+      quality: 2,
+      attitude: 3,
+    };
+    const results = await Promise.all([
+      review(a.id),
+      review(a.id),
+      post(`bookings/${b.id}/review`, customerToken).send({ stars: 5, details }),
+    ]);
+    expect(results[2].body).toEqual({ stars: 5, details });
+    const updated = await http()
+      .get(`/api/v1/bookings/${b.id}`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .expect(200);
+    expect(updated.body.review).toEqual({ stars: 5, details });
     expect(results.map((r) => r.status).sort()).toEqual([201, 201, 409]);
     await review(a.id).expect(409);
     expect(

@@ -1,6 +1,6 @@
 /** Lớp IPN của HC-19 ký callback VNPay và gửi thông báo server-to-server cho HC-36.
  * Router dùng cùng bộ tham số đã ký cho returnUrl theo ADR-0003 và ADR-0009. */
-import { signVnpParams, VNP_RESPONSE_CODE } from '@homecare/shared';
+import { formatVnpDate, signVnpParams, VNP_RESPONSE_CODE } from '@homecare/shared';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { SandboxConfig } from '../config';
 import type { PaymentOutcome, PaymentRequest } from '../domain/checkout';
@@ -10,16 +10,6 @@ const IPN_TIMEOUT_MS = 3_000;
 const IPN_RETRY_DELAY_MS = 250;
 const VNP_UNSUCCESSFUL_STATUS = '02';
 const MERCHANT_RETRY_CODE = '99';
-const payDateFormat = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Ho_Chi_Minh',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-});
 
 export type SandboxLog = (message: string) => void;
 
@@ -36,7 +26,7 @@ export function buildSignedCallback(
     vnp_TxnRef: payment.txnRef,
     vnp_Amount: payment.vnpAmount,
     vnp_OrderInfo: payment.orderInfo,
-    vnp_PayDate: payDateFormat.format(now).replace(/\D/g, ''),
+    vnp_PayDate: formatVnpDate(now),
     vnp_TransactionNo: transactionNo,
     vnp_ResponseCode: outcome.responseCode,
     vnp_TransactionStatus:

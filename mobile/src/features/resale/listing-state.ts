@@ -1,0 +1,118 @@
+/**
+ * Luật hiển thị cho danh sách, biểu mẫu và chi tiết tin của người bán.
+ * Các màn dùng dữ liệu API để chọn thao tác và nhãn theo spec mục 5, 6.3–6.4.
+ */
+import {
+  publishResaleListingSchema,
+  type InspectionGrade,
+  type ResaleListing,
+  type ResaleOption,
+  type UpdateResaleListingInput,
+} from '@homecare/shared';
+
+type Action = 'inspect' | 'edit' | 'publish' | 'hide';
+
+const statusLabels = {
+  DRAFT: 'Chưa kiểm định',
+  INSPECTING: 'Đang kiểm định',
+  READY: 'Đạt, chưa đăng',
+  BLOCKED: 'Không đạt',
+  PUBLISHED: 'Đang đăng',
+  HIDDEN: 'Đã ẩn',
+};
+
+export const categoryLabels = { WASHER: 'Máy giặt', FRIDGE: 'Tủ lạnh' };
+
+export function listingStatusLabel(
+  listing: Pick<ResaleListing, 'status' | 'hiddenReason' | 'suspended' | 'inspection'>,
+  now = Date.now(),
+) {
+  // Mục 5: admin treo ở trạng thái nào cũng phải thấy, vì tin không đăng lên được.
+  if (listing.suspended) return 'Tạm treo';
+  // Mục 5, 6.1: tin đang đăng nhưng người mua không thấy được nữa thì phải nói thật với người bán.
+  if (listing.status === 'PUBLISHED' && listing.inspection?.underDispute) return 'Tạm treo';
+  if (listing.status === 'PUBLISHED' && isReportExpired(listing.inspection, now))
+    return 'Phiếu hết hạn';
+  if (listing.status === 'HIDDEN' && listing.hiddenReason === 'SOLD') return 'Đã bán';
+  return statusLabels[listing.status];
+}
+
+function isReportExpired(inspection: ResaleListing['inspection'], now: number) {
+  return !!inspection?.expiresAt && Date.parse(inspection.expiresAt) <= now;
+}
+
+// Mục 6.2: chỉ hai kết luận này được đăng; server vẫn là nơi quyết định cuối cùng.
+export function canPublishGrade(grade: InspectionGrade | null | undefined) {
+  return grade === 'GOOD' || grade === 'FAIR';
+}
+
+// Mục 5: chỉ mời đăng khi phiếu đạt còn hạn; kiểm định lại vẫn mở cho các tin chưa đăng.
+export function listingActions(
+  { status, suspended, inspection }: Pick<ResaleListing, 'status' | 'suspended' | 'inspection'>,
+  now = Date.now(),
+): Action[] {
+  if (status === 'INSPECTING') return [];
+  if (status === 'PUBLISHED') return ['hide', 'edit'];
+
+  const actions: Action[] = ['inspect', 'edit'];
+  if (
+    (status === 'READY' || status === 'HIDDEN') &&
+    canPublishGrade(inspection?.grade) &&
+    inspection?.expiresAt &&
+    !isReportExpired(inspection, now) &&
+    !inspection.underDispute &&
+    !suspended
+  ) {
+    actions.unshift('publish');
+  }
+  return actions;
+}
+
+// Mục 5: máy chủ vô hiệu phiếu khi đổi nhận dạng máy. Gói cập nhật chỉ chứa trường đã sửa.
+export function requiresReinspection(
+  listing: Pick<ResaleListing, 'inspection'>,
+  change: UpdateResaleListingInput,
+) {
+  return (
+    !!listing.inspection?.grade &&
+    (change.category !== undefined ||
+      change.brand !== undefined ||
+      change.model !== undefined ||
+      change.photoKeys !== undefined)
+  );
+}
+
+export function paperLabel(verified: boolean) {
+  return verified ? 'KTV đã đối chiếu' : 'Người bán cung cấp';
+}
+
+export function resaleAmount(value: number) {
+  return value.toLocaleString('vi-VN') + 'đ';
+}
+
+// Mục 6.4: phí trên màn là phí từ cấu hình và phí đăng tin chỉ thu sau kết luận đạt.
+export function inspectionFees(option: ResaleOption) {
+  return [
+    'Phí kiểm định ' + resaleAmount(option.inspectionFee),
+    'Phí dịch vụ ' + resaleAmount(option.platformFee),
+    'Phí đăng tin ' + resaleAmount(option.listingFee) + ', chỉ thu khi máy đạt',
+  ];
+}
+
+// Mục 6.4: người bán trả một lần sau khi KTV kiểm xong; tổng tùy máy có đạt hay không.
+export function inspectionTotals({ inspectionFee, platformFee, listingFee }: ResaleOption) {
+  const failed = inspectionFee + platformFee;
+  return { passed: resaleAmount(failed + listingFee), failed: resaleAmount(failed) };
+}
+
+// Ngày bảo hành từ API dạng YYYY-MM-DD; đổi chuỗi trực tiếp để không lệch ngày theo múi giờ.
+export function dayLabel(date: string) {
+  return date.split('-').reverse().join('/');
+}
+
+// Mục 4.1: số công khai và xác nhận là điều kiện của màn; API chỉ nhận giá người bán đặt.
+export function publishInput(price: string, phone: string | null, confirmed: boolean) {
+  if (!phone?.trim() || !confirmed || !/^\d+$/.test(price.trim())) return null;
+  const result = publishResaleListingSchema.safeParse({ askingPrice: Number(price) });
+  return result.success ? result.data : null;
+}

@@ -1,6 +1,8 @@
 import { TAB_STATUSES, type BookingDetail } from '@homecare/shared';
 import {
   allowedActions,
+  bookingDetailDisplay,
+  canRebookTechnician,
   disputeWindow,
   mergeBookingPage,
   nextScheduleAttempt,
@@ -12,8 +14,31 @@ import {
 const booking = {
   status: 'ASSIGNED',
   paymentStatus: 'UNPAID',
+  warrantyRedo: false,
   scheduledStart: '2026-12-12T09:00:00.000Z',
-} as BookingDetail;
+} as const satisfies Pick<
+  BookingDetail,
+  'status' | 'paymentStatus' | 'warrantyRedo' | 'scheduledStart'
+>;
+
+it('labels a warranty redo free and offers a review after completion', () => {
+  const technician = { id: 'tech', name: 'Kỹ thuật viên' };
+  const redo = { ...booking, technician, warrantyRedo: true, status: 'COMPLETED' } as const;
+  expect(bookingDetailDisplay(redo)).toEqual({
+    paymentLabel: 'Miễn phí (bảo hành)',
+    reviewTechnician: technician,
+  });
+  expect(bookingDetailDisplay({ ...redo, status: 'IN_PROGRESS' }).reviewTechnician).toBeNull();
+  expect(bookingDetailDisplay({ ...redo, technician: null }).reviewTechnician).toBeNull();
+  expect(bookingDetailDisplay({ ...redo, warrantyRedo: false })).toEqual({
+    paymentLabel: 'Chưa thanh toán',
+    reviewTechnician: null,
+  });
+  expect(bookingDetailDisplay({ ...redo, warrantyRedo: false, paymentStatus: 'PAID' })).toEqual({
+    paymentLabel: 'Đã thanh toán',
+    reviewTechnician: technician,
+  });
+});
 
 // HC-99: giữ hai mốc cuối hạn, không dùng giờ hẹn thay thời điểm hoàn tất.
 it('lọc khiếu nại theo trạng thái, thời hạn và dịch vụ', () => {
@@ -126,4 +151,21 @@ it('labels the payment button by the latest cash payment', () => {
   expect(paymentButton({ method: 'CASH', status: 'FAILED' })).toEqual({
     label: 'Xem trạng thái thanh toán',
   });
+});
+
+// Spec mục 6.1: lịch kiểm định mới luôn xuất phát từ hồ sơ máy.
+it('chỉ cho đặt lại thợ đã làm dịch vụ thường', () => {
+  const technician = { id: 'tech', name: 'Kỹ thuật viên' };
+  expect(
+    canRebookTechnician({ status: 'COMPLETED', technician, service: { domain: 'INSPECTION' } }),
+  ).toBe(false);
+  expect(
+    canRebookTechnician({ status: 'COMPLETED', technician, service: { domain: 'CLEANING' } }),
+  ).toBe(true);
+  expect(
+    canRebookTechnician({ status: 'COMPLETED', technician, service: { domain: 'REPAIR' } }),
+  ).toBe(true);
+  expect(
+    canRebookTechnician({ status: 'CANCELLED', technician, service: { domain: 'REPAIR' } }),
+  ).toBe(false);
 });

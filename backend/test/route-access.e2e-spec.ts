@@ -1,3 +1,7 @@
+/**
+ * E2E HC-126: Jest đọc metadata của controller qua Nest Discovery.
+ * ADR-0003 chỉ cho phép callback công khai khi đã khai báo trong danh sách kiểm kê.
+ */
 // E2E kiểm kê quyền HTTP, gồm quyền đọc trạng thái thu tiền HC-105.
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
@@ -35,6 +39,7 @@ export const PUBLIC_ROUTES: readonly string[] = [
   'POST /auth/reset-password',
   // HC-36: sandbox gọi server-to-server, PaymentProvider kiểm chữ ký HMAC theo ADR-0003.
   'GET /payments/vnpay/ipn',
+  'GET /payments/vnpay/return',
 ];
 
 interface RouteInventoryRow {

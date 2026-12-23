@@ -1,3 +1,8 @@
+/**
+ * Layer service của technician: xử lý thao tác công việc và báo cáo hoàn thành của KTV.
+ * TechnicianController gọi service, BookingTransitionService quyết định trạng thái cuối.
+ * HC-118: báo xong ca làm lại bảo hành thì trả COMPLETED thay vì WORK_DONE.
+ */
 import { TrackingService } from '../tracking';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -27,6 +32,7 @@ import type { BookingStatus } from '../../generated/prisma/enums';
 import { AppException } from '../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
 import { BookingQueryService, BookingTransitionService } from '../booking';
+import { ResaleInspectionService } from '../resale';
 import { ChatContactService } from '../support';
 
 const PHOTO_UPLOAD_TTL_MS = 5 * 60_000;
@@ -83,6 +89,7 @@ export class TechnicianWorkflowService {
     private readonly storage: StorageService,
     private readonly contacts: ChatContactService,
     private readonly tracking: TrackingService,
+    private readonly inspections: ResaleInspectionService,
   ) {}
 
   async onsite(technicianId: string, id: string, waiting?: string) {
@@ -97,11 +104,19 @@ export class TechnicianWorkflowService {
           job.status === 'ARRIVED'
             ? await this.contacts.latestTechnicianContact(id, technicianId, tx)
             : null;
-        return this.bookingQuery.onsite(id, job.serviceDomain === 'REPAIR', contact?.createdAt, tx);
+        // Spec resale §9: trả báo giá kiểm định để KTV chờ quyết định như tại chỗ.
+        return this.bookingQuery.onsite(
+          id,
+          job.serviceDomain === 'REPAIR',
+          contact?.createdAt,
+          tx,
+          job.serviceDomain === 'INSPECTION',
+        );
       });
     const state = await read();
     if (waiting && state.quote?.id === waiting && state.quote.approved === null) {
-      await this.bookingQuery.waitForDecision(waiting);
+      if (state.repair) await this.bookingQuery.waitForDecision(waiting);
+      else await this.bookingQuery.waitForDecision(waiting, id);
       return read();
     }
     return state;
@@ -416,17 +431,28 @@ export class TechnicianWorkflowService {
           },
         });
 
+        // Spec resale §6.1: dùng cùng khóa booking với lệnh nộp phiếu để xét điều kiện báo xong.
+        const inspectionContext =
+          booking.serviceDomain === 'INSPECTION'
+            ? { inspectionReported: await this.inspections.hasReport(bookingId, tx) }
+            : {};
         const updatedBooking = await this.transitions.transition(
           bookingId,
           'WORK_DONE',
           { kind: 'TECHNICIAN', id: technicianId },
-          { photosComplete: true, serviceDomain: booking.serviceDomain },
+          {
+            checkedItems: request.checkedItems,
+            photosComplete: true,
+            serviceDomain: booking.serviceDomain,
+            ...inspectionContext,
+          },
           tx,
         );
 
         return technicianJobReportResponseSchema.parse({
           bookingId,
-          status: 'WORK_DONE',
+          // HC-118: trả trạng thái thực tế sau khi Booking áp dụng quy tắc bảo hành mục 5.8.
+          status: updatedBooking.status,
           version: updatedBooking.version,
           beforePhotoKey: report.beforePhotoKey,
           afterPhotoKey: report.afterPhotoKey,

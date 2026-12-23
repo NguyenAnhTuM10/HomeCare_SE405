@@ -114,6 +114,8 @@ model MaintenanceReminder {
   /// Chỉ đặt khi chuyển sang DONE; dùng để không bao giờ hiện "quá hạn" cho nhắc đã xong.
   completedAt DateTime?      @map("completed_at") @db.Timestamptz(3)
   note        String?
+  /// HC-70: khóa idempotent cho nhắc tự động theo chu kỳ (`auto:<deviceId>:<dueDate>`); null với nhắc khách tự tạo.
+  sourceKey   String?        @unique @map("source_key")
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 

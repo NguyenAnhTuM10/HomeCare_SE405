@@ -750,6 +750,20 @@ export class ProfileService {
   }
 
   /** Facts cho recommendation (HC-43): sức khỏe, chu kỳ, dịch vụ gợi ý theo loại thiết bị. */
+  /** HC-48: toạ độ địa chỉ mặc định của khách để gợi ý chủ động; null khi chưa có địa chỉ. */
+  async getSuggestionLocation(userId: string): Promise<{ lat: number; lng: number } | null> {
+    const address = await this.repository.findDefaultAddress(userId);
+    return address ? { lat: address.lat, lng: address.lng } : null;
+  }
+
+  /** HC-48: khách đã đăng ký ít nhất một thiết bị, đọc theo lô nối tiếp sau `afterUserId`. */
+  listSuggestionCandidateUserIds(
+    afterUserId: string | undefined,
+    limit: number,
+  ): Promise<string[]> {
+    return this.repository.findCandidateUserIds(afterUserId, limit);
+  }
+
   async listDeviceFacts(userId: string): Promise<DeviceFact[]> {
     const [devices, types] = await Promise.all([
       this.repository.findDevices(userId),

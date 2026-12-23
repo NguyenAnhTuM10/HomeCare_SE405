@@ -6,6 +6,8 @@ enum ServiceDomain {
   CLEANING
   REPAIR
   APPLIANCE
+  // Spec resale §6.1: phân biệt lịch kiểm định với lịch công khai.
+  INSPECTION
 }
 
 // Bảng dịch vụ. `basePrice` (VND nguyên) là nền của G; chỉ bán khi `isActive`. UUID v7 theo quy ước dự án.
@@ -29,10 +31,41 @@ model Service {
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  bookings Booking[]
+  bookings           Booking[]
+  checklistTemplates ChecklistTemplate[]
 
   @@index([domain, isActive])
   @@map("services")
+}
+
+// HC-121: mỗi lần đổi nội dung tạo một phiên bản để lịch đã đặt giữ đúng checklist.
+model ChecklistTemplate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  serviceId String   @map("service_id") @db.Uuid
+  version   Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  service  Service                 @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  items    ChecklistTemplateItem[]
+  bookings Booking[]
+
+  @@unique([serviceId, version])
+  @@map("checklist_templates")
+}
+
+// Mã mục ổn định trong từng phiên bản để dùng khi hiển thị và lưu kết quả nghiệm thu.
+model ChecklistTemplateItem {
+  id         String  @id @default(uuid(7)) @db.Uuid
+  templateId String  @map("template_id") @db.Uuid
+  code       String
+  label      String
+  required   Boolean
+  sortOrder  Int     @map("sort_order")
+
+  template ChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, code])
+  @@map("checklist_template_items")
 }
 
 // Dịch vụ cộng thêm khi đặt vệ sinh; giá cộng vào G.
@@ -103,6 +136,8 @@ enum CatalogSettingKey {
   REPAIR_WARRANTY_DAYS
   // HC-57: hoa hồng c của sổ cái, tách khỏi các phí tạo báo giá.
   COMMISSION_RATE_BP
+  // Spec resale §6.4: cho phép cấu hình phí đăng tin độc lập.
+  RESALE_LISTING_FEE
 }
 
 // Bảng khóa-giá trị có kiểu (khóa là enum nên gõ sai tên khóa bị DB từ chối). Thay cho hằng số rải trong code:

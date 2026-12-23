@@ -38,6 +38,7 @@ export function AdminUsersPage() {
   const queryClient = useQueryClient();
   const [q, setQ] = useState('');
   const [role, setRole] = useState<UserRole | ''>('');
+  const [statusFilter, setStatusFilter] = useState<UserStatus | ''>('');
   const [page, setPage] = useState(1);
   const [pending, setPending] = useState<AdminUser | null>(null);
   const [reason, setReason] = useState('');
@@ -45,10 +46,16 @@ export function AdminUsersPage() {
   const [unlockReason, setUnlockReason] = useState('');
 
   const users = useQuery({
-    queryKey: ['admin', 'users', { q, role, page }],
+    queryKey: ['admin', 'users', { q, role, statusFilter, page }],
     queryFn: () =>
       api<Page<AdminUser>>('/admin/users', {
-        query: { q: q || undefined, role: role || undefined, page, pageSize: PAGE_SIZE },
+        query: {
+          q: q || undefined,
+          role: role || undefined,
+          status: statusFilter || undefined,
+          page,
+          pageSize: PAGE_SIZE,
+        },
       }),
     placeholderData: keepPreviousData,
   });
@@ -114,6 +121,19 @@ export function AdminUsersPage() {
                 {label}
               </option>
             ))}
+          </select>
+          <select
+            aria-label="Lọc theo trạng thái"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as UserStatus | '');
+              setPage(1);
+            }}
+            className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm"
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="ACTIVE">Hoạt động</option>
+            <option value="LOCKED">Đã khóa</option>
           </select>
         </div>
       </div>

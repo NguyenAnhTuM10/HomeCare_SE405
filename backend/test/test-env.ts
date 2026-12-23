@@ -24,9 +24,15 @@ export function applyTestEnv(): void {
   process.env.QUEUE_PREFIX ??= `homecare-test-${process.pid}`;
   process.env.JWT_ACCESS_SECRET ??= 'test-access-secret-that-is-long-enough-123';
   // HC-36: tách cấu hình merchant của bộ e2e. Callback test ký bằng đúng khóa của tiến trình test.
-  process.env.VNPAY_TMN_CODE ||= 'HCDEMO01';
-  process.env.VNPAY_HASH_SECRET ||= 'dev-e2e-vnpay-only';
-  process.env.VNPAY_RETURN_URL ||= 'http://localhost:3020/';
+  // HC-125: ép cứng vì backend/.env của máy dev có thể đang để VNPAY_PROVIDER=vnpay kèm khóa sandbox thật;
+  // e2e phải luôn chạy cổng mock bằng giá trị giả. Ghi đè chứ không xóa vì ConfigModule tự đọc lại .env và chỉ
+  // nhường biến đã có. payments-vnpay.e2e-spec.ts đổi sang cổng thật sau đó qua vnpay-env.ts.
+  process.env.VNPAY_PROVIDER = 'mock-vnpay';
+  process.env.VNPAY_TMN_CODE = 'HCDEMO01';
+  process.env.VNPAY_HASH_SECRET = 'dev-e2e-vnpay-only';
+  process.env.VNPAY_PAYMENT_URL = 'http://127.0.0.1:4100/paymentv2/vpcpay.html';
+  process.env.VNPAY_REFUND_URL = 'http://127.0.0.1:4100/merchant_webapi/api/transaction';
+  process.env.VNPAY_RETURN_URL = 'http://localhost:3020/';
   // HC-53: the assistant e2e never reaches a real model (a scripted one replaces it) and needs a small daily
   // allowance to hit it, with the system-wide per-minute ceiling out of the way. Forced, so a developer's .env cannot change them.
   process.env.AI_API_KEY = '';

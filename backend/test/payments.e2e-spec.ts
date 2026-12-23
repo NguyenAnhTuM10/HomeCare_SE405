@@ -5,6 +5,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import {
+  // HC-130: kiểm toàn bộ phản hồi báo cáo bằng hợp đồng dùng chung.
+  ErrorCode,
+  financeSummarySchema,
   mobilePaymentReturnUrl,
   paymentSucceededSchema,
   technicianCollectionSchema,
@@ -29,7 +32,8 @@ import { AppConfig } from '../src/common/config/app-config';
 import { CoreModule } from '../src/common/core.module';
 import { OutboxService } from '../src/common/outbox/outbox.service';
 import { PrismaService } from '../src/common/prisma/prisma.service';
-import type { OutboxEvent } from '../src/generated/prisma/client';
+// HC-130: định kiểu fixture Prisma để kiểm đúng trạng thái và loại bút toán.
+import type { OutboxEvent, Prisma } from '../src/generated/prisma/client';
 import { getQueueToken, jobIdOf, WorkerHost } from '../src/infra/queue';
 import { TokenService } from '../src/modules/identity';
 import { PaymentsWorkerModule, RefundService } from '../src/modules/payments';
@@ -226,6 +230,282 @@ describe('Payments API (e2e)', () => {
       .query(new URLSearchParams(params).toString())
       .expect(200);
 
+  // HC-130: dùng khoảng lịch sử cố định để các giao dịch của những bộ e2e khác không lọt vào kỳ.
+  describe('finance summary (HC-130)', () => {
+    const from = '2025-01-01T00:00:00.000Z';
+    const to = '2025-02-01T00:00:00.000Z';
+    let adminToken: string;
+
+    // Token thật đi qua các guard của ứng dụng cho cả báo cáo và các ca từ chối.
+    beforeAll(async () => {
+      adminToken = (await seedActor('ADMIN')).token;
+    });
+
+    // Cho phép bỏ token hoặc đổi tham số để kiểm đúng mã lỗi HTTP của hợp đồng.
+    const summary = (
+      token: string | null = adminToken,
+      query: Record<string, string | undefined> = { from, to },
+    ) => {
+      const call = request(http).get(`${PAYMENTS_PATH}/finance/summary`).query(query);
+      if (token) call.auth(token, { type: 'bearer' });
+      return call;
+    };
+
+    // Giữ cố định từng khoản để đối soát cả giao dịch trong kỳ và số dư hiện tại.
+    it('reconciles every finance metric with the seeded payments and ledger', async () => {
+      // E2E toàn bộ chạy tuần tự trên cùng DB. Lấy số dư nền để cô lập đóng góp của fixture.
+      const baseline = financeSummarySchema.parse((await summary().expect(200)).body);
+      const {
+        body: { weekStart },
+      } = await request(http)
+        .get(`${PAYMENTS_PATH}/payouts`)
+        .auth(adminToken, { type: 'bearer' })
+        .expect(200);
+      const [techA, techB, techC, alreadyPaid] = await Promise.all([
+        seedTechnician(),
+        seedTechnician(),
+        seedTechnician(),
+        seedTechnician(),
+      ]);
+      const inside = new Date('2025-01-15T00:00:00.000Z');
+      const before = new Date(Date.parse(from) - 1);
+      const atEnd = new Date(to);
+
+      // Nợ đã trả gắn với lượt trả qua cổng, hai khoản OPEN vẫn nằm trong ảnh chụp hiện tại.
+      const [gateway, cash, refunded, early, pending, repayment, atBoundary, openA, openB] =
+        await Promise.all(Array.from({ length: 9 }, () => seedBooking()));
+      const debt = await prisma.customerDebt.create({
+        data: {
+          customerId: ownerId,
+          bookingId: repayment.id,
+          kind: 'UNPAID_SERVICE',
+          amount: 50_000,
+          status: 'PAID',
+          paidAt: inside,
+        },
+      });
+      await prisma.customerDebt.createMany({
+        data: [
+          { customerId: ownerId, bookingId: openA.id, kind: 'UNPAID_SERVICE', amount: 80_000 },
+          { customerId: ownerId, bookingId: openB.id, kind: 'UNPAID_SERVICE', amount: 20_000 },
+        ],
+      });
+
+      // Thu tại from được tính, còn lượt trước from, tại to hoặc đang chờ bị loại.
+      const refundedPayment = await prisma.payment.create({
+        data: {
+          bookingId: refunded.id,
+          amount: 200_000,
+          status: 'REFUNDED',
+          paidAt: inside,
+          method: 'GATEWAY',
+          provider: 'mock-vnpay',
+          txnRef: randomUUID(),
+          expiresAt: inside,
+        },
+      });
+      // Lấy ID giao dịch để gắn bút toán với đúng ngày thu tiền.
+      const payments = await prisma.payment.createManyAndReturn({
+        data: [
+          { bookingId: gateway.id, amount: 500_000, paidAt: new Date(from) },
+          {
+            bookingId: cash.id,
+            amount: 300_000,
+            paidAt: inside,
+            method: 'CASH' as const,
+            provider: 'cash',
+          },
+          { bookingId: early.id, amount: 999_000, paidAt: before },
+          { bookingId: pending.id, amount: 100_000, paidAt: null, status: 'PENDING' as const },
+          { bookingId: repayment.id, debtId: debt.id, amount: 50_000, paidAt: inside },
+          { bookingId: atBoundary.id, amount: 999_000, paidAt: atEnd },
+        ].map((row): Prisma.PaymentCreateManyInput => ({
+          status: 'SUCCEEDED',
+          method: 'GATEWAY',
+          provider: 'mock-vnpay',
+          txnRef: randomUUID(),
+          expiresAt: inside,
+          ...row,
+        })),
+      });
+      const paymentIdByBooking = new Map(payments.map(({ bookingId, id }) => [bookingId, id]));
+      // Lấy ID khoản hoàn thành công để tạo khóa nguồn cho bút toán thu hồi.
+      const succeededRefund = await prisma.refund.create({
+        data: {
+          paymentId: refundedPayment.id,
+          amount: 200_000,
+          status: 'SUCCEEDED',
+          succeededAt: inside,
+          reason: 'Hoàn tất',
+        },
+      });
+      // Khoản hoàn đang chờ không được tính vào tổng đã hoàn.
+      await prisma.refund.create({
+        data: {
+          paymentId: refundedPayment.id,
+          amount: 70_000,
+          status: 'PENDING',
+          reason: 'Đang xử lý',
+        },
+      });
+
+      // Nạp tiền nằm ngoài doanh thu. KTV đã chi tuần này vẫn có số dư dương nhưng bị loại.
+      await prisma.technicianTopUp.create({
+        data: {
+          technicianId: techA.id,
+          amount: 10_000,
+          provider: 'mock-vnpay',
+          status: 'SUCCEEDED',
+          txnRef: randomUUID(),
+          expiresAt: inside,
+          paidAt: inside,
+        },
+      });
+      await prisma.technicianLedgerEntry.createMany({
+        data: (
+          [
+            // Khoản thu trong kỳ vẫn được tính khi bút toán đến muộn.
+            {
+              technicianId: techA.id,
+              paymentId: paymentIdByBooking.get(gateway.id),
+              kind: 'EARNING',
+              amount: 400_000,
+              createdAt: atEnd,
+            },
+            // Giao dịch trước kỳ bị loại dù bút toán được ghi trong kỳ.
+            {
+              technicianId: techA.id,
+              paymentId: paymentIdByBooking.get(early.id),
+              kind: 'EARNING',
+              amount: 777_000,
+              status: 'PENDING',
+              createdAt: inside,
+            },
+            // Tiền mặt và phí hủy lấy ngày thu của giao dịch liên kết.
+            {
+              technicianId: techB.id,
+              paymentId: paymentIdByBooking.get(cash.id),
+              kind: 'CASH_SETTLEMENT',
+              amount: -60_000,
+              originalAmount: 240_000,
+            },
+            {
+              technicianId: techC.id,
+              paymentId: paymentIdByBooking.get(repayment.id),
+              kind: 'CANCELLATION_FEE',
+              amount: 40_000,
+              status: 'PENDING',
+            },
+            // Thu hồi vẫn vào kỳ của khoản hoàn dù bút toán đến muộn.
+            {
+              technicianId: techA.id,
+              kind: 'REFUND_RECOVERY',
+              amount: -160_000,
+              sourceKey: `refund.succeeded:${succeededRefund.id}`,
+              createdAt: atEnd,
+            },
+            { technicianId: alreadyPaid.id, kind: 'TOP_UP', amount: 100_000 },
+            {
+              technicianId: alreadyPaid.id,
+              kind: 'PAYOUT',
+              amount: -80_000,
+              createdAt: new Date(),
+              releasedAt: new Date(),
+              sourceKey: `ledger.payout_transferred:${weekStart}:${alreadyPaid.id}`,
+            },
+          ] satisfies Array<
+            Omit<Prisma.TechnicianLedgerEntryCreateManyInput, 'availableAt' | 'sourceKey'> & {
+              sourceKey?: string;
+            }
+          >
+        ).map((row) => ({
+          status: 'AVAILABLE',
+          sourceKey: randomUUID(),
+          createdAt: inside,
+          availableAt: inside,
+          ...row,
+        })),
+      });
+
+      // Callback ở to và chữ ký hợp lệ không góp vào số lượt lỗi trong kỳ.
+      await prisma.paymentEvent.createMany({
+        data: [
+          { signatureValid: false, createdAt: inside },
+          { signatureValid: false, createdAt: inside },
+          { signatureValid: true, createdAt: inside },
+          { signatureValid: false, createdAt: atEnd },
+        ].map((row) => ({ provider: 'mock-vnpay', kind: 'ipn', payload: {}, ...row })),
+      });
+
+      // Kiểm đủ trường, đơn vị VND, số khoản và mốc tạo báo cáo từ phản hồi HTTP thật.
+      const startedAt = Date.now();
+      const report = financeSummarySchema.parse((await summary().expect(200)).body);
+      expect(report).toEqual({
+        from,
+        to,
+        collected: { total: 1_050_000, gateway: 750_000, cash: 300_000, count: 4 },
+        refunded: { total: 200_000, count: 1 },
+        technicianShare: 520_000,
+        platformCommission: 330_000,
+        payoutsPending: {
+          total: baseline.payoutsPending.total + 240_000,
+          technicians: baseline.payoutsPending.technicians + 1,
+        },
+        technicianDebt: {
+          total: baseline.technicianDebt.total + 60_000,
+          technicians: baseline.technicianDebt.technicians + 1,
+        },
+        customerDebt: {
+          total: baseline.customerDebt.total + 100_000,
+          count: baseline.customerDebt.count + 2,
+        },
+        invalidCallbacks: 2,
+        mismatched: 0,
+        generatedAt: expect.any(String),
+      });
+      expect(Date.parse(report.generatedAt)).toBeGreaterThanOrEqual(startedAt);
+      expect(Date.parse(report.generatedAt)).toBeLessThanOrEqual(Date.now());
+    });
+
+    // Hai mốc +07:00 biểu diễn cùng khoảng với UTC và được giữ nguyên trong phản hồi.
+    it('accepts equivalent date bounds with timezone offsets', async () => {
+      const utc = financeSummarySchema.parse((await summary().expect(200)).body);
+      const offsets = { from: '2025-01-01T07:00:00+07:00', to: '2025-02-01T07:00:00+07:00' };
+      const response = await summary(adminToken, offsets).expect(200);
+      expect(financeSummarySchema.parse(response.body)).toMatchObject({
+        ...offsets,
+        collected: utc.collected,
+        refunded: utc.refunded,
+      });
+    });
+
+    // Kiểm vai trò và thiếu xác thực bằng mã lỗi ổn định của API.
+    it('allows only admins', async () => {
+      expect((await summary(ownerToken).expect(403)).body.code).toBe(ErrorCode.FORBIDDEN);
+      expect((await summary(technicianToken).expect(403)).body.code).toBe(ErrorCode.FORBIDDEN);
+      expect((await summary(null).expect(401)).body.code).toBe(ErrorCode.UNAUTHENTICATED);
+    });
+
+    // Mốc đủ đúng 366 ngày vẫn hợp lệ theo giới hạn của báo cáo.
+    it('accepts a range of exactly 366 days', async () => {
+      const limit = '2026-01-02T00:00:00.000Z';
+      const response = await summary(adminToken, { from, to: limit }).expect(200);
+      expect(financeSummarySchema.parse(response.body).to).toBe(limit);
+    });
+
+    // DTO strict từ chối cả khoảng sai và trường dư trước khi đọc DB.
+    it.each([
+      { from: to, to: from },
+      { from, to: from },
+      { from },
+      { from, to: '2026-01-02T00:00:00.001Z' },
+      { from, to, extra: 'unexpected' },
+    ])('rejects an invalid query (%j)', async (query) => {
+      const response = await summary(adminToken, query).expect(400);
+      expect(response.body.code).toBe(ErrorCode.VALIDATION_FAILED);
+    });
+  });
+
   // PAY-7 và CLAUDE.md quy tắc 3–5: chỉ chính chủ có JWT, đúng role, key và body được phép.
   it('rejects missing credentials and keys, technician, another customer and a client amount', async () => {
     const booking = await seedBooking();
@@ -407,6 +687,131 @@ describe('Payments API (e2e)', () => {
     } finally {
       gateway.mockRestore();
     }
+  });
+
+  // HC-127: nhận xử lý trước khi chuyển khoản để khóa đường hoàn qua cổng.
+  describe('manual refund confirmation', () => {
+    const stuckRefund = async (amount = TOTAL) => {
+      const booking = await seedBooking();
+      const payment = await create(booking.id);
+      expect((await ipn(callbackFor(payment.paymentUrl))).body.RspCode).toBe('00');
+      const refund = await prisma.refund.create({
+        data: {
+          paymentId: payment.paymentId,
+          amount,
+          reason: 'Cổng không phản hồi',
+          createdAt: new Date(Date.now() - 5 * 60_000),
+        },
+      });
+      return { booking, payment, refund };
+    };
+    const confirm = (id: string, token: string, body: object, key: string = randomUUID()) =>
+      request(http)
+        .post(`${PAYMENTS_PATH}/refunds/${id}/manual`)
+        .set('Authorization', 'Bearer ' + token)
+        .set('Idempotency-Key', key)
+        .send(body);
+    const claim = (id: string, token: string) =>
+      request(http)
+        .post(`${PAYMENTS_PATH}/refunds/${id}/manual/claim`)
+        .set('Authorization', 'Bearer ' + token);
+    const reference = () => 'FT' + randomUUID().slice(0, 12);
+    const note = 'Đã chuyển khoản trả khách';
+
+    it('lists the stuck refund and closes it once with the transfer reference', async () => {
+      const admin = await seedActor('ADMIN');
+      const { booking, payment, refund } = await stuckRefund();
+      const pending = await request(http)
+        .get(PAYMENTS_PATH + '/refunds/pending')
+        .set('Authorization', 'Bearer ' + admin.token)
+        .expect(200);
+      expect(pending.body).toContainEqual(
+        expect.objectContaining({ refundId: refund.id, bookingId: booking.id, amount: TOTAL }),
+      );
+      await claim(refund.id, admin.token).expect(200);
+
+      const gateway = jest.spyOn(app.get(MockVnpayProvider), 'refund');
+      const body = { reference: reference(), note };
+      try {
+        const [first, second] = await Promise.all([
+          confirm(refund.id, admin.token, body),
+          confirm(refund.id, admin.token, body),
+        ]);
+        for (const response of [first, second]) {
+          expect(response.status).toBe(201);
+          expect(response.body).toMatchObject({
+            refundId: refund.id,
+            amount: TOTAL,
+            destination: 'BANK_TRANSFER',
+          });
+        }
+        expect(gateway).not.toHaveBeenCalled();
+      } finally {
+        gateway.mockRestore();
+      }
+      const where = { id: payment.paymentId };
+      expect((await prisma.payment.findUniqueOrThrow({ where })).status).toBe('REFUNDED');
+      expect(
+        await prisma.auditLog.findMany({
+          where: { entityId: refund.id, action: 'refund.manually_confirmed' },
+        }),
+      ).toMatchObject([{ actorId: admin.id, metadata: { reference: body.reference, note } }]);
+      expect(
+        await prisma.outboxEvent.count({
+          where: { aggregateId: refund.id, type: 'refund.succeeded' },
+        }),
+      ).toBe(1);
+    });
+
+    // Một lần chuyển khoản chỉ đóng được một khoản hoàn, nếu không admin có thể đóng nhầm hai khoản.
+    it('refuses a reused reference, a settled refund and a refund the gateway may still answer', async () => {
+      const admin = await seedActor('ADMIN');
+      const used = { reference: reference(), note };
+      const first = await stuckRefund();
+      await claim(first.refund.id, admin.token).expect(200);
+      await confirm(first.refund.id, admin.token, used).expect(201);
+
+      const second = await stuckRefund();
+      await claim(second.refund.id, admin.token).expect(200);
+      const reused = await confirm(second.refund.id, admin.token, used).expect(409);
+      expect(reused.body.code).toBe('CONFLICT');
+      const again = await confirm(first.refund.id, admin.token, { reference: reference(), note });
+      expect([again.status, again.body.code]).toEqual([409, 'REFUND_NOT_ALLOWED']);
+
+      // R2 xét tuổi lúc nhận; dùng khoản thứ ba để tránh phát lại claim của chính admin.
+      const recent = await stuckRefund();
+      const where = { id: recent.refund.id };
+      await prisma.refund.update({ where, data: { createdAt: new Date() } });
+      const early = await claim(recent.refund.id, admin.token);
+      expect([early.status, early.body.code]).toEqual([409, 'CONFLICT']);
+      expect((await prisma.refund.findUniqueOrThrow({ where })).status).toBe('PENDING');
+      expect(
+        (await prisma.refund.findUniqueOrThrow({ where: { id: second.refund.id } })).status,
+      ).toBe('PENDING');
+    });
+
+    it('is limited to admins and to a strict body', async () => {
+      const admin = await seedActor('ADMIN');
+      const { refund } = await stuckRefund(1_000);
+      const body = { reference: reference(), note };
+      const path = `${PAYMENTS_PATH}/refunds/${refund.id}/manual`;
+      expect((await request(http).post(path).send(body).expect(401)).body.code).toBe(
+        'UNAUTHENTICATED',
+      );
+      expect((await confirm(refund.id, ownerToken, body).expect(403)).body.code).toBe('FORBIDDEN');
+      await request(http)
+        .get(PAYMENTS_PATH + '/refunds/pending')
+        .set('Authorization', 'Bearer ' + ownerToken)
+        .expect(403);
+      expect((await confirm(randomUUID(), admin.token, body).expect(404)).body.code).toBe(
+        'NOT_FOUND',
+      );
+      for (const bad of [{ ...body, amount: 1 }, { note }, { ...body, reference: 'a b' }]) {
+        expect((await confirm(refund.id, admin.token, bad).expect(400)).body.code).toBe(
+          'VALIDATION_FAILED',
+        );
+      }
+    });
   });
 
   it('returns the owner’s payment and hides it from another customer', async () => {
@@ -613,7 +1018,6 @@ describe('Payments API (e2e)', () => {
         data: { expiresAt: new Date() },
       });
       const late = callbackFor(payment.paymentUrl);
-      expect((await ipn(late)).body.RspCode).toBe('02');
       await processor.process(job);
       await processor.process(job);
       expect((await get(payment.paymentId).expect(200)).body.status).toBe('EXPIRED');
@@ -628,6 +1032,9 @@ describe('Payments API (e2e)', () => {
         version: 0,
       });
       expect((await create(booking.id)).paymentId).not.toBe(payment.paymentId);
+      // PAY-7: IPN xác thực vẫn tất toán lượt cũ sau job hết hạn.
+      expect((await ipn(late)).body.RspCode).toBe('00');
+      expect((await get(payment.paymentId).expect(200)).body.status).toBe('SUCCEEDED');
     } finally {
       await queue.remove(jobId);
       await worker.close();

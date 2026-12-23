@@ -14,6 +14,7 @@ import type {
  * Layer repository của catalog (HC-17, PR #37, Repository pattern): chỗ DUY NHẤT trong module nói chuyện với Prisma
  * (quy tắc module-layout), nên đổi cách lưu dữ liệu chỉ sửa ở đây, service/controller không biết ORM.
  * CatalogService gọi để đọc dữ liệu báo giá (HC-29), tóm tắt dịch vụ và giữ lượt voucher (HC-33).
+ * HC-121: chọn phiên bản checklist mới nhất khi đặt lịch và đọc lại đúng phiên bản đã lưu.
  * Repository trả dữ liệu thô hoặc số dòng cập nhật để service xử lý nghiệp vụ.
  */
 
@@ -21,6 +22,7 @@ import type {
 const serviceSummarySelect = { id: true, title: true, domain: true } as const;
 
 /** The only place in the catalog module that talks to Prisma. Returns raw rows, never DTOs. */
+/** Spring: @Repository. Đường đi: CatalogService → đây → Prisma để lấy dịch vụ và giá. */
 @Injectable()
 export class CatalogRepository {
   listRepairItems(tx?: DbClient) {
@@ -38,14 +40,30 @@ export class CatalogRepository {
   // `isActive: true`: dịch vụ ngừng bán không bao giờ ra app. Sắp xếp theo sortOrder rồi tên để thứ tự ổn định.
   findActiveServices(domain?: ServiceDomain): Promise<Service[]> {
     return this.prisma.service.findMany({
-      where: { isActive: true, ...(domain ? { domain } : {}) },
+      // Spec resale §6.1: cả truy vấn lọc đích danh cũng không thấy nhóm nội bộ.
+      where: { isActive: true, NOT: { domain: 'INSPECTION' }, ...(domain ? { domain } : {}) },
       orderBy: [{ sortOrder: 'asc' }, { title: 'asc' }],
     });
   }
 
   // Dùng findFirst với `isActive` để dịch vụ đã ngừng bán cũng báo "không tồn tại" (404), giống id sai.
-  findActiveServiceById(id: string, tx?: DbClient): Promise<Service | null> {
-    return (tx ?? this.prisma).service.findFirst({ where: { id, isActive: true } });
+  // Spec resale §6.1: mặc định ẩn kiểm định như id không tồn tại để không lộ dịch vụ.
+  findActiveServiceById(
+    id: string,
+    tx?: DbClient,
+    allowInspection = false,
+  ): Promise<Service | null> {
+    return (tx ?? this.prisma).service.findFirst({
+      where: { id, isActive: true, ...(allowInspection ? {} : { domain: { not: 'INSPECTION' } }) },
+    });
+  }
+
+  // Spec resale §9: luồng đồ cũ tra mã đang nhận đặt và chỉ lấy trường tạo lịch.
+  findActiveInspectionServiceByCode(code: string, tx?: DbClient) {
+    return (tx ?? this.prisma).service.findFirst({
+      where: { code, domain: 'INSPECTION', isActive: true },
+      select: { id: true, title: true, basePrice: true, durationMin: true },
+    });
   }
 
   // Booking cũ vẫn hiển thị tên và nhóm dịch vụ đã ngừng bán (HC-33).
@@ -61,6 +79,29 @@ export class CatalogRepository {
     return (tx ?? this.prisma).service.findMany({
       where: { id: { in: ids } },
       select: serviceSummarySelect,
+    });
+  }
+
+  // Số phiên bản quyết định mẫu mới nhất của dịch vụ; booking chỉ cần ID để lưu.
+  findLatestChecklistTemplate(serviceId: string, tx: DbClient) {
+    return tx.checklistTemplate.findFirst({
+      where: { serviceId },
+      orderBy: { version: 'desc' },
+      select: { id: true },
+    });
+  }
+
+  // Khóa ngoại booking giữ mẫu còn tồn tại; dùng mã mục để ổn định thứ tự nếu trùng sortOrder.
+  getChecklistTemplate(id: string) {
+    return this.prisma.checklistTemplate.findUniqueOrThrow({
+      where: { id },
+      select: {
+        version: true,
+        items: {
+          select: { code: true, label: true, required: true, sortOrder: true },
+          orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+        },
+      },
     });
   }
 

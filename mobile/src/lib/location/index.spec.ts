@@ -1,4 +1,6 @@
 /// <reference types="jest" />
+// HC-118: dữ liệu công việc có cờ ca làm lại và theo dõi dừng khi báo cáo trả COMPLETED.
+import type { TechnicianJob } from '@homecare/shared';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { api, ApiError } from '../api-client';
@@ -37,25 +39,32 @@ const job = {
   scheduledStart: new Date().toISOString(),
   scheduledEnd: new Date().toISOString(),
   serviceName: 'Test',
+  // Spec resale mục 9: job trả thêm nhóm dịch vụ để app mở đúng màn.
+  serviceDomain: 'CLEANING',
+  warrantyRedo: false,
   distanceM: null,
   offerExpiresAt: null,
   customer: { fullName: null, ward: null, district: null, address: null },
-};
+} satisfies TechnicianJob;
 
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(Location.hasStartedLocationUpdatesAsync).mockResolvedValue(false);
 });
 
-it('stops on a confirmed report without another network request', async () => {
-  jest.mocked(api).mockResolvedValueOnce([]).mockResolvedValueOnce([job]);
-  await setTrackingSession(true);
-  jest.mocked(Location.hasStartedLocationUpdatesAsync).mockResolvedValue(true);
-  jest.mocked(api).mockClear();
-  await syncTracking({ bookingId: job.id, status: 'WORK_DONE' });
-  expect(api).not.toHaveBeenCalled();
-  expect(Location.stopLocationUpdatesAsync).toHaveBeenCalled();
-});
+// HC-118: cả hai trạng thái báo cáo thành công đều dừng định vị ngay.
+it.each(['WORK_DONE', 'COMPLETED'])(
+  'stops on report status %s without another request',
+  async (status) => {
+    jest.mocked(api).mockResolvedValueOnce([]).mockResolvedValueOnce([job]);
+    await setTrackingSession(true);
+    jest.mocked(Location.hasStartedLocationUpdatesAsync).mockResolvedValue(true);
+    jest.mocked(api).mockClear();
+    await syncTracking({ bookingId: job.id, status });
+    expect(api).not.toHaveBeenCalled();
+    expect(Location.stopLocationUpdatesAsync).toHaveBeenCalled();
+  },
+);
 
 it('never starts when location permission is denied', async () => {
   jest.mocked(Location.getBackgroundPermissionsAsync).mockResolvedValueOnce({

@@ -13,6 +13,7 @@ import { configureApp } from '../src/bootstrap';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { PasswordService } from '../src/modules/identity/password.service';
 
+import { simulateRoute } from '../scripts/simulate-route';
 const API = '/api/v1';
 const PASSWORD = 'Secret123';
 const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -128,6 +129,8 @@ describe('Technician jobs (e2e)', () => {
         | 'CANCELLED';
       scheduledStart?: Date;
       completedAt?: Date;
+      parentBookingId?: string;
+      total?: number;
     } = {},
   ) => {
     const scheduledStart = options.scheduledStart ?? new Date(Date.now() + 60 * 60 * 1000);
@@ -152,8 +155,9 @@ describe('Technician jobs (e2e)', () => {
         scheduledEnd: new Date(scheduledStart.getTime() + 60 * 60 * 1000),
         status: options.status ?? 'ASSIGNED',
         paymentMethod: 'CASH',
-        subtotal: 100_000,
-        total: 100_000,
+        parentBookingId: options.parentBookingId,
+        subtotal: options.total ?? 100_000,
+        total: options.total ?? 100_000,
       },
     });
     if (options.completedAt) {
@@ -325,7 +329,8 @@ describe('Technician jobs (e2e)', () => {
     const other = await jobs(otherTech.token).expect(200);
     expect(other.body.map((job: { id: string }) => job.id)).not.toContain(own.id);
     const response = await jobs(assignedTech.token).expect(200);
-    expect(response.body.map((job: { id: string }) => job.id)).toContain(own.id);
+    // HC-118: danh sách trả cờ bảo hành là false cho việc thường.
+    expect(response.body).toEqual([expect.objectContaining({ id: own.id, warrantyRedo: false })]);
     expect(response.body).toHaveLength(1);
     expect(JSON.stringify(response.body)).not.toContain('0900000000');
     expect(JSON.stringify(response.body)).not.toContain('customer@example.com');
@@ -354,7 +359,8 @@ describe('Technician jobs (e2e)', () => {
     await detail(owner.token)
       .expect(200)
       .expect(({ body }) => {
-        expect(body).toMatchObject({ id: booking.id, status: 'ASSIGNED' });
+        // HC-118: chi tiết việc thường vẫn có cờ bảo hành bắt buộc.
+        expect(body).toMatchObject({ id: booking.id, status: 'ASSIGNED', warrantyRedo: false });
       });
   });
 
@@ -668,6 +674,55 @@ describe('Technician jobs (e2e)', () => {
       }),
     ).toBe(1);
   });
+
+  it('limits the live map to admins', async () => {
+    const admin = await createStaff('ADMIN');
+    const tech = await createTechnician();
+    const job = await createBooking({ technicianId: tech.id, status: 'EN_ROUTE' });
+    const read = (token: string) =>
+      request(http)
+        .get(API + '/admin/live')
+        .set('Authorization', 'Bearer ' + token);
+    await request(http)
+      .get(API + '/admin/live')
+      .expect(401);
+    const denied = await read(customerToken).expect(403);
+    expect(denied.body.code).toBe('FORBIDDEN');
+    await read(tech.token).expect(403);
+    await sendLocation(tech.token, job.id, { accuracy: 15 }).expect(201);
+    const response = await read(admin.token).expect(200);
+    expect(response.body).toContainEqual(
+      expect.objectContaining({ code: job.code, status: 'EN_ROUTE' }),
+    );
+  });
+
+  it('rejects demo routes from customers and unrelated technicians, then tracks the owner to arrival', async () => {
+    const owner = await createTechnician();
+    const other = await createTechnician();
+    const job = await createBooking({ technicianId: owner.id, status: 'EN_ROUTE' });
+    const address = http.address();
+    if (!address || typeof address === 'string') throw new Error('Missing test port');
+    const run = (token: string) =>
+      simulateRoute(
+        {
+          bookingId: job.id,
+          points: [
+            { lat: 10.7711, lng: 106.7 },
+            { lat: 10.77, lng: 106.7 },
+          ],
+        },
+        token,
+        address.port,
+      );
+    await expect(run(customerToken)).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    await expect(run(other.token)).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(await prisma.locationPing.count({ where: { bookingId: job.id } })).toBe(0);
+    await expect(run(owner.token)).resolves.toBe('ARRIVED');
+    expect(
+      await prisma.bookingStatusHistory.count({ where: { bookingId: job.id, to: 'ARRIVED' } }),
+    ).toBe(1);
+  });
+
   it('records a GPS fix at the booking coordinates without changing the booking status', async () => {
     const technician = await createTechnician();
     const otherTechnician = await createTechnician();
@@ -788,6 +843,45 @@ describe('Technician jobs (e2e)', () => {
       expect.arrayContaining([expect.objectContaining({ id: history.id })]),
     );
     await transition(technician.token, booking.id, noShow).expect(200);
+  });
+
+  it('cancels a free warranty redo for customer no-show without assessing a fee', async () => {
+    const technician = await createTechnician();
+    const parent = await createBooking({ technicianId: technician.id, status: 'COMPLETED' });
+    const redo = await createBooking({
+      technicianId: technician.id,
+      status: 'ARRIVED',
+      parentBookingId: parent.id,
+      total: 0,
+    });
+    await prisma.bookingStatusHistory.create({
+      data: {
+        bookingId: redo.id,
+        from: 'EN_ROUTE',
+        to: 'ARRIVED',
+        actorRole: 'SYSTEM',
+        createdAt: new Date(Date.now() - 16 * 60_000),
+      },
+    });
+    await request(http)
+      .post(`${API}/chats/${redo.id}/messages`)
+      .set('Authorization', `Bearer ${technician.token}`)
+      .send({ body: 'Tôi đã đến và đang chờ.' })
+      .expect(201);
+
+    await transition(technician.token, redo.id, {
+      to: 'CANCELLED',
+      cancelReasonCode: 'CUSTOMER_NO_SHOW',
+    })
+      .expect(200)
+      .expect(({ body }) => expect(body.status).toBe('CANCELLED'));
+
+    expect(await prisma.customerDebt.count({ where: { bookingId: redo.id } })).toBe(0);
+    const action = 'booking.cancellation_fee_assessed';
+    expect(await prisma.outboxEvent.count({ where: { aggregateId: redo.id, type: action } })).toBe(
+      0,
+    );
+    expect(await prisma.auditLog.count({ where: { entityId: redo.id, action } })).toBe(0);
   });
 
   it('limits successful manual arrivals per technician across concurrent bookings', async () => {
@@ -948,6 +1042,7 @@ describe('Technician jobs (e2e)', () => {
       .then((response) => expect(response.body.code).toBe('VALIDATION_FAILED'));
     await expect(storage.head(before.objectKey)).resolves.toBeNull();
     const reportBody = {
+      checkedItems: ['scope', 'result', 'cleanup'],
       beforePhotoKey: before.objectKey,
       afterPhotoKey: after.objectKey,
       note: 'Đã thay linh kiện và kiểm tra hoạt động.',
@@ -996,6 +1091,13 @@ describe('Technician jobs (e2e)', () => {
       version: 0,
     });
     await upload(technician.token, after.uploadUrl).expect(204);
+    await report(technician.token, inProgress.id, {
+      ...reportBody,
+      checkedItems: ['scope', 'result'],
+    })
+      .expect(400)
+      .then((response) => expect(response.body.code).toBe('TECHNICIAN_CHECKLIST_INCOMPLETE'));
+    expect(await prisma.jobReport.count({ where: { bookingId: inProgress.id } })).toBe(0);
     const response = await report(technician.token, inProgress.id, reportBody).expect(201);
     expect(response.body).toMatchObject({
       bookingId: inProgress.id,

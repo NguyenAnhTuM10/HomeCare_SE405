@@ -89,7 +89,7 @@ export function mergeBookingPage(
 
 export interface ScheduleAttempt {
   bookingId: string;
-  action: 'cancel' | 'reschedule' | 'satisfaction';
+  action: 'cancel' | 'reschedule' | 'satisfaction' | 'inspection';
   body: string;
   key: string;
 }
@@ -107,6 +107,30 @@ export function nextScheduleAttempt(
   return prior?.bookingId === bookingId && prior.action === action && prior.body === body
     ? prior
     : { bookingId, action, body, key: createKey() };
+}
+
+// Spec đồ cũ mục 6.1: kiểm định phải qua hồ sơ máy và không chọn kỹ thuật viên quen.
+export function canRebookTechnician(
+  booking: Pick<BookingDetail, 'status' | 'technician'> & {
+    service: Pick<BookingDetail['service'], 'domain'>;
+  },
+) {
+  return (
+    booking.service.domain !== 'INSPECTION' &&
+    booking.status === 'COMPLETED' &&
+    !!booking.technician
+  );
+}
+
+export function bookingDetailDisplay(
+  booking: Pick<BookingDetail, 'status' | 'paymentStatus' | 'warrantyRedo' | 'technician'>,
+) {
+  const paid = booking.paymentStatus === 'PAID';
+  const { warrantyRedo, technician } = booking;
+  return {
+    paymentLabel: warrantyRedo ? 'Miễn phí (bảo hành)' : paid ? 'Đã thanh toán' : 'Chưa thanh toán',
+    reviewTechnician: booking.status === 'COMPLETED' && (paid || warrantyRedo) ? technician : null,
+  };
 }
 
 export const statusLabels: Record<BookingDetail['status'], string> = {

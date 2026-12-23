@@ -2,7 +2,9 @@
  * Layer domain (HC-18, PR #36): bảng trạng thái (State table) của booking, thuần logic, không đụng DB.
  * Mô tả luật ở docs/specs/luong-nghiep-vu.md mục 4 và ADR-0009 (khách trả khi việc xong).
  * BookingTransitionService gọi assertTransition() trước khi ghi; BookingRepository đọc nhóm trạng thái giữ lịch (HC-33 vòng 1).
+ * HC-118: quy định ngoại lệ cho ca bảo hành miễn phí ở mục 5.8.
  */
+import { requiredJobChecklist } from '@homecare/shared';
 import type { BookingStatus, CancelReasonCode, ServiceDomain } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import { hasTwoHoursRemaining } from './booking-change.policy';
@@ -28,6 +30,9 @@ export interface BookingSnapshot {
   customerId: string;
   technicianId: string | null;
   scheduledStart: Date;
+  // Ảnh chụp chỉ phục vụ luật chung có thể thiếu dữ liệu bảo hành; khi thiếu vẫn áp dụng luật ca thường.
+  parentBookingId?: string | null;
+  total?: number;
 }
 
 /** Trusted server facts, never bind this context directly to an HTTP body. */
@@ -44,7 +49,10 @@ export interface TransitionContext {
   serviceDomain?: ServiceDomain;
   quoteDecided?: boolean;
   inspectionOnly?: boolean;
+  checkedItems?: readonly string[];
   photosComplete?: boolean;
+  // Spec resale §6.1: cờ tin cậy do caller kiểm tra phiếu đã nộp.
+  inspectionReported?: boolean;
   paymentConfirmed?: boolean;
   expectedVersion?: number;
 }
@@ -133,21 +141,48 @@ export function requireCancelReason({ ctx }: TransitionGuardInput): void {
   if (!ctx.cancelReasonCode) reasonRequired();
 }
 
+export function isFreeRedo({
+  parentBookingId,
+  total,
+}: Pick<BookingSnapshot, 'parentBookingId' | 'total'>): boolean {
+  return parentBookingId != null && total === 0;
+}
+
 // Mục 4 dòng ARRIVED -> IN_PROGRESS (BKG-1): vệ sinh được làm ngay; sửa chữa/thiết bị phải có báo giá đã duyệt
 // Thiếu serviceDomain thì từ chối (fail-closed).
-export function requireQuoteDecision({ ctx }: TransitionGuardInput): void {
-  if (!ctx.serviceDomain || (ctx.serviceDomain !== 'CLEANING' && ctx.quoteDecided !== true))
-    guardFailed();
+// HC-118, mục 5.8: ca làm lại miễn phí được bắt đầu mà không cần báo giá.
+export function requireQuoteDecision({ booking, ctx }: TransitionGuardInput): void {
+  if (isFreeRedo(booking)) return;
+  // Spec resale §6.1: giá kiểm định đã chốt khi đặt, nên KTV có thể bắt đầu ngay.
+  if (ctx.serviceDomain === 'CLEANING' || ctx.serviceDomain === 'INSPECTION') return;
+  if (!ctx.serviceDomain || ctx.quoteDecided !== true) guardFailed();
 }
+
+const requireChecklist: TransitionGuard = ({ ctx }) => {
+  if (!requiredJobChecklist.every((item) => ctx.checkedItems?.includes(item.id))) {
+    throw new AppException(
+      'TECHNICIAN_CHECKLIST_INCOMPLETE',
+      'Hãy tích đủ các mục kiểm tra bắt buộc.',
+      400,
+    );
+  }
+};
 
 // Mục 4 dòng IN_PROGRESS -> WORK_DONE (TEC-1): phải đủ ảnh trước/sau mới được báo xong.
 export function requirePhotos({ ctx }: TransitionGuardInput): void {
   if (ctx.photosComplete !== true) guardFailed();
 }
 
+// Spec resale §6.1: ảnh minh chứng không thay cho phiếu đã nộp của lịch kiểm định.
+function requireInspectionReport({ ctx }: TransitionGuardInput): void {
+  if (ctx.serviceDomain === 'INSPECTION' && ctx.inspectionReported !== true)
+    guardFailed('Nộp phiếu kiểm định trước khi báo xong');
+}
+
 // Mục 4 dòng WORK_DONE -> COMPLETED (PAY-6, ADR-0009 mục 2): khi IPN thành công hoặc KTV được gán xác nhận đã thu tiền mặt.
-export function requirePaymentConfirmed({ ctx }: TransitionGuardInput): void {
-  if (ctx.paymentConfirmed !== true) guardFailed();
+export function requirePaymentConfirmed({ booking, ctx }: TransitionGuardInput): void {
+  // HC-118, mục 5.8: SYSTEM được hoàn tất ca làm lại miễn phí ngay sau khi KTV báo xong.
+  if (ctx.paymentConfirmed !== true && !isFreeRedo(booking)) guardFailed();
 }
 
 // Mục 4 dòng EN_ROUTE -> ARRIVED (TEC-2): KTV tự báo đã đến chỉ khi GPS yếu và bị gắn cờ manualArrival; bình thường do hệ thống (geofence 100 m).
@@ -217,6 +252,7 @@ export const transitionRules: readonly TransitionRule[] = [
       ({ ctx }) => {
         if (!ctx.inspectionOnly) guardFailed();
       },
+      requireChecklist,
     ],
   },
   // KTV báo xong: bắt buộc đủ ảnh trước/sau (TEC-1).
@@ -224,7 +260,7 @@ export const transitionRules: readonly TransitionRule[] = [
     from: 'IN_PROGRESS',
     to: 'WORK_DONE',
     actors: ['TECHNICIAN'],
-    guards: [requireOwnership, requirePhotos],
+    guards: [requireOwnership, requirePhotos, requireChecklist, requireInspectionReport],
   },
 
   // SYSTEM hoàn tất lịch sau khi cổng báo thành công hoặc KTV được gán xác nhận đã thu (PAY-6).

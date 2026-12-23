@@ -65,19 +65,6 @@ export class StorageService implements OnModuleDestroy {
     }
   }
 
-  // Ai có URL đều đọc được ảnh, nên mặc định chỉ cấp quyền trong 5 phút.
-  async presignGet(key: string, expiresInSeconds = 300): Promise<string> {
-    try {
-      return await getSignedUrl(
-        this.client,
-        new GetObjectCommand({ Bucket: this.config.get('S3_BUCKET'), Key: key }),
-        { expiresIn: expiresInSeconds },
-      );
-    } catch {
-      throw this.unavailable();
-    }
-  }
-
   async presignPut(key: string): Promise<string> {
     return getSignedUrl(
       this.client,

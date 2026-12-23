@@ -3,6 +3,27 @@ import { fromPushData, notificationTarget } from './notification-target';
 const BOOKING = '01938a5e-7c2a-7bb1-9d41-1a2b3c4d5e6f';
 
 describe('notificationTarget', () => {
+  it('mở tin đồ cũ hết hạn từ thông báo của người bán', () => {
+    const expired = { type: 'resale.listing_expired', data: { listingId: BOOKING } };
+    expect(notificationTarget('CUSTOMER', expired)).toEqual({
+      pathname: '/customer/resale/[id]',
+      params: { id: BOOKING },
+    });
+    expect(notificationTarget('TECHNICIAN', expired)).toBeNull();
+    expect(notificationTarget('CUSTOMER', { ...expired, data: {} })).toBeNull();
+    const suspended = { ...expired, type: 'resale.listing_suspended' };
+    expect(notificationTarget('CUSTOMER', suspended)).toEqual({
+      pathname: '/customer/resale/[id]',
+      params: { id: BOOKING },
+    });
+  });
+
+  it('opens the booking screen from a proactive suggestion, for customers only (HC-48)', () => {
+    const suggestion = { type: 'recommendation.suggested', data: { serviceId: BOOKING } };
+    expect(notificationTarget('CUSTOMER', suggestion)).toEqual({ pathname: '/customer/booking' });
+    expect(notificationTarget('TECHNICIAN', suggestion)).toBeNull();
+  });
+
   it('opens the booking in "Lịch của tôi" for customers', () => {
     for (const type of [
       'booking.status_changed',
@@ -84,6 +105,19 @@ describe('notificationTarget', () => {
       notificationTarget('CUSTOMER', { type: 'complaint.updated', data: { bookingId: BOOKING } }),
     ).toBeNull();
     expect(notificationTarget('CUSTOMER', { type: null, data: { bookingId: BOOKING } })).toBeNull();
+  });
+});
+
+// M4c: thông báo trả giá mở đúng cuộc trò chuyện (spec đồ cũ §10).
+describe('thông báo trả giá đồ cũ', () => {
+  it.each(['resale.offer_created', 'resale.offer_answered'])('%s mở khung chat', (type) => {
+    const data = { threadId: BOOKING };
+    expect(notificationTarget('CUSTOMER', { type, data })).toEqual({
+      pathname: '/customer/resale/chat/[id]',
+      params: { id: BOOKING },
+    });
+    expect(notificationTarget('TECHNICIAN', { type, data })).toBeNull();
+    expect(notificationTarget('CUSTOMER', { type, data: {} })).toBeNull();
   });
 });
 

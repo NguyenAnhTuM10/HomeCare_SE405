@@ -36,7 +36,7 @@ export default function NewDispute() {
         key={bookingId}
         bookingId={bookingId}
         warranty={window === 'warranty'}
-        repair={domain === 'REPAIR'}
+        domain={domain}
         code={code}
       />
     </Focused>
@@ -46,15 +46,15 @@ export default function NewDispute() {
 function Form({
   bookingId,
   warranty,
-  repair,
+  domain,
   code,
 }: {
   bookingId: string;
   warranty: boolean;
-  repair: boolean;
+  domain: string;
   code: string;
 }) {
-  const [kind, setKind] = useState<Kind>(warranty ? 'WARRANTY_REDO' : 'SERVICE_QUALITY');
+  const [kind, setKind] = useState<Kind>(kinds(warranty, domain)[0] ?? 'SERVICE_QUALITY');
   const [description, setDescription] = useState('');
   const [uris, setUris] = useState<string[]>([]);
   const [camera, setCamera] = useState(false);
@@ -69,7 +69,7 @@ function Form({
       mounted.current = false;
     };
   }, []);
-  const valid = !!bookingId && validForm(kind, description, uris.length, warranty);
+  const valid = !!bookingId && validForm(kind, description, uris.length, warranty, domain);
   async function send() {
     if (sending.current || !valid) return;
     sending.current = true;
@@ -82,7 +82,7 @@ function Form({
       if (mounted.current) router.replace('/customer/disputes');
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.code : undefined;
-      // Khóa ảnh bị từ chối không thể dùng lại, lần sau phải xin URL mới.
+      // Khóa ảnh bị từ chối không thể dùng lại, lần sau phải tải lại ảnh.
       if (code === 'DISPUTE_PHOTO_MISSING') attempt.current = null;
       setError(disputeError(code));
     } finally {
@@ -104,14 +104,14 @@ function Form({
         <View className="gap-2">
           <Text className="font-semibold text-indigo-700">Lịch {code}</Text>
           <Text className="text-sm leading-5 text-slate-600">
-            {repair
+            {domain === 'REPAIR'
               ? 'Trong 24 giờ đầu, bạn có thể chọn mọi loại. Sau đó, chỉ nhận bảo hành / làm lại đến hết 7 ngày kể từ khi hoàn tất.'
               : 'Gửi trong 24 giờ kể từ khi lịch hoàn tất.'}
           </Text>
         </View>
         <Text className="font-bold text-slate-950">Loại khiếu nại</Text>
         <View className="gap-2">
-          {kinds(warranty).map((value) => (
+          {kinds(warranty, domain).map((value) => (
             <Pressable
               key={value}
               accessibilityRole="radio"
@@ -157,7 +157,7 @@ function Form({
           Ảnh minh chứng ({uris.length}/6) · Tối thiểu 1 ảnh
         </Text>
         <Photos
-          uris={uris}
+          sources={uris.map((uri) => ({ uri }))}
           remove={
             busy
               ? undefined

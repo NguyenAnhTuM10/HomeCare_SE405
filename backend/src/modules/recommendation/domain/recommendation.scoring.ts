@@ -57,7 +57,8 @@ export interface ScoringInput {
   history: ScoringHistory[];
   area: ScoringArea[];
   weather: ScoringWeather | null;
-  nearbyTechnicianCount: number;
+  /** Số KTV đang nhận việc trong quận, theo nhóm dịch vụ. */
+  nearbyTechnicians: Partial<Record<ServiceDomain, number>>;
   /** null khi khách không cho vị trí. */
   district: string | null;
   now?: Date;
@@ -266,13 +267,15 @@ export function scoreRecommendations(input: ScoringInput): RecommendationItem[] 
   }
 
   // --- Thợ gần: chỉ khi khách cho vị trí và có KTV phục vụ khu vực -------------------------------------
-  if (input.district && input.nearbyTechnicianCount > 0) {
+  if (input.district) {
     for (const candidate of candidates.values()) {
+      const count = input.nearbyTechnicians[candidate.service.domain] ?? 0;
+      if (count === 0) continue;
       candidate.score += 6;
       addReason(
         candidate,
         'NEARBY_TECHNICIANS',
-        `Có ${input.nearbyTechnicianCount} kỹ thuật viên phục vụ ${input.district}, có thể đến sớm.`,
+        `Có ${count} kỹ thuật viên phục vụ ${input.district}, có thể đến sớm.`,
       );
     }
   }

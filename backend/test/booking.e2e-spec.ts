@@ -1,12 +1,14 @@
 /**
  * E2E HC-33 kiểm tạo, chi tiết và phân trang lịch qua HTTP với PostgreSQL.
  * Ca tạo dùng port địa chỉ giả theo chủ sở hữu và kiểm riêng adapter mặc định.
+ * HC-121: kiểm phiên bản checklist chốt lúc đặt và quyền đọc checklist (chống IDOR).
  */
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import {
+  bookingChecklistResponseSchema,
   bookingCreatedSchema,
   mobileDebtPaymentReturnUrl,
   signVnpParams,
@@ -178,6 +180,100 @@ describe('Booking API (e2e)', () => {
 
   afterAll(async () => {
     await app?.close();
+  });
+
+  describe('GET /bookings/:id/checklist', () => {
+    const getChecklist = (bookingId: string, token: string) =>
+      request(http)
+        .get(`${API}/bookings/${bookingId}/checklist`)
+        .set('Authorization', `Bearer ${token}`);
+
+    // Hai lượt đặt cùng dịch vụ phải giữ đúng phiên bản, kể cả khi đọc lại lịch cũ sau khi thêm mẫu.
+    it('snapshots the latest template and keeps the previous version readable', async () => {
+      const service = await prisma.service.create({
+        data: {
+          code: `hc121-${randomUUID()}`,
+          domain: 'CLEANING',
+          title: 'Vệ sinh có checklist',
+          description: 'Dịch vụ kiểm thử phiên bản checklist',
+          basePrice: 180_000,
+          durationMin: DURATION_MIN,
+        },
+      });
+      const firstItems = [
+        { code: 'floor', label: 'Lau sàn', required: true, sortOrder: 10 },
+        { code: 'window', label: 'Lau cửa kính', required: false, sortOrder: 20 },
+      ];
+      const secondItems = [
+        { code: 'floor', label: 'Hút bụi và lau sàn', required: true, sortOrder: 10 },
+      ];
+      const firstTemplate = await prisma.checklistTemplate.create({
+        data: { serviceId: service.id, version: 1, items: { create: [...firstItems].reverse() } },
+      });
+      const input = { ...bookingInput(), serviceId: service.id };
+      const first = await postBooking(input).expect(201);
+      expect(
+        await prisma.booking.findUniqueOrThrow({ where: { id: first.body.id } }),
+      ).toMatchObject({ checklistTemplateId: firstTemplate.id });
+
+      const secondTemplate = await prisma.checklistTemplate.create({
+        data: { serviceId: service.id, version: 2, items: { create: secondItems } },
+      });
+      const second = await postBooking(input).expect(201);
+      expect(
+        await prisma.booking.findUniqueOrThrow({ where: { id: second.body.id } }),
+      ).toMatchObject({ checklistTemplateId: secondTemplate.id });
+      const oldChecklist = await getChecklist(first.body.id, ownerToken).expect(200);
+      expect(bookingChecklistResponseSchema.parse(oldChecklist.body)).toEqual({
+        templateId: firstTemplate.id,
+        version: 1,
+        items: firstItems,
+      });
+      const newChecklist = await getChecklist(second.body.id, ownerToken).expect(200);
+      expect(bookingChecklistResponseSchema.parse(newChecklist.body)).toEqual({
+        templateId: secondTemplate.id,
+        version: 2,
+        items: secondItems,
+      });
+    });
+
+    // Lịch có người được gán vẫn trả 404 giống lịch không tồn tại cho khách và KTV ngoài lịch.
+    it('allows the owner, assigned technician and admin to read the checklist', async () => {
+      const booking = await postBooking(bookingInput()).expect(201);
+      const { id } = booking.body as BookingDetail;
+      const [admin, unassigned] = await Promise.all([
+        createActor('ADMIN'),
+        createActor('TECHNICIAN'),
+      ]);
+      await prisma.booking.update({ where: { id }, data: { technicianId } });
+
+      for (const token of [ownerToken, technicianToken, admin.token]) {
+        await getChecklist(id, token).expect(200);
+      }
+      for (const token of [otherToken, unassigned.token]) {
+        const denied = await getChecklist(id, token).expect(404);
+        const missing = await getChecklist(randomUUID(), token).expect(404);
+        expect(denied.body.code).toBe('NOT_FOUND');
+        expect(denied.body.message).toBe(missing.body.message);
+      }
+      const anonymous = await request(http).get(`${API}/bookings/${id}/checklist`).expect(401);
+      expect(anonymous.body.code).toBe('UNAUTHENTICATED');
+    });
+
+    // Dịch vụ chưa có mẫu vẫn đặt được lịch và trả cấu trúc rỗng theo hợp đồng.
+    it('returns an empty checklist when no template was available at booking', async () => {
+      const booking = await postBooking(bookingInput()).expect(201);
+      const { id } = booking.body as BookingDetail;
+      expect(await prisma.booking.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        checklistTemplateId: null,
+      });
+      const checklist = await getChecklist(id, ownerToken).expect(200);
+      expect(bookingChecklistResponseSchema.parse(checklist.body)).toEqual({
+        templateId: null,
+        version: null,
+        items: [],
+      });
+    });
   });
 
   it('blocks new bookings for a reported debt and permits them after a signed gateway IPN', async () => {
@@ -895,9 +991,9 @@ describe('Booking API (e2e)', () => {
         if (!approve) {
           await decide(pending.body.id, ownerToken, false).expect(200);
           await start().expect(400);
-          await post(API + '/bookings/' + id + '/finish-inspection', technicianToken, {}).expect(
-            201,
-          );
+          await post(API + '/bookings/' + id + '/finish-inspection', technicianToken, {
+            checkedItems: ['scope', 'result', 'cleanup'],
+          }).expect(201);
           expect(await prisma.booking.findUniqueOrThrow({ where: { id } })).toMatchObject({
             total: quote.total,
             status: 'WORK_DONE',

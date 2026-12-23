@@ -5,7 +5,10 @@ import { NotificationTemplate } from '@homecare/shared';
  * test bằng jest; điều hướng thật ở `open-notification.ts`.
  */
 export type NotificationTarget =
+  | { pathname: '/customer/resale/chat/[id]'; params: { id: string } }
+  | { pathname: '/customer/resale/[id]'; params: { id: string } }
   | { pathname: '/customer/schedule'; params: { bookingId: string } }
+  | { pathname: '/customer/booking' }
   | { pathname: '/customer/payment'; params: { bookingId: string } }
   | { pathname: '/technician/jobs/[bookingId]'; params: { bookingId: string } }
   | { pathname: '/technician/jobs' }
@@ -50,8 +53,27 @@ export function notificationTarget(
       if (role === 'CUSTOMER') return { pathname: '/customer/schedule', params: { bookingId } };
       if (data.status === 'CANCELLED') return { pathname: '/technician/jobs' };
       return { pathname: '/technician/jobs/[bookingId]', params: { bookingId } };
+    // Spec resale §10: người bán mở lại trang quản lý tin từ thông báo hết hạn hoặc bị treo.
+    case NotificationTemplate.RESALE_LISTING_EXPIRED:
+    case NotificationTemplate.RESALE_LISTING_SUSPENDED: {
+      const { listingId } = data;
+      return role === 'CUSTOMER' && typeof listingId === 'string' && listingId
+        ? { pathname: '/customer/resale/[id]', params: { id: listingId } }
+        : null;
+    }
+    // §10: đề nghị và kết quả mở đúng cuộc trò chuyện đã ghi trong thông báo.
+    case NotificationTemplate.RESALE_OFFER_CREATED:
+    case NotificationTemplate.RESALE_OFFER_ANSWERED: {
+      const { threadId } = data;
+      return role === 'CUSTOMER' && typeof threadId === 'string' && threadId
+        ? { pathname: '/customer/resale/chat/[id]', params: { id: threadId } }
+        : null;
+    }
     case NotificationTemplate.DEVICE_MAINTENANCE_DUE:
       return role === 'CUSTOMER' ? { pathname: '/devices' } : null;
+    // HC-48: mở màn đặt lịch, giống nút của thẻ gợi ý ở trang chủ.
+    case NotificationTemplate.RECOMMENDATION_SUGGESTED:
+      return role === 'CUSTOMER' ? { pathname: '/customer/booking' } : null;
     case NotificationTemplate.PAYMENT_CASH_COLLECTED:
       // HC-105: khách mở thẳng màn thanh toán để xem khoản tiền mặt đã ghi nhận.
       return role === 'CUSTOMER' && bookingId

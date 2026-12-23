@@ -2,6 +2,7 @@
  * Layer service (HC-18, PR #36): điểm vào DUY NHẤT để đổi trạng thái booking.
  * Controller/module khác (dispatch, payments, tracking...) gọi transition(); service gọi domain (assertTransition)
  * rồi repository, audit, outbox. Luồng một chiều: caller -> service -> domain/repository.
+ * HC-118: hoàn tất ca làm lại miễn phí trong giao dịch báo xong của KTV.
  */
 import type { Booking, Prisma } from '../../../generated/prisma/client';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -30,6 +31,7 @@ import {
 import { getBookingStart } from '../domain/booking-schedule.policy';
 import {
   assertTransition,
+  isFreeRedo,
   type TransitionActor,
   type TransitionContext,
 } from '../domain/booking.state';
@@ -40,6 +42,7 @@ const MANUAL_ARRIVAL_LIMIT = 3;
 
 type TechnicianContact = { id: string; createdAt: Date };
 
+/** Spring: @Service. Đường đi: controller và các module khác → đây → domain/booking.state (luật) → BookingRepository. */
 @Injectable()
 export class BookingTransitionService {
   constructor(
@@ -97,9 +100,16 @@ export class BookingTransitionService {
     ctx: TransitionContext,
     tx?: DbClient,
   ): Promise<Booking> {
-    const apply = (client: DbClient) => this.apply(client, bookingId, to, actor, ctx);
-    const { booking } = await (tx ? apply(tx) : this.prisma.$transaction(apply));
-    return booking;
+    const apply = async (client: DbClient) => {
+      const { booking } = await this.apply(client, bookingId, to, actor, ctx);
+      // HC-118, mục 5.8: dùng lại bảng trạng thái và lịch sử/audit/outbox cho bước SYSTEM hoàn tất.
+      // Cả hai bước phải commit cùng báo cáo KTV, để cổng thanh toán không thấy WORK_DONE của ca miễn phí.
+      if (to === 'WORK_DONE' && actor.kind === 'TECHNICIAN' && isFreeRedo(booking)) {
+        return (await this.apply(client, bookingId, 'COMPLETED', { kind: 'SYSTEM' }, {})).booking;
+      }
+      return booking;
+    };
+    return tx ? apply(tx) : this.prisma.$transaction(apply);
   }
 
   cancelOwned(
@@ -309,7 +319,9 @@ export class BookingTransitionService {
         throw AppException.forbidden();
       const service = await this.catalog.getServiceSummary(booking.serviceId, tx);
       const repair = service?.domain === 'REPAIR';
-      const latest = repair ? await this.bookings.latestQuote(bookingId, tx) : null;
+      // Spec resale §6.2: báo giá kiểm định chỉ chặn bước báo xong.
+      const checksQuote = repair || (to === 'WORK_DONE' && service?.domain === 'INSPECTION');
+      const latest = checksQuote ? await this.bookings.latestQuote(bookingId, tx) : null;
       if (latest?.approved === null)
         throw AppException.conflict('BOOKING_GUARD_FAILED', 'Báo giá đang chờ khách duyệt');
       ctx = {
@@ -385,8 +397,8 @@ export class BookingTransitionService {
     await this.updateIfVersion(tx, booking, {
       status: to,
       technicianId,
-      // Hoàn tất = đã thu tiền (luật mục 4/ADR-0009), nên paymentStatus chuyển PAID cùng lúc.
-      ...(to === 'COMPLETED' ? { paymentStatus: 'PAID' as const } : {}),
+      // ADR-0009/PAY-6: đánh dấu đã thu khi hoàn tất qua thanh toán. Ca bảo hành HC-118 không thu tiền.
+      ...(to === 'COMPLETED' && !isFreeRedo(booking) ? { paymentStatus: 'PAID' as const } : {}),
       // Hủy: lưu mã lý do (để tính phí hủy) và ghi chú tự do.
       ...(to === 'CANCELLED'
         ? { cancelReasonCode: ctx.cancelReasonCode, cancelReason: ctx.reason?.trim() }
@@ -399,7 +411,10 @@ export class BookingTransitionService {
       actor.kind,
       ctx.cancelReasonCode ?? 'OTHER',
       technicianId !== null,
-      to === 'CANCELLED' ? this.config.get('BOOKING_LATE_CANCELLATION_FEE_VND') : 0,
+      // HC-118, mục 5.8: hủy ca miễn phí cũng không sinh nợ hay thu nhập từ phí hủy.
+      to === 'CANCELLED' && !isFreeRedo(booking)
+        ? this.config.get('BOOKING_LATE_CANCELLATION_FEE_VND')
+        : 0,
       now,
     );
     if (to === 'CANCELLED') {
