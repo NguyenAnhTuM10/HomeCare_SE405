@@ -164,6 +164,14 @@ export const envSchema = z
           message: 'Must use HTTPS with VNPAY_PROVIDER=vnpay',
         });
       }
+      // HC-126: cổng thật phải quay về handler xác minh của API, kể cả khi URL dùng HTTPS.
+      if (URL.parse(env.VNPAY_RETURN_URL)?.pathname !== '/api/v1/payments/vnpay/return') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['VNPAY_RETURN_URL'],
+          message: 'VNPAY_RETURN_URL must use path /api/v1/payments/vnpay/return',
+        });
+      }
     }
     if (env.NODE_ENV === 'production') {
       if (!env.S3_ACCESS_KEY) {

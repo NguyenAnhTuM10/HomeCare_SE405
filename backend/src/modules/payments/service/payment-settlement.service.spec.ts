@@ -9,6 +9,8 @@ import { randomUUID } from 'node:crypto';
 import { signVnpParams } from '@homecare/shared';
 import type { AppConfig } from '../../../common/config/app-config';
 import { MockVnpayProvider } from '../provider/mock-vnpay.provider';
+import { BookingSettlementService } from './booking-settlement.service';
+import { TopUpSettlementService } from './top-up-settlement.service';
 import { PaymentSettlementService } from './payment-settlement.service';
 import { PaymentReturnService } from './payment-return.service';
 import { PaymentReconcileService } from './payment-reconcile.service';
@@ -67,9 +69,48 @@ function setup(paid = false) {
     { settlePayment: () => 'complete' },
     {},
     {},
-    provider,
-  ] as unknown as ConstructorParameters<typeof PaymentSettlementService>;
-  const service = new PaymentSettlementService(...dependencies);
+  ] as const;
+  // Dùng service tất toán thật và giữ các mock lưu trữ để các ca vẫn kiểm cùng hành vi.
+  const [
+    prisma,
+    payments,
+    bookings,
+    transitions,
+    auditService,
+    outboxService,
+    debts,
+    ledger,
+    dispatch,
+  ] = dependencies;
+  const bookingSettlement = new BookingSettlementService(
+    ...([
+      payments,
+      bookings,
+      transitions,
+      debts,
+      auditService,
+      outboxService,
+    ] as unknown as ConstructorParameters<typeof BookingSettlementService>),
+  );
+  const topUpSettlement = new TopUpSettlementService(
+    ...([
+      payments,
+      ledger,
+      dispatch,
+      auditService,
+      outboxService,
+    ] as unknown as ConstructorParameters<typeof TopUpSettlementService>),
+  );
+  const service = new PaymentSettlementService(
+    ...([
+      prisma,
+      payments,
+      bookings,
+      bookingSettlement,
+      topUpSettlement,
+      provider,
+    ] as unknown as ConstructorParameters<typeof PaymentSettlementService>),
+  );
   return {
     service,
     provider,
@@ -103,12 +144,15 @@ it('rejects unsigned navigation fields, bad signatures, duplicate fields and unk
 it.each(['ipn', 'return'] as const)('accepts late %s once across all sources', async (source) => {
   const { service, returns, row, audit, outbox, mismatches } = setup();
   const signed = callback({ vnp_OrderInfo: '<script>foreign</script>' });
-  expect(await service.callback(signed, source)).toMatchObject({ code: '00', status: 'SUCCEEDED' });
+  expect(await service.callback(signed, source)).toMatchObject({
+    outcome: 'applied',
+    status: 'SUCCEEDED',
+  });
   const page = await returns.render(signed);
   expect(page).toContain('bookingId=' + row.bookingId);
   expect(page).toContain('Đã thanh toán');
   expect(page).not.toMatch(/<script|foreign/);
-  expect(await service.reconcile(txnRef, charge)).toMatchObject({ code: '02' });
+  expect(await service.reconcile(txnRef, charge)).toMatchObject({ outcome: 'ignored' });
   expect(audit).toHaveLength(1);
   expect(outbox).toHaveLength(1);
   expect(mismatches).toHaveLength(0);
@@ -117,7 +161,7 @@ it.each(['ipn', 'return'] as const)('accepts late %s once across all sources', a
 // ADR-0009: khoản đã trả không được hoàn tất hoặc phát sự kiện thêm.
 it('records the second debit without updating the payment', async () => {
   const { service, row, mismatches, outbox } = setup(true);
-  expect(await service.reconcile(txnRef, charge)).toMatchObject({ code: '02' });
+  expect(await service.reconcile(txnRef, charge)).toMatchObject({ outcome: 'double_payment' });
   expect(row.status).toBe('EXPIRED');
   expect(outbox).toHaveLength(0);
   expect(mismatches).toMatchObject([

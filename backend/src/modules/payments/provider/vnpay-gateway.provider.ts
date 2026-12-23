@@ -22,7 +22,7 @@ import {
 import { z } from 'zod';
 import { AppConfig } from '../../../common/config/app-config';
 import { AppException } from '../../../common/http/app.exception';
-import { ipnParamsSchema } from '../domain/payment-ipn';
+import { toGatewayResult, vnpCallbackSchema } from './vnpay-callback';
 import {
   GatewayRefundRejectedError,
   type CheckoutPayment,
@@ -38,7 +38,7 @@ import { callTransactionApi, readQueryAnswer, readRefundAnswer } from './vnpay-t
 const SERVER_IP = '127.0.0.1';
 const querySchema = z.record(z.string(), z.string());
 const eventFields = [
-  ...Object.keys(ipnParamsSchema.shape),
+  ...Object.keys(vnpCallbackSchema.shape),
   'vnp_OrderInfo',
   'vnp_PayDate',
   'vnp_BankCode',
@@ -181,7 +181,7 @@ export abstract class VnpayGatewayProvider implements PaymentProvider {
     );
   }
 
-  verifyCallback(query: unknown): VerifiedCallback {
+  verifyCallback(query: unknown, source?: 'ipn' | 'return'): VerifiedCallback {
     // Tham số lặp thành mảng là IPN sai cấu trúc; giữ metadata an toàn để vẫn ghi nhận lần gửi.
     const raw = z.looseObject({}).safeParse(query);
     const payload: Record<string, string> = {};
@@ -195,13 +195,18 @@ export abstract class VnpayGatewayProvider implements PaymentProvider {
 
     // ADR-0003: kiểm HMAC trên chuỗi gốc; kiểm mã merchant riêng trước khi cho service tìm payment.
     const full = querySchema.safeParse(query);
-    if (!full.success) return { params: null, signatureValid: false, payload };
+    if (!full.success) return { result: null, signatureValid: false, payload };
     const signatureValid = verifyVnpSignature(full.data, this.config.get('VNPAY_HASH_SECRET'));
-    const parsed = ipnParamsSchema.safeParse(full.data);
+    const parsed = vnpCallbackSchema.safeParse(full.data);
+    // ADR-0003: chữ ký chỉ bao phủ trường của cổng, nên đường về từ chối cả tham số ngoài giao thức.
+    const unexpected =
+      source === 'return' && Object.keys(full.data).some((key) => !key.startsWith('vnp_'));
     return {
-      params:
-        parsed.success && parsed.data.vnp_TmnCode === this.config.get('VNPAY_TMN_CODE')
-          ? parsed.data
+      result:
+        !unexpected &&
+        parsed.success &&
+        parsed.data.vnp_TmnCode === this.config.get('VNPAY_TMN_CODE')
+          ? toGatewayResult(parsed.data)
           : null,
       signatureValid,
       payload,

@@ -6,7 +6,9 @@ import { paymentReturnPage } from './payment-return.mapper';
 
 // HC-126: chỉ giao dịch đã nhận diện mới có đường về app.
 it('omits links for an unverified result', () => {
-  expect(paymentReturnPage({ code: '97' })).not.toMatch(/href=|refresh|homecare:|<script/i);
+  expect(paymentReturnPage({ outcome: 'bad_signature' })).not.toMatch(
+    /href=|refresh|homecare:|<script/i,
+  );
 });
 it.each([
   ['SUCCEEDED', 'Đã thanh toán'],
@@ -14,7 +16,7 @@ it.each([
   ['FAILED', 'Chưa thành công'],
   ['PENDING', 'Đang xác nhận'],
 ] as const)('shows %s in the title and body', (status, title) => {
-  const page = paymentReturnPage({ code: '02', status, target: 'top-up' });
+  const page = paymentReturnPage({ outcome: 'ignored', status, target: 'top-up' });
   expect(page).toContain('<title>' + title + '</title>');
   expect(page).toContain('<h1>' + title + '</h1>');
   expect(page).toContain('homecare://technician/earnings');

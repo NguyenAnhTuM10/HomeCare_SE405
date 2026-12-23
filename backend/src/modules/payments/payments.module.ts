@@ -41,6 +41,10 @@ import { PaymentIpnService } from './service/payment-ipn.service';
 import { PayoutService } from './service/payout.service';
 import { PaymentService } from './service/payment.service';
 import { RecentPaymentService } from './service/recent-payment.service';
+import { BookingSettlementService } from './service/booking-settlement.service';
+import { TopUpSettlementService } from './service/top-up-settlement.service';
+import { ManualRefundService } from './service/manual-refund.service';
+import { RefundCompletionService } from './service/refund-completion.service';
 import { RefundService } from './service/refund.service';
 import { RefundLedgerService } from './service/refund-ledger.service';
 import { DispatchLimitService } from './service/dispatch-limit.service';
@@ -69,6 +73,9 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     DebtCollectionService,
     PaymentService,
     RefundService,
+    // HC-127: luồng cổng và admin cùng khóa và đóng khoản hoàn qua một service.
+    RefundCompletionService,
+    ManualRefundService,
     RecentPaymentService,
     RefundLedgerService,
     PayoutService,
@@ -77,6 +84,9 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     RefundRepository,
     PaymentIpnService,
     PaymentSettlementService,
+    // Dùng chung điều phối IPN, return và worker, mỗi đích giữ nghiệp vụ ghi riêng.
+    BookingSettlementService,
+    TopUpSettlementService,
     PaymentReturnService,
     PaymentReconcileRepository,
     PaymentReconcileService,

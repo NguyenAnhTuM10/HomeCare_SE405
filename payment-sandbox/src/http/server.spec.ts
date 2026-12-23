@@ -27,6 +27,9 @@ const LOOPBACK = '127.0.0.1';
 const SIGNED_AMOUNT = '12500000';
 const ORDER_INFO = 'Vệ sinh <nhà> + ban công';
 const TXN_REF = 'HC-19-E2E';
+const EXPIRE_DATE = '20261207121500';
+// Giờ Việt Nam UTC+7; đặt đồng hồ theo mili giây để kiểm đúng biên hết hạn.
+const EXPIRES_AT = Date.parse('2026-12-07T05:15:00.000Z');
 const IPN_DELAY_OVERRIDE_MS = 100;
 const secret = randomBytes(32).toString('hex');
 const cardFields = {
@@ -45,6 +48,7 @@ let merchantFailures: number;
 let disconnectMerchant: boolean;
 let logs: string[];
 let onIpn: (() => Promise<void>) | undefined;
+let clockMs: number;
 
 async function listen(server: Server): Promise<string> {
   const listening = once(server, 'listening');
@@ -62,6 +66,7 @@ beforeEach(async () => {
   merchantFailures = 0;
   disconnectMerchant = false;
   onIpn = undefined;
+  clockMs = EXPIRES_AT - 1;
   merchant = createServer(async (request, response) => {
     const query = new URL(request.url ?? '/', merchantOrigin).searchParams;
     ipns.push({ query, arrivedAt: Date.now() });
@@ -94,6 +99,7 @@ async function startSandbox(): Promise<void> {
       SANDBOX_IPN_DELAY_MS: String(IPN_DELAY_OVERRIDE_MS),
     }),
     (message) => logs.push(message),
+    () => new Date(clockMs),
   );
   sandboxOrigin = await listen(sandbox);
 }
@@ -504,19 +510,119 @@ it('sends no IPN for scenario none but still returns and reports paid', async ()
   expect(await querydr()).toMatchObject({ vnp_TransactionStatus: '00' });
 });
 
-it('keeps the paid result across a restart and never overwrites it', async () => {
-  const first = await pay('none');
+// Dùng TxnRef riêng cho lượt trước hạn để lần thử tại biên vẫn là phiên chưa mở.
+it('C1 opens before expiry and rejects an unopened transaction at or after expiry', async () => {
+  const expiry = { vnp_ExpireDate: EXPIRE_DATE };
+  await openCheckout({ ...expiry, vnp_TxnRef: 'HC-19-BEFORE-EXPIRY' });
+  for (const offset of [0, 1]) {
+    clockMs = EXPIRES_AT + offset;
+    const response = await fetch(paymentUrl(expiry), { redirect: 'manual' });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('Giao dịch đã hết hạn');
+    expect((await querydr()).vnp_ResponseCode).toBe('91');
+  }
+  expect(ipns).toHaveLength(0);
+});
+
+// Phiên mở trước hạn tiếp tục xử lý cùng checkout khi khách quay lại.
+it('C2 reopens and pays the same checkout after expiry', async () => {
+  const expiry = { vnp_ExpireDate: EXPIRE_DATE };
+  const path = await openCheckout(expiry);
+  clockMs = EXPIRES_AT + 1;
+  // Một mã chưa mở làm đối chứng rằng đồng hồ của cổng đã thực sự qua hạn.
+  const unopened = await fetch(paymentUrl({ ...expiry, vnp_TxnRef: 'HC-19-UNOPENED' }));
+  expect(unopened.status).toBe(400);
+  expect(await openCheckout(expiry)).toBe(path);
+  const callback = returnParams(await post(path, 'qr-paid'));
+  expect(callback.vnp_ResponseCode).toBe('00');
+  expect(onlyIpn().get('vnp_TransactionNo')).toBe(callback.vnp_TransactionNo);
+});
+
+// Kết quả đã lưu trên đĩa được ưu tiên trước hạn mở phiên mới.
+it('C3 replays the paid result across a restart after expiry', async () => {
+  const expiry = { vnp_ExpireDate: EXPIRE_DATE };
+  const first = returnParams(
+    await post(await openCheckout(expiry), 'qr-paid', { scenario: 'none' }),
+  );
+  clockMs = EXPIRES_AT + 1;
   await restartSandbox();
   expect(await querydr()).toMatchObject({
     vnp_TransactionStatus: '00',
     vnp_TransactionNo: first.vnp_TransactionNo,
   });
-  // Mở lại cùng URL sau khi mất phiên rồi bấm hủy: kết quả đã chốt giữ nguyên.
-  const path = await openCheckout();
-  const again = returnParams(await post(path, 'cancel'));
+  // Mất phiên thì không còn đích cũ: phải về đích của đường dẫn vừa mở, không phải đích đã lưu trong kết quả.
+  const target = `${merchantOrigin}/other-return`;
+  const reopened = await fetch(paymentUrl({ ...expiry, vnp_ReturnUrl: target }), {
+    redirect: 'manual',
+  });
+  expect(reopened.headers.get('location')).toMatch(new RegExp(`^${target}\\?`));
+  const again = returnParams(await fetch(paymentUrl(expiry), { redirect: 'manual' }));
   expect(again.vnp_TransactionNo).toBe(first.vnp_TransactionNo);
   expect(again.vnp_ResponseCode).toBe('00');
+  expect(verifyVnpSignature(again, secret)).toBe(true);
+  expect(ipns).toHaveLength(0);
   expect((await refund()).vnp_ResponseCode).toBe('00');
+});
+
+// Ký lại mỗi URL để kiểm so khớp với giao dịch gốc, kể cả sau khi mất phiên.
+const checkoutChanges = [
+  ['vnp_Amount', '12500100'],
+  ['vnp_OrderInfo', 'Nội dung khác'],
+  ['vnp_CreateDate', '20261207120001'],
+] as const;
+
+it.each(checkoutChanges)('C4 rejects changed %s after restart and expiry', async (field, value) => {
+  const expiry = { vnp_ExpireDate: EXPIRE_DATE };
+  returnParams(await post(await openCheckout(expiry), 'qr-paid', { scenario: 'none' }));
+  await restartSandbox();
+
+  // Thử cả trước hạn: khi đó 400 chỉ có thể do dữ liệu khác bản đã lưu, không phải do hết hạn.
+  for (const now of [EXPIRES_AT - 1, EXPIRES_AT + 1]) {
+    clockMs = now;
+    const changed = await fetch(paymentUrl({ ...expiry, [field]: value }), { redirect: 'manual' });
+    expect(changed.status).toBe(400);
+    expect(await changed.text()).toContain('Chữ ký không hợp lệ');
+  }
+  // URL gốc vẫn mở được để chứng minh 400 đến từ dữ liệu sai khác.
+  expect((await fetch(paymentUrl(expiry), { redirect: 'manual' })).status).toBe(302);
+  expect(ipns).toHaveLength(0);
+});
+
+// Đích chỉ được cập nhật trước lúc chốt; gửi lại URL web vẫn hiển thị đích app đã lưu.
+it('C5 updates the return target before settlement and keeps it afterwards', async () => {
+  const appUrl = mobilePaymentReturnUrl('019a6123-4567-7abc-8def-0123456789ab');
+  const path = await openCheckout();
+  expect(await openCheckout({ vnp_ReturnUrl: appUrl })).toBe(path);
+  const settled = await post(path, 'qr-paid');
+  expect(settled.status).toBe(200);
+  expect(await settled.text()).toContain(`href="${appUrl}"`);
+
+  const reopened = await fetch(paymentUrl(), { redirect: 'manual' });
+  expect(reopened.status).toBe(200);
+  expect(await reopened.text()).toContain(`href="${appUrl}"`);
+  expect(onlyIpn().get('vnp_ResponseCode')).toBe('00');
+});
+
+// Phiên đang mở cũng phải so dữ liệu đã ký với lần mở đầu.
+it.each(checkoutChanges)('C6 rejects changed %s on an existing checkout', async (field, value) => {
+  const path = await openCheckout();
+  const changed = await fetch(paymentUrl({ [field]: value }), { redirect: 'manual' });
+  expect(changed.status).toBe(400);
+  expect(await openCheckout()).toBe(path);
+  expect(ipns).toHaveLength(0);
+});
+
+// Kiểm riêng lỗi định dạng đã ký và trường bị sửa sau khi ký; trường vắng vẫn hợp lệ.
+it('C7 validates the optional signed expiration date', async () => {
+  const tampered = paymentUrl({ vnp_ExpireDate: EXPIRE_DATE });
+  tampered.searchParams.set('vnp_ExpireDate', '20261207121501');
+  for (const url of [paymentUrl({ vnp_ExpireDate: '20261207' }), tampered]) {
+    const response = await fetch(url);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('Chữ ký không hợp lệ');
+  }
+  await openCheckout();
+  expect(ipns).toHaveLength(0);
 });
 
 it('refunds in full once', async () => {

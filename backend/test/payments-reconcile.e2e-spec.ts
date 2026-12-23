@@ -115,7 +115,8 @@ describe('Reconciliation (HC-128)', () => {
   const payment = (bookingId: string, status: 'PENDING' | 'EXPIRED' = 'EXPIRED') =>
     prisma.payment.create({ data: { ...attempt(), bookingId, status, method: 'GATEWAY' } });
 
-  const ipn = async (txnRef: string, number: string, overrides: Record<string, string> = {}) => {
+  // IPN và return dùng đúng cùng query để kiểm phát lại kết quả đã ký.
+  const callback = (txnRef: string, number: string, overrides: Record<string, string> = {}) => {
     const config = app.get(AppConfig);
     const params = {
       vnp_TmnCode: config.get('VNPAY_TMN_CODE'),
@@ -126,9 +127,12 @@ describe('Reconciliation (HC-128)', () => {
       vnp_TransactionStatus: '00',
       ...overrides,
     };
+    return { ...params, vnp_SecureHash: signVnpParams(params, config.get('VNPAY_HASH_SECRET')) };
+  };
+  const ipn = async (txnRef: string, number: string, overrides: Record<string, string> = {}) => {
     const result = await request(http)
       .get(`${path}/vnpay/ipn`)
-      .query({ ...params, vnp_SecureHash: signVnpParams(params, config.get('VNPAY_HASH_SECRET')) })
+      .query(callback(txnRef, number, overrides))
       .expect(200);
     return result.body.RspCode;
   };
@@ -383,7 +387,7 @@ describe('Reconciliation (HC-128)', () => {
     await assertCompletedOnce(bookingId);
   });
 
-  // ADR-0003: hai vị trí mã 07 đều cần kiểm tra thủ công. IPN sai tiền vẫn phải trả 04.
+  // B6 / ADR-0003: hai vị trí mã 07 đều cần kiểm tra thủ công. IPN sai tiền vẫn phải trả 04.
   it.each(['vnp_ResponseCode', 'vnp_TransactionStatus'])(
     'records a signed 07 in %s without settling',
     async (field) => {
@@ -587,5 +591,157 @@ describe('Reconciliation (HC-128)', () => {
         where: { txnRef: { in: topUps.map((row) => row.txnRef) } },
       });
     }
+  });
+
+  // So số giao dịch của cổng trên cùng một txnRef, kể cả payment đã hoàn.
+  it.each(['SUCCEEDED', 'REFUNDED'] as const)(
+    'B1 records a second charge once on a %s payment',
+    async (status) => {
+      const row = await payment((await booking()).id, 'PENDING');
+      const first = String(++transactionNo);
+      const second = String(++transactionNo);
+      expect(await ipn(row.txnRef, first)).toBe('00');
+      if (status === 'REFUNDED') {
+        await prisma.payment.update({ where: { id: row.id }, data: { status } });
+      }
+      const where = { targetId: row.id };
+      for (let replay = 0; replay < 2; replay++) {
+        expect(await ipn(row.txnRef, second)).toBe('02');
+        expect(await prisma.paymentMismatch.findMany({ where })).toMatchObject([
+          { kind: 'DOUBLE_PAYMENT', providerTransactionNo: second, targetType: 'PAYMENT' },
+        ]);
+      }
+      expect(await prisma.payment.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
+        status,
+        providerTxnNo: first,
+      });
+      expect(
+        await prisma.outboxEvent.count({
+          where: { aggregateId: row.id, type: 'payment.succeeded' },
+        }),
+      ).toBe(1);
+    },
+  );
+
+  // Dùng sổ KTV riêng để thấy chính xác khoản nạp được ghi có một lần.
+  it('B2 records a second top-up charge without crediting it again', async () => {
+    const tech = await actor('TECHNICIAN');
+    await prisma.technicianProfile.create({
+      data: { userId: tech.id, skills: ['CLEANING'], serviceAreas: [] },
+    });
+    const row = await prisma.technicianTopUp.create({
+      data: { ...attempt(5), technicianId: tech.id, status: 'PENDING' },
+    });
+    const first = String(++transactionNo);
+    const second = String(++transactionNo);
+    expect(await ipn(row.txnRef, first)).toBe('00');
+    for (let replay = 0; replay < 2; replay++) {
+      expect(await ipn(row.txnRef, second)).toBe('02');
+      expect(await prisma.paymentMismatch.findMany({ where: { targetId: row.id } })).toMatchObject([
+        { kind: 'DOUBLE_PAYMENT', providerTransactionNo: second, targetType: 'TOP_UP' },
+      ]);
+    }
+    expect(await prisma.technicianTopUp.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject(
+      {
+        status: 'SUCCEEDED',
+        providerTxnNo: first,
+      },
+    );
+    expect(
+      await prisma.technicianLedgerEntry.findMany({ where: { technicianId: tech.id } }),
+    ).toMatchObject([{ kind: 'TOP_UP', status: 'AVAILABLE', amount }]);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { aggregateId: row.id, type: 'technician.top_up_succeeded' },
+      }),
+    ).toBe(1);
+  });
+
+  // Trình duyệt quay về sau IPN cùng mã là phát lại, không phải thu lần hai.
+  it('B3 accepts the original charge replay through IPN and return without a mismatch', async () => {
+    const row = await payment((await booking()).id, 'PENDING');
+    const number = String(++transactionNo);
+    expect(await ipn(row.txnRef, number)).toBe('00');
+    expect(await ipn(row.txnRef, number)).toBe('02');
+    await request(http).get(`${path}/vnpay/return`).query(callback(row.txnRef, number)).expect(200);
+    expect(await prisma.paymentMismatch.count({ where: { targetId: row.id } })).toBe(0);
+    await assertCompletedOnce(row.bookingId);
+  });
+
+  // Đối chiếu số tiền trước khi xét mã thu lần hai, nhưng thất bại đúng tiền không sinh sai lệch.
+  it('B4 ignores a second failed charge and flags a second charge of the wrong amount', async () => {
+    const row = await payment((await booking()).id, 'PENDING');
+    const first = String(++transactionNo);
+    const second = String(++transactionNo);
+    expect(await ipn(row.txnRef, first)).toBe('00');
+    expect(
+      await ipn(row.txnRef, second, { vnp_ResponseCode: '51', vnp_TransactionStatus: '02' }),
+    ).toBe('02');
+    const where = { targetId: row.id };
+    expect(await prisma.paymentMismatch.count({ where })).toBe(0);
+    expect(await ipn(row.txnRef, second, { vnp_Amount: String((amount + 1) * 100) })).toBe('04');
+    const mismatches = await prisma.paymentMismatch.findMany({ where });
+    expect(mismatches).toMatchObject([
+      { kind: 'AMOUNT', providerTransactionNo: second, expectedAmount: amount },
+    ]);
+    expect(Number(mismatches[0].receivedAmount)).toBe(amount + 1);
+    expect(await prisma.payment.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
+      status: 'SUCCEEDED',
+      providerTxnNo: first,
+    });
+  });
+
+  // Hai IPN song song có thể thắng theo bất kỳ thứ tự nào nhưng chỉ một IPN ghi tiền.
+  it('B5 settles one of two simultaneous charges and records the other as a mismatch', async () => {
+    const row = await payment((await booking()).id, 'PENDING');
+    const numbers = [String(++transactionNo), String(++transactionNo)];
+    const codes = await Promise.all(numbers.map((number) => ipn(row.txnRef, number)));
+    expect([...codes].sort()).toEqual(['00', '02']);
+    expect(await prisma.payment.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
+      status: 'SUCCEEDED',
+      providerTxnNo: numbers[codes.indexOf('00')],
+    });
+    expect(await prisma.paymentMismatch.findMany({ where: { targetId: row.id } })).toMatchObject([
+      { kind: 'DOUBLE_PAYMENT', providerTransactionNo: numbers[codes.indexOf('02')] },
+    ]);
+    await assertCompletedOnce(row.bookingId);
+  });
+
+  // Giao dịch đã kết thúc lỗi không được ghi tiền khi cổng đổi kết quả sang thành công.
+  it.each([
+    ['51', 'FAILED'],
+    ['24', 'CANCELLED'],
+  ])('B6 records REVIEW for success after %s (%s)', async (failureCode, status) => {
+    const row = await payment((await booking()).id, 'PENDING');
+    await prisma.payment.update({ where: { id: row.id }, data: { expiresAt: ago(-10) } });
+    const number = String(++transactionNo);
+    expect(
+      await ipn(row.txnRef, number, { vnp_ResponseCode: failureCode, vnp_TransactionStatus: '02' }),
+    ).toBe('00');
+    expect(await ipn(row.txnRef, number)).toBe('00');
+    expect(await prisma.paymentMismatch.findMany({ where: { targetId: row.id } })).toMatchObject([
+      { kind: 'REVIEW', providerTransactionNo: number },
+    ]);
+    expect(await prisma.payment.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
+      status,
+      paidAt: null,
+    });
+    expect(
+      await prisma.outboxEvent.count({ where: { aggregateId: row.id, type: 'payment.succeeded' } }),
+    ).toBe(0);
+  });
+
+  // Mã 04 ở trạng thái cổng là yêu cầu rà soát; mã 04 của merchant dành cho sai tiền.
+  it('B6 records REVIEW for a signed gateway transaction status 04', async () => {
+    const row = await payment((await booking()).id, 'PENDING');
+    const number = String(++transactionNo);
+    expect(await ipn(row.txnRef, number, { vnp_TransactionStatus: '04' })).toBe('00');
+    expect(await prisma.paymentMismatch.findMany({ where: { targetId: row.id } })).toMatchObject([
+      { kind: 'REVIEW', providerTransactionNo: number },
+    ]);
+    expect(await prisma.payment.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
+      status: 'PENDING',
+      paidAt: null,
+    });
   });
 });

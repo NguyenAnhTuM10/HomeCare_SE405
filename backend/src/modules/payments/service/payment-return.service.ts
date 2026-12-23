@@ -16,7 +16,7 @@ export class PaymentReturnService {
     } catch {
       // ADR-0009: rollback để IPN hoặc worker thử lại, không đưa query vào log hay HTML.
       this.logger.warn('Chưa xác nhận được giao dịch khi quay về');
-      return paymentReturnPage({ code: '99' });
+      return paymentReturnPage({ outcome: 'malformed' });
     }
   }
 }

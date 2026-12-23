@@ -57,6 +57,13 @@ export const confirmManualRefundSchema = z
   .strict();
 export type ConfirmManualRefund = z.output<typeof confirmManualRefundSchema>;
 
+// HC-127: bỏ nhận xử lý mở lại đường hoàn qua cổng nên phải có lý do. `claimedAt` là giờ nhận admin đang thấy:
+// lệnh bỏ nhận gửi lại muộn không được xóa lượt nhận của người đến sau.
+export const releaseManualRefundSchema = z
+  .object({ note: reason, claimedAt: z.iso.datetime() })
+  .strict();
+export type ReleaseManualRefund = z.output<typeof releaseManualRefundSchema>;
+
 export const pendingRefundSchema = z
   .object({
     refundId: z.uuid(),
@@ -67,6 +74,8 @@ export const pendingRefundSchema = z
     provider: z.string(),
     providerTransactionNo: z.string().nullable(),
     createdAt: z.iso.datetime(),
+    // HC-127: admin đang chuyển khoản tay cho khoản này. Có giá trị thì đường hoàn qua cổng bị khóa.
+    manualClaim: z.object({ adminId: z.uuid(), claimedAt: z.iso.datetime() }).strict().nullable(),
   })
   .strict();
 export type PendingRefund = z.output<typeof pendingRefundSchema>;

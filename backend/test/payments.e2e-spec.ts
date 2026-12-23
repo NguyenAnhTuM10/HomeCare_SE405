@@ -689,7 +689,7 @@ describe('Payments API (e2e)', () => {
     }
   });
 
-  // HC-127: cổng không bao giờ xác nhận thì admin chuyển khoản trả khách rồi ghi nhận bằng mã chuyển khoản.
+  // HC-127: nhận xử lý trước khi chuyển khoản để khóa đường hoàn qua cổng.
   describe('manual refund confirmation', () => {
     const stuckRefund = async (amount = TOTAL) => {
       const booking = await seedBooking();
@@ -711,6 +711,10 @@ describe('Payments API (e2e)', () => {
         .set('Authorization', 'Bearer ' + token)
         .set('Idempotency-Key', key)
         .send(body);
+    const claim = (id: string, token: string) =>
+      request(http)
+        .post(`${PAYMENTS_PATH}/refunds/${id}/manual/claim`)
+        .set('Authorization', 'Bearer ' + token);
     const reference = () => 'FT' + randomUUID().slice(0, 12);
     const note = 'Đã chuyển khoản trả khách';
 
@@ -724,6 +728,7 @@ describe('Payments API (e2e)', () => {
       expect(pending.body).toContainEqual(
         expect.objectContaining({ refundId: refund.id, bookingId: booking.id, amount: TOTAL }),
       );
+      await claim(refund.id, admin.token).expect(200);
 
       const gateway = jest.spyOn(app.get(MockVnpayProvider), 'refund');
       const body = { reference: reference(), note };
@@ -763,19 +768,26 @@ describe('Payments API (e2e)', () => {
       const admin = await seedActor('ADMIN');
       const used = { reference: reference(), note };
       const first = await stuckRefund();
+      await claim(first.refund.id, admin.token).expect(200);
       await confirm(first.refund.id, admin.token, used).expect(201);
 
       const second = await stuckRefund();
+      await claim(second.refund.id, admin.token).expect(200);
       const reused = await confirm(second.refund.id, admin.token, used).expect(409);
       expect(reused.body.code).toBe('CONFLICT');
       const again = await confirm(first.refund.id, admin.token, { reference: reference(), note });
       expect([again.status, again.body.code]).toEqual([409, 'REFUND_NOT_ALLOWED']);
 
-      const where = { id: second.refund.id };
+      // R2 xét tuổi lúc nhận; dùng khoản thứ ba để tránh phát lại claim của chính admin.
+      const recent = await stuckRefund();
+      const where = { id: recent.refund.id };
       await prisma.refund.update({ where, data: { createdAt: new Date() } });
-      const early = await confirm(second.refund.id, admin.token, { reference: reference(), note });
+      const early = await claim(recent.refund.id, admin.token);
       expect([early.status, early.body.code]).toEqual([409, 'CONFLICT']);
       expect((await prisma.refund.findUniqueOrThrow({ where })).status).toBe('PENDING');
+      expect(
+        (await prisma.refund.findUniqueOrThrow({ where: { id: second.refund.id } })).status,
+      ).toBe('PENDING');
     });
 
     it('is limited to admins and to a strict body', async () => {

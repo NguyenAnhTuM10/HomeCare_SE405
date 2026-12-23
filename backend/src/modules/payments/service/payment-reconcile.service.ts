@@ -46,9 +46,9 @@ export class PaymentReconcileService {
           counts[result.outcome]++;
           continue;
         }
-        const { mismatch } = await this.settlement.reconcile(txnRef, result);
-        if (mismatch === 'DOUBLE_PAYMENT') counts.double_payment++;
-        else if (mismatch === 'AMOUNT') counts.amount++;
+        const { outcome } = await this.settlement.reconcile(txnRef, result);
+        if (outcome === 'double_payment') counts.double_payment++;
+        else if (outcome === 'amount_mismatch') counts.amount++;
         else counts[result.outcome]++;
       } catch {
         // Một lượt lỗi không chặn lô sau và không đưa phản hồi cổng vào log.

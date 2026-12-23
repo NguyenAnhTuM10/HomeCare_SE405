@@ -4,13 +4,13 @@
  */
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  VNP_IPN_RESPONSE_CODE,
   VNP_IPN_RESPONSE_MESSAGE,
   type VnpIpnResponse,
   type VnpIpnResponseCode,
 } from '@homecare/shared';
 import { Counter } from 'prom-client';
 import { metricsRegistry } from '../../../common/metrics/metrics';
+import { toIpnResponseCode } from '../mapper/ipn-response.mapper';
 import { PaymentSettlementService } from './payment-settlement.service';
 
 // Theo dõi lỗi và IPN lặp chỉ theo mã cố định, không đưa chữ ký hoặc mã giao dịch vào metric.
@@ -30,14 +30,14 @@ export class PaymentIpnService {
   async handle(query: unknown): Promise<VnpIpnResponse> {
     let code: VnpIpnResponseCode;
     try {
-      code = (await this.settlement.callback(query, 'ipn')).code;
+      code = toIpnResponseCode((await this.settlement.callback(query, 'ipn')).outcome);
     } catch (error) {
       // 99 cho cổng thử lại sau rollback. Chỉ log loại lỗi, tránh lộ query hoặc chữ ký (quy tắc 8).
       this.logger.error(
         { errorType: error instanceof Error ? error.name : 'Unknown' },
         'Giao dịch IPN bị rollback',
       );
-      code = VNP_IPN_RESPONSE_CODE.UNKNOWN_ERROR;
+      code = toIpnResponseCode('malformed');
     }
     paymentIpnTotal.inc({ code });
     return { RspCode: code, Message: VNP_IPN_RESPONSE_MESSAGE[code] };

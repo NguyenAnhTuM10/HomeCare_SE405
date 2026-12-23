@@ -16,6 +16,19 @@ export class RefundRepository {
     });
   }
 
+  // HC-127: gọi dưới khóa payment để lần gửi cổng và thao tác nhận không vượt nhau.
+  markGatewayRequested(id: string, gatewayRequestedAt: Date, tx: DbClient) {
+    return tx.refund.update({ where: { id, status: 'PENDING' }, data: { gatewayRequestedAt } });
+  }
+
+  // Ghi hoặc xóa cả người nhận và thời điểm cùng lúc để giữ ràng buộc của DB.
+  setManualClaim(id: string, claim: { adminId: string; claimedAt: Date } | null, tx: DbClient) {
+    return tx.refund.update({
+      where: { id, status: 'PENDING' },
+      data: { manualClaimedBy: claim?.adminId ?? null, manualClaimedAt: claim?.claimedAt ?? null },
+    });
+  }
+
   findOptional(id: string, tx: DbClient) {
     return tx.refund.findUnique({ where: { id } });
   }
@@ -34,18 +47,22 @@ export class RefundRepository {
     return tx.refund.findUniqueOrThrow({ where: { id } });
   }
 
-  findDecision(
+  // Khoản đang gắn với khiếu nại được ưu tiên. Tìm gộp bằng OR có thể trả về khoản cũ đã bị cổng từ chối cùng
+  // khóa, làm module khiếu nại tưởng lần hoàn đang chờ đã thất bại và gỡ quyết định.
+  async findDecision(
     paymentId: string,
     actorId: string,
     idempotencyKey: string,
     disputeId: string | undefined,
     tx: DbClient,
   ) {
-    return tx.refund.findFirst({
-      where: {
-        OR: [{ paymentId, actorId, idempotencyKey }, ...(disputeId ? [{ disputeId }] : [])],
-      },
-    });
+    const held = disputeId ? await tx.refund.findUnique({ where: { disputeId } }) : null;
+    return (
+      held ??
+      tx.refund.findUnique({
+        where: { paymentId_actorId_idempotencyKey: { paymentId, actorId, idempotencyKey } },
+      })
+    );
   }
 
   async reserve(data: Prisma.RefundCreateManyInput, tx: DbClient) {

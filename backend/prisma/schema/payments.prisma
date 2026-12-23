@@ -36,7 +36,7 @@ model Payment {
   booking Booking        @relation(fields: [bookingId], references: [id])
   events  PaymentEvent[]
   refunds Refund[]
-  debt    CustomerDebt? @relation(fields: [debtId], references: [id])
+  debt    CustomerDebt?  @relation(fields: [debtId], references: [id])
 
   @@index([bookingId])
   @@index([debtId])
@@ -67,19 +67,24 @@ enum RefundStatus {
 }
 
 model Refund {
-  id                String       @id @default(uuid(7)) @db.Uuid
-  paymentId         String       @map("payment_id") @db.Uuid
-  amount            Int
-  reason            String
-  status            RefundStatus @default(PENDING)
-  actorId           String?      @map("actor_id") @db.Uuid
-  idempotencyKey    String?      @map("idempotency_key") @db.VarChar(128)
-  disputeId         String?      @unique @map("dispute_id") @db.Uuid
-  recoverTechnician Boolean      @default(false) @map("recover_technician")
-  providerRefundRef String?      @map("provider_refund_ref")
-  voucherCode       String?      @map("voucher_code")
-  succeededAt       DateTime?    @map("succeeded_at") @db.Timestamptz(3)
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  paymentId          String       @map("payment_id") @db.Uuid
+  amount             Int
+  reason             String
+  status             RefundStatus @default(PENDING)
+  actorId            String?      @map("actor_id") @db.Uuid
+  idempotencyKey     String?      @map("idempotency_key") @db.VarChar(128)
+  disputeId          String?      @unique @map("dispute_id") @db.Uuid
+  recoverTechnician  Boolean      @default(false) @map("recover_technician")
+  providerRefundRef  String?      @map("provider_refund_ref")
+  /// HC-127: lần gần nhất gửi lệnh hoàn sang cổng. Chưa qua 1 phút thì chưa cho hoàn thủ công.
+  gatewayRequestedAt DateTime?    @map("gateway_requested_at") @db.Timestamptz(3)
+  /// HC-127: admin đang chuyển khoản tay. Hai cột cùng có hoặc cùng trống (CHECK trong migration).
+  manualClaimedBy    String?      @map("manual_claimed_by") @db.Uuid
+  manualClaimedAt    DateTime?    @map("manual_claimed_at") @db.Timestamptz(3)
+  voucherCode        String?      @map("voucher_code")
+  succeededAt        DateTime?    @map("succeeded_at") @db.Timestamptz(3)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   payment Payment @relation(fields: [paymentId], references: [id])
 

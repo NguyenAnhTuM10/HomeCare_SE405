@@ -76,4 +76,6 @@ hc logs --tail 50 api worker caddy
 
 Có thể seed tài khoản thử bằng `hc run --rm` với service `migrate`. Truyền các biến `SEED_*` dành riêng cho staging. Migrator từ chối seed trên production. Giữ volume `caddydata` để tái sử dụng chứng chỉ TLS. Khi đổi mật khẩu Postgres, cập nhật mật khẩu trong cơ sở dữ liệu trước khi đổi secret và chạy lại CD.
 
+**Lần đầu triển khai hoàn thủ công hai bước (HC-127):** bản cũ không biết khoản nào đang có người nhận xử lý và không ghi giờ gửi lệnh hoàn. Khi bản cũ và bản mới cùng chạy, một khoản có thể đi cả hai đường. Trong lúc thay phiên bản, admin không hoàn tiền và không giải quyết khiếu nại bằng hoàn tiền. Khi mọi replica đã là bản mới, chờ thêm một phút rồi mới dùng lại. Các lần triển khai sau không cần bước này.
+
 API replica sẽ khởi động lại khi image thay đổi. Giữ migration tương thích với bản đang chạy và sao lưu dữ liệu trước các migration cần phục hồi. Để quay lui phiên bản ứng dụng, revert thay đổi qua PR trên nhánh môi trường rồi chạy pipeline bình thường.

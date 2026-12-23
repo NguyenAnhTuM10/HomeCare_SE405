@@ -45,7 +45,7 @@ OTP sai có hai lượt thử lại. Lượt sai thứ ba chốt mã `79`. Khi k
 | Method | Path                               | Vai trò              | Request                                           | Response                                       | Lỗi                                                                |
 | ------ | ---------------------------------- | -------------------- | ------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------ |
 | GET    | `/`                                | Trang giới thiệu     | —                                                 | `200` HTML                                     | —                                                                  |
-| GET    | `/paymentv2/vpcpay.html`           | Mở checkout          | Query VNPay đã ký                                 | `200` HTML hoặc `302` nếu đã chốt              | `400` Chữ ký không hợp lệ                                          |
+| GET    | `/paymentv2/vpcpay.html`           | Mở checkout          | Query VNPay đã ký                                 | `200` HTML hoặc `302` nếu đã chốt              | `400` Chữ ký không hợp lệ hoặc đã hết hạn                          |
 | GET    | `/checkout/:id?method=qr`          | Xem bước hiện tại    | Mã phiên ngẫu nhiên, tham số tùy chọn chọn tab QR | `200` HTML hoặc `302` nếu đã chốt              | `404` Phiên không tồn tại                                          |
 | POST   | `/checkout/:id`                    | Gửi biểu mẫu         | Form URL-encoded, `action` và trường theo bước    | `303` sang bước kế tiếp hoặc `302` về HomeCare | `400` Form sai, `404` Phiên không tồn tại, `409` Thao tác sai bước |
 | GET    | `SANDBOX_IPN_URL`                  | Sandbox gọi merchant | Query kết quả có chữ ký                           | JSON `RspCode` và `Message` từ merchant        | Sandbox ghi kết quả của lần gửi                                    |
@@ -53,15 +53,16 @@ OTP sai có hai lượt thử lại. Lượt sai thứ ba chốt mã `79`. Khi k
 
 Các tham số bắt buộc khi mở checkout.
 
-| Tham số          | Định dạng                                                                                    |
-| ---------------- | -------------------------------------------------------------------------------------------- |
-| `vnp_TmnCode`    | Trùng `SANDBOX_TMN_CODE`                                                                     |
-| `vnp_Amount`     | Chuỗi số, bằng số nguyên VND dương nhân 100                                                  |
-| `vnp_TxnRef`     | Mã duy nhất dài 1–25 ký tự chữ, số, gạch ngang hoặc gạch dưới để dùng trực tiếp trong VietQR |
-| `vnp_OrderInfo`  | Nội dung đơn, tối đa 255 ký tự                                                               |
-| `vnp_ReturnUrl`  | URL HTTP(S) tuyệt đối                                                                        |
-| `vnp_CreateDate` | 14 chữ số theo định dạng `yyyyMMddHHmmss`                                                    |
-| `vnp_SecureHash` | HMAC-SHA512 dạng hex trên query chuẩn hóa                                                    |
+| Tham số          | Định dạng                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| `vnp_TmnCode`    | Trùng `SANDBOX_TMN_CODE`                                                                                    |
+| `vnp_Amount`     | Chuỗi số, bằng số nguyên VND dương nhân 100                                                                 |
+| `vnp_TxnRef`     | Mã duy nhất dài 1–25 ký tự chữ, số, gạch ngang hoặc gạch dưới để dùng trực tiếp trong VietQR                |
+| `vnp_OrderInfo`  | Nội dung đơn, tối đa 255 ký tự                                                                              |
+| `vnp_ReturnUrl`  | URL HTTP(S) tuyệt đối, hoặc đường về app `homecare://` nằm trong danh sách cho phép                         |
+| `vnp_ExpireDate` | Tùy chọn, 14 chữ số `yyyyMMddHHmmss` theo giờ Việt Nam. Có mà sai định dạng thì coi như chữ ký không hợp lệ |
+| `vnp_CreateDate` | 14 chữ số theo định dạng `yyyyMMddHHmmss`                                                                   |
+| `vnp_SecureHash` | HMAC-SHA512 dạng hex trên query chuẩn hóa                                                                   |
 
 IPN và URL quay về có `vnp_TmnCode`, `vnp_TxnRef`, `vnp_Amount`, `vnp_OrderInfo`, `vnp_TransactionNo`, `vnp_ResponseCode`, `vnp_TransactionStatus`, `vnp_PayDate`, `vnp_BankCode`, `vnp_CardType` và `vnp_SecureHash`. `vnp_PayDate` dùng giờ Việt Nam. `vnp_TransactionStatus` là `00` khi thành công và `02` khi giao dịch kết thúc với lỗi hoặc hủy trong sandbox. ATM dùng `NCB` và `ATM`. QR dùng `VIETQR` và `QRCODE`.
 
@@ -81,6 +82,15 @@ IPN và URL quay về có `vnp_TmnCode`, `vnp_TxnRef`, `vnp_Amount`, `vnp_OrderI
 | IPN trễ 30 giây              | `delay`         | Chờ `SANDBOX_IPN_DELAY_MS` trước khi gọi merchant, mặc định 30 giây                   |
 | IPN chữ ký sai               | `bad-signature` | Đổi một ký tự hex của chữ ký IPN. URL quay về vẫn dùng chữ ký đúng                    |
 | Không gửi IPN (thử đối soát) | `none`          | Giao dịch đã chốt ở cổng, không gửi IPN, trình duyệt vẫn quay về. Dùng để demo HC-128 |
+
+Khi mở đường dẫn thanh toán đã ký đúng, cổng xét theo thứ tự:
+
+1. **S1.** Còn phiên trong bộ nhớ: dùng lại phiên đó, kể cả khi đã quá `vnp_ExpireDate`, vì khách đã mở trước hạn. Số tiền, nội dung hoặc `vnp_CreateDate` khác phiên cũ thì trả `400`.
+2. **S2.** Mất phiên nhưng giao dịch đã chốt trên đĩa: quay về ngay với kết quả đã lưu tới đích của đường dẫn vừa mở, không gửi thêm IPN. Số tiền, nội dung hoặc `vnp_CreateDate` khác bản đã lưu thì trả `400`.
+3. **S3.** Đã tới `vnp_ExpireDate` (đúng thời điểm đó cũng tính là hết hạn): trả `400` với thông báo giao dịch đã hết hạn, không tạo phiên và không gửi IPN.
+4. Còn lại: mở phiên mới.
+
+**S4.** Khi dùng lại phiên chưa chốt, đích quay về lấy theo đường dẫn đã ký mới nhất, để khách mở trên web rồi mở lại từ app vẫn quay về đúng nơi. Phiên đã chốt giữ đích cũ.
 
 ### 4.1 Truy vấn và hoàn tiền (VNPay 2.1.0)
 
@@ -131,7 +141,7 @@ Tham chiếu [đặc tả VNPay 2.1](https://sandbox.vnpayment.vn/apis/docs/than
 ## 6. Quy tắc nghiệp vụ và chống bypass
 
 - HC-36 ký URL với `signVnpParams` từ `@homecare/shared`, dùng `VNPAY_HASH_SECRET` trùng `SANDBOX_HASH_SECRET`. Helper trong `packages/shared/src/vnpay.ts` sắp xếp khóa, mã hóa UTF-8 kiểu form và bỏ hai trường hash trước khi ký. Thiết lập `SANDBOX_TMN_CODE` trùng mã merchant trong URL.
-- HC-36 dùng `verifyVnpSignature`, đối chiếu merchant, `txnRef`, số tiền và trạng thái dưới khóa giao dịch theo ADR-0003. Chỉ IPN hợp lệ có quyền cập nhật payment và hoàn tất booking theo ADR-0009. URL quay về phục vụ hiển thị.
+- HC-36 dùng `verifyVnpSignature`, đối chiếu merchant, `txnRef`, số tiền và trạng thái dưới khóa giao dịch theo ADR-0003. Chỉ kết quả đã xác minh (IPN, trang quay về có chữ ký, QueryDR) có quyền cập nhật payment và hoàn tất booking theo ADR-0009.
 - Sandbox đọc giá và thông tin giao dịch từ URL đã xác minh. Biểu mẫu chỉ chọn thao tác và kịch bản. Việc gửi lại cùng biểu mẫu sau khi chốt dùng lại kết quả và URL đã ghi nhận.
 - Đích IPN đến từ môi trường. Sandbox chờ tối đa 3 giây mỗi lần gửi. Nếu mất kết nối, nhận lỗi HTTP 5xx, `RspCode=99` hoặc phản hồi thành công HTTP chứa JSON không đọc được, sandbox thử lại một lần với cùng query. Nhật ký chỉ ghi mã trả lời và tình trạng gửi.
 

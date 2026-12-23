@@ -36,7 +36,9 @@ export function readPaymentRequest(
     vnp_ReturnUrl: returnTarget,
     vnp_OrderInfo: orderInfo,
     vnp_CreateDate: createDate,
+    vnp_ExpireDate: expireDate,
   } = params;
+  // Hạn mở là trường tùy chọn; nếu đã ký kèm thì phải đúng định dạng để so theo giờ Việt Nam.
   if (
     tmnCode !== config.tmnCode ||
     !txnRef ||
@@ -47,7 +49,8 @@ export function readPaymentRequest(
     !orderInfo?.trim() ||
     orderInfo.length > MAX_ORDER_INFO_LENGTH ||
     !createDate ||
-    !/^\d{14}$/.test(createDate)
+    !/^\d{14}$/.test(createDate) ||
+    (expireDate !== undefined && !/^\d{14}$/.test(expireDate))
   ) {
     return undefined;
   }
@@ -60,7 +63,7 @@ export function readPaymentRequest(
   if (!returnUrl || !Number.isInteger(amountVnd) || amountVnd <= 0 || amountVnd > MAX_AMOUNT_VND) {
     return undefined;
   }
-  return { tmnCode, txnRef, vnpAmount, amountVnd, returnUrl, orderInfo, createDate };
+  return { tmnCode, txnRef, vnpAmount, amountVnd, returnUrl, orderInfo, createDate, expireDate };
 }
 
 // Giới hạn lượng dữ liệu nhận vào và chỉ đọc đúng kiểu nội dung mong đợi.

@@ -132,6 +132,29 @@ describe('validateEnv', () => {
       expect(validateEnv(base).VNPAY_PROVIDER).toBe('mock-vnpay');
     });
 
+    // D1: HTTPS vẫn phải trỏ đúng route callback; lỗi cấu hình không in URL đã nhập.
+    it.each([
+      'https://example.test/',
+      'https://example.test/api/v1/payments/vnpay/ipn',
+      'https://example.test/api/v1/payments/vnpay/return/',
+    ])('D1 rejects an incorrect VNPay return path (%s)', (value) => {
+      const load = () => validateEnv({ ...vnpay, VNPAY_RETURN_URL: value });
+      expect(load).toThrow(/VNPAY_RETURN_URL/);
+      expect(load).not.toThrow(value);
+    });
+
+    // D2 và D3: kiểm URL được giữ nguyên để phân biệt quy tắc của hai cổng.
+    it('D2 accepts the exact HTTPS VNPay return path', () => {
+      expect(validateEnv(vnpay).VNPAY_RETURN_URL).toBe(vnpay.VNPAY_RETURN_URL);
+    });
+
+    it('D3 accepts an arbitrary HTTP return path for mock VNPay', () => {
+      const url = 'http://example.test/demo/receipt';
+      expect(
+        validateEnv({ ...base, VNPAY_PROVIDER: 'mock-vnpay', VNPAY_RETURN_URL: url }),
+      ).toMatchObject({ VNPAY_PROVIDER: 'mock-vnpay', VNPAY_RETURN_URL: url });
+    });
+
     // Mỗi ca chỉ sai một biến; lỗi phải nêu tên biến mà không in giá trị (CLAUDE.md quy tắc 8).
     it.each([
       ['the sample TmnCode', 'VNPAY_TMN_CODE', 'HCDEMO01'],

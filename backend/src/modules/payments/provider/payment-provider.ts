@@ -2,7 +2,7 @@
  * Hợp đồng Strategy HC-36 giữa service thanh toán và cổng.
  * Provider tạo URL checkout và xác thực callback theo giao thức của cổng được cấu hình.
  */
-import type { IpnParams } from '../domain/payment-ipn';
+import type { GatewayResult } from '../domain/gateway-result';
 
 export const PAYMENT_PROVIDER = Symbol('PAYMENT_PROVIDER');
 
@@ -54,7 +54,7 @@ export class GatewayRefundRejectedError extends Error {
 }
 
 export interface VerifiedCallback {
-  params: IpnParams | null;
+  result: GatewayResult | null;
   signatureValid: boolean;
   payload: Record<string, string>;
 }
@@ -63,7 +63,7 @@ export interface VerifiedCallback {
 export interface PaymentProvider {
   readonly name: string;
   createPaymentUrl(payment: CheckoutPayment, returnUrl: string, ipAddr: string): string;
-  verifyCallback(query: unknown): VerifiedCallback;
+  verifyCallback(query: unknown, source?: 'ipn' | 'return'): VerifiedCallback;
   refund(refund: GatewayRefund): Promise<string>;
   // Không ném lỗi: mọi trường hợp không chắc chắn trả `unknown` để worker thử lại lượt sau.
   queryTransaction(query: GatewayQuery): Promise<GatewayQueryResult>;

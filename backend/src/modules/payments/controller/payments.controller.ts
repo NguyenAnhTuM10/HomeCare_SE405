@@ -28,7 +28,7 @@ import { ConfirmSatisfactionDto } from '../dto/earning.dto';
 // HC-130: định kiểu và kiểm tra query của báo cáo tài chính.
 import { FinanceSummaryQueryDto, PaymentMismatchQueryDto } from '../dto/finance-summary.dto';
 import { MarkPayoutTransferredDto } from '../dto/payout.dto';
-import { ConfirmManualRefundDto, CreateRefundDto } from '../dto/refund.dto';
+import { ConfirmManualRefundDto, CreateRefundDto, ReleaseManualRefundDto } from '../dto/refund.dto';
 import { CashPaymentService } from '../service/cash-payment.service';
 import { EarningService } from '../service/earning.service';
 // HC-130: chuyển phần tổng hợp nhiều nguồn sang service.
@@ -38,6 +38,7 @@ import { PaymentReturnService } from '../service/payment-return.service';
 import { PaymentIpnService } from '../service/payment-ipn.service';
 import { PaymentService } from '../service/payment.service';
 import { PayoutService } from '../service/payout.service';
+import { ManualRefundService } from '../service/manual-refund.service';
 import { RefundService } from '../service/refund.service';
 import { DebtCollectionService } from '../service/debt-collection.service';
 import { TopUpService } from '../service/top-up.service';
@@ -53,6 +54,7 @@ export class PaymentsController {
     private readonly cash: CashPaymentService,
     private readonly earnings: EarningService,
     private readonly refunds: RefundService,
+    private readonly manualRefunds: ManualRefundService,
     private readonly payouts: PayoutService,
     private readonly debts: DebtCollectionService,
     private readonly topUps: TopUpService,
@@ -141,9 +143,35 @@ export class PaymentsController {
   @Roles('ADMIN')
   @ApiBearerAuth()
   listPendingRefunds() {
-    return this.refunds.listPending();
+    return this.manualRefunds.listPending();
   }
 
+  // HC-127: nhận và bỏ nhận chỉ đổi người xử lý, nên không cần Idempotency-Key.
+  @Post('refunds/:id/manual/claim')
+  @HttpCode(HttpStatus.OK)
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  claimManualRefund(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.manualRefunds.claim(id, actor.id);
+  }
+
+  @Post('refunds/:id/manual/release')
+  @HttpCode(HttpStatus.OK)
+  @Roles('ADMIN')
+  @ApiBearerAuth()
+  releaseManualRefund(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: ReleaseManualRefundDto,
+  ) {
+    return this.manualRefunds.release(id, dto, actor.id);
+  }
+
+  // Tạo hiệu lực tiền nên dùng Idempotency-Key chung (quy tắc 5). Gửi bằng khóa mới thì service vẫn nhận ra
+  // đúng mã chuyển khoản đã dùng và trả kết quả cũ (R5).
   @Post('refunds/:id/manual')
   @Roles('ADMIN')
   @ApiBearerAuth()
@@ -153,7 +181,7 @@ export class PaymentsController {
     @CurrentUser() actor: AuthenticatedUser,
     @Body() dto: ConfirmManualRefundDto,
   ) {
-    return this.refunds.confirmManually(id, dto, actor.id);
+    return this.manualRefunds.confirm(id, dto, actor.id);
   }
 
   @Get('payouts')
