@@ -30,19 +30,17 @@ const DIGIT_WORDS = new Map(
   }),
 );
 
-// Người ta ngăn số bằng đủ loại dấu: "0912,345,678", "0912•345•678", "0912:345:678".
-const SEPARATOR = /^[\s\p{P}\p{S}\p{M}]*$/u;
-// Giờ đứng riêng như "08:30" không phải một phần của số; "09:12:34:56:78" thì có.
-const CLOCK = /(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g;
+// Người ta ngăn số bằng đủ loại dấu ("0912,345,678", "0912•345:678"), nên mọi thứ không phải chữ hay số đều là dấu ngăn.
+const SEPARATOR = /^[^\p{L}\p{N}]*$/u;
 const CHAT_PHONE = /^(?:0|84)(?:[35789]\d{8}|2\d{9})$/;
 const INSPECTION_PHONE = /^(?:0|(?:00)?840?)(?:[35789]\d{8}|2\d{9})$/;
 // §6.5: giữ phạm vi che rộng của phiếu cũ cho dãy thuần số, kể cả đầu số cũ.
 const NUMERIC_PHONE = /^(?:0|(?:00)?840?)\d{9}$/;
 const LONGEST_PHONE = 15; // 0084 + 0 + mã vùng và số cố định
 
-// §6.5: chỉ chừa ngày đủ theo sau bởi giờ hợp lệ, vì phần giờ có thể khớp đuôi số.
-const DATE_HOUR =
-  /^(?:0[1-9]|[12]\d|3[01])([./-])(?:0[1-9]|1[0-2])\1(?:19|20)\d{2}\s+(?:[01]?\d|2[0-3])$/;
+// Chỉ chừa đoạn mà toàn bộ là giờ ("08:30 - 17:30"). Riêng phiếu (§6.5) chừa thêm ngày đứng trước giờ.
+const TIMES = /^(?:[01]?\d|2[0-3]):[0-5]\d(?:[^\p{L}\p{N}:]+(?:[01]?\d|2[0-3]):[0-5]\d)*$/u;
+const DATE_PREFIX = /^(?:0[1-9]|[12]\d|3[01])([./-])(?:0[1-9]|1[0-2])\1(?:19|20)\d{2}\s+/;
 
 // Giữ nguyên từng cụm chữ số để không cắt một đoạn giữa mã dài thành số điện thoại.
 export function findPhoneSpans(normalized: string, policy: Policy): Span[] {
@@ -57,7 +55,6 @@ export function findPhoneSpans(normalized: string, policy: Policy): Span[] {
       digits: numeric ? word : DIGIT_WORDS.get(word.toLowerCase()),
     };
   });
-  const minutes = new Set([...normalized.matchAll(CLOCK)].map((m) => m.index + m[0].length - 2));
   const spans: Span[] = [];
   const phone = inspection ? INSPECTION_PHONE : CHAT_PHONE;
   for (let i = 0; i < tokens.length; i++) {
@@ -72,19 +69,15 @@ export function findPhoneSpans(normalized: string, policy: Policy): Span[] {
     for (let j = i; j < tokens.length; j++) {
       const token = tokens[j];
       if (!token.digits || digits.length + token.digits.length > LONGEST_PHONE) break;
-      if (j > i && minutes.has(token.start)) break;
       if (j > i && !SEPARATOR.test(normalized.slice(tokens[j - 1].end, token.start))) break;
       digits += token.digits;
       numeric &&= token.numeric;
       if (!phone.test(digits) && !(inspection && numeric && NUMERIC_PHONE.test(digits))) continue;
       const end = token.end;
-      if (
-        inspection &&
-        /^:[0-5]\d$/.test(normalized.slice(end, end + 3)) &&
-        !/\d/.test(normalized.charAt(end + 3)) &&
-        DATE_HOUR.test(normalized.slice(start, end))
-      )
-        continue;
+      // Khoảng có thể dừng ở phần giờ, nên xét cả phút đứng ngay sau.
+      const minute = /^:\d+/.exec(normalized.slice(end, end + 4))?.[0] ?? '';
+      const whole = normalized.slice(first.start, end) + minute;
+      if (TIMES.test(inspection ? whole.replace(DATE_PREFIX, '') : whole)) continue;
       spans.push([start, end]);
     }
   }

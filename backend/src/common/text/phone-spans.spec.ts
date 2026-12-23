@@ -131,26 +131,49 @@ describe('phone spans', () => {
 
   // Số ngăn bằng dấu nào cũng phải thấy, ở cả phiếu công khai lẫn chat với KTV.
   describe.each(['inspection', 'chat'] as const)('dấu ngăn trong số (%s)', (policy) => {
-    it.each([',', '•', '·', '–', '/', '|', '~', '*', ':', ' : ', ', ', ' - ', '\u0301'])(
-      '§6.5 dấu %j',
-      (mark) => {
-        const input = `Gọi 0912${mark}345${mark}678 nhé`;
+    it.each([
+      ',',
+      '•',
+      '·',
+      '–',
+      '/',
+      '|',
+      '~',
+      '*',
+      ':',
+      ' : ',
+      ', ',
+      ' - ',
+      '\u0301',
+      '\u0001',
+      '\u007f',
+      '\ue000',
+    ])('§6.5 dấu %j', (mark) => {
+      const input = `Gọi 0912${mark}345${mark}678 nhé`;
+      expect(replaceMergedSpans(input, findPhoneSpans(input, policy), '#')).toBe('Gọi # nhé');
+    });
+
+    it.each(['09:12:34:56:78', '09:12 345 678', '0912 3:45 678', '09:12 34 56 78'])(
+      '§6.5 %s chỉ giống giờ ở một phần nên vẫn là số',
+      (phone) => {
+        const input = `Gọi ${phone} nhé`;
         expect(replaceMergedSpans(input, findPhoneSpans(input, policy), '#')).toBe('Gọi # nhé');
       },
     );
 
-    it('§6.5 từng cặp số ngăn bằng dấu hai chấm không phải là giờ', () => {
-      const input = 'Gọi 09:12:34:56:78 nhé';
-      expect(replaceMergedSpans(input, findPhoneSpans(input, policy), '#')).toBe('Gọi # nhé');
-    });
-
     it.each([
       'Làm từ 08:30 - 17:30, nghỉ 12:00',
+      'Ca 08:30 17:30 12:00',
       'Giá 850.000, 350.000 hoặc 1.200.000 đ',
       'Còn 0,5 cm, cao 85,5 cm',
     ])('giữ nguyên %s', (text) => {
       expect(findPhoneSpans(text, policy)).toEqual([]);
     });
+  });
+
+  it('TEC-3: chat với KTV không được hưởng ngoại lệ ngày kèm giờ', () => {
+    const input = 'Gọi 09.12.2024 12:30';
+    expect(replaceMergedSpans(input, findPhoneSpans(input, 'chat'), '#')).toBe('Gọi #:30');
   });
 
   // Ngoại lệ giờ chỉ dành cho ngày hợp lệ và giờ hợp lệ.
@@ -163,7 +186,7 @@ describe('phone spans', () => {
 
   it.each([
     ['tháng 13', 'Gọi 09/13/2024 12:30', 'Gọi •••••:30'],
-    ['tháng 0', 'Gọi 09/00/2024 12:30', 'Gọi •••••:30'],
+    ['tháng 0', 'Gọi 09/00/2024 12:30', 'Gọi •••••'],
     ['năm 21xx', 'Gọi 09/12/2124 12:30', 'Gọi •••••:30'],
     ['năm 18xx', 'Gọi 09/12/1824 12:30', 'Gọi •••••:30'],
     ['giờ 24', 'Gọi 09/12/2024 24:00', 'Gọi •••••:00'],
