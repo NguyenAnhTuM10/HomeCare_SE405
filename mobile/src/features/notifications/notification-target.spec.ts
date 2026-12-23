@@ -18,6 +18,12 @@ describe('notificationTarget', () => {
     });
   });
 
+  it('opens the booking screen from a proactive suggestion, for customers only (HC-48)', () => {
+    const suggestion = { type: 'recommendation.suggested', data: { serviceId: BOOKING } };
+    expect(notificationTarget('CUSTOMER', suggestion)).toEqual({ pathname: '/customer/booking' });
+    expect(notificationTarget('TECHNICIAN', suggestion)).toBeNull();
+  });
+
   it('opens the booking in "Lịch của tôi" for customers', () => {
     for (const type of [
       'booking.status_changed',

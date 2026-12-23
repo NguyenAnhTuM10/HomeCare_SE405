@@ -1,3 +1,4 @@
+import { TechnicianCodeConflictError } from '../../identity';
 import { AdminTechnicianService } from './admin-technician.service';
 
 describe('AdminTechnicianService (HC-42)', () => {
@@ -81,6 +82,24 @@ describe('AdminTechnicianService (HC-42)', () => {
         data: expect.objectContaining({ userId: 'tech-1', skills: ['CLEANING'] }),
       }),
     );
+  });
+
+  it('answers 409 instead of an internal error when every generated code is taken', async () => {
+    accounts.createAccount.mockRejectedValue(new TechnicianCodeConflictError());
+    await expect(
+      service.create(
+        actor,
+        {
+          fullName: 'Thợ A',
+          password: 'Secret123',
+          skills: ['CLEANING'],
+          serviceAreas: ['Quận 7'],
+          experienceYears: 0,
+        },
+        meta,
+      ),
+    ).rejects.toMatchObject({ status: 409, code: 'TECHNICIAN_IDENTIFIER_TAKEN' });
+    expect(accounts.createAccount).toHaveBeenCalledTimes(5);
   });
 
   it('filters the list by dispatch suspension through the technician profile', async () => {

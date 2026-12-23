@@ -96,10 +96,8 @@ export class AdminTechnicianService {
         });
       } catch (error) {
         // Trùng mã TECH giữa hai request đồng thời: thử lại để lấy mã kế tiếp.
-        if (error instanceof TechnicianCodeConflictError && attempt < MAX_CODE_ATTEMPTS - 1) {
-          continue;
-        }
-        throw error;
+        // Hết lượt thử thì ra khỏi vòng lặp và báo 409 bên dưới, không để lỗi nội bộ thành 500.
+        if (!(error instanceof TechnicianCodeConflictError)) throw error;
       }
     }
     throw AppException.conflict(

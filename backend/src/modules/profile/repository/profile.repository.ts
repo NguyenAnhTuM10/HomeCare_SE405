@@ -107,8 +107,9 @@ export class ProfileRepository {
   }
 
   /** HC-48: danh sách khách có thiết bị, mỗi khách một lần, cho job gợi ý chủ động. */
-  async findCandidateUserIds(limit: number): Promise<string[]> {
+  async findCandidateUserIds(afterUserId: string | undefined, limit: number): Promise<string[]> {
     const rows = await this.prisma.device.findMany({
+      where: afterUserId ? { userId: { gt: afterUserId } } : undefined,
       distinct: ['userId'],
       select: { userId: true },
       orderBy: { userId: 'asc' },

@@ -115,7 +115,7 @@ describe('Proactive suggestion push (e2e, HC-48)', () => {
         role: 'TECHNICIAN',
         passwordHash: 'not-used',
         technicianProfile: {
-          create: { serviceAreas: ['Quận 7'], skills: ['CLEANING'] },
+          create: { serviceAreas: ['Quận 7'], skills: ['CLEANING'], isOnline: true },
         },
       },
     });

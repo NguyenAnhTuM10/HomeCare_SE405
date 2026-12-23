@@ -756,9 +756,12 @@ export class ProfileService {
     return address ? { lat: address.lat, lng: address.lng } : null;
   }
 
-  /** HC-48: khách đã đăng ký ít nhất một thiết bị — tập ứng viên cho job gợi ý chủ động. */
-  listSuggestionCandidateUserIds(limit = 500): Promise<string[]> {
-    return this.repository.findCandidateUserIds(limit);
+  /** HC-48: khách đã đăng ký ít nhất một thiết bị, đọc theo lô nối tiếp sau `afterUserId`. */
+  listSuggestionCandidateUserIds(
+    afterUserId: string | undefined,
+    limit: number,
+  ): Promise<string[]> {
+    return this.repository.findCandidateUserIds(afterUserId, limit);
   }
 
   async listDeviceFacts(userId: string): Promise<DeviceFact[]> {
