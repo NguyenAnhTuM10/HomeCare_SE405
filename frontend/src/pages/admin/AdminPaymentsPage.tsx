@@ -9,7 +9,9 @@ import type {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
+import { useAuth } from '../../auth/auth-context';
 import { ApiError, api } from '../../lib/api-client';
+import { RefundDialog } from './payments/RefundDialog';
 
 type Tab = 'payments' | 'events' | 'refunds' | 'ledger' | 'payouts';
 
@@ -30,6 +32,12 @@ const refundStatusLabel: Record<string, string> = {
   PENDING: 'Đang xử lý',
   SUCCEEDED: 'Đã hoàn',
   FAILED: 'Thất bại',
+};
+
+// Một thanh toán có thể có cả hai: cổng gọi thẳng server (IPN) và trình duyệt của khách quay về.
+const eventKindLabel: Record<string, string> = {
+  ipn: 'IPN từ cổng',
+  return: 'Trang trả về',
 };
 
 const ledgerStatusLabel: Record<string, string> = {
@@ -140,6 +148,7 @@ function TableShell({ headers, children }: { headers: string[]; children: React.
 
 export function AdminPaymentsPage() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [tab, setTab] = useState<Tab>('payments');
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
@@ -150,10 +159,6 @@ export function AdminPaymentsPage() {
   const [ledgerKind, setLedgerKind] = useState('');
   const [ledgerTechnician, setLedgerTechnician] = useState('');
   const [refundTarget, setRefundTarget] = useState<AdminPaymentItem | null>(null);
-  // Tạo một khóa mỗi lần mở hộp thoại. Bấm lại sau lỗi mạng dùng cùng khóa để không hoàn hai lần.
-  const [refundKey, setRefundKey] = useState('');
-  const [refundAmount, setRefundAmount] = useState('');
-  const [refundReason, setRefundReason] = useState('');
   const [notice, setNotice] = useState('');
 
   const resetPage = () => {
@@ -229,23 +234,6 @@ export function AdminPaymentsPage() {
     queryKey: ['admin', 'reconcile', 'payouts'],
     queryFn: () => api<AdminWeeklyPayouts>('/payments/admin/payouts'),
     enabled: tab === 'payouts',
-  });
-
-  const refund = useMutation({
-    mutationFn: (input: { bookingId: string; amount: number; reason: string }) =>
-      api('/payments/refunds', {
-        method: 'POST',
-        body: input,
-        headers: { 'Idempotency-Key': refundKey },
-      }),
-    onSuccess: () => {
-      setRefundTarget(null);
-      setRefundAmount('');
-      setRefundReason('');
-      setNotice('Đã gửi yêu cầu hoàn tiền. Hệ thống ghi nhận lý do và audit.');
-    },
-    // Khi báo lỗi, server vẫn có thể đã giữ khoản hoàn ở trạng thái đang xử lý nên luôn tải lại danh sách.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin', 'reconcile'] }),
   });
 
   const transfer = useMutation({
@@ -408,11 +396,8 @@ export function AdminPaymentsPage() {
                         <button
                           type="button"
                           onClick={() => {
+                            setNotice('');
                             setRefundTarget(item);
-                            setRefundKey(crypto.randomUUID());
-                            setRefundAmount(String(item.amount));
-                            setRefundReason('');
-                            refund.reset();
                           }}
                           className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50"
                         >
@@ -460,10 +445,10 @@ export function AdminPaymentsPage() {
               Không tải được IPN.
             </p>
           ) : (
-            <TableShell headers={['Nhận lúc', 'Provider', 'Payment', 'Chữ ký', 'Payload']}>
+            <TableShell headers={['Nhận lúc', 'Nguồn', 'Provider', 'Payment', 'Chữ ký', 'Payload']}>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center">
+                  <td colSpan={6} className="px-4 py-8 text-center">
                     <Loader2 className="mx-auto animate-spin text-slate-400" />
                   </td>
                 </tr>
@@ -471,6 +456,7 @@ export function AdminPaymentsPage() {
                 events.data?.items.map((event) => (
                   <tr key={event.id}>
                     <td className="px-4 py-3 text-slate-500">{dateTime(event.createdAt)}</td>
+                    <td className="px-4 py-3">{eventKindLabel[event.kind] ?? event.kind}</td>
                     <td className="px-4 py-3">{event.provider}</td>
                     <td className="px-4 py-3 font-mono text-xs">{event.paymentId ?? '—'}</td>
                     <td className="px-4 py-3">
@@ -723,73 +709,17 @@ export function AdminPaymentsPage() {
         </div>
       )}
 
-      {refundTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-bold">Hoàn tiền giao dịch {refundTarget.txnRef}</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Tối đa {money(refundTarget.amount)}. Khoản hoàn được ghi nhận, có lý do và audit.
-            </p>
-            <label className="mt-4 block text-sm font-semibold">
-              Số tiền hoàn (VND)
-              <input
-                type="number"
-                min={1}
-                max={refundTarget.amount}
-                value={refundAmount}
-                onChange={(e) => setRefundAmount(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm font-normal"
-              />
-            </label>
-            <label className="mt-3 block text-sm font-semibold">
-              Lý do (bắt buộc, ghi audit)
-              <textarea
-                value={refundReason}
-                onChange={(e) => setRefundReason(e.target.value)}
-                rows={3}
-                className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm font-normal"
-              />
-            </label>
-            {refund.error && (
-              <p className="mt-2 text-sm font-semibold text-rose-600">
-                {refund.error instanceof ApiError ? refund.error.message : 'Có lỗi xảy ra'}
-              </p>
-            )}
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setRefundTarget(null)}
-                className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                disabled={
-                  !Number.isInteger(Number(refundAmount)) ||
-                  Number(refundAmount) <= 0 ||
-                  Number(refundAmount) > refundTarget.amount ||
-                  refundReason.trim().length < 3 ||
-                  refund.isPending
-                }
-                onClick={() =>
-                  refund.mutate({
-                    bookingId: refundTarget.bookingId,
-                    amount: Number(refundAmount),
-                    reason: refundReason,
-                  })
-                }
-                className="rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-              >
-                Xác nhận hoàn tiền
-              </button>
-            </div>
-          </div>
-        </div>
+      {refundTarget && user && (
+        <RefundDialog
+          key={refundTarget.id}
+          payment={refundTarget}
+          adminId={user.id}
+          onClose={() => setRefundTarget(null)}
+          onDone={() => {
+            setRefundTarget(null);
+            setNotice('Đã hoàn tiền. Hệ thống ghi nhận lý do và audit.');
+          }}
+        />
       )}
     </div>
   );

@@ -29,8 +29,8 @@ Mọi route yêu cầu JWT vai trò `ADMIN`; thiếu token trả `401 UNAUTHENTI
 
 `/admin/payments` (`AdminPaymentsPage`) có 5 thẻ: Giao dịch, IPN, Hoàn tiền, Sổ cái KTV, Chi trả tuần.
 
-- Giao dịch: lọc trạng thái/phương thức; nút Hoàn tiền mở hộp thoại nhập số tiền và lý do (gửi `POST /payments/refunds` với `Idempotency-Key` mới).
-- IPN: lọc chữ ký hợp lệ / sai chữ ký; hiển thị payload thô đã nhận.
+- Giao dịch: lọc trạng thái/phương thức; nút Hoàn tiền mở hộp thoại hiện phần đã hoàn, nhập số tiền và lý do (gửi `POST /payments/refunds`). `Idempotency-Key` lưu trên máy theo admin và giao dịch cho tới khi có kết quả rõ ràng: đóng mở lại hộp thoại hoặc tải lại trang vẫn gửi đúng lần hoàn cũ, không tạo khoản thứ hai.
+- IPN: lọc chữ ký hợp lệ / sai chữ ký; cột Nguồn phân biệt IPN từ cổng với trang trả về; hiển thị payload thô đã nhận.
 - Chi trả tuần: liệt kê KTV đủ điều kiện kèm số tiền và nút "Đánh dấu đã chuyển"; danh sách đã chuyển trong tuần.
 - Không có ô nhập/sửa số tiền trực tiếp trên bất kỳ bản ghi nào.
 
