@@ -6,9 +6,17 @@ import {
   type DispatchOfferCreated,
   type NotificationAudience,
 } from '@homecare/shared';
+import { z } from 'zod';
 import type { OutboxDeliveryMeta } from '../../../common/outbox/outbox.relay';
 import { notifiesOnStatus } from '../domain/notification.templates';
 import { NotificationsService } from '../service/notifications.service';
+
+const listingExpired = z.object({ listingId: z.uuid(), sellerId: z.uuid().optional() });
+
+const listingSuspended = z.object({ listingId: z.uuid(), sellerId: z.uuid() });
+
+const offerCreated = z.object({ threadId: z.uuid(), sellerId: z.uuid(), amount: z.number().int() });
+const offerAnswered = z.object({ threadId: z.uuid(), buyerId: z.uuid(), accepted: z.boolean() });
 
 interface UserRegisteredPayload {
   userId: string;
@@ -34,6 +42,58 @@ export class NotificationsListener {
       'payment.cash_collected',
       { bookingId, amount },
       { dedupeKey: `${eventId}:${customerId}` },
+    );
+  }
+
+  // Spec resale §10: giao lại cùng event chỉ tạo một thông báo; payload cũ không có người nhận.
+  @OnEvent('resale.listing_expired', { suppressErrors: false })
+  async onListingExpired(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { listingId, sellerId } = listingExpired.parse(event);
+    if (!sellerId) return;
+    await this.notifications.send(
+      sellerId,
+      'resale.listing_expired',
+      { listingId },
+      { dedupeKey: `${eventId}:${sellerId}` },
+    );
+  }
+
+  // §10: sự kiện giao lại chỉ tạo một thông báo, dữ liệu gửi đi chỉ dùng để mở tin.
+  @OnEvent('resale.listing_suspended', { suppressErrors: false })
+  async onListingSuspended(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { listingId, sellerId } = listingSuspended.parse(event);
+    await this.notifications.send(
+      sellerId,
+      'resale.listing_suspended',
+      { listingId },
+      { dedupeKey: `${eventId}:${sellerId}` },
+    );
+  }
+
+  // §10: chỉ chuyển trường cần hiển thị và điều hướng, chống trùng khi worker giao lại.
+  @OnEvent('resale.offer_created', { suppressErrors: false })
+  async onResaleOfferCreated(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { threadId, sellerId, amount } = offerCreated.parse(event);
+    await this.notifications.send(
+      sellerId,
+      'resale.offer_created',
+      { threadId, amount },
+      {
+        dedupeKey: `${eventId}:${sellerId}`,
+      },
+    );
+  }
+
+  @OnEvent('resale.offer_answered', { suppressErrors: false })
+  async onResaleOfferAnswered(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { threadId, buyerId, accepted } = offerAnswered.parse(event);
+    await this.notifications.send(
+      buyerId,
+      'resale.offer_answered',
+      { threadId, accepted },
+      {
+        dedupeKey: `${eventId}:${buyerId}`,
+      },
     );
   }
 

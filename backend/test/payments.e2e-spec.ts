@@ -460,6 +460,7 @@ describe('Payments API (e2e)', () => {
           count: baseline.customerDebt.count + 2,
         },
         invalidCallbacks: 2,
+        mismatched: 0,
         generatedAt: expect.any(String),
       });
       expect(Date.parse(report.generatedAt)).toBeGreaterThanOrEqual(startedAt);
@@ -688,6 +689,131 @@ describe('Payments API (e2e)', () => {
     }
   });
 
+  // HC-127: nhận xử lý trước khi chuyển khoản để khóa đường hoàn qua cổng.
+  describe('manual refund confirmation', () => {
+    const stuckRefund = async (amount = TOTAL) => {
+      const booking = await seedBooking();
+      const payment = await create(booking.id);
+      expect((await ipn(callbackFor(payment.paymentUrl))).body.RspCode).toBe('00');
+      const refund = await prisma.refund.create({
+        data: {
+          paymentId: payment.paymentId,
+          amount,
+          reason: 'Cổng không phản hồi',
+          createdAt: new Date(Date.now() - 5 * 60_000),
+        },
+      });
+      return { booking, payment, refund };
+    };
+    const confirm = (id: string, token: string, body: object, key: string = randomUUID()) =>
+      request(http)
+        .post(`${PAYMENTS_PATH}/refunds/${id}/manual`)
+        .set('Authorization', 'Bearer ' + token)
+        .set('Idempotency-Key', key)
+        .send(body);
+    const claim = (id: string, token: string) =>
+      request(http)
+        .post(`${PAYMENTS_PATH}/refunds/${id}/manual/claim`)
+        .set('Authorization', 'Bearer ' + token);
+    const reference = () => 'FT' + randomUUID().slice(0, 12);
+    const note = 'Đã chuyển khoản trả khách';
+
+    it('lists the stuck refund and closes it once with the transfer reference', async () => {
+      const admin = await seedActor('ADMIN');
+      const { booking, payment, refund } = await stuckRefund();
+      const pending = await request(http)
+        .get(PAYMENTS_PATH + '/refunds/pending')
+        .set('Authorization', 'Bearer ' + admin.token)
+        .expect(200);
+      expect(pending.body).toContainEqual(
+        expect.objectContaining({ refundId: refund.id, bookingId: booking.id, amount: TOTAL }),
+      );
+      await claim(refund.id, admin.token).expect(200);
+
+      const gateway = jest.spyOn(app.get(MockVnpayProvider), 'refund');
+      const body = { reference: reference(), note };
+      try {
+        const [first, second] = await Promise.all([
+          confirm(refund.id, admin.token, body),
+          confirm(refund.id, admin.token, body),
+        ]);
+        for (const response of [first, second]) {
+          expect(response.status).toBe(201);
+          expect(response.body).toMatchObject({
+            refundId: refund.id,
+            amount: TOTAL,
+            destination: 'BANK_TRANSFER',
+          });
+        }
+        expect(gateway).not.toHaveBeenCalled();
+      } finally {
+        gateway.mockRestore();
+      }
+      const where = { id: payment.paymentId };
+      expect((await prisma.payment.findUniqueOrThrow({ where })).status).toBe('REFUNDED');
+      expect(
+        await prisma.auditLog.findMany({
+          where: { entityId: refund.id, action: 'refund.manually_confirmed' },
+        }),
+      ).toMatchObject([{ actorId: admin.id, metadata: { reference: body.reference, note } }]);
+      expect(
+        await prisma.outboxEvent.count({
+          where: { aggregateId: refund.id, type: 'refund.succeeded' },
+        }),
+      ).toBe(1);
+    });
+
+    // Một lần chuyển khoản chỉ đóng được một khoản hoàn, nếu không admin có thể đóng nhầm hai khoản.
+    it('refuses a reused reference, a settled refund and a refund the gateway may still answer', async () => {
+      const admin = await seedActor('ADMIN');
+      const used = { reference: reference(), note };
+      const first = await stuckRefund();
+      await claim(first.refund.id, admin.token).expect(200);
+      await confirm(first.refund.id, admin.token, used).expect(201);
+
+      const second = await stuckRefund();
+      await claim(second.refund.id, admin.token).expect(200);
+      const reused = await confirm(second.refund.id, admin.token, used).expect(409);
+      expect(reused.body.code).toBe('CONFLICT');
+      const again = await confirm(first.refund.id, admin.token, { reference: reference(), note });
+      expect([again.status, again.body.code]).toEqual([409, 'REFUND_NOT_ALLOWED']);
+
+      // R2 xét tuổi lúc nhận; dùng khoản thứ ba để tránh phát lại claim của chính admin.
+      const recent = await stuckRefund();
+      const where = { id: recent.refund.id };
+      await prisma.refund.update({ where, data: { createdAt: new Date() } });
+      const early = await claim(recent.refund.id, admin.token);
+      expect([early.status, early.body.code]).toEqual([409, 'CONFLICT']);
+      expect((await prisma.refund.findUniqueOrThrow({ where })).status).toBe('PENDING');
+      expect(
+        (await prisma.refund.findUniqueOrThrow({ where: { id: second.refund.id } })).status,
+      ).toBe('PENDING');
+    });
+
+    it('is limited to admins and to a strict body', async () => {
+      const admin = await seedActor('ADMIN');
+      const { refund } = await stuckRefund(1_000);
+      const body = { reference: reference(), note };
+      const path = `${PAYMENTS_PATH}/refunds/${refund.id}/manual`;
+      expect((await request(http).post(path).send(body).expect(401)).body.code).toBe(
+        'UNAUTHENTICATED',
+      );
+      expect((await confirm(refund.id, ownerToken, body).expect(403)).body.code).toBe('FORBIDDEN');
+      await request(http)
+        .get(PAYMENTS_PATH + '/refunds/pending')
+        .set('Authorization', 'Bearer ' + ownerToken)
+        .expect(403);
+      expect((await confirm(randomUUID(), admin.token, body).expect(404)).body.code).toBe(
+        'NOT_FOUND',
+      );
+      for (const bad of [{ ...body, amount: 1 }, { note }, { ...body, reference: 'a b' }]) {
+        expect((await confirm(refund.id, admin.token, bad).expect(400)).body.code).toBe(
+          'VALIDATION_FAILED',
+        );
+      }
+    });
+  });
+
   it('returns the owner’s payment and hides it from another customer', async () => {
     const booking = await seedBooking();
     const payment = await create(booking.id);
@@ -892,7 +1018,6 @@ describe('Payments API (e2e)', () => {
         data: { expiresAt: new Date() },
       });
       const late = callbackFor(payment.paymentUrl);
-      expect((await ipn(late)).body.RspCode).toBe('02');
       await processor.process(job);
       await processor.process(job);
       expect((await get(payment.paymentId).expect(200)).body.status).toBe('EXPIRED');
@@ -907,6 +1032,9 @@ describe('Payments API (e2e)', () => {
         version: 0,
       });
       expect((await create(booking.id)).paymentId).not.toBe(payment.paymentId);
+      // PAY-7: IPN xác thực vẫn tất toán lượt cũ sau job hết hạn.
+      expect((await ipn(late)).body.RspCode).toBe('00');
+      expect((await get(payment.paymentId).expect(200)).body.status).toBe('SUCCEEDED');
     } finally {
       await queue.remove(jobId);
       await worker.close();

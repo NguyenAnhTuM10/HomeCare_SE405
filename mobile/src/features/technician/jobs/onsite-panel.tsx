@@ -2,6 +2,7 @@ import {
   onsiteSchema,
   repairItemsSchema,
   repairProposalSchema,
+  type InspectionRepairCategory,
   type Onsite,
   type RepairItem,
 } from '@homecare/shared';
@@ -142,13 +143,15 @@ function OnsiteVisit({
     </View>
   );
 }
-function Proposal({
+export function Proposal({
   id,
+  category,
   secondary,
   disabled,
   sent,
 }: {
   id: string;
+  category?: InspectionRepairCategory;
   secondary: boolean;
   disabled: boolean;
   sent: () => void;
@@ -176,7 +179,9 @@ function Proposal({
     setError('');
     try {
       if (!submit) {
-        const rows = repairItemsSchema.parse(await api('/repair-items'));
+        // §6.2: báo giá kiểm định chỉ dùng hạng mục đúng loại máy.
+        const path = category ? '/repair-options?category=' + category : '/repair-items';
+        const rows = repairItemsSchema.parse(await api(path));
         if (!rows.length) throw Error('Chưa có hạng mục sửa chữa.');
         setItems(rows);
         return;
@@ -300,7 +305,13 @@ function Proposal({
         className={`items-center rounded-xl p-3 disabled:opacity-50 ${buttonTone}`}
       >
         <Text className={`font-bold ${buttonText}`}>
-          {busy ? 'Đang xử lý…' : items.length ? 'Gửi khách duyệt' : 'Đề xuất báo giá tại chỗ'}
+          {busy
+            ? 'Đang xử lý…'
+            : items.length
+              ? 'Gửi khách duyệt'
+              : category
+                ? 'Báo giá sửa'
+                : 'Đề xuất báo giá tại chỗ'}
         </Text>
       </Pressable>
     </View>

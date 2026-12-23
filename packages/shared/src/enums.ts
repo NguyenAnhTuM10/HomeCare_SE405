@@ -51,6 +51,8 @@ export const ServiceDomain = {
   CLEANING: 'CLEANING',
   REPAIR: 'REPAIR',
   APPLIANCE: 'APPLIANCE',
+  // Spec resale §6.1: nhóm riêng để chỉ đặt kiểm định qua luồng đồ cũ.
+  INSPECTION: 'INSPECTION',
 } as const;
 export type ServiceDomain = (typeof ServiceDomain)[keyof typeof ServiceDomain];
 

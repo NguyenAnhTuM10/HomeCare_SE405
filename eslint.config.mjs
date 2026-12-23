@@ -79,6 +79,27 @@ export default tseslint.config(
     },
   },
 
+  {
+    files: ['backend/src/modules/{booking,catalog,resale}/service/**/*.ts'],
+    ignores: ['**/*.spec.ts', '**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'CallExpression[callee.type="MemberExpression"]' +
+            '[callee.object.type="MemberExpression"]' +
+            '[callee.object.property.name=/^[a-zA-Z_]/]' +
+            ':matches(' +
+            '[callee.object.object.name=/^(prisma|tx)$/], ' +
+            '[callee.object.object.object.type="ThisExpression"]' +
+            '[callee.object.object.property.name="prisma"])',
+          message: 'Move Prisma model queries to repository/. Keep transactions in service/.',
+        },
+      ],
+    },
+  },
+
   // ---------- Web (React) ----------
   {
     files: ['frontend/**/*.{ts,tsx,js,jsx}'],

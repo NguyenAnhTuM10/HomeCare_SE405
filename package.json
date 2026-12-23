@@ -33,6 +33,7 @@
     "db:migrate": "pnpm --filter @homecare/backend db:migrate",
     "db:deploy": "pnpm --filter @homecare/backend db:deploy",
     "db:seed": "pnpm --filter @homecare/backend db:seed",
+    "db:bootstrap": "pnpm --filter @homecare/backend db:bootstrap",
     "db:reset": "pnpm --filter @homecare/backend db:reset",
     "db:studio": "pnpm --filter @homecare/backend db:studio",
     "assistant:index": "pnpm --filter @homecare/backend assistant:index"

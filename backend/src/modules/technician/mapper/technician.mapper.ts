@@ -15,6 +15,8 @@ export function toTechnicianPublic(profile: TechnicianProfileRow): TechnicianPub
     CLEANING: 'Vệ sinh',
     REPAIR: 'Sửa chữa',
     APPLIANCE: 'Thiết bị gia dụng',
+    // Spec resale §9: hiển thị tên tiếng Việt cho kỹ năng mới.
+    INSPECTION: 'Kiểm định',
   };
   return {
     id: profile.userId,

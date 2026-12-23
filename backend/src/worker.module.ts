@@ -1,18 +1,50 @@
-import { Module } from '@nestjs/common';
+import { createServer } from 'node:http';
+import {
+  Injectable,
+  Module,
+  type OnApplicationShutdown,
+  type OnApplicationBootstrap,
+} from '@nestjs/common';
+import { metricsRegistry } from './common/metrics/metrics';
 import { CoreModule } from './common/core.module';
 import { OutboxRelay } from './common/outbox/outbox.relay';
 import { AssistantWorkerModule } from './modules/assistant';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
 import { QueueDemoModule } from './modules/queue-demo';
+import { SupportWorkerModule } from './modules/support';
+import { ResaleWorkerModule } from './modules/resale';
 import { RecommendationWorkerModule } from './modules/recommendation';
 import { TechnicianModule } from './modules/technician';
 import { QueueModule } from './infra/queue';
 import { BookingModule } from './modules/booking';
 import { DispatchHandler, DispatchProcessor, DISPATCH_QUEUE } from './modules/dispatch';
 
+// Keep business controllers in imported modules inaccessible on the scrape port.
+@Injectable()
+class WorkerMetrics implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly server = createServer((req, res) => {
+    if (req.method !== 'GET' || req.url !== '/metrics') {
+      res.writeHead(404).end();
+      return;
+    }
+    metricsRegistry.metrics().then(
+      (body) => res.writeHead(200, { 'Content-Type': metricsRegistry.contentType }).end(body),
+      () => res.writeHead(500).end(),
+    );
+  });
+
+  onApplicationBootstrap() {
+    this.server.listen(9101);
+  }
+
+  onApplicationShutdown() {
+    this.server.close();
+  }
+}
+
 /**
- * Root module for the `worker` role: no HTTP traffic, not behind the load balancer.
+ * Root module for the `worker` role: internal metrics only, outside the load balancer.
  * Runs the outbox relay, the notification dispatcher and the BullMQ processors (payment expiry,
  * dispatch offer timeouts, maintenance reminders: import the owning module here, see docs/specs/queue.md).
  * HC-36: PaymentsWorkerModule nghe Outbox để lên lịch và xử lý job hết hạn.
@@ -30,9 +62,12 @@ import { DispatchHandler, DispatchProcessor, DISPATCH_QUEUE } from './modules/di
     PaymentsWorkerModule,
     // HC-95: support bot (outbox listener + queue processor)
     AssistantWorkerModule,
+    // HC-119: khiếu nại REDO -> ca làm lại (outbox listener)
+    SupportWorkerModule,
+    ResaleWorkerModule,
     // HC-48: gợi ý chủ động (push + in-app) mỗi ngày
     RecommendationWorkerModule,
   ],
-  providers: [OutboxRelay, DispatchHandler, DispatchProcessor],
+  providers: [WorkerMetrics, OutboxRelay, DispatchHandler, DispatchProcessor],
 })
 export class WorkerModule {}

@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, ApiError } from '../../../lib/api-client';
 import { actionsFor, errorMessage, resolution } from './support';
-import { date, Failure, field, Modal, primary, Queue, secondary } from './ui';
+import { date, Failure, field, Modal, Photo, primary, Queue, secondary } from './ui';
 
 const path = '/admin/disputes';
 const labels: Record<DisputeStatus, string> = {
@@ -41,6 +41,8 @@ export function Disputes() {
       path={path}
       labels={labels}
       initial="OPEN"
+      noun="khiếu nại"
+      prompt="khiếu nại để xem chi tiết"
       summary={(d) => (
         <>
           <p className="font-semibold">{kinds[d.kind]}</p>
@@ -120,22 +122,22 @@ function Detail({ id }: { id: string }) {
       </header>
       <p className="whitespace-pre-wrap break-words border-t pt-4">{d.description}</p>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-        {d.photos.map(({ key, url }, i) => (
-          <button key={key} onClick={() => setPhoto(url)}>
-            <img
+        {d.photos.map((photoId, i) => (
+          <button key={photoId} onClick={() => setPhoto(photoId)}>
+            <Photo
               className="aspect-square w-full rounded-lg border object-cover"
               alt={`Ảnh khiếu nại ${i + 1}`}
-              src={url}
+              path={`${url}/photos/${photoId}`}
             />
           </button>
         ))}
       </div>
       {photo && (
         <Modal title="Ảnh khiếu nại" close={() => setPhoto(undefined)}>
-          <img
+          <Photo
             className="max-h-[72vh] w-full object-contain"
-            src={photo}
             alt="Ảnh chi tiết khiếu nại"
+            path={`${url}/photos/${photo}`}
           />
         </Modal>
       )}
@@ -184,6 +186,7 @@ function Detail({ id }: { id: string }) {
           <DecisionForm
             resolutionKey={dialog.mode === 'resolve' ? dialog.key : undefined}
             lockedAmount={actions.locked ? d.refundAmount : null}
+            redoAllowed={d.redoAllowed !== false}
             disabled={blocked || !actions[dialog.mode]}
             submit={send}
             onEdit={mutation.reset}
@@ -198,12 +201,15 @@ function Detail({ id }: { id: string }) {
 function DecisionForm({
   resolutionKey,
   lockedAmount,
+  redoAllowed,
   disabled,
   submit,
   onEdit,
 }: {
   resolutionKey?: string;
   lockedAmount: number | null;
+  // Lịch kiểm định đồ cũ không có làm lại miễn phí (docs/specs/resale.md mục 6.1).
+  redoAllowed: boolean;
   disabled: boolean;
   submit: (d: Decision) => void;
   // Gọi khi admin đổi phương án hoặc số tiền: lỗi của lần gửi trước (ví dụ "Không thể hoàn tiền")
@@ -242,11 +248,13 @@ function DecisionForm({
                   onEdit();
                 }}
               >
-                {Object.entries(outcomes).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
+                {Object.entries(outcomes)
+                  .filter(([value]) => redoAllowed || value !== 'REDO')
+                  .map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
               </select>
             </label>
             {outcome === 'REFUND' && (

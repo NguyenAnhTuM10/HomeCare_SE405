@@ -39,6 +39,8 @@ export const financeSummarySchema = z
     technicianDebt: technicianTotal,
     customerDebt: countedTotal,
     invalidCallbacks: count,
+    // HC-128: đếm theo thời điểm ghi nhận sai lệch lần đầu.
+    mismatched: count,
     generatedAt: z.iso.datetime(),
   })
   .strict();

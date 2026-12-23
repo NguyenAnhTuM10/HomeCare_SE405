@@ -4,6 +4,7 @@ import { CatalogModule } from '../catalog';
 import { NotificationsModule } from '../notifications';
 import { ProfileModule } from '../profile';
 import { TechnicianModule } from '../technician';
+import { AdminDemandHeatmapController } from './controller/admin-demand-heatmap.controller';
 import { RecommendationController } from './controller/recommendation.controller';
 import { ProactiveSuggestionService } from './service/proactive-suggestion.service';
 import { RecommendationService } from './service/recommendation.service';
@@ -15,7 +16,7 @@ import { WeatherService } from './weather/weather.service';
  */
 @Module({
   imports: [ProfileModule, BookingModule, CatalogModule, TechnicianModule, NotificationsModule],
-  controllers: [RecommendationController],
+  controllers: [RecommendationController, AdminDemandHeatmapController],
   providers: [RecommendationService, WeatherService, ProactiveSuggestionService],
   exports: [RecommendationService, ProactiveSuggestionService],
 })

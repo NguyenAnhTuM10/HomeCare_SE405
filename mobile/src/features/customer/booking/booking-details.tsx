@@ -18,7 +18,9 @@ import {
   isBookableTime,
 } from './booking-draft';
 import type { useBookingFlow } from './use-booking-flow';
+import type { useBookingSchedule } from './use-booking-schedule';
 
+type ScheduleFlow = Omit<ReturnType<typeof useBookingSchedule>, 'refreshNow' | 'clearTime'>;
 type BookingFlow = ReturnType<typeof useBookingFlow>;
 
 export function BookingSchedule({
@@ -27,7 +29,7 @@ export function BookingSchedule({
   addingAddress,
   onAddingAddress,
 }: {
-  flow: BookingFlow;
+  flow: ScheduleFlow;
   locked: boolean;
   addingAddress: boolean;
   onAddingAddress: (adding: boolean) => void;
@@ -100,7 +102,7 @@ function BookingAddresses({
   adding,
   onAdding,
 }: {
-  flow: BookingFlow;
+  flow: ScheduleFlow;
   locked: boolean;
   adding: boolean;
   onAdding: (adding: boolean) => void;

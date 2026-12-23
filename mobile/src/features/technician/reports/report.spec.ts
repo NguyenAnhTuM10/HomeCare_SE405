@@ -3,12 +3,18 @@
 // HC-118: kiểm phản hồi hoàn tất trực tiếp khi gửi báo cáo ca làm lại.
 import { Platform } from 'react-native';
 import { api } from '@/lib/api-client';
-import { findReportJob, missingReportParts, submitReport } from './report';
-jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+import {
+  findReportJob,
+  inspectionCompletionBlocker,
+  missingReportParts,
+  submitReport,
+} from './report';
+jest.mock('react-native', () => ({ Platform: { OS: 'android' } }), { virtual: true });
 jest.mock('@/lib/api-client', () => ({ api: jest.fn() }), { virtual: true });
 const call = jest.mocked(api);
 const id = '04fdb045-0be5-4bb0-a50f-b166440f6152';
 const path = '/technician/jobs/' + id + '/report';
+const checkedItems = ['scope', 'result', 'cleanup'];
 const photos = { before: 'file:///1.jpg', after: 'file:///2.jpg' };
 const ticket = (phase: string) => ({
   objectKey: phase,
@@ -18,7 +24,7 @@ const ticket = (phase: string) => ({
 beforeEach(() => call.mockReset());
 it('stops on a forbidden job', async () => {
   call.mockRejectedValueOnce({ status: 403 });
-  await expect(submitReport(id, photos, '')).rejects.toMatchObject({ status: 403 });
+  await expect(submitReport(id, photos, '', checkedItems)).rejects.toMatchObject({ status: 403 });
   expect(call).toHaveBeenCalledTimes(1);
 });
 it('never submits when the second upload is refused', async () => {
@@ -27,7 +33,7 @@ it('never submits when the second upload is refused', async () => {
     .mockResolvedValueOnce(undefined)
     .mockResolvedValueOnce(ticket('after'))
     .mockRejectedValueOnce({ status: 404 });
-  await expect(submitReport(id, photos, '')).rejects.toMatchObject({ status: 404 });
+  await expect(submitReport(id, photos, '', checkedItems)).rejects.toMatchObject({ status: 404 });
   expect(call).toHaveBeenCalledTimes(4);
 });
 // HC-118: giữ nguyên trạng thái hoàn tất do server trả về sau khi gửi đủ hai ảnh.
@@ -45,12 +51,15 @@ it.each(['WORK_DONE', 'COMPLETED'])('submits both photos and returns %s', async 
       version: 2,
       createdAt: new Date().toISOString(),
     });
-  await expect(submitReport(id, photos, ' OK ')).resolves.toMatchObject({ bookingId: id, status });
+  await expect(submitReport(id, photos, ' OK ', checkedItems)).resolves.toMatchObject({
+    bookingId: id,
+    status,
+  });
   expect(call).toHaveBeenNthCalledWith(2, ticket('before').uploadUrl, {
     method: 'PUT',
     body: expect.any(FormData),
   });
-  expect(call).toHaveBeenLastCalledWith(path, { method: 'POST', body });
+  expect(call).toHaveBeenLastCalledWith(path, { method: 'POST', body: { ...body, checkedItems } });
 });
 
 it('chọn đúng job đang thực hiện hoặc trả về danh sách nếu thiếu job', () => {
@@ -83,7 +92,7 @@ it('gửi Blob JPEG thay cho đối tượng URI khi báo cáo trên web', async
       createdAt: new Date().toISOString(),
     });
   try {
-    await submitReport(id, { before: uri, after: uri }, '');
+    await submitReport(id, { before: uri, after: uri }, '', checkedItems);
     // Expo web cần dữ liệu nhị phân để máy chủ nhận được trường ảnh multipart.
     for (const [index, phase] of [
       [1, 'before'],
@@ -107,4 +116,13 @@ it('nói rõ phần báo cáo còn thiếu', () => {
     '2 mục kiểm tra',
   ]);
   expect(missingReportParts(photos, 3, 3)).toEqual([]);
+});
+
+// Spec resale §6.2: khóa báo cáo hoàn thành cho đến khi server xác nhận có phiếu.
+it('chặn gửi báo cáo khi chưa xác nhận có phiếu và giữ luồng thường', () => {
+  expect(inspectionCompletionBlocker(true, 'missing')).toContain('Nộp phiếu kiểm định');
+  expect(inspectionCompletionBlocker(true, 'checking')).toContain('Đang kiểm tra');
+  expect(inspectionCompletionBlocker(true, 'error')).toContain('thử lại');
+  expect(inspectionCompletionBlocker(true, 'submitted')).toBeNull();
+  expect(inspectionCompletionBlocker(false, 'missing')).toBeNull();
 });
