@@ -4,6 +4,12 @@
  * Spring: như lớp chuyển Entity → DTO, nhưng là hàm thường, không cần inject. Service gọi trước khi trả kết quả.
  */
 import type { InspectionResult, ResaleMarketCard, ResaleMarketDetail } from '@homecare/shared';
+import {
+  findPhoneSpans,
+  normalizeContactText,
+  replaceMergedSpans,
+  type Span,
+} from '../../../common/text/phone-spans';
 import type { AccountContact } from '../../identity';
 import type { ResaleRepository } from '../repository/resale.repository';
 import { inspectionResults, photoIdOf, readItemSnapshot, repairSummary } from './resale.mapper';
@@ -31,35 +37,22 @@ function marketFields(row: MarketRow, buyerId: string) {
   };
 }
 
-// Số Việt Nam bắt đầu bằng 0, 84, +84 hoặc 0084, có hay không có số 0 theo sau, chen được khoảng trắng, chấm, gạch, ngoặc.
-// Số cố định đầu 02 dài thêm một chữ số; giữ số đo đứng ngay sau số di động.
-const phonePattern =
-  /\(?(?<![\d+])(?:(?:\+|00)?84(?:[\s\p{Pd}.()]*0)?|0)(?:[\s\p{Pd}.()]*2)?(?:[\s\p{Pd}.()]*\d){9}(?!\d)/gu;
-
-// Tìm mọi mẫu trên câu gốc rồi che phần gộp: che lần lượt thì mẫu này có thể xé mẫu kia và để lộ phần còn lại.
-function mask(text: string, patterns: RegExp[]): string {
-  const ranges = patterns
-    .flatMap((pattern) => [...text.matchAll(pattern)])
-    .map((match) => ({ from: match.index, to: match.index + match[0].length }))
-    .sort((a, b) => a.from - b.from);
-  let masked = '';
-  let end = 0;
-  for (const { from, to } of ranges) {
-    if (from >= end) masked += text.slice(end, from) + '•••••';
-    end = Math.max(end, to);
-  }
-  return masked + text.slice(end);
+function findSerialSpans(text: string, serial: string | null): Span[] {
+  if (!serial) return [];
+  // Chỉ so chữ và số, để "301-KW" hay "3 0 1 K W" cũng bị che.
+  const characters = normalizeContactText(serial).match(/[\p{L}\p{N}]/gu);
+  if (!characters || characters.length > text.length) return [];
+  const pattern = new RegExp(characters.join('[^\\p{L}\\p{N}]*'), 'giu');
+  return [...text.matchAll(pattern)].map((match) => [match.index, match.index + match[0].length]);
 }
 
 // §6.5: KTV gõ ghi chú tự do nên có thể chép cả serial, tên hay số trên giấy tờ. Bỏ ghi chú của mục nhận dạng và giấy
 // tờ, che serial và số điện thoại ở các mục còn lại để người mua vẫn đọc được tình trạng máy.
 export function publicNote({ code, note }: InspectionResult, serial: string | null): string | null {
   if (!note || code.startsWith('identity.') || code.startsWith('papers.')) return null;
-  // Chỉ so chữ và số, để "301-KW" hay "3 0 1 K W" cũng bị che.
-  const characters = serial?.match(/[\p{L}\p{N}]/gu);
-  const patterns = [phonePattern];
-  if (characters) patterns.push(new RegExp(characters.join('[^\\p{L}\\p{N}]*'), 'giu'));
-  return mask(note, patterns);
+  const text = normalizeContactText(note);
+  const spans = [...findPhoneSpans(text, 'inspection'), ...findSerialSpans(text, serial)];
+  return replaceMergedSpans(text, spans, '•••••');
 }
 
 export function toMarketCard(row: MarketRow, buyerId: string): ResaleMarketCard {
