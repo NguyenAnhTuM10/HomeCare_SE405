@@ -88,3 +88,34 @@ model LocationPing {
   @@index([technicianId, recordedAt])
   @@map("location_pings")
 }
+
+enum TechnicianApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Đơn đăng ký làm KTV (docs/specs/technician-application.md). Người nộp chưa có tài khoản nên không có FK.
+/// Không lưu mật khẩu hay giấy tờ. Hai khóa duy nhất một phần (email, SĐT khi PENDING) nằm ở migration.
+model TechnicianApplication {
+  id              String                      @id @default(uuid(7)) @db.Uuid
+  fullName        String                      @map("full_name") @db.VarChar(100)
+  email           String                      @db.VarChar(254)
+  phone           String                      @db.VarChar(20)
+  skills          ServiceDomain[]
+  serviceAreas    String[]                    @map("service_areas")
+  experienceYears Int                         @map("experience_years")
+  certificates    String?                     @db.VarChar(500)
+  introduction    String?                     @db.VarChar(500)
+  status          TechnicianApplicationStatus @default(PENDING)
+  rejectReason    String?                     @map("reject_reason") @db.VarChar(300)
+  decidedBy       String?                     @map("decided_by") @db.Uuid
+  decidedAt       DateTime?                   @map("decided_at") @db.Timestamptz(3)
+  /// Tài khoản KTV sinh ra khi duyệt.
+  technicianId    String?                     @unique @map("technician_id") @db.Uuid
+  technicianCode  String?                     @map("technician_code")
+  createdAt       DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("technician_applications")
+}

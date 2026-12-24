@@ -6,10 +6,9 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { ResalePhotoUpload } from '@homecare/shared';
-import sharp from 'sharp';
 import { AppException } from '../../../common/http/app.exception';
 import { PrismaService } from '../../../common/prisma/prisma.service';
-import { StorageService } from '../../../infra/storage';
+import { sanitizeJpeg, StorageService } from '../../../infra/storage';
 import { BookingQueryService } from '../../booking';
 import { photoIdOf, readItemSnapshot } from '../mapper/resale.mapper';
 import { ResaleModerationRepository } from '../repository/resale-moderation.repository';
@@ -66,21 +65,9 @@ export class ResalePhotoService {
   }
 
   private async uploadJpeg(prefix: string, bytes?: Buffer): Promise<ResalePhotoUpload> {
-    if (!bytes?.length || bytes.length > RESALE_MAX_PHOTO_BYTES) throw invalidPhoto();
-    let jpeg: Buffer;
-    // §6.5: giới hạn giải mã 4 MP, xoay theo EXIF rồi xuất JPEG để bỏ metadata riêng tư.
-    try {
-      const image = sharp(bytes, { limitInputPixels: 4_000_000, failOn: 'warning' });
-      const { format } = await image.metadata();
-      if (!['jpeg', 'png', 'webp'].includes(format)) throw invalidPhoto();
-      jpeg = await image
-        .rotate()
-        .resize(1920, 1920, { fit: 'inside', withoutEnlargement: true })
-        .jpeg()
-        .toBuffer();
-    } catch {
-      throw invalidPhoto();
-    }
+    // §6.5: xoay theo EXIF rồi xuất JPEG để bỏ metadata riêng tư (tọa độ, máy chụp).
+    const jpeg = await sanitizeJpeg(bytes, RESALE_MAX_PHOTO_BYTES);
+    if (!jpeg) throw invalidPhoto();
     const photoKey = `${prefix}/${randomUUID()}.jpg`;
     await this.storage.putOnce(photoKey, 'image/jpeg', jpeg);
     return { photoKey };
