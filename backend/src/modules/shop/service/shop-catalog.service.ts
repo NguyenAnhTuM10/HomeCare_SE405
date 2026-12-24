@@ -8,9 +8,9 @@ import {
   type MarketKey,
   type ModelMatch,
   type MarketSource,
-} from '../../common/market/market-page';
-import { PrismaService } from '../../common/prisma/prisma.service';
-import type { Prisma } from '../../generated/prisma/client';
+} from '../../../common/market/market-page';
+import { PrismaService } from '../../../common/prisma/prisma.service';
+import type { Prisma } from '../../../generated/prisma/client';
 import { shopPhotoPath } from './shop-photo.service';
 
 const include = { shop: true, variants: { select: { available: true } } } as const;

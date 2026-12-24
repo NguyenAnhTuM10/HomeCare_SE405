@@ -1,9 +1,9 @@
 /** Layer service: làm sạch ảnh và chỉ đọc ảnh đã gắn vào gian hàng hoặc sản phẩm. */
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AppException } from '../../common/http/app.exception';
-import { PrismaService } from '../../common/prisma/prisma.service';
-import { sanitizeJpeg, StorageService } from '../../infra/storage';
+import { AppException } from '../../../common/http/app.exception';
+import { PrismaService } from '../../../common/prisma/prisma.service';
+import { sanitizeJpeg, StorageService } from '../../../infra/storage';
 
 export const SHOP_PHOTO_BYTES = 10 * 1024 * 1024;
 const invalid = () =>

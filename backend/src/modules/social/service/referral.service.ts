@@ -1,10 +1,10 @@
 /** Cổng chốt lượt giới thiệu cho đơn hàng. */
 import { Injectable } from '@nestjs/common';
 import type { ItemRef } from '@homecare/shared';
-import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
-import { UserDirectoryService } from '../identity';
-import { PeopleDirectoryService } from '../people';
-import { itemColumns, refOf } from './social-policy';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import { UserDirectoryService } from '../../identity';
+import { PeopleDirectoryService } from '../../people';
+import { itemColumns, refOf } from '../domain/social-policy';
 
 const weekMs = 7 * 24 * 60 * 60 * 1000;
 

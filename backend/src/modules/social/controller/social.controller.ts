@@ -16,7 +16,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { CachedMedia } from '../../common/http/cached-media.decorator';
+import { CachedMedia } from '../../../common/http/cached-media.decorator';
 import { createZodDto } from 'nestjs-zod';
 import {
   addShowcaseItemSchema,
@@ -26,9 +26,10 @@ import {
   socialCursorQuerySchema,
   updateSocialProfileSchema,
 } from '@homecare/shared';
-import { AuthenticatedUser, CurrentUser, Roles } from '../identity';
-import { DirectService } from './direct.service';
-import { socialPhotoLimit, SocialService } from './social.service';
+import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
+import { DirectService } from '../service/direct.service';
+import { ShowcaseService } from '../service/showcase.service';
+import { socialPhotoLimit, SocialService } from '../service/social.service';
 
 class ProfileDto extends createZodDto(updateSocialProfileSchema) {}
 class CursorDto extends createZodDto(socialCursorQuerySchema) {}
@@ -43,6 +44,7 @@ const uuid = new ParseUUIDPipe();
 export class SocialController {
   constructor(
     private readonly social: SocialService,
+    private readonly showcases: ShowcaseService,
     private readonly direct: DirectService,
   ) {}
 
@@ -107,7 +109,7 @@ export class SocialController {
 
   @Get('showcase')
   mine(@CurrentUser() user: AuthenticatedUser, @Query() query: CursorDto) {
-    return this.social.showcase(user.id, query);
+    return this.showcases.list(user.id, query);
   }
 
   @Get('profiles/:publicId/showcase')
@@ -116,24 +118,24 @@ export class SocialController {
     @Param('publicId', uuid) id: string,
     @Query() query: CursorDto,
   ) {
-    return this.social.showcase(user.id, query, id);
+    return this.showcases.list(user.id, query, id);
   }
 
   @Post('showcase')
   add(@CurrentUser() user: AuthenticatedUser, @Body() input: ShowcaseDto) {
-    return this.social.add(user.id, input.item);
+    return this.showcases.add(user.id, input.item);
   }
 
   @Delete('showcase/:id')
   @HttpCode(204)
   remove(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
-    return this.social.remove(user.id, id);
+    return this.showcases.remove(user.id, id);
   }
 
   @Post('clicks')
   @HttpCode(204)
   click(@CurrentUser() user: AuthenticatedUser, @Body() input: ClickDto) {
-    return this.social.click(user.id, input);
+    return this.showcases.click(user.id, input);
   }
 
   @Post('threads')

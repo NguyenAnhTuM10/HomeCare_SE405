@@ -1,6 +1,6 @@
 /** Số đã bán và điểm đánh giá của shop, cập nhật trong giao dịch của đơn hàng. */
 import { Injectable } from '@nestjs/common';
-import type { DbClient } from '../../common/prisma/prisma.service';
+import type { DbClient } from '../../../common/prisma/prisma.service';
 
 /**
  * Luôn ghi shop trước rồi tới sản phẩm theo id tăng dần: đặt hàng cũng khóa theo thứ tự đó (ShopStockService.reserve),

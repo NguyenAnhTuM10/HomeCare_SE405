@@ -1,7 +1,7 @@
 /** Luật thuần cho tham chiếu món; tên và quan hệ nằm ở module people. */
 import type { ItemRef } from '@homecare/shared';
 
-export { publicName, relationOf } from '../people';
+export { publicName, relationOf } from '../../people';
 
 export function itemColumns(ref?: ItemRef) {
   return {
