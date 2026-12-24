@@ -55,6 +55,7 @@ không tự kích hoạt phát hiện đánh cắp token, ADR-0004). Phiên bị
 
 ## Quy ước
 
+- Phía khách, chỉ năm màn trên thanh tab (và Đặt lịch, Thanh toán, Theo dõi…) nằm trong `customer/(tabs)/`. Màn con đặt cạnh thư mục đó để xếp chồng lên trên, nhờ vậy Quay lại luôn về màn vừa rời. Đi tới một tab dùng `openTab`, nút Quay lại dùng `useGoBack` hoặc `goBackOr` (`src/lib/navigation.ts`), không gọi thẳng `router.dismissTo` sang tab khác.
 - Chỉ cài thư viện bằng `npx expo install <tên>` (chạy trong `mobile/`) để lấy đúng phiên bản hợp với SDK.
 - Giao diện giống ≥ 90% prototype: dùng lại màu, font, icon, câu chữ; bố cục theo điện thoại.
 - `react-native-css-interop` được khai báo trực tiếp vì pnpm cài thư viện tách biệt: NativeWind cần nó ở cấp app. Khi nâng NativeWind phải nâng cả gói này cho khớp.
