@@ -261,7 +261,7 @@ export function LinkRow({
       <View style={styles.flex}>
         <T kind="bodyBold">{title}</T>
         {line ? (
-          <T kind="small" color="textSecondary" numberOfLines={1}>
+          <T kind="small" color="textSecondary" numberOfLines={2}>
             {line}
           </T>
         ) : null}

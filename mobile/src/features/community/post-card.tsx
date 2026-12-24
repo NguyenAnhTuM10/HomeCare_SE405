@@ -150,9 +150,7 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
       {/* Bài có hoa hồng phải ghi là quảng cáo; khách không cần biết thêm về giới thiệu. */}
       {post.affiliate && (
         <T kind="small" color="textSecondary">
-          {item?.isMine
-            ? `Quảng cáo · ${post.author.name} đang giới thiệu món của bạn`
-            : 'Quảng cáo'}
+          {item?.isMine ? 'Quảng cáo cho món của bạn' : 'Quảng cáo'}
         </T>
       )}
       {follow.banner}
