@@ -75,6 +75,7 @@ export const envSchema = z
     // HC-125: `vnpay` là sandbox chính thức của VNPay (thẻ), `mock-vnpay` là cổng tự làm cho dev, CI và demo QR
     // (ADR-0003). Kiểm tra riêng cho `vnpay` nằm ở superRefine bên dưới.
     VNPAY_PROVIDER: z.enum(['mock-vnpay', 'vnpay']).default('mock-vnpay'),
+    DEMO_TOOLS: bool.default(false),
     VNPAY_TMN_CODE: z
       .string()
       .regex(/^[A-Za-z0-9]{8}$/)
@@ -140,6 +141,13 @@ export const envSchema = z
     ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   })
   .superRefine((env, ctx) => {
+    if (env.DEMO_TOOLS && (env.NODE_ENV === 'production' || env.VNPAY_PROVIDER === 'vnpay')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEMO_TOOLS'],
+        message: 'Không được bật tua nhanh trên production hoặc với cổng VNPay thật',
+      });
+    }
     // HC-125: cổng thật không chạy được với cấu hình của cổng mock, nên chặn lúc khởi động ở MỌI môi trường
     // thay vì để khách thấy lỗi trên trang VNPay. Thông báo chỉ nêu tên biến (quy tắc 8).
     if (env.VNPAY_PROVIDER === 'vnpay') {

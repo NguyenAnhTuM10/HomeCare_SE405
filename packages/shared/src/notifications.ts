@@ -18,6 +18,13 @@ export const NotificationTemplate = {
   RESALE_OFFER_CREATED: 'resale.offer_created',
   RESALE_OFFER_ANSWERED: 'resale.offer_answered',
   RESALE_LISTING_SUSPENDED: 'resale.listing_suspended',
+  /** Chợ (docs/specs/market.md mục 6): mỗi bên chỉ nhận tin của việc mình cần biết. */
+  ORDER_SOLD: 'order.sold',
+  ORDER_DELIVERED: 'order.delivered',
+  ORDER_PAID_OUT: 'order.paid_out',
+  ORDER_COMMISSION_EARNED: 'order.commission_earned',
+  ORDER_RETURN_OPENED: 'order.return_opened',
+  ORDER_REFUNDED: 'order.refunded',
   /** HC-48: gợi ý chủ động (push + in-app), nội dung dựng từ dữ liệu thật lúc gửi. */
   RECOMMENDATION_SUGGESTED: 'recommendation.suggested',
 } as const;
@@ -51,6 +58,14 @@ export type NotificationData = {
   'resale.offer_answered': { threadId: string; accepted: boolean };
   /** Mục 10: admin treo tin. Không nêu ai báo cáo */
   'resale.listing_suspended': { listingId: string };
+  /** Người bán: có đơn đã trả tiền. `sellerOrderId` mở đơn bán, `orderId` mở đơn mua. */
+  'order.sold': { sellerOrderId: string; title: string };
+  'order.delivered': { orderId: string; title: string };
+  'order.paid_out': { sellerOrderId: string; amount: number };
+  /** Người giới thiệu chỉ biết số tiền và tên món, không biết ai mua. */
+  'order.commission_earned': { amount: number; title: string };
+  'order.return_opened': { sellerOrderId: string; title: string };
+  'order.refunded': { orderId: string; amount: number };
   /** HC-48: gợi ý dịch vụ kèm lý do; `message` chứa số liệu thật tại thời điểm gửi. */
   'recommendation.suggested': {
     serviceId: string;
@@ -60,6 +75,10 @@ export type NotificationData = {
     deviceId: string | null;
   };
 };
+
+/** Thông báo của đơn hàng đi qua một sự kiện outbox duy nhất, mỗi sự kiện một người nhận. */
+export const ORDER_NOTIFICATION_EVENT = 'order.notification';
+export type OrderNotificationTemplate = Extract<NotificationTemplate, `order.${string}`>;
 
 /**
  * Job offer push (HC-97, docs/specs/technician-offer-push.md). The app registers the channel and the

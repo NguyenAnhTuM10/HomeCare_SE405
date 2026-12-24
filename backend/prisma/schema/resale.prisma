@@ -4,6 +4,19 @@
 enum ResaleCategory {
   WASHER
   FRIDGE
+  AIRCON
+  FURNITURE
+  KITCHEN
+  SMALL_ELECTRIC
+  CLEANING
+  DECOR
+}
+
+// Tình trạng người bán tự khai (market.md mục 1); máy kiểm định để trống.
+enum ResaleCondition {
+  LIKE_NEW
+  GOOD
+  WORN
 }
 
 enum ResaleListingStatus {
@@ -42,6 +55,15 @@ model ResaleListing {
   category            ResaleCategory
   brand               String
   model               String
+  // Tên món do người bán đặt, bắt buộc với đồ tự khai; máy kiểm định dùng hãng và model.
+  title               String?              @db.VarChar(120)
+  condition           ResaleCondition?
+  // Hãng và model đã bỏ dấu, khoảng trắng, chữ hoa để ghép với đồ mới cùng mẫu (market.md mục 2.4).
+  modelKey            String?              @map("model_key") @db.VarChar(160)
+  // Có đơn đang giữ món này tới giờ đó; chợ hiện HELD và không cho đặt tiếp.
+  heldUntil           DateTime?            @map("held_until") @db.Timestamptz(3)
+  // Đã bán qua sàn: không đăng lại được, khác với SOLD người bán tự đánh dấu.
+  soldAt              DateTime?            @map("sold_at") @db.Timestamptz(3)
   purchaseYear        Int?                 @map("purchase_year")
   warrantyUntil       DateTime?            @map("warranty_until") @db.Date
   hasInvoice          Boolean              @map("has_invoice")
@@ -75,6 +97,7 @@ model ResaleListing {
   @@index([sellerId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([status, publishedAt(sort: Desc), id(sort: Desc)])
   @@index([status, district])
+  @@index([category, modelKey])
   @@map("resale_listings")
 }
 

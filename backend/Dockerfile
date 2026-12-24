@@ -30,7 +30,7 @@ CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
 FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-RUN addgroup -S app && adduser -S app -G app
+RUN apk add --no-cache ffmpeg && addgroup -S app && adduser -S app -G app
 COPY --from=build --chown=app:app /out/node_modules ./node_modules
 COPY --from=build --chown=app:app /out/package.json ./package.json
 COPY --from=build --chown=app:app /repo/backend/dist ./dist

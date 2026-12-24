@@ -8,11 +8,12 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import {
-  RESALE_CATEGORIES,
+  RESALE_INSPECTED_CATEGORIES,
   type BookingStatus,
   type BookResaleInspectionInput,
   type BookResaleInspectionResponse,
-  type ResaleCategory,
+  type InspectedCategory,
+  isInspectedCategory,
   type ResaleOption,
   type SubmitInspectionReportInput,
   type SubmitInspectionReportResponse,
@@ -53,9 +54,10 @@ const publicArea = z.object({
   city: z.string().nullish(),
 });
 
-const SERVICE_CODE: Record<ResaleCategory, string> = {
+const SERVICE_CODE: Record<InspectedCategory, string> = {
   WASHER: 'inspection-washer',
   FRIDGE: 'inspection-fridge',
+  AIRCON: 'inspection-aircon',
 };
 
 @Injectable()
@@ -77,11 +79,11 @@ export class ResaleInspectionService {
     const [settings, listingFee, ...services] = await Promise.all([
       this.catalog.getPricingSettings(),
       this.catalog.getResaleListingFee(),
-      ...RESALE_CATEGORIES.map((category) =>
+      ...RESALE_INSPECTED_CATEGORIES.map((category) =>
         this.catalog.getInspectionService(SERVICE_CODE[category]),
       ),
     ]);
-    return RESALE_CATEGORIES.map((category, index) => ({
+    return RESALE_INSPECTED_CATEGORIES.map((category, index) => ({
       category,
       inspectionFee: services[index].basePrice,
       durationMin: services[index].durationMin,
@@ -102,6 +104,12 @@ export class ResaleInspectionService {
       if (!(await this.resale.lockListing(listingId, sellerId, tx))) throw missing();
       const listing = await this.resale.findOwnedById(listingId, sellerId, tx);
       if (!listing) throw missing();
+      if (
+        !isInspectedCategory(listing.category) ||
+        listing.soldAt ||
+        (listing.heldUntil && listing.heldUntil > new Date())
+      )
+        throw AppException.conflict('RESALE_INVALID_TRANSITION', 'Tin này không thể đặt kiểm định');
       assertListingTransition(listing.status, 'INSPECTING');
 
       const service = await this.catalog.getInspectionService(SERVICE_CODE[listing.category], tx);

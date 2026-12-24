@@ -41,6 +41,9 @@ const API = '/api/v1';
 const PRICE = 1_000_000;
 const TIMEOUT_MS = 5000;
 
+/** Bên kia chỉ thấy tên ở trang cá nhân, mặc định là tên và chữ đầu của họ. */
+const shortName = (fullName: string) => `${fullName.split(' ').at(-1)} T.`;
+
 describe('Resale chat and offers (e2e)', () => {
   let app: NestExpressApplication;
   let worker: TestingModule;
@@ -78,7 +81,7 @@ describe('Resale chat and offers (e2e)', () => {
 
   function actor(role: UserRole = 'CUSTOMER'): Promise<Actor> {
     return createActor(app, role, {
-      name: `Người chat ${randomUUID().slice(0, 8)}`,
+      name: `Trần ${randomUUID().slice(0, 8)}`,
       skills: ['INSPECTION'],
       area: 'Quận 1',
     });
@@ -622,7 +625,7 @@ describe('Resale chat and offers (e2e)', () => {
       ]);
       expect(a).toMatchObject({
         side: 'BUYER',
-        otherName: seller.name,
+        otherName: shortName(seller.name),
         mode: 'OPEN',
         lastMessage: null,
         unreadCount: 0,
@@ -636,7 +639,7 @@ describe('Resale chat and offers (e2e)', () => {
         expect.objectContaining({
           id: a.id,
           side: 'SELLER',
-          otherName: buyer.name,
+          otherName: shortName(buyer.name),
           unreadCount: 1,
           lastMessage: expect.objectContaining({ body: 'Chào bạn', senderSide: 'BUYER' }),
         }),

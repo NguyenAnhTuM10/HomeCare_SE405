@@ -199,7 +199,7 @@ describe('Resale (e2e)', () => {
     const seller = await actor('CUSTOMER');
     const response = await call(seller, 'get', '/resale/options').expect(200);
     expect(response.body).toEqual(
-      ['WASHER', 'FRIDGE'].map((category) => ({
+      ['WASHER', 'FRIDGE', 'AIRCON'].map((category) => ({
         category,
         inspectionFee: 150_000,
         platformFee: 15_000,

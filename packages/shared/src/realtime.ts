@@ -47,6 +47,10 @@ export const ServerEvent = {
   RESALE_MESSAGE_CREATED: 'resale.message_created',
   /** Đề nghị giá đổi trạng thái (`ResaleOfferUpdated`), gửi tới phòng `user` của cả hai bên */
   RESALE_OFFER_UPDATED: 'resale.offer_updated',
+  /** Tin nhắn riêng mới (`DirectMessageEvent`), gửi tới phòng `user` của cả hai bên */
+  DIRECT_MESSAGE_CREATED: 'direct.message_created',
+  /** Đơn con đổi trạng thái (`{ sellerOrderId }`), gửi tới phòng `user` của người mua và người bán */
+  ORDER_UPDATED: 'order.updated',
 } as const;
 export type ServerEvent = (typeof ServerEvent)[keyof typeof ServerEvent];
 

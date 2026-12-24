@@ -127,7 +127,7 @@ export class ResalePhotoService {
     const owned = await this.resale.findOwnedById(id, viewer.id);
     const row =
       owned ??
-      (viewer.role === 'CUSTOMER' ? await this.resale.findMarketListing(id, new Date()) : null);
+      (viewer.role === 'CUSTOMER' ? await this.resale.findShownListing(id, new Date()) : null);
     return this.readPhoto(row?.photoKeys ?? [], photoId);
   }
 

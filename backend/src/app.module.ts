@@ -30,6 +30,9 @@ import { RealtimeModule } from './modules/realtime';
 import { TechnicianModule } from './modules/technician';
 import { SupportModule } from './modules/support';
 import { ResaleModule } from './modules/resale';
+import { ShopModule } from './modules/shop';
+import { MarketModule } from './modules/market';
+import { SocialModule } from './modules/social';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
@@ -63,6 +66,10 @@ import { ResaleModule } from './modules/resale';
     ResaleModule,
     // Cộng đồng: bài viết, bình luận, báo cáo của khách và KTV; admin ẩn bài.
     CommunityModule,
+    // Chợ nhà cửa: gian hàng, chợ chung và mạng xã hội (docs/specs/market.md).
+    ShopModule,
+    MarketModule,
+    SocialModule,
     // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
     ProfileModule,
     HomeOverviewModule,

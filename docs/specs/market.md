@@ -1,0 +1,82 @@
+# Spec: Chợ nhà cửa và mạng xã hội bán hàng
+
+- Module: `shop`, `market`, `social`, `orders`; mở rộng `resale`, `community`, `payments`
+- Hợp đồng: `packages/shared/src/{market,shop,social,orders,community,resale}.ts` · Trạng thái: đợt 2, 24/12/2026
+
+## 1. Mục tiêu
+
+Người dùng đăng bài hoặc video về nhà cửa, gắn món đồ, người xem mua ngay trong app, người đăng nhận hoa hồng. Chợ có hai loại hàng:
+
+- **Đồ mới** do shop bán: gian hàng, phân loại, tồn kho, shop tự đặt hoa hồng.
+- **Đồ cũ** do khách bán: mỗi tin một món. Máy giặt, tủ lạnh, máy lạnh phải có phiếu kiểm định; nhóm khác do người bán tự khai.
+
+**Chưa làm:** gọi video, livestream, tiền mặt khi giao, rút tiền về ngân hàng, voucher của shop, trả lẻ từng món trong một đơn con, tìm kiếm bằng ảnh.
+
+## 2. Món đồ
+
+1. Mọi nơi trỏ tới một món bằng `ItemRef`: `{ kind: 'PRODUCT', id }` là đồ mới, `{ kind: 'LISTING', id }` là đồ cũ. Người đọc luôn nhận thẻ món dựng lại lúc đọc (`MarketItemCard`), không tin tên, giá hay ảnh do app gửi lên.
+2. Thẻ có `availability`: `AVAILABLE`, `HELD` (có người đang trả tiền), `SOLD` (hết hàng hoặc đã bán), `UNAVAILABLE` (ẩn, bị treo, hết hạn phiếu). `UNAVAILABLE` không trả tên, giá, ảnh.
+3. Nhãn: `NEW`, `INSPECTED`, `SELF_DECLARED`. Loại hàng quyết định nhãn ở server; người bán không tự bỏ được kiểm định.
+4. Trang đồ cũ có gợi ý "Mua mới từ", trang đồ mới có "Bản cũ từ", ghép theo cùng loại hàng, hãng và model đã chuẩn hóa; không có thì ẩn.
+
+## 3. Shop bán đồ mới
+
+1. Khách nộp hồ sơ (tên, mô tả, địa chỉ lấy hàng, ngành hàng). Admin duyệt hoặc từ chối kèm lý do. Mỗi người một shop, một hồ sơ chờ. Tài khoản vẫn là `CUSTOMER`.
+2. Sản phẩm luôn có ít nhất một phân loại. Mỗi phân loại có giá và tồn. Tồn chỉ đổi bằng cộng hoặc trừ, không ghi đè; không bao giờ âm (CHECK ở database).
+3. Hoa hồng 0 đến 20% do shop đặt cho từng sản phẩm, trích từ tiền của shop. 0 là không cho giới thiệu.
+4. Admin treo shop: mọi sản phẩm biến khỏi chợ, bài viết và trưng bày; đơn đã trả tiền vẫn xử lý tiếp.
+
+## 4. Mạng xã hội
+
+1. Trang cá nhân công khai với người đã đăng nhập: tên hiển thị tự đặt, giới thiệu, ảnh, số theo dõi, bài và video, **Trưng bày**, Đang bán. Định danh là `publicId` ngẫu nhiên. Không trả id tài khoản, email, số điện thoại, địa chỉ, thiết bị.
+2. Chỉ có nút Theo dõi. Theo dõi nhau là bạn bè. Chỉ bạn bè nhắn tin riêng được; bỏ theo dõi thì vẫn đọc được lịch sử, không gửi thêm được.
+3. **Trưng bày** chứa món của người khác mà mình muốn giới thiệu, tối đa 100 món, gồm cả đồ mới và đồ cũ. Món của chính mình nằm ở Đang bán.
+4. Bài gắn tối đa một món. Bài video dài tối đa 60 giây, 30 MB, MP4 H.264; server bỏ metadata (có thể chứa GPS) và tạo ảnh bìa trước khi cho người khác xem. Bài có món của người khác luôn hiện dòng "Tác giả có thể nhận hoa hồng".
+5. Lượt xem video tính sau 3 giây, mỗi người một lượt mỗi ngày cho mỗi bài, không tính chủ bài.
+
+## 5. Hoa hồng
+
+1. Khi người mua bấm món đồ từ bài viết hoặc Trưng bày, server ghi lượt bấm kèm tỷ lệ lúc đó. Lúc đặt hàng, lượt bấm sau cùng trong 7 ngày của đúng người mua và đúng món được hưởng.
+2. Không tính khi người giới thiệu là người mua hoặc người bán, hoặc đang bị khóa.
+3. Đồ mới: tỷ lệ shop đặt, trích từ tiền shop. Đồ cũ: 1% giá hàng, trích từ phí sàn 3%. Tính trên tiền hàng thực trả của từng dòng, làm tròn xuống. Số tiền chốt lúc đặt hàng.
+4. Đơn trả tiền xong: hoa hồng `PENDING`. Đơn con hoàn tất: `AVAILABLE`. Hủy hoặc hoàn: `CANCELLED`. Mỗi dòng hàng tối đa một khoản hoa hồng.
+
+## 6. Đơn hàng và tiền
+
+1. Một giỏ có nhiều người bán, trả một lần. Giỏ tách thành đơn con theo (người bán, loại hàng). Hoàn và trả theo cả đơn con.
+2. Đặt hàng giữ món 15 phút. Đồ cũ khóa tin; đồ mới trừ tồn ngay bằng câu lệnh có điều kiện. Hết hạn hoặc hủy thì trả lại đúng một lần. Tiền về sau khi hết giữ: ghi nhận rồi tự hoàn đủ, không giành lại món.
+3. Phí: người mua đồ cũ trả phí bảo vệ 2% giá món (3.000đ đến 100.000đ mỗi đơn con). Người bán trả phí sàn 3% khi đơn con hoàn tất.
+4. Phí giao theo loại hàng: máy giặt 120.000đ, tủ lạnh 140.000đ, máy lạnh 100.000đ, nội thất 120.000đ (cồng kềnh, khác quận thêm 50.000đ); đồ bếp và đồ điện nhỏ 50.000đ; đồ vệ sinh và trang trí 25.000đ. Đơn con chỉ có đồ không cồng kềnh lấy mức cao nhất; mỗi món cồng kềnh cộng riêng.
+5. Trạng thái đơn con: `PENDING_PAYMENT` → `AWAITING_PICKUP` → `SHIPPING` → `DELIVERED` → `COMPLETED`; rẽ `CANCELLED`, `RETURNED`.
+6. Báo lỗi hoặc trả hàng: đồ cũ trong 3 ngày, đồ mới trong 7 ngày kể từ lúc giao. Có yêu cầu đang mở thì tiền bị khóa. Người bán trả lời trong 48 giờ, im lặng thì admin xử. Riêng "hỏng khi giao" lên thẳng admin, vì hãng và sàn trả tiền đền: để người bán tự đồng ý thì hai tài khoản có thể thông đồng.
+
+| Lý do trả     | Người mua được hoàn       | Ai chịu phần còn lại                                                              |
+| ------------- | ------------------------- | --------------------------------------------------------------------------------- |
+| Sai, giả, lỗi | Mọi khoản đã trả          | Người bán: phí giao hai chiều                                                     |
+| Hỏng khi giao | Mọi khoản đã trả          | Đồ cũ: quỹ bảo vệ, thiếu thì sàn bù. Đồ mới: sàn. Người bán được hãng đền giá món |
+| Đổi ý         | Tiền hàng trừ phí giao về | Người mua. Cần người bán đồng ý                                                   |
+
+7. Ví dụ đồ mới 2.490.000đ, giao 50.000đ, hoa hồng 8%: người mua trả 2.540.000đ; shop nhận 2.216.100đ; người giới thiệu 199.200đ; sàn 74.700đ; hãng 50.000đ.
+8. Ví dụ đồ cũ 3.500.000đ, giao 120.000đ, có người giới thiệu: người mua trả 3.690.000đ; người bán 3.395.000đ; người giới thiệu 35.000đ; sàn 70.000đ; quỹ 70.000đ; hãng 120.000đ.
+9. Mỗi lần đổi trạng thái: khóa đơn con, ghi lịch sử, audit, outbox và bút toán trong một transaction. Bút toán có khóa duy nhất theo sự kiện, tổng nợ bằng tổng có.
+10. Tiền bán và hoa hồng nằm ở số dư trong app, chưa rút được.
+
+### Quy ước tính và quyền
+
+- Phí tính theo đơn con, làm tròn xuống. Giỏ trộn: cộng phí mọi món cồng kềnh, thêm mức cao nhất của các món còn lại.
+- Thời hạn giữ thuộc về cả giỏ; từ lúc trả tiền xong, mọi hạn thuộc về từng đơn con.
+- Đơn con hoàn tất khi người mua xác nhận đã nhận đúng, hoặc hết hạn báo lỗi mà không có yêu cầu đang mở. Phí sàn, tiền người bán và hoa hồng chỉ ghi vào số dư lúc này.
+- Đổi ý: không hoàn phí giao đi và phí bảo vệ. Số hoàn không âm.
+- Khoản người bán phải chịu trừ vào số dư, được phép âm. Số dư âm thì không đăng thêm món mới; tiền bán sau bù vào trước.
+- Lượt bấm sau cùng không hợp lệ thì không tính hoa hồng, không lùi về lượt trước đó.
+- Hủy đồ cũ khi chưa giao: tin trở lại chợ và phiếu kiểm giữ nguyên, vì máy chưa rời tay người bán. Trả hàng sau khi giao: tin ẩn và phiếu kiểm hết hiệu lực.
+- Máy thuộc nhóm phải kiểm định không đổi được sang nhóm tự khai.
+- Cổng từ chối hoàn tiền: khoản hoàn ở `FAILED`, admin bấm hoàn lại với cùng mã yêu cầu nên cổng không chi hai lần.
+- Kỹ thuật viên giới thiệu món và xem ví như khách, chưa mua bán bằng tài khoản kỹ thuật viên.
+- Ảnh món trong đơn đọc theo quyền của đơn, kể cả khi tin đã ẩn.
+- Người mua xem đơn của mình; người bán chỉ xem đơn con của mình, thấy tên và địa chỉ nhận từ lúc đơn đã trả tiền; người giới thiệu chỉ thấy số tiền và tên món. Người khác nhận 404.
+- Ngày tính lượt xem và mọi mốc theo ngày dùng giờ Việt Nam.
+
+## 7. Tua nhanh khi demo
+
+Admin kéo hạn của đúng một đơn con về hiện tại rồi chạy chính service xử lý hạn; hoặc đẩy vận đơn giả lập sang chặng kế tiếp. Có audit. Chỉ bật bằng `DEMO_TOOLS=true`; server từ chối khởi động nếu bật cùng `NODE_ENV=production` hoặc `VNPAY_PROVIDER=vnpay`.

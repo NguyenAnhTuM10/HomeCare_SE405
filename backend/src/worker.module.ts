@@ -9,6 +9,7 @@ import { metricsRegistry } from './common/metrics/metrics';
 import { CoreModule } from './common/core.module';
 import { OutboxRelay } from './common/outbox/outbox.relay';
 import { AssistantWorkerModule } from './modules/assistant';
+import { CommunityVideoWorkerModule } from './modules/community';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
 import { ProfileWorkerModule } from './modules/profile';
@@ -68,6 +69,7 @@ class WorkerMetrics implements OnApplicationBootstrap, OnApplicationShutdown {
     // HC-119: khiếu nại REDO -> ca làm lại (outbox listener)
     SupportWorkerModule,
     ResaleWorkerModule,
+    CommunityVideoWorkerModule,
     // HC-48: gợi ý chủ động (push + in-app) mỗi ngày
     RecommendationWorkerModule,
   ],

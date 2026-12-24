@@ -16,6 +16,11 @@ model CommunityPost {
   body          String         @db.VarChar(2000)
   serviceDomain ServiceDomain? @map("service_domain")
   photoKeys     String[]       @default([]) @map("photo_keys")
+  videoId       String?        @unique @map("video_id") @db.Uuid
+  // Món gắn vào bài, đúng một trong hai (CHECK trong migration); id thuộc module shop hoặc resale.
+  productId     String?        @map("product_id") @db.Uuid
+  listingId     String?        @map("listing_id") @db.Uuid
+  viewCount     Int            @default(0) @map("view_count")
   // Admin ẩn: chủ bài vẫn thấy, người khác nhận 404. Chủ bài xóa: không ai thấy nữa.
   hiddenAt      DateTime?      @map("hidden_at") @db.Timestamptz(3)
   hiddenBy      String?        @map("hidden_by") @db.Uuid
@@ -23,6 +28,8 @@ model CommunityPost {
   deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  video    CommunityVideo?    @relation(fields: [videoId], references: [id])
+  views    CommunityView[]
   comments CommunityComment[]
   likes    CommunityLike[]
   reports  CommunityReport[]
@@ -30,6 +37,8 @@ model CommunityPost {
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([topic, createdAt(sort: Desc), id(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])
+  @@index([productId])
+  @@index([listingId])
   @@map("community_posts")
 }
 
@@ -76,4 +85,43 @@ model CommunityReport {
   @@unique([postId, reporterId])
   @@index([resolvedAt, createdAt(sort: Desc)])
   @@map("community_reports")
+}
+
+enum CommunityVideoStatus {
+  PROCESSING
+  READY
+  FAILED
+}
+
+/// Bản gốc nằm ở `sourceKey` tới khi worker xử lý xong; chỉ `playKey` (đã bỏ metadata) mới được phát.
+model CommunityVideo {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  ownerId         String               @map("owner_id") @db.Uuid
+  status          CommunityVideoStatus @default(PROCESSING)
+  sourceKey       String?              @map("source_key")
+  playKey         String?              @map("play_key")
+  posterKey       String?              @map("poster_key")
+  durationSeconds Float?               @map("duration_seconds")
+  width           Int?
+  height          Int?
+  failReason      String?              @map("fail_reason") @db.VarChar(200)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  post CommunityPost?
+
+  @@index([ownerId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@map("community_videos")
+}
+
+/// Mỗi người một lượt xem mỗi ngày cho mỗi bài (market.md mục 4.5).
+model CommunityView {
+  postId   String   @map("post_id") @db.Uuid
+  viewerId String   @map("viewer_id") @db.Uuid
+  day      DateTime @db.Date
+
+  post CommunityPost @relation(fields: [postId], references: [id])
+
+  @@id([postId, viewerId, day])
+  @@map("community_views")
 }

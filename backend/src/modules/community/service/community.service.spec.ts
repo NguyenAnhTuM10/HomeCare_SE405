@@ -4,7 +4,10 @@
  */
 import type { AuditService } from '../../../common/audit/audit.service';
 import type { DbClient, PrismaService } from '../../../common/prisma/prisma.service';
-import type { AuthenticatedUser, UserDirectoryService } from '../../identity';
+import type { AuthenticatedUser } from '../../identity';
+import type { MarketItemService } from '../../market';
+import type { PeopleDirectoryService } from '../../people';
+import type { CommunityVideoService } from './community-video.service';
 import type { CommunityRepository } from '../repository/community.repository';
 import type { CommunityPhotoService } from './community-photo.service';
 import { CommunityService } from './community.service';
@@ -28,16 +31,23 @@ function setup() {
     setLike: jest.fn(),
     createReport: jest.fn(),
     listComments: jest.fn(),
+    postStats: jest.fn(),
   };
-  const users = { usersByIds: jest.fn() };
+  const users = {
+    people: jest.fn(),
+    relations: jest.fn().mockResolvedValue(new Map([[user.id, 'SELF']])),
+  };
+  repo.postStats = jest.fn().mockResolvedValue({ counts: new Map(), liked: new Set() });
   const photos = { assertUploaded: jest.fn(), read: jest.fn() };
   const audit = { record: jest.fn() };
   const service = new CommunityService(
     prisma as unknown as PrismaService,
     repo as unknown as CommunityRepository,
-    users as unknown as UserDirectoryService,
+    users as unknown as PeopleDirectoryService,
     photos as unknown as CommunityPhotoService,
     audit as unknown as AuditService,
+    { cards: jest.fn().mockResolvedValue([]) } as MarketItemService,
+    {} as CommunityVideoService,
   );
   return { service, repo, photos, audit, users, tx };
 }
@@ -91,7 +101,14 @@ describe('CommunityService', () => {
       hiddenAt: null,
       createdAt: new Date(),
     });
-    users.usersByIds.mockResolvedValue(new Map([[user.id, 'Nguyễn Văn Khang']]));
+    users.people.mockResolvedValue(
+      new Map([
+        [
+          user.id,
+          { name: 'Khang N.', publicId: 'profile-id', avatarPath: null, isTechnician: false },
+        ],
+      ]),
+    );
     const result = await service.createPost(user, { topic: 'QUESTION', body });
     expect(repo.createPost).toHaveBeenCalledWith(
       expect.objectContaining({ body, authorRole: 'CUSTOMER' }),
@@ -102,7 +119,12 @@ describe('CommunityService', () => {
       tx,
     );
     expect(result.body).not.toContain('0912');
-    expect(result.author).toEqual({ name: 'Khang N.', isTechnician: false });
+    expect(result.author).toEqual({
+      name: 'Khang N.',
+      publicId: 'profile-id',
+      avatarPath: null,
+      isTechnician: false,
+    });
   });
 
   it('trả mã báo cáo trùng từ số dòng chèn trong tx', async () => {

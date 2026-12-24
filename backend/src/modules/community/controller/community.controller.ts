@@ -144,6 +144,13 @@ export class CommunityController {
     return this.community.setLike(user, id, false);
   }
 
+  @Post('posts/:id/views')
+  @HttpCode(200)
+  @Roles('CUSTOMER', 'TECHNICIAN')
+  view(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
+    return this.community.view(user, id);
+  }
+
   @Post('posts/:id/reports')
   @Roles('CUSTOMER', 'TECHNICIAN')
   @HttpCode(204)

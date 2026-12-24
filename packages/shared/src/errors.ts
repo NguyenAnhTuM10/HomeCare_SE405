@@ -98,8 +98,34 @@ export const ErrorCode = {
   // Cộng đồng: ảnh không hợp lệ hoặc không do người này tải lên; đã báo cáo bài này rồi.
   COMMUNITY_PHOTO_INVALID: 'COMMUNITY_PHOTO_INVALID',
   COMMUNITY_REPORT_EXISTS: 'COMMUNITY_REPORT_EXISTS',
+  // Video sai định dạng, quá dài hoặc quá nặng.
+  COMMUNITY_VIDEO_INVALID: 'COMMUNITY_VIDEO_INVALID',
+  // Chợ (docs/specs/market.md): món đã bán, hết hàng, bị ẩn, hoặc giá vừa đổi.
+  ITEM_UNAVAILABLE: 'ITEM_UNAVAILABLE',
+  ITEM_PRICE_CHANGED: 'ITEM_PRICE_CHANGED',
+  ITEM_IS_YOURS: 'ITEM_IS_YOURS',
+  ITEM_NOT_AFFILIATE: 'ITEM_NOT_AFFILIATE',
+  // Gian hàng: đã có shop hoặc hồ sơ chờ, hồ sơ đã quyết, shop đang bị treo, ảnh không hợp lệ.
+  SHOP_EXISTS: 'SHOP_EXISTS',
+  SHOP_APPLICATION_DECIDED: 'SHOP_APPLICATION_DECIDED',
+  SHOP_SUSPENDED: 'SHOP_SUSPENDED',
+  SHOP_REQUIRED: 'SHOP_REQUIRED',
+  SHOP_PHOTO_INVALID: 'SHOP_PHOTO_INVALID',
+  // Người bán còn nợ phí trả hàng nên chưa đăng thêm món được.
+  SELLER_IN_DEBT: 'SELLER_IN_DEBT',
+  // Mạng xã hội: Trưng bày đầy, chưa là bạn bè nên chưa nhắn được.
+  SHOWCASE_FULL: 'SHOWCASE_FULL',
+  SOCIAL_NOT_FRIENDS: 'SOCIAL_NOT_FRIENDS',
+  SOCIAL_PHOTO_INVALID: 'SOCIAL_PHOTO_INVALID',
   // Đơn đăng ký KTV đã được duyệt hoặc từ chối trước đó.
   TECHNICIAN_APPLICATION_DECIDED: 'TECHNICIAN_APPLICATION_DECIDED',
+  ORDER_INVALID_TRANSITION: 'ORDER_INVALID_TRANSITION',
+  ORDER_LIMIT: 'ORDER_LIMIT',
+  ORDER_HELD: 'ORDER_HELD',
+  ORDER_REVIEW_EXISTS: 'ORDER_REVIEW_EXISTS',
+  RETURN_INVALID_TRANSITION: 'RETURN_INVALID_TRANSITION',
+  RETURN_WINDOW_CLOSED: 'RETURN_WINDOW_CLOSED',
+  RETURN_ALREADY_OPEN: 'RETURN_ALREADY_OPEN',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

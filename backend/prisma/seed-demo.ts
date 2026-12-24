@@ -10,6 +10,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type BookingStatus } from '../src/generated/prisma/client';
+import { seedMarket } from './seed-market';
 
 if (process.env.NODE_ENV === 'production' || process.env.DEPLOY_ENV === 'production') {
   throw new Error('Refusing to add demo bookings to a production database');
@@ -174,6 +175,7 @@ async function main() {
     console.warn(`${booking.code} · ${stage.technicianCode} · ${stage.label}`);
   }
   await seedCommunity();
+  await seedMarket(prisma, CUSTOMER_EMAIL, CUSTOMER_2_EMAIL);
 }
 
 type DemoAuthor = 'khang' | 'linh' | 'TECH-088' | 'TECH-041';

@@ -90,7 +90,7 @@ function ListingBody({ listing }: { listing: ResaleMarketDetail }) {
         </Text>
         <View className="self-start rounded-full bg-emerald-50 px-3 py-1">
           <Text className="text-xs font-bold text-emerald-700">
-            {marketGradeLabels[listing.grade]}
+            {listing.grade ? marketGradeLabels[listing.grade] : 'Người bán tự khai'}
           </Text>
         </View>
         {!!place && <Text className="text-sm text-slate-500">{place}</Text>}
@@ -121,21 +121,27 @@ function ListingBody({ listing }: { listing: ResaleMarketDetail }) {
           )}
         </>
       )}
-      <InspectionReport
-        inspection={{ grade: listing.grade, expiresAt: report.expiresAt, items: report.items }}
-        repaired={report.repaired}
-      />
-      <View className="gap-1 rounded-3xl border border-slate-200 bg-white p-4">
-        <Text className="text-sm text-slate-700">
-          Ngày kiểm ·{' '}
-          {new Date(report.inspectedAt).toLocaleDateString('vi-VN', {
-            timeZone: 'Asia/Ho_Chi_Minh',
-          })}
-        </Text>
-        {!!report.serialTail && (
-          <Text className="text-sm text-slate-700">Serial kết thúc bằng {report.serialTail}</Text>
-        )}
-      </View>
+      {report && (
+        <>
+          <InspectionReport
+            inspection={{ grade: listing.grade!, expiresAt: report.expiresAt, items: report.items }}
+            repaired={report.repaired}
+          />
+          <View className="gap-1 rounded-3xl border border-slate-200 bg-white p-4">
+            <Text className="text-sm text-slate-700">
+              Ngày kiểm ·{' '}
+              {new Date(report.inspectedAt).toLocaleDateString('vi-VN', {
+                timeZone: 'Asia/Ho_Chi_Minh',
+              })}
+            </Text>
+            {!!report.serialTail && (
+              <Text className="text-sm text-slate-700">
+                Serial kết thúc bằng {report.serialTail}
+              </Text>
+            )}
+          </View>
+        </>
+      )}
       <ListingFacts listing={listing} />
       <Text className="text-sm text-slate-500">
         HomeCare kiểm định máy và kết nối hai bên. Hai bên tự hẹn và tự trả tiền. Hãy chạy thử máy

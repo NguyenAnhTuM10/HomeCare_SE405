@@ -112,7 +112,7 @@ describe('Resale market (e2e)', () => {
   });
 
   async function actor(role: UserRole = 'CUSTOMER', phone: string | null = null) {
-    const { id, token } = await createActor(app, role, { name: 'Người bán M1', phone });
+    const { id, token } = await createActor(app, role, { name: 'Trần Văn Bình', phone });
     userIds.push(id);
     return { id, token, phone };
   }
@@ -204,7 +204,7 @@ describe('Resale market (e2e)', () => {
     });
     const items = async () => {
       const response = await call(buyer.token, 'get', `${MARKET}/${item.id}`).expect(200);
-      return (response.body as ResaleMarketDetail).report.items;
+      return (response.body as ResaleMarketDetail).report!.items;
     };
     expect(await items()).toEqual([
       expect.objectContaining({ code: 'identity.serial', note: null }),
@@ -320,7 +320,7 @@ describe('Resale market (e2e)', () => {
     });
     expect(resaleMarketDetailSchema.parse(detail.body)).toMatchObject({
       seller: {
-        name: 'Người bán M1',
+        name: 'Bình T.',
         phoneMasked: owner.phone!.replace(/^(\d{3})\d{4}(\d{3})$/, '$1••••$2'),
       },
       report: {
