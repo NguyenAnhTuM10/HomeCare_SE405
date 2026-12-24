@@ -1,8 +1,8 @@
 /** Worker: người dùng đổi họ tên ở hồ sơ thì bỏ tên đã nhớ, để chợ và cộng đồng hiện tên mới ngay. */
-import { Injectable, Module } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { z } from 'zod';
-import { PeopleDirectoryService, PeopleModule } from './people-directory.service';
+import { PeopleDirectoryService } from '../service/people-directory.service';
 
 const profileUpdated = z.object({ userId: z.uuid() });
 
@@ -15,6 +15,3 @@ export class PeopleCacheListener {
     await this.people.forget([profileUpdated.parse(event).userId]);
   }
 }
-
-@Module({ imports: [PeopleModule], providers: [PeopleCacheListener] })
-export class PeopleWorkerModule {}

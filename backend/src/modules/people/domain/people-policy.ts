@@ -4,7 +4,7 @@ import {
   findPhoneSpans,
   normalizeContactText,
   replaceMergedSpans,
-} from '../../common/text/phone-spans';
+} from '../../../common/text/phone-spans';
 
 export function relationOf(self: boolean, outgoing: boolean, incoming: boolean): Relation {
   if (self) return 'SELF';

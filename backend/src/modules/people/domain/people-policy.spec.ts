@@ -1,7 +1,7 @@
-/** Ca biên của quan hệ, tên công khai và tham chiếu món. */
-import { itemColumns, publicName, refOf, relationOf } from './social-policy';
+/** Ca biên của quan hệ và tên công khai. */
+import { publicName, relationOf } from './people-policy';
 
-describe('social policy', () => {
+describe('people policy', () => {
   it.each([
     [true, true, true, 'SELF'],
     [false, false, false, 'NONE'],
@@ -14,11 +14,5 @@ describe('social policy', () => {
 
   it('keeps private contact details out of public names', () => {
     expect(publicName('Nguyễn Văn Khang khang@example.test 0912 345 678', false)).toBe('Khang N.');
-  });
-
-  it('keeps product and listing references distinct', () => {
-    const ref = { kind: 'LISTING', id: 'item' } as const;
-    expect(itemColumns(ref)).toEqual({ listingId: 'item', productId: null });
-    expect(refOf(itemColumns(ref))).toEqual(ref);
   });
 });

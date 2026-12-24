@@ -7,17 +7,25 @@ import { MarketItemModule } from '../market';
 import { PeopleModule } from '../people';
 import { RealtimeEmitterModule } from '../realtime';
 import { ShopCoreModule } from '../shop';
+import { SocialController } from './controller/social.controller';
+import { DirectRepository } from './repository/direct.repository';
+import { ReferralRepository } from './repository/referral.repository';
+import { ShowcaseRepository } from './repository/showcase.repository';
 import { DirectService } from './service/direct.service';
 import { ReferralService, StoredReferralService } from './service/referral.service';
-import { SocialController } from './controller/social.controller';
 import { ShowcaseService } from './service/showcase.service';
 import { SocialService } from './service/social.service';
 
 /** Phần không có controller, để module đơn hàng dùng được ở cả API lẫn worker. */
 @Module({
   imports: [UserDirectoryModule, PeopleModule, CommunityDirectoryModule],
-  providers: [{ provide: ReferralService, useClass: StoredReferralService }],
-  exports: [ReferralService],
+  providers: [
+    ReferralRepository,
+    ShowcaseRepository,
+    { provide: ReferralService, useClass: StoredReferralService },
+  ],
+  // Repository chỉ để SocialModule dùng lại; index.ts không công bố ra ngoài module.
+  exports: [ReferralRepository, ShowcaseRepository, ReferralService],
 })
 export class ReferralModule {}
 
@@ -32,6 +40,6 @@ export class ReferralModule {}
     ReferralModule,
   ],
   controllers: [SocialController],
-  providers: [SocialService, ShowcaseService, DirectService],
+  providers: [DirectRepository, SocialService, ShowcaseService, DirectService],
 })
 export class SocialModule {}

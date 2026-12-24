@@ -1,4 +1,4 @@
-/** Nhắn tin qua REST, báo id tin mới qua socket sau khi commit. */
+/** Service nhắn tin: bạn bè với nhau, khách với gian hàng, gian hàng với người giới thiệu. Tin mới báo qua socket. */
 import { Injectable, Logger } from '@nestjs/common';
 import {
   itemRefKey,
@@ -10,22 +10,22 @@ import {
   type SocialCursorQuery,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
+import { itemColumns, refOf } from '../../../common/market/item-ref';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
-import type {
-  DirectMessage as MessageRow,
-  DirectThread as ThreadRow,
-} from '../../../generated/prisma/client';
+import type { DirectMessage as MessageRow } from '../../../generated/prisma/client';
 import { CommunityDirectoryService } from '../../community';
-import { RealtimeEmitter } from '../../realtime';
 import { MarketItemService } from '../../market';
 import { PeopleDirectoryService } from '../../people';
+import { RealtimeEmitter } from '../../realtime';
 import { ShopCatalogService } from '../../shop';
-import { itemColumns, refOf } from '../domain/social-policy';
-import { beforeId, lockPair, SocialService } from './social.service';
+import { cursorId, pageOf } from '../domain/cursor';
+import { messageDto, threadDto } from '../mapper/direct.mapper';
+import { DirectRepository } from '../repository/direct.repository';
+import { SocialService } from './social.service';
 
-const notFriends = () =>
-  AppException.conflict('SOCIAL_NOT_FRIENDS', 'Chỉ bạn bè mới có thể nhắn tin');
-const shopClosed = () => AppException.conflict('SHOP_SUSPENDED', 'Gian hàng này đang tạm đóng');
+type Members = { userA: string; userB: string };
+const peerOf = (userId: string, { userA, userB }: Members) => (userA === userId ? userB : userA);
+const missingThread = () => AppException.notFound('Không tìm thấy cuộc trò chuyện');
 
 @Injectable()
 export class DirectService {
@@ -33,6 +33,7 @@ export class DirectService {
 
   constructor(
     private readonly db: PrismaService,
+    private readonly direct: DirectRepository,
     private readonly social: SocialService,
     private readonly people: PeopleDirectoryService,
     private readonly community: CommunityDirectoryService,
@@ -41,18 +42,83 @@ export class DirectService {
     private readonly shops: ShopCatalogService,
   ) {}
 
-  private membership(userId: string) {
-    return { OR: [{ userA: userId }, { userB: userId }] };
+  // ---- Cuộc trò chuyện ----
+  /** Người nhận suy ra từ trang cá nhân hoặc gian hàng, app không bao giờ gửi id tài khoản. */
+  async open(userId: string, input: OpenDirectThreadInput) {
+    const { peer, shopId } = await this.recipient(userId, input);
+    const [userA, userB] = [userId, peer].sort();
+    const thread = await this.db.$transaction(async (tx) => {
+      await this.people.lockPair(userA, userB, tx);
+      const existing = await this.direct.findThread({ userA, userB, shopId }, tx);
+      if (existing) return existing;
+      await this.assertCanSend(userId, peer, shopId, tx);
+      return this.direct.createThread({ userA, userB, shopId }, tx);
+    });
+    return this.detail(userId, thread.id);
   }
 
-  private async thread(userId: string, id: string, db: DbClient = this.db) {
-    const row = await db.directThread.findFirst({ where: { id, ...this.membership(userId) } });
-    if (!row) throw AppException.notFound('Không tìm thấy cuộc trò chuyện');
-    return row;
+  async detail(userId: string, id: string) {
+    const [thread] = await this.presentThreads(userId, id);
+    if (!thread) throw missingThread();
+    return thread;
   }
 
-  private other(userId: string, row: ThreadRow) {
-    return row.userA === userId ? row.userB : row.userA;
+  list(userId: string) {
+    return this.presentThreads(userId);
+  }
+
+  async read(userId: string, threadId: string) {
+    const thread = await this.ownedThread(userId, threadId);
+    await this.direct.markRead(threadId, peerOf(userId, thread), new Date());
+  }
+
+  // ---- Tin nhắn ----
+  async messages(userId: string, threadId: string, { cursor, limit }: SocialCursorQuery) {
+    await this.ownedThread(userId, threadId);
+    const rows = await this.direct.listMessages(threadId, {
+      before: cursorId(cursor),
+      take: limit + 1,
+    });
+    const { page, nextCursor } = pageOf(rows, limit, (row) => row.id);
+    return { items: await this.presentMessages(userId, page), nextCursor };
+  }
+
+  async send(userId: string, threadId: string, input: SendDirectMessageInput) {
+    const thread = await this.ownedThread(userId, threadId);
+    const peer = peerOf(userId, thread);
+    const { row, created } = await this.db.$transaction(async (tx) => {
+      await this.people.lockPair(userId, peer, tx);
+      const key = { threadId, senderId: userId, clientMessageId: input.clientMessageId };
+      const existing = await this.direct.findMessage(key, tx);
+      if (existing) return { row: existing, created: false };
+      await this.assertCanSend(userId, peer, thread.shopId, tx);
+      if (input.postId && !(await this.community.visible(input.postId, userId, tx)))
+        throw AppException.notFound('Không tìm thấy bài viết đính kèm');
+      const { body = '', postId, item } = input;
+      const message = { ...key, body, postId, ...itemColumns(item) };
+      return { row: await this.direct.createMessage(message, tx), created: true };
+    });
+    if (created) await this.announce([userId, peer], { threadId, messageId: row.id });
+    const [message] = await this.presentMessages(userId, [row]);
+    return message;
+  }
+
+  /** Tin đã lưu xong mới báo. Báo hỏng thì chỉ ghi log vì app tự tải lại khi mở cuộc trò chuyện. */
+  private async announce(userIds: string[], payload: { threadId: string; messageId: string }) {
+    const results = await Promise.allSettled(
+      userIds.map((id) =>
+        this.realtime.emitToUser(id, ServerEvent.DIRECT_MESSAGE_CREATED, payload),
+      ),
+    );
+    if (results.some((result) => result.status === 'rejected'))
+      this.logger.warn('Không phát được thông báo tin nhắn');
+  }
+
+  // ---- Ai nhắn được cho ai ----
+  private async ownedThread(userId: string, id: string) {
+    const thread = await this.direct.findOwnedThread(id, userId);
+    if (!thread) throw missingThread();
+    return thread;
   }
 
   /** Hỏi mua hàng thì chỉ cần gian hàng còn mở; nhắn riêng thì phải là bạn bè. */
@@ -63,25 +129,13 @@ export class DirectService {
     tx: DbClient,
   ): Promise<void> {
     if (shopId) {
-      if (!(await this.shops.contacts([shopId])).get(shopId)?.isOpen) throw shopClosed();
+      if (!(await this.shops.contacts([shopId])).get(shopId)?.isOpen)
+        throw AppException.conflict('SHOP_SUSPENDED', 'Gian hàng này đang tạm đóng');
       return;
     }
     const relations = await this.people.relations(userId, [peer], tx);
-    if (relations.get(peer) !== 'FRIENDS') throw notFriends();
-  }
-
-  /** Người nhận suy ra từ trang cá nhân hoặc gian hàng, app không bao giờ gửi id tài khoản. */
-  async open(userId: string, input: OpenDirectThreadInput) {
-    const { peer, shopId } = await this.recipient(userId, input);
-    const [userA, userB] = [userId, peer].sort();
-    const row = await this.db.$transaction(async (tx) => {
-      await lockPair(tx, userA, userB);
-      const existing = await tx.directThread.findFirst({ where: { userA, userB, shopId } });
-      if (existing) return existing;
-      await this.assertCanSend(userId, peer, shopId, tx);
-      return tx.directThread.create({ data: { userA, userB, shopId } });
-    });
-    return this.detail(userId, row.id);
+    if (relations.get(peer) !== 'FRIENDS')
+      throw AppException.conflict('SOCIAL_NOT_FRIENDS', 'Chỉ bạn bè mới có thể nhắn tin');
   }
 
   private async recipient(
@@ -113,135 +167,42 @@ export class DirectService {
     return shop.ownerId;
   }
 
-  async detail(userId: string, id: string) {
-    const [item] = await this.presentThreads(userId, id);
-    if (!item) throw AppException.notFound('Không tìm thấy cuộc trò chuyện');
-    return item;
-  }
-
-  list(userId: string) {
-    return this.presentThreads(userId);
-  }
-
+  // ---- Dựng dữ liệu theo lô, số truy vấn không tăng theo số dòng ----
   private async presentThreads(userId: string, id?: string): Promise<DirectThread[]> {
-    const rows = await this.db.directThread.findMany({
-      where: { id, ...this.membership(userId) },
-      orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
-      include: {
-        messages: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1 },
-        _count: { select: { messages: { where: { senderId: { not: userId }, readAt: null } } } },
-      },
-    });
-    const ids = rows.map((row) => this.other(userId, row));
+    const rows = await this.direct.listThreads(userId, id);
+    const peers = rows.map((row) => peerOf(userId, row));
     const [people, relations, shops] = await Promise.all([
-      this.people.people(ids),
-      this.people.relations(userId, ids),
+      this.people.people(peers),
+      this.people.relations(userId, peers),
       this.shops.contacts(rows.flatMap((row) => row.shopId ?? [])),
     ]);
     return rows.map((row) => {
-      const other = this.other(userId, row);
-      const shop = row.shopId ? shops.get(row.shopId) : undefined;
-      return {
-        id: row.id,
-        person: people.get(other)!,
-        shop: shop
-          ? {
-              id: shop.id,
-              name: shop.name,
-              logoPath: shop.logoPath,
-              isMine: shop.ownerId === userId,
-            }
-          : null,
-        canSend: row.shopId ? !!shop?.isOpen : relations.get(other) === 'FRIENDS',
-        lastMessage: row.messages[0]?.body ?? null,
-        lastMessageAt: row.lastMessageAt?.toISOString() ?? null,
-        unread: row._count.messages,
-      };
-    });
-  }
-
-  async messages(userId: string, threadId: string, query: SocialCursorQuery) {
-    await this.thread(userId, threadId);
-    const rows = await this.db.directMessage.findMany({
-      where: { threadId, id: beforeId(query.cursor) },
-      orderBy: { id: 'desc' },
-      take: query.limit + 1,
-    });
-    const page = rows.slice(0, query.limit);
-    return {
-      items: await this.presentMessages(userId, page),
-      nextCursor: rows.length > query.limit ? page.at(-1)!.id : null,
-    };
-  }
-
-  async send(userId: string, threadId: string, input: SendDirectMessageInput) {
-    const thread = await this.thread(userId, threadId);
-    const peer = this.other(userId, thread);
-    const { row, created } = await this.db.$transaction(async (tx) => {
-      await lockPair(tx, userId, peer);
-      const key = { threadId, senderId: userId, clientMessageId: input.clientMessageId };
-      const existing = await tx.directMessage.findUnique({
-        where: { threadId_senderId_clientMessageId: key },
+      const peer = peerOf(userId, row);
+      return threadDto(row, userId, {
+        person: people.get(peer)!,
+        relation: relations.get(peer)!,
+        shop: row.shopId ? shops.get(row.shopId) : undefined,
       });
-      if (existing) return { row: existing, created: false };
-      await this.assertCanSend(userId, peer, thread.shopId, tx);
-      if (input.postId && !(await this.community.visible(input.postId, userId, tx)))
-        throw AppException.notFound('Không tìm thấy bài viết đính kèm');
-      const row = await tx.directMessage.create({
-        data: { ...key, body: input.body ?? '', postId: input.postId, ...itemColumns(input.item) },
-      });
-      await tx.directThread.update({
-        where: { id: threadId },
-        data: { lastMessageAt: row.createdAt },
-      });
-      return { row, created: true };
-    });
-    if (created) {
-      const payload = { threadId, messageId: row.id };
-      const result = await Promise.allSettled(
-        [userId, peer].map((id) =>
-          this.realtime.emitToUser(id, ServerEvent.DIRECT_MESSAGE_CREATED, payload),
-        ),
-      );
-      if (result.some((r) => r.status === 'rejected'))
-        this.logger.warn('Không phát được thông báo tin nhắn');
-    }
-    const [message] = await this.presentMessages(userId, [row]);
-    return message;
-  }
-
-  async read(userId: string, threadId: string) {
-    const thread = await this.thread(userId, threadId);
-    await this.db.directMessage.updateMany({
-      where: { threadId, senderId: this.other(userId, thread), readAt: null },
-      data: { readAt: new Date() },
     });
   }
 
   private async presentMessages(userId: string, rows: MessageRow[]): Promise<DirectMessage[]> {
-    const refs = rows.flatMap((row) => {
-      const ref = refOf(row);
-      return ref ? [ref] : [];
-    });
-    const ids = rows.flatMap((row) => (row.postId ? [row.postId] : []));
     const [cards, posts] = await Promise.all([
-      this.market.cards(refs, userId),
-      this.community.previews(ids, userId),
+      this.market.cards(
+        rows.flatMap((row) => refOf(row) ?? []),
+        userId,
+      ),
+      this.community.previews(
+        rows.flatMap((row) => row.postId ?? []),
+        userId,
+      ),
     ]);
     const byRef = new Map(cards.map((card) => [itemRefKey(card.ref), card]));
     return rows.map((row) => {
       const ref = refOf(row);
-      return {
-        id: row.id,
-        threadId: row.threadId,
-        clientMessageId: row.clientMessageId,
-        isMine: row.senderId === userId,
-        body: row.body,
-        item: ref ? (byRef.get(itemRefKey(ref)) ?? null) : null,
-        post: row.postId ? (posts.get(row.postId) ?? null) : null,
-        readAt: row.readAt?.toISOString() ?? null,
-        createdAt: row.createdAt.toISOString(),
-      };
+      const item = ref ? (byRef.get(itemRefKey(ref)) ?? null) : null;
+      const post = row.postId ? (posts.get(row.postId) ?? null) : null;
+      return messageDto(row, userId, item, post);
     });
   }
 }

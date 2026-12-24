@@ -1,13 +1,14 @@
-/** Cổng chốt lượt giới thiệu cho đơn hàng. */
+/** Cổng giới thiệu cho module đơn hàng: chốt người được tính công và số liệu tiếp thị. */
 import { Injectable } from '@nestjs/common';
 import type { ItemRef, ItemPromoter } from '@homecare/shared';
-import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import { itemColumns, refOf } from '../../../common/market/item-ref';
+import type { DbClient } from '../../../common/prisma/prisma.service';
 import { CommunityDirectoryService } from '../../community';
 import { UserDirectoryService } from '../../identity';
 import { PeopleDirectoryService } from '../../people';
-import { itemColumns, refOf } from '../domain/social-policy';
-
-const weekMs = 7 * 24 * 60 * 60 * 1000;
+import { attributionWindow } from '../domain/referral-policy';
+import { ReferralRepository } from '../repository/referral.repository';
+import { ShowcaseRepository } from '../repository/showcase.repository';
 
 export abstract class ReferralService {
   abstract attribute(
@@ -43,7 +44,8 @@ export class StoredReferralService extends ReferralService {
   constructor(
     private readonly users: UserDirectoryService,
     private readonly people: PeopleDirectoryService,
-    private readonly db: PrismaService,
+    private readonly clicks: ReferralRepository,
+    private readonly showcase: ShowcaseRepository,
     private readonly community: CommunityDirectoryService,
   ) {
     super();
@@ -52,16 +54,12 @@ export class StoredReferralService extends ReferralService {
   async summary(referrerId: string, since: Date) {
     const [followerCount, clicks, showcase] = await Promise.all([
       this.people.followerCount(referrerId),
-      this.db.referralClick.groupBy({
-        by: ['productId', 'listingId'],
-        where: { referrerId, createdAt: { gte: since } },
-        _count: { id: true },
-      }),
-      this.db.showcaseItem.findMany({ where: { ownerId: referrerId }, orderBy: { id: 'desc' } }),
+      this.clicks.countByItem(referrerId, since),
+      this.showcase.list(referrerId),
     ]);
     return {
       followerCount,
-      clicks: clicks.map((row) => ({ ref: refOf(row)!, count: row._count.id })),
+      clicks: clicks.map(({ item, count }) => ({ ref: refOf(item)!, count })),
       showcase: showcase.map((row) => ({ ref: refOf(row)!, id: row.id })),
     };
   }
@@ -69,17 +67,9 @@ export class StoredReferralService extends ReferralService {
   async promoters(ref: ItemRef, ownerId: string, since: Date, soldBy: string[]) {
     const [posts, clicks] = await Promise.all([
       this.community.promoting(ref, ownerId),
-      this.db.referralClick.groupBy({
-        by: ['referrerId'],
-        where: { ...itemColumns(ref), referrerId: { not: ownerId }, createdAt: { gte: since } },
-        _count: { id: true },
-      }),
+      this.clicks.countByReferrer(itemColumns(ref), ownerId, since),
     ]);
-    const ids = new Set([
-      ...posts.map((post) => post.authorId),
-      ...clicks.map((row) => row.referrerId),
-      ...soldBy,
-    ]);
+    const ids = new Set([...posts.map((post) => post.authorId), ...clicks.keys(), ...soldBy]);
     const people = await this.people.people([...ids]);
     return [...ids].map((userId) => {
       const own = posts.filter((post) => post.authorId === userId);
@@ -89,11 +79,12 @@ export class StoredReferralService extends ReferralService {
         person: people.get(userId)!,
         post: latest ? { id: latest.id, excerpt: latest.excerpt, isVideo: latest.isVideo } : null,
         postCount: own.length,
-        clicks: clicks.find((row) => row.referrerId === userId)?._count.id ?? 0,
+        clicks: clicks.get(userId) ?? 0,
       };
     });
   }
 
+  /** Người bấm cuối cùng được tính công; tài khoản đã khóa hoặc tự mua hàng của mình thì không. */
   async attribute(
     buyerId: string,
     items: { ref: ItemRef; sellerId: string }[],
@@ -102,27 +93,16 @@ export class StoredReferralService extends ReferralService {
   ) {
     const results = [];
     for (const { ref, sellerId } of items) {
-      const click = await tx.referralClick.findFirst({
-        where: {
-          buyerId,
-          ...itemColumns(ref),
-          createdAt: { gte: new Date(now.getTime() - weekMs), lte: now },
-        },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      });
-      if (
-        !click ||
-        click.referrerId === buyerId ||
-        click.referrerId === sellerId ||
-        (await this.users.isAccountLocked(click.referrerId, tx))
-      )
-        continue;
-      results.push({
-        ref,
-        clickId: click.id,
-        referrerId: click.referrerId,
-        ratePercent: click.ratePercent,
-      });
+      const click = await this.clicks.findLast(
+        buyerId,
+        itemColumns(ref),
+        attributionWindow(now),
+        tx,
+      );
+      if (!click || [buyerId, sellerId].includes(click.referrerId)) continue;
+      const { id: clickId, referrerId, ratePercent } = click;
+      if (await this.users.isAccountLocked(referrerId, tx)) continue;
+      results.push({ ref, clickId, referrerId, ratePercent });
     }
     return results;
   }
