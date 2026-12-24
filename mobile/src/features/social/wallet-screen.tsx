@@ -26,7 +26,7 @@ import { relativeTime } from '@/features/community/community-ui';
 import { getWallet } from './social-api';
 import { money, walletTotal } from './social-logic';
 import { useIsCreator } from './use-creator';
-import { useLoad } from './use-load';
+import { useLoad } from '@/lib/query';
 
 const KEY = 'homecare.wallet_seen';
 const read = async () =>

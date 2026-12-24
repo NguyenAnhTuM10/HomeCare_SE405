@@ -26,7 +26,7 @@ import {
   useGoBack,
 } from '@/ui';
 import { vnd } from '../market/market-logic';
-import { useResource } from '../market/use-resource';
+import { useLoad } from '@/lib/query';
 import { lineProblem, toCartLine, type CartEntry } from './order-logic';
 import { HeldMoneyNote, LineRow, MoneyRow } from './order-lines';
 import {
@@ -41,8 +41,8 @@ import { errorText, useAction } from './use-action';
 
 export default function CartScreen() {
   const back = useGoBack('/customer/market');
-  const cart = useResource(loadCart);
-  const addresses = useResource(listAddresses);
+  const cart = useLoad('cart-detail', loadCart);
+  const addresses = useLoad('addresses', listAddresses);
   const [chosen, setChosen] = useState<string>();
   const [picking, setPicking] = useState(false);
   const action = useAction();
@@ -57,11 +57,7 @@ export default function CartScreen() {
   const body = address && items.length ? { addressId: address.id, items } : null;
   const preview = usePreview(body ? JSON.stringify(body) : '', cart.reload);
 
-  const change = (work: () => Promise<void>) =>
-    action.run(async () => {
-      await work();
-      cart.reload();
-    });
+  const change = (work: () => Promise<void>) => action.run(work);
 
   async function pay() {
     if (!body) return;

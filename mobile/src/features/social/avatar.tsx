@@ -2,7 +2,7 @@
 import { StyleSheet, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
 import { T, useTheme } from '@/ui';
-import { mediaSource } from './media';
+import { mediaSource } from '@/lib/media';
 
 export function Avatar({
   name,

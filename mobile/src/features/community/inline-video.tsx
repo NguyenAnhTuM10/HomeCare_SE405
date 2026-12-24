@@ -5,7 +5,7 @@ import { Play } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
-import { mediaSource } from '@/features/social/media';
+import { mediaSource } from '@/lib/media';
 import { Icon, Radius, useTheme } from '@/ui';
 import { useVideoMuted } from './mute';
 import { VideoPlayer } from './video-player';

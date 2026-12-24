@@ -20,14 +20,14 @@ import {
   useGoBack,
 } from '@/ui';
 import { vnd } from '../market/market-logic';
-import { useResource } from '../market/use-resource';
+import { useLoad } from '@/lib/query';
 import { dateTime, inTab, ORDER_TABS, statusLabels, tabLabels, type OrderTab } from './order-logic';
 import { LineRow } from './order-lines';
 import { listPurchases } from './orders-api';
 
 export default function PurchasesScreen() {
   const back = useGoBack('/customer/market');
-  const orders = useResource(listPurchases);
+  const orders = useLoad('purchases', listPurchases);
   useRealtime(ServerEvent.ORDER_UPDATED, orders.reload);
   const [tab, setTab] = useState<OrderTab>('ALL');
   const groups = (orders.data ?? [])

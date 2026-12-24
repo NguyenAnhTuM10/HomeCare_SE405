@@ -3,7 +3,7 @@ import type { MarketItemCard } from '@homecare/shared';
 import { itemRefKey } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Package, ShoppingCart, SlidersHorizontal, Store } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -32,7 +32,7 @@ import {
   type Condition,
   type MarketFilters,
 } from './market-logic';
-import { useResource } from './use-resource';
+import { useLoad } from '@/lib/query';
 
 const CONDITIONS = ['ALL', 'NEW', 'USED'] as const;
 
@@ -60,7 +60,7 @@ export default function MarketScreen() {
   }, [query]);
   const [sheet, setSheet] = useState(false);
   const feed = useFeed(filters);
-  const cart = useResource(getCart);
+  const cart = useLoad('cart', getCart);
   const count = cart.data?.length ?? 0;
 
   const header = (
@@ -192,8 +192,10 @@ export default function MarketScreen() {
 /** Trang đầu tải lại khi quay về; trang sau nối thêm bằng con trỏ server trả. */
 function useFeed(filters: MarketFilters) {
   const search = marketSearch(filters);
-  const load = useCallback(async () => ({ search, ...(await listMarket(search)) }), [search]);
-  const first = useResource(load);
+  const first = useLoad(`market:${search}`, async () => ({
+    search,
+    ...(await listMarket(search)),
+  }));
   const [extra, setExtra] = useState<{ search: string; page: Page }>();
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);

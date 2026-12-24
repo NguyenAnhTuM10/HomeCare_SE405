@@ -7,7 +7,7 @@ import {
   type ResaleMarketDetail,
 } from '@homecare/shared';
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { z } from 'zod';
 
@@ -44,7 +44,7 @@ import {
   priceText,
   vnd,
 } from './market-logic';
-import { useResource } from './use-resource';
+import { useLoad } from '@/lib/query';
 
 // Tin tự khai không có kết luận và phiếu kiểm định.
 const detailSchema = resaleMarketDetailSchema.extend({
@@ -57,7 +57,7 @@ type Detail = z.infer<typeof detailSchema>;
 
 export default function UsedScreen({ id }: { id: string }) {
   const back = useGoBack('/customer/market');
-  const load = useCallback(async () => {
+  const detail = useLoad(`used:${id}`, async () => {
     const ref = { kind: 'LISTING' as const, id };
     const listing = detailSchema.parse(await api('/resale/listings/' + encodeURIComponent(id)));
     const [card, offers] = await Promise.all([
@@ -65,8 +65,7 @@ export default function UsedScreen({ id }: { id: string }) {
       acceptedOffers().catch(() => new Map<string, number>()),
     ]);
     return { listing, card, offer: offers.get(id) };
-  }, [id]);
-  const detail = useResource(load);
+  });
   if (detail.error instanceof ApiError && detail.error.status === 404)
     return <GoneItem itemRef={{ kind: 'LISTING', id }} onBack={back} />;
   if (!detail.data)
@@ -94,11 +93,9 @@ function Body({
   back: () => void;
 }) {
   const ref = { kind: 'LISTING' as const, id: listing.id };
-  const loadAlternatives = useCallback(
-    () => getAlternatives({ kind: 'LISTING', id: listing.id }),
-    [listing.id],
+  const alternatives = useLoad(`alternatives:LISTING:${listing.id}`, () =>
+    getAlternatives({ kind: 'LISTING', id: listing.id }),
   );
-  const alternatives = useResource(loadAlternatives);
   const creator = useIsCreator();
   const [offering, setOffering] = useState(false);
   const [added, setAdded] = useState(0);
@@ -112,7 +109,7 @@ function Body({
 
   return (
     <Screen
-      header={<ScreenHeader title="Đồ cũ" onBack={back} right={<CartButton version={added} />} />}
+      header={<ScreenHeader title="Đồ cũ" onBack={back} right={<CartButton />} />}
       footer={
         listing.isMine ? (
           <Button

@@ -10,7 +10,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
 import { Card, Icon, Radius, Spacing, T, useTheme } from '@/ui';
 import { Avatar } from '@/features/social/avatar';
-import { mediaSource } from '@/features/social/media';
+import { mediaSource } from '@/lib/media';
 import { openItem } from '@/features/social/open-item';
 import { compactCount, isFollowing, relationLabel } from '@/features/social/social-logic';
 import { useFollow } from '@/features/social/use-follow';

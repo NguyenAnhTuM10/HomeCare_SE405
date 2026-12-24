@@ -25,7 +25,7 @@ import { relativeTime } from '@/features/community/community-ui';
 import { ItemTile } from '@/features/market/item-tile';
 import { vnd } from '@/features/market/market-logic';
 import { Avatar } from '@/features/social/avatar';
-import { mediaSource } from '@/features/social/media';
+import { mediaSource } from '@/lib/media';
 import { compactCount } from '@/features/social/social-logic';
 import {
   Button,

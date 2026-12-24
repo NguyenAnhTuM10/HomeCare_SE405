@@ -24,6 +24,7 @@ import {
 } from '@homecare/shared';
 import { photoForm } from '@/features/technician/reports/report';
 import { api, ApiError } from '@/lib/api-client';
+import { invalidate } from '@/lib/query';
 
 const id = encodeURIComponent;
 const query = (values: Record<string, string | number | boolean | undefined | null>) => {
@@ -40,6 +41,7 @@ export async function getMe(signal?: AbortSignal) {
 }
 export async function updateMe(body: UpdateSocialProfileInput) {
   await api('/social/me', { method: 'PATCH', body });
+  invalidate('me');
 }
 export async function uploadSocialPhoto(uri: string) {
   const body = await photoForm(uri, 'social.jpg');
@@ -73,12 +75,16 @@ export async function listMyShowcase(cursor?: string, signal?: AbortSignal) {
   return showcasePageSchema.parse(await api('/social/showcase' + query({ cursor }), { signal }));
 }
 export async function addShowcase(item: ItemRef) {
-  return showcaseEntrySchema.parse(
+  const entry = showcaseEntrySchema.parse(
     await api('/social/showcase', { method: 'POST', body: { item } }),
   );
+  invalidate('affiliate');
+  return entry;
 }
-export const removeShowcase = (entryId: string) =>
-  api<void>('/social/showcase/' + id(entryId), { method: 'DELETE' });
+export async function removeShowcase(entryId: string) {
+  await api<void>('/social/showcase/' + id(entryId), { method: 'DELETE' });
+  invalidate('affiliate');
+}
 
 export const recordClick = (body: RecordReferralInput) =>
   api<void>('/social/clicks', { method: 'POST', body });

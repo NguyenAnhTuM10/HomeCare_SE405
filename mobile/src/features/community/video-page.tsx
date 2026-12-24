@@ -19,7 +19,7 @@ import Animated, {
 import { AuthImage } from '@/components/AuthImage';
 import { Confetti, Icon, Radius, Spacing, T, useTheme } from '@/ui';
 import { Avatar } from '@/features/social/avatar';
-import { mediaSource } from '@/features/social/media';
+import { mediaSource } from '@/lib/media';
 import { openItem } from '@/features/social/open-item';
 import { compactCount, isFollowing } from '@/features/social/social-logic';
 import { useFollow } from '@/features/social/use-follow';

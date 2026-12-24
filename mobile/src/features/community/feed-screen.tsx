@@ -21,7 +21,7 @@ import {
 } from '@/ui';
 import { Avatar } from '@/features/social/avatar';
 import { getMe, listPeople } from '@/features/social/social-api';
-import { useLoad } from '@/features/social/use-load';
+import { useLoad } from '@/lib/query';
 import { useDirectThreads } from '@/features/social/use-threads';
 import { communityHref, type CommunityBase } from './base';
 import { listCommunity } from './community-api';

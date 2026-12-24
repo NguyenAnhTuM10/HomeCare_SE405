@@ -8,7 +8,7 @@ import {
 } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Minus, Plus, Trash2 } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { PhotoInput, type LocalPhoto } from '@/components/PhotoInput';
@@ -29,8 +29,8 @@ import {
   useGoBack,
 } from '@/ui';
 import { commissionAmount, vnd } from '../market/market-logic';
-import { mediaSource } from '../market/media';
-import { useResource } from '../market/use-resource';
+import { mediaSource } from '@/lib/media';
+import { useLoad } from '@/lib/query';
 import { useAction } from '../orders/use-action';
 import {
   checkProduct,
@@ -56,11 +56,10 @@ import { VariantCard } from './variant-card';
 export default function ProductFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const back = useGoBack('/customer/market/selling/products');
-  const load = useCallback(async () => {
+  const state = useLoad(`my-product:${id ?? 'new'}`, async () => {
     if (!id) return null;
     return (await listMyProducts()).find((p) => p.id === id) ?? 'missing';
-  }, [id]);
-  const state = useResource(load);
+  });
   const header = <ScreenHeader title={id ? 'Sửa sản phẩm' : 'Thêm sản phẩm'} onBack={back} />;
   if (state.data === undefined || state.data === 'missing')
     return (
