@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { itemRefSchema, marketItemCardSchema } from './market';
 import { publicPersonSchema, relationSchema } from './social';
 
-export const COMMUNITY_TOPICS = ['TIP', 'QUESTION', 'BEFORE_AFTER'] as const;
+/** Cẩm nang, khoe nhà, chuyện nhà, hỏi đáp, trước và sau. Loại bài không liên quan tới việc có gắn món hay không. */
+export const COMMUNITY_TOPICS = ['TIP', 'HOME_TOUR', 'DAILY', 'QUESTION', 'BEFORE_AFTER'] as const;
 export const communityTopicSchema = z.enum(COMMUNITY_TOPICS);
 export type CommunityTopic = z.infer<typeof communityTopicSchema>;
 
@@ -17,6 +18,7 @@ export const COMMUNITY_SERVICE_DOMAINS = ['CLEANING', 'REPAIR', 'APPLIANCE'] as 
 export const communityServiceDomainSchema = z.enum(COMMUNITY_SERVICE_DOMAINS);
 export type CommunityServiceDomain = z.infer<typeof communityServiceDomainSchema>;
 
+export const COMMUNITY_TITLE_MAX = 120;
 export const COMMUNITY_BODY_MIN = 10;
 export const COMMUNITY_BODY_MAX = 2000;
 export const COMMUNITY_COMMENT_MAX = 1000;
@@ -43,6 +45,8 @@ export type CommunityVideoUpload = z.infer<typeof communityVideoUploadSchema>;
 export const createCommunityPostSchema = z
   .object({
     topic: communityTopicSchema.default('TIP'),
+    // Tiêu đề cho bài dài kiểu cẩm nang; bài ngắn bỏ trống.
+    title: z.string().trim().min(1).max(COMMUNITY_TITLE_MAX).optional(),
     body: z
       .string()
       .trim()
@@ -104,6 +108,7 @@ export type CommunityVideo = z.infer<typeof communityVideoSchema>;
 const postFields = {
   id: z.uuid(),
   topic: communityTopicSchema,
+  title: z.string().nullable(),
   // Đã che số điện thoại.
   body: z.string(),
   serviceDomain: communityServiceDomainSchema.nullable(),
@@ -138,14 +143,28 @@ export const communityPostPageSchema = z
 export type CommunityPostPage = z.infer<typeof communityPostPageSchema>;
 
 export const createCommunityCommentSchema = z
-  .object({ body: z.string().trim().min(1, 'Vui lòng nhập bình luận').max(COMMUNITY_COMMENT_MAX) })
-  .strict();
-export type CreateCommunityCommentInput = z.infer<typeof createCommunityCommentSchema>;
+  .object({
+    body: z.string().trim().max(COMMUNITY_COMMENT_MAX).default(''),
+    // Bình luận đang được trả lời; server tự xếp vào đúng nhánh.
+    replyTo: z.uuid().optional(),
+    // Món đang bán trên chợ, để chỉ cho nhau chỗ mua. Bình luận không tính hoa hồng.
+    item: itemRefSchema.optional(),
+  })
+  .strict()
+  .refine((comment) => comment.body.length > 0 || comment.item, {
+    message: 'Vui lòng nhập bình luận',
+    path: ['body'],
+  });
+export type CreateCommunityCommentInput = z.input<typeof createCommunityCommentSchema>;
 export const communityCommentSchema = z
   .object({
     id: z.uuid(),
     body: z.string(),
     author: authorSchema,
+    // Chỉ một tầng trả lời: trả lời một câu trả lời thì vẫn nằm dưới bình luận gốc, kèm tên người được trả lời.
+    parentId: z.uuid().nullable(),
+    replyToName: z.string().nullable(),
+    item: marketItemCardSchema.nullable(),
     isMine: z.boolean(),
     createdAt: z.iso.datetime(),
   })

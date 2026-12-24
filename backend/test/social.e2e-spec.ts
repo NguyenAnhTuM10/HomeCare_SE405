@@ -30,6 +30,7 @@ describe('Social (e2e)', () => {
     await db.showcaseItem.deleteMany({ where: { ownerId: ids } });
     await db.communityPost.deleteMany({ where: { authorId: ids } });
     await db.auditLog.deleteMany({ where: { actorId: ids } });
+    await db.shop.deleteMany({ where: { ownerId: ids } });
     await db.socialProfile.deleteMany({ where: { userId: ids } });
     await db.user.deleteMany({ where: { id: ids } });
     catalog.clear();
@@ -49,6 +50,56 @@ describe('Social (e2e)', () => {
     );
     return { ...user, publicId };
   }
+
+  it('khách nhắn gian hàng không cần kết bạn, tách khỏi chat bạn bè, đóng shop thì chỉ đọc', async () => {
+    const seller = await actor();
+    const buyer = await actor();
+    const stranger = await actor();
+    const { id: shopId } = await api.prisma.shop.create({
+      data: {
+        ownerId: seller.id,
+        name: 'Nhà Gọn',
+        description: 'Đồ dọn nhà',
+        pickup: { line: '12 Lê Lợi', district: 'Quận 1', city: 'TP.HCM' },
+        district: 'Quận 1',
+      },
+    });
+    const open = (user: Actor, body: object) => call(user, 'post', path + '/threads').send(body);
+    const [first, second] = await Promise.all([
+      open(buyer, { shopId }).expect(200),
+      open(buyer, { shopId }).expect(200),
+    ]);
+    const thread = directThreadSchema.parse(first.body);
+    expect(second.body.id).toBe(thread.id);
+    expect(thread).toMatchObject({ canSend: true, shop: { name: 'Nhà Gọn', isMine: false } });
+    expect(JSON.stringify(thread)).not.toContain(seller.id);
+    await open(buyer, { publicId: seller.publicId }).expect(409);
+    await open(buyer, { publicId: seller.publicId, shopId }).expect(400);
+    await open(buyer, {}).expect(400);
+    await open(buyer, { shopId: randomUUID() }).expect(404);
+    await open(seller, { shopId }).expect(409);
+
+    const url = path + '/threads/' + thread.id;
+    const say = (user: Actor, body: string) =>
+      call(user, 'post', url + '/messages').send({ clientMessageId: randomUUID(), body });
+    await say(buyer, 'Cây lau này còn màu xám không shop?').expect(200);
+    await say(seller, 'Còn bạn nhé').expect(200);
+    await say(stranger, 'Chen ngang').expect(404);
+    const [inbox] = (await call(seller, 'get', path + '/threads').expect(200)).body;
+    expect(inbox).toMatchObject({ id: thread.id, unread: 1, shop: { isMine: true } });
+
+    // Hai người kết bạn thì có thêm một cuộc riêng, tin mua bán không lẫn vào.
+    await call(buyer, 'put', path + '/follows/' + seller.publicId).expect(200);
+    await call(seller, 'put', path + '/follows/' + buyer.publicId).expect(200);
+    const friend = (await open(buyer, { publicId: seller.publicId }).expect(200)).body;
+    expect(friend).toMatchObject({ shop: null, lastMessage: null });
+    expect(friend.id).not.toBe(thread.id);
+
+    await api.prisma.shop.update({ where: { id: shopId }, data: { status: 'SUSPENDED' } });
+    expect((await say(buyer, 'Còn đó không?').expect(409)).body.code).toBe('SHOP_SUSPENDED');
+    expect((await call(buyer, 'get', url).expect(200)).body.canSend).toBe(false);
+    await open(stranger, { shopId }).expect(409);
+  });
 
   it('mở chat giữa bạn bè, gửi đúng một tin, giữ lịch sử và chặn người lạ', async () => {
     const a = await actor();

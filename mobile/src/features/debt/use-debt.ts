@@ -27,6 +27,8 @@ export function useDebt<T>(path: string) {
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
   const [watchUntil, setWatchUntil] = useState(0);
+  // Số tiền vừa trả xong qua cổng, để màn báo thành công một lần.
+  const [paidAmount, setPaidAmount] = useState<number | null>(null);
   const version = useRef(0);
   const active = useRef(false);
   const keys = useRef(new Map<string, string>());
@@ -95,6 +97,8 @@ export function useDebt<T>(path: string) {
             async () => !canOpenCheckout(await currentSession(session)),
           );
           setWatchUntil(Date.now() + 30000);
+          // Tiền đã thu hay chưa do server trả lời, không suy từ việc cửa sổ cổng đóng lại.
+          if ((await currentSession(session)).status === 'SUCCEEDED') setPaidAmount(session.amount);
         } else setActionError('Phiên thanh toán đã kết thúc. Vui lòng kiểm tra lại số dư.');
       }
     } catch (error) {
@@ -115,5 +119,13 @@ export function useDebt<T>(path: string) {
     setActionError('');
     return refresh();
   }
-  return { data, error: readError || actionError, busy, run, refresh: retryRead };
+  return {
+    data,
+    error: readError || actionError,
+    busy,
+    run,
+    refresh: retryRead,
+    paidAmount,
+    dismissPaid: () => setPaidAmount(null),
+  };
 }

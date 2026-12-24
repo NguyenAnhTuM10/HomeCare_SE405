@@ -5,7 +5,9 @@
 import { randomUUID } from 'node:crypto';
 import {
   adminCommunityPageSchema,
+  COMMUNITY_COMMENTED_EVENT,
   communityCommentPageSchema,
+  communityCommentSchema,
   communityPostPageSchema,
   communityPostSchema,
   communityPhotoUploadSchema,
@@ -23,11 +25,12 @@ const valid = { topic: 'TIP', body: 'Đây là mẹo lau dọn trong nhà.', ser
 
 describe('Community (e2e)', () => {
   const objects = new Map<string, Buffer>();
+  const catalog = new Map<string, { owner?: string }>();
   let api: Awaited<ReturnType<typeof startM4Api>>;
   let users: string[];
 
   beforeAll(async () => {
-    api = await startM4Api(objects);
+    api = await startM4Api(objects, catalog);
   });
   beforeEach(() => {
     users = [];
@@ -44,6 +47,13 @@ describe('Community (e2e)', () => {
     await prisma.communityView.deleteMany({ where: { postId: inPosts } });
     await prisma.communityReport.deleteMany({ where: { postId: inPosts } });
     await prisma.communityLike.deleteMany({ where: { postId: inPosts } });
+    const comments = await prisma.communityComment.findMany({
+      where: { postId: inPosts },
+      select: { id: true },
+    });
+    await prisma.outboxEvent.deleteMany({
+      where: { type: COMMUNITY_COMMENTED_EVENT, aggregateId: { in: comments.map((c) => c.id) } },
+    });
     await prisma.communityComment.deleteMany({ where: { postId: inPosts } });
     await prisma.auditLog.deleteMany({
       where: { entityType: 'community_post', entityId: inPosts },
@@ -61,6 +71,7 @@ describe('Community (e2e)', () => {
     await prisma.socialProfile.deleteMany({ where: { userId: { in: users } } });
     await prisma.user.deleteMany({ where: { id: { in: users } } });
     objects.clear();
+    catalog.clear();
   });
 
   afterAll(async () => {
@@ -198,6 +209,70 @@ describe('Community (e2e)', () => {
       'community.post_hidden',
       'community.post_restored',
     ]);
+  });
+
+  it('trả lời bình luận một tầng, gắn món đang bán, báo đúng người và xóa cả nhánh', async () => {
+    const owner = await actor('CUSTOMER', 'Nguyễn Văn Khang');
+    const asker = await actor('CUSTOMER', 'Trần Thu Hà');
+    const helper = await actor('CUSTOMER', 'Lê Minh Anh');
+    const create = async (user: Actor, url: string, body: object, status = 201) =>
+      (await call(user, 'post', url).send(body).expect(status)).body;
+    const post = communityPostSchema.parse(
+      await create(owner, posts, {
+        topic: 'HOME_TOUR',
+        title: 'Góc bếp sau một ngày dọn',
+        body: 'Dọn cả ngày mới được vậy, khoe mọi người chút.',
+      }),
+    );
+    expect(post).toMatchObject({ topic: 'HOME_TOUR', title: 'Góc bếp sau một ngày dọn' });
+    expect(post).toMatchObject({ item: null, affiliate: false });
+    const url = posts + '/' + post.id + '/comments';
+    const comment = async (user: Actor, body: object) =>
+      communityCommentSchema.parse(await create(user, url, body));
+
+    const root = await comment(asker, { body: 'Bạn mua kệ gia vị ở đâu vậy?' });
+    expect(root).toMatchObject({ parentId: null, replyToName: null, item: null });
+    const shelf = randomUUID();
+    catalog.set(shelf, { owner: owner.id });
+    const item = { kind: 'PRODUCT', id: shelf };
+    const answer = await comment(owner, { body: 'Loại này nè', replyTo: root.id, item });
+    expect(answer).toMatchObject({ parentId: root.id, replyToName: null });
+    expect(answer.item).toMatchObject({ ref: item, availability: 'AVAILABLE' });
+    // Trả lời một câu trả lời: vẫn ở nhánh gốc và ghi tên người được trả lời. Chỉ gửi món cũng được.
+    const nested = await comment(helper, { replyTo: answer.id, item });
+    expect(nested).toMatchObject({ parentId: root.id, replyToName: 'Khang N.', body: '' });
+
+    await create(asker, url, { body: '   ' }, 400);
+    await create(asker, url, { body: 'Ai đó', replyTo: randomUUID() }, 404);
+    await create(asker, url, { item: { kind: 'PRODUCT', id: randomUUID() } }, 409);
+    const elsewhere = await create(owner, posts, { body: 'Một bài khác của mình' });
+    await create(
+      asker,
+      posts + '/' + elsewhere.id + '/comments',
+      { body: 'Nhầm', replyTo: root.id },
+      404,
+    );
+
+    const events = await api.prisma.outboxEvent.findMany({
+      where: {
+        type: COMMUNITY_COMMENTED_EVENT,
+        aggregateId: { in: [root.id, answer.id, nested.id] },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    // Mỗi người tối đa một tin cho một bình luận: chủ bài đồng thời là người được trả lời thì chỉ nhận một.
+    expect(events.map(({ payload }) => payload)).toEqual([
+      { postId: post.id, name: 'Hà T.', postAuthorId: owner.id, repliedUserId: null },
+      { postId: post.id, name: 'Khang N.', postAuthorId: null, repliedUserId: asker.id },
+      { postId: post.id, name: 'Anh L.', postAuthorId: null, repliedUserId: owner.id },
+    ]);
+
+    await call(helper, 'delete', `${url}/${root.id}`).expect(404);
+    await call(asker, 'delete', `${url}/${root.id}`).expect(204);
+    const left = communityCommentPageSchema.parse((await call(owner, 'get', url)).body);
+    expect(left.items).toEqual([]);
+    const detail = await call(owner, 'get', posts + '/' + post.id).expect(200);
+    expect(detail.body.commentCount).toBe(0);
   });
 
   it('giấu bài chưa xử lý, lọc bảng tin và kiểm chữ ký, Range, lượt xem', async () => {

@@ -8,6 +8,10 @@ const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 // HC-36: địa chỉ mở cổng và quay về là URL HTTP(S) tuyệt đối theo hợp đồng sandbox.
 const httpUrl = z.url({ protocol: /^https?$/ });
 
+const VNPAY_SANDBOX_HOST = 'sandbox.vnpayment.vn';
+const isLoopback = (url: string) =>
+  ['localhost', '127.0.0.1'].includes(URL.parse(url)?.hostname ?? '');
+
 /**
  * Every environment variable the API reads. The process refuses to start when one is invalid,
  * so misconfiguration fails at deploy time instead of at the first request.
@@ -141,11 +145,16 @@ export const envSchema = z
     ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   })
   .superRefine((env, ctx) => {
-    if (env.DEMO_TOOLS && (env.NODE_ENV === 'production' || env.VNPAY_PROVIDER === 'vnpay')) {
+    // Môi trường thử của VNPay chạy bằng thẻ thử, không có tiền thật.
+    const testMoney =
+      env.NODE_ENV !== 'production' &&
+      (env.VNPAY_PROVIDER === 'mock-vnpay' ||
+        URL.parse(env.VNPAY_PAYMENT_URL)?.host === VNPAY_SANDBOX_HOST);
+    if (env.DEMO_TOOLS && !testMoney) {
       ctx.addIssue({
         code: 'custom',
         path: ['DEMO_TOOLS'],
-        message: 'Không được bật tua nhanh trên production hoặc với cổng VNPay thật',
+        message: 'Không được bật tua nhanh trên production hoặc với cổng thu tiền thật',
       });
     }
     // HC-125: cổng thật không chạy được với cấu hình của cổng mock, nên chặn lúc khởi động ở MỌI môi trường
@@ -170,6 +179,8 @@ export const envSchema = z
       for (const key of ['VNPAY_PAYMENT_URL', 'VNPAY_RETURN_URL', 'VNPAY_REFUND_URL'] as const) {
         const url = env[key];
         if (url === undefined || /^https:/i.test(url.trim())) continue;
+        // Chạy thử trên máy: trình duyệt quay về API của chính máy này nên không cần chứng chỉ HTTPS.
+        if (key === 'VNPAY_RETURN_URL' && testMoney && isLoopback(url)) continue;
         ctx.addIssue({
           code: 'custom',
           path: [key],

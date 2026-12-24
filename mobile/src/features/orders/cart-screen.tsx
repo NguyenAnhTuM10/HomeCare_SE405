@@ -21,7 +21,6 @@ import {
   Screen,
   ScreenHeader,
   Sheet,
-  sound,
   T,
   useGoBack,
 } from '@/ui';
@@ -64,7 +63,6 @@ export default function CartScreen() {
     await action.run(async () => {
       try {
         const order = await checkout(body);
-        sound('cash');
         if (order.paymentUrl) {
           // Cổng đóng hay người mua quay về đều mở trang đơn; trạng thái thật đọc từ server.
           await openPayment(order.paymentUrl, MOBILE_PAYMENT_RETURN_URL, () =>

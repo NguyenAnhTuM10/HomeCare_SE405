@@ -40,6 +40,22 @@ describe('NotificationsListener', () => {
     ]);
   });
 
+  it('báo bình luận cho người được trả lời và chủ bài, mỗi người một tin', async () => {
+    const [postId, postAuthorId, repliedUserId] = [1, 2, 3].map(
+      (n) => `00000000-0000-7000-8000-00000000000${n}`,
+    );
+    const event = { postId, name: 'Hà T.', postAuthorId, repliedUserId };
+    await listener.onCommunityComment(event, meta);
+    const data = { postId, name: 'Hà T.' };
+    expect(send.mock.calls).toEqual([
+      [repliedUserId, 'community.replied', data, { dedupeKey: `e1:${repliedUserId}` }],
+      [postAuthorId, 'community.commented', data, { dedupeKey: `e1:${postAuthorId}` }],
+    ]);
+    send.mockReset();
+    await listener.onCommunityComment({ ...event, postAuthorId: null, repliedUserId: null }, meta);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('welcomes a new user once per event', async () => {
     await listener.onUserRegistered({ userId: 'u1', fullName: 'Bảo' }, meta);
     expect(send).toHaveBeenCalledWith(

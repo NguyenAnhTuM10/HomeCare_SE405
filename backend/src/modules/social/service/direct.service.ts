@@ -5,6 +5,7 @@ import {
   ServerEvent,
   type DirectMessage,
   type DirectThread,
+  type OpenDirectThreadInput,
   type SendDirectMessageInput,
   type SocialCursorQuery,
 } from '@homecare/shared';
@@ -18,11 +19,13 @@ import { CommunityDirectoryService } from '../../community';
 import { RealtimeEmitter } from '../../realtime';
 import { MarketItemService } from '../../market';
 import { PeopleDirectoryService } from '../../people';
+import { ShopCatalogService } from '../../shop';
 import { itemColumns, refOf } from '../domain/social-policy';
 import { beforeId, lockPair, SocialService } from './social.service';
 
 const notFriends = () =>
   AppException.conflict('SOCIAL_NOT_FRIENDS', 'Chỉ bạn bè mới có thể nhắn tin');
+const shopClosed = () => AppException.conflict('SHOP_SUSPENDED', 'Gian hàng này đang tạm đóng');
 
 @Injectable()
 export class DirectService {
@@ -35,6 +38,7 @@ export class DirectService {
     private readonly community: CommunityDirectoryService,
     private readonly market: MarketItemService,
     private readonly realtime: RealtimeEmitter,
+    private readonly shops: ShopCatalogService,
   ) {}
 
   private membership(userId: string) {
@@ -51,24 +55,44 @@ export class DirectService {
     return row.userA === userId ? row.userB : row.userA;
   }
 
-  private async assertFriends(userId: string, peer: string, tx: DbClient) {
+  /** Hỏi mua hàng thì chỉ cần gian hàng còn mở; nhắn riêng thì phải là bạn bè. */
+  private async assertCanSend(
+    userId: string,
+    peer: string,
+    shopId: string | null,
+    tx: DbClient,
+  ): Promise<void> {
+    if (shopId) {
+      if (!(await this.shops.contacts([shopId])).get(shopId)?.isOpen) throw shopClosed();
+      return;
+    }
     const relations = await this.people.relations(userId, [peer], tx);
     if (relations.get(peer) !== 'FRIENDS') throw notFriends();
   }
 
-  async open(userId: string, publicId: string) {
-    const peer = (await this.social.target(publicId)).userId;
+  /** Người nhận suy ra từ trang cá nhân hoặc gian hàng, app không bao giờ gửi id tài khoản. */
+  async open(userId: string, input: OpenDirectThreadInput) {
+    const shopId = input.shopId ?? null;
+    const peer = shopId
+      ? await this.shopOwner(userId, shopId)
+      : (await this.social.target(input.publicId!)).userId;
     const [userA, userB] = [userId, peer].sort();
     const row = await this.db.$transaction(async (tx) => {
       await lockPair(tx, userA, userB);
-      const existing = await tx.directThread.findUnique({
-        where: { userA_userB: { userA, userB } },
-      });
+      const existing = await tx.directThread.findFirst({ where: { userA, userB, shopId } });
       if (existing) return existing;
-      await this.assertFriends(userId, peer, tx);
-      return tx.directThread.create({ data: { userA, userB } });
+      await this.assertCanSend(userId, peer, shopId, tx);
+      return tx.directThread.create({ data: { userA, userB, shopId } });
     });
     return this.detail(userId, row.id);
+  }
+
+  private async shopOwner(userId: string, shopId: string) {
+    const shop = (await this.shops.contacts([shopId])).get(shopId);
+    if (!shop) throw AppException.notFound('Không tìm thấy gian hàng');
+    if (shop.ownerId === userId)
+      throw AppException.conflict('CONFLICT', 'Đây là gian hàng của bạn');
+    return shop.ownerId;
   }
 
   async detail(userId: string, id: string) {
@@ -91,16 +115,26 @@ export class DirectService {
       },
     });
     const ids = rows.map((row) => this.other(userId, row));
-    const [people, relations] = await Promise.all([
+    const [people, relations, shops] = await Promise.all([
       this.people.people(ids),
       this.people.relations(userId, ids),
+      this.shops.contacts(rows.flatMap((row) => row.shopId ?? [])),
     ]);
     return rows.map((row) => {
       const other = this.other(userId, row);
+      const shop = row.shopId ? shops.get(row.shopId) : undefined;
       return {
         id: row.id,
         person: people.get(other)!,
-        canSend: relations.get(other) === 'FRIENDS',
+        shop: shop
+          ? {
+              id: shop.id,
+              name: shop.name,
+              logoPath: shop.logoPath,
+              isMine: shop.ownerId === userId,
+            }
+          : null,
+        canSend: row.shopId ? !!shop?.isOpen : relations.get(other) === 'FRIENDS',
         lastMessage: row.messages[0]?.body ?? null,
         lastMessageAt: row.lastMessageAt?.toISOString() ?? null,
         unread: row._count.messages,
@@ -132,7 +166,7 @@ export class DirectService {
         where: { threadId_senderId_clientMessageId: key },
       });
       if (existing) return { row: existing, created: false };
-      await this.assertFriends(userId, peer, tx);
+      await this.assertCanSend(userId, peer, thread.shopId, tx);
       if (input.postId && !(await this.community.visible(input.postId, userId, tx)))
         throw AppException.notFound('Không tìm thấy bài viết đính kèm');
       const row = await tx.directMessage.create({

@@ -3,6 +3,7 @@
  * Mock các ranh giới DB/kho; suite e2e kiểm hiệu lực của câu lệnh thật.
  */
 import type { AuditService } from '../../../common/audit/audit.service';
+import type { OutboxService } from '../../../common/outbox/outbox.service';
 import type { DbClient, PrismaService } from '../../../common/prisma/prisma.service';
 import type { AuthenticatedUser } from '../../identity';
 import type { MarketItemService } from '../../market';
@@ -40,6 +41,7 @@ function setup() {
   repo.postStats = jest.fn().mockResolvedValue({ counts: new Map(), liked: new Set() });
   const photos = { assertUploaded: jest.fn(), read: jest.fn() };
   const audit = { record: jest.fn() };
+  const outbox = { enqueue: jest.fn() };
   const service = new CommunityService(
     prisma as unknown as PrismaService,
     repo as unknown as CommunityRepository,
@@ -51,6 +53,7 @@ function setup() {
       owned: jest.fn().mockResolvedValue([]),
     } as MarketItemService,
     {} as CommunityVideoService,
+    outbox as unknown as OutboxService,
   );
   return { service, repo, photos, audit, users, tx };
 }
@@ -96,6 +99,7 @@ describe('CommunityService', () => {
     repo.createPost.mockResolvedValue({
       id,
       topic: 'QUESTION',
+      title: null,
       body,
       authorId: user.id,
       authorRole: user.role,

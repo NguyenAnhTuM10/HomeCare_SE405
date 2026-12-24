@@ -11,10 +11,10 @@ it('omits links for an unverified result', () => {
   );
 });
 it.each([
-  ['SUCCEEDED', 'Đã thanh toán'],
-  ['CANCELLED', 'Chưa thành công'],
-  ['FAILED', 'Chưa thành công'],
-  ['PENDING', 'Đang xác nhận'],
+  ['SUCCEEDED', 'Thanh toán thành công'],
+  ['CANCELLED', 'Thanh toán chưa thành công'],
+  ['FAILED', 'Thanh toán chưa thành công'],
+  ['PENDING', 'Đang xác nhận thanh toán'],
 ] as const)('shows %s in the title and body', (status, title) => {
   const page = paymentReturnPage({ outcome: 'ignored', status, target: 'top-up' });
   expect(page).toContain('<title>' + title + '</title>');

@@ -24,10 +24,10 @@ export function paymentReturnPage({ target, status }: SettlementResult): string 
   // PAY-7: chỉ trạng thái đã ghi nhận mới được báo thành công, sai lệch chờ admin kiểm tra.
   const title =
     status === 'SUCCEEDED'
-      ? 'Đã thanh toán'
+      ? 'Thanh toán thành công'
       : status === 'CANCELLED' || status === 'FAILED'
-        ? 'Chưa thành công'
-        : 'Đang xác nhận';
+        ? 'Thanh toán chưa thành công'
+        : 'Đang xác nhận thanh toán';
   const message =
     status === 'SUCCEEDED'
       ? 'HomeCare đã ghi nhận giao dịch của bạn.'

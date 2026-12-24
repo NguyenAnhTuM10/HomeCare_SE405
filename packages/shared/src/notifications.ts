@@ -25,6 +25,9 @@ export const NotificationTemplate = {
   ORDER_COMMISSION_EARNED: 'order.commission_earned',
   ORDER_RETURN_OPENED: 'order.return_opened',
   ORDER_REFUNDED: 'order.refunded',
+  /** Cộng đồng: có người bình luận bài của mình, hoặc trả lời bình luận của mình. */
+  COMMUNITY_COMMENTED: 'community.commented',
+  COMMUNITY_REPLIED: 'community.replied',
   /** HC-48: gợi ý chủ động (push + in-app), nội dung dựng từ dữ liệu thật lúc gửi. */
   RECOMMENDATION_SUGGESTED: 'recommendation.suggested',
 } as const;
@@ -66,6 +69,8 @@ export type NotificationData = {
   'order.commission_earned': { amount: number; title: string };
   'order.return_opened': { sellerOrderId: string; title: string };
   'order.refunded': { orderId: string; amount: number };
+  'community.commented': { postId: string; name: string };
+  'community.replied': { postId: string; name: string };
   /** HC-48: gợi ý dịch vụ kèm lý do; `message` chứa số liệu thật tại thời điểm gửi. */
   'recommendation.suggested': {
     serviceId: string;
@@ -74,6 +79,15 @@ export type NotificationData = {
     message: string;
     deviceId: string | null;
   };
+};
+
+/** Một bình luận báo cho tối đa hai người: người được trả lời và chủ bài. */
+export const COMMUNITY_COMMENTED_EVENT = 'community.commented';
+export type CommunityCommentedEvent = {
+  postId: string;
+  name: string;
+  postAuthorId: string | null;
+  repliedUserId: string | null;
 };
 
 /** Thông báo của đơn hàng đi qua một sự kiện outbox duy nhất, mỗi sự kiện một người nhận. */

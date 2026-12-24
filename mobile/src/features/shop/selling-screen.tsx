@@ -18,7 +18,9 @@ export default function SellingScreen() {
         icon={MessageCircle}
         title="Tin nhắn mua bán"
         line="Trả lời người hỏi và lời trả giá"
-        onPress={() => router.push('/customer/resale/chats')}
+        onPress={() =>
+          router.push({ pathname: '/customer/community/inbox', params: { tab: 'TRADE' } })
+        }
       />
       <BigChoice
         icon={Store}

@@ -111,7 +111,9 @@ export function VideoFeed({
         <CommentsSheet
           postId={comments.id}
           onClose={() => setComments(undefined)}
-          onAdded={() => change(comments.id, (post) => ({ commentCount: post.commentCount + 1 }))}
+          onCount={(by) =>
+            change(comments.id, (post) => ({ commentCount: Math.max(0, post.commentCount + by) }))
+          }
         />
       )}
       {sharing && <ShareSheet post={sharing} onClose={() => setSharing(undefined)} />}

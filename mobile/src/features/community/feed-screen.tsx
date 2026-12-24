@@ -2,6 +2,7 @@
  * Tab Cộng đồng của cả hai vai trò: hai chế độ Video (mặc định) và Bài viết, cùng bộ lọc
  * "Dành cho bạn / Đang theo dõi". Đầu màn gom một hàng để chừa chỗ cho video.
  */
+import { COMMUNITY_TOPICS, type CommunityTopic } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, MessageCircle, Plus, UserRound } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
@@ -9,6 +10,7 @@ import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Button,
+  Chip,
   EmptyState,
   ErrorState,
   IconButton,
@@ -25,6 +27,7 @@ import { useLoad } from '@/lib/query';
 import { useDirectThreads } from '@/features/social/use-threads';
 import { communityHref, type CommunityBase } from './base';
 import { listCommunity } from './community-api';
+import { topicLabels } from './community-ui';
 import { CommunityPostCard } from './post-card';
 import { useCommunityPage } from './use-community-page';
 import { VideoFeed } from './video-feed';
@@ -119,12 +122,13 @@ function PostList({
   myId?: string;
   compose: () => void;
 }) {
+  const [topic, setTopic] = useState<CommunityTopic>();
   const load = useCallback(
     (cursor: string | undefined, signal: AbortSignal) =>
-      listCommunity({ kind: 'POST', feed }, cursor, signal),
-    [feed],
+      listCommunity({ kind: 'POST', feed, topic }, cursor, signal),
+    [feed, topic],
   );
-  const page = useCommunityPage(`post:${feed}:${refreshKey}`, load);
+  const page = useCommunityPage(`post:${feed}:${topic ?? ''}:${refreshKey}`, load);
   return (
     <FlatList
       data={page.items}
@@ -133,7 +137,26 @@ function PostList({
       onRefresh={page.reload}
       refreshing={page.refreshing}
       onEndReached={page.more}
-      ListHeaderComponent={myId ? <Following base={base} myId={myId} /> : undefined}
+      ListHeaderComponent={
+        <>
+          {myId ? <Following base={base} myId={myId} /> : null}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.topics}
+          >
+            <Chip label="Tất cả" active={!topic} onPress={() => setTopic(undefined)} />
+            {COMMUNITY_TOPICS.map((value) => (
+              <Chip
+                key={value}
+                label={topicLabels[value]}
+                active={topic === value}
+                onPress={() => setTopic(value)}
+              />
+            ))}
+          </ScrollView>
+        </>
+      }
       renderItem={({ item }) => (
         <CommunityPostCard
           post={item}
@@ -155,7 +178,7 @@ function PostList({
         ) : page.error ? undefined : (
           <EmptyState
             title={feed === 'FOLLOWING' ? 'Người bạn theo dõi chưa đăng gì' : 'Chưa có bài viết'}
-            line="Chia sẻ một mẹo chăm nhà hoặc đặt câu hỏi đầu tiên nhé."
+            line="Khoe góc nhà, chia sẻ một mẹo hoặc hỏi mọi người nhé."
           >
             <Button label="Đăng bài" onPress={compose} />
           </EmptyState>
@@ -278,6 +301,7 @@ const styles = StyleSheet.create({
   filters: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.four },
   filter: { minHeight: 48, justifyContent: 'center', borderBottomWidth: 3 },
   list: { gap: Spacing.three, padding: Spacing.three },
+  topics: { gap: Spacing.two },
   stories: { gap: Spacing.three, paddingBottom: Spacing.one },
   story: { alignItems: 'center', gap: Spacing.one, width: 68 },
   ring: { borderWidth: 3, borderRadius: 34, padding: 2 },

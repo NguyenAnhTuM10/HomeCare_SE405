@@ -109,7 +109,7 @@ const TEMPLATES: {
   }),
   'order.delivered': ({ title }) => ({
     title: 'Hàng đã tới',
-    body: `Kiểm tra ${title} rồi xác nhận. Sàn vẫn đang giữ tiền giúp bạn.`,
+    body: `Kiểm tra ${title} rồi xác nhận. HomeCare vẫn đang giữ tiền giúp bạn.`,
   }),
   'order.paid_out': ({ amount }) => ({
     title: 'Tiền bán đã về ví',
@@ -126,6 +126,15 @@ const TEMPLATES: {
   'order.refunded': ({ amount }) => ({
     title: 'Đã hoàn tiền',
     body: `${amount.toLocaleString('vi-VN')} đ đã được hoàn qua cổng thanh toán.`,
+  }),
+  // Cộng đồng: chỉ nêu tên người viết, nội dung đọc trong bài (đã che số điện thoại).
+  'community.commented': ({ name }) => ({
+    title: `${name} đã bình luận bài của bạn`,
+    body: 'Mở bài viết để đọc và trả lời.',
+  }),
+  'community.replied': ({ name }) => ({
+    title: `${name} đã trả lời bình luận của bạn`,
+    body: 'Mở bài viết để đọc tiếp cuộc trò chuyện.',
   }),
   'device.maintenance_due': ({ deviceName }) => ({
     title: 'Đến hạn bảo trì',

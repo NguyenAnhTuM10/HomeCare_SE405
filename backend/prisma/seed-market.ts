@@ -3,13 +3,14 @@
  * gắn món đồ, trưng bày, người theo dõi. Gọi từ `pnpm db:demo`, không chạy ở production.
  *
  * Chạy lại được: shop và bài đã có thì giữ, chỉ bù tồn kho và mở lại món đồ cũ đã bán để demo lần sau.
- * Ảnh và clip trong `demo-media/` do nhóm tự vẽ. Tên người, giá và đánh giá đều là dữ liệu mẫu.
+ * Hình món đồ trong `demo-media/` do nhóm tự vẽ; `demo-media/nha/` là ảnh chụp thật CC0 (xem NGUON-ANH.md). Tên người, giá và đánh giá đều là dữ liệu mẫu.
  */
 import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import * as argon2 from 'argon2';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PrismaClient, ResaleCategory } from '../src/generated/prisma/client';
+import { seedDailyLife } from './seed-community';
 
 const MEDIA = join(__dirname, 'demo-media');
 const HOUR = 3_600_000;
@@ -63,29 +64,29 @@ const profiles: { who: Person; name: string; bio: string; avatar: string; cover:
     who: 'linh',
     name: 'Linh dọn nhà',
     bio: 'Mẹo dọn nhà mỗi ngày. Món nào hay mình để ở Trưng bày.',
-    avatar: 'spray',
-    cover: 'sofa',
+    avatar: 'nha/ban-cong',
+    cover: 'nha/phong-khach-sang',
   },
   {
     who: 'khang',
     name: 'Khang Nguyễn',
     bio: 'Đang sắm sửa nhà mới.',
-    avatar: 'plantpot',
-    cover: 'desk',
+    avatar: 'nha/goc-lam-viec',
+    cover: 'nha/ban-an-sang',
   },
   {
     who: 'han',
     name: 'Hân yêu bếp',
     bio: 'Bếp nhỏ nhưng gọn. Review đồ bếp thật lòng.',
-    avatar: 'pot',
-    cover: 'jars',
+    avatar: 'nha/chen-dia',
+    cover: 'nha/bep-xanh',
   },
   {
     who: 'tuan',
     name: 'Tuấn đồ cũ',
     bio: 'Săn máy cũ còn tốt, máy nào cũng có phiếu kiểm.',
-    avatar: 'washer2',
-    cover: 'shelf',
+    avatar: 'nha/do-nghe',
+    cover: 'nha/ghe-cam',
   },
   {
     who: 'minh',
@@ -763,14 +764,12 @@ export async function seedMarket(prisma: PrismaClient, khangEmail: string, linhE
   const ids = await seedPeople(prisma, khangEmail, linhEmail);
   for (const [i, profile] of profiles.entries()) {
     const userId = ids[profile.who];
-    const avatarKey = await upload(
-      `${profile.avatar}-main.jpg`,
-      `social/${userId}/${uuid(1, i * 2 + 1)}.jpg`,
-    );
-    const coverKey = await upload(
-      `${profile.cover}-close.jpg`,
-      `social/${userId}/${uuid(1, i * 2 + 2)}.jpg`,
-    );
+    // `nha/` là ảnh thật; còn lại là hình vẽ có hai góc main và close. Nhóm id 25 để khóa cũ không giữ ảnh cũ.
+    const file = (name: string, view: string) =>
+      name.startsWith('nha/') ? `${name}.jpg` : `${name}-${view}.jpg`;
+    const key = (n: number) => `social/${userId}/${uuid(25, i * 2 + n)}.jpg`;
+    const avatarKey = await upload(file(profile.avatar, 'main'), key(1));
+    const coverKey = await upload(file(profile.cover, 'close'), key(2));
     const data = { displayName: profile.name, bio: profile.bio, avatarKey, coverKey };
     await prisma.socialProfile.upsert({
       where: { userId },
@@ -789,6 +788,7 @@ export async function seedMarket(prisma: PrismaClient, khangEmail: string, linhE
     });
   await seedFans(prisma, ids);
   await seedClicks(prisma, ids, items);
+  await seedDailyLife(prisma, ids, upload, items);
   for (const [owner, list] of Object.entries(showcases) as [Person, string[]][])
     for (const [i, art] of list.entries()) {
       const item = items.get(art)!;

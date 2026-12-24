@@ -27,6 +27,7 @@ import {
   useGoBack,
 } from '@/ui';
 import { useIsCreator } from '@/features/social/use-creator';
+import { useShopChat } from '@/features/social/use-shop-chat';
 import { addToCart } from '../orders/orders-api';
 import { useAction } from '../orders/use-action';
 import { CartButton, Gallery, GoneItem, Similar } from './detail-parts';
@@ -63,6 +64,7 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(0);
   const action = useAction();
+  const chat = useShopChat();
 
   const inStock = product.variants.filter((v) => v.available > 0);
   const variant = product.variants.find((v) => v.id === variantId) ?? inStock[0];
@@ -100,15 +102,14 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
           />
         ) : (
           <Row>
-            {creator && product.commissionPercent > 0 ? (
-              <View style={{ flex: 1 }}>
-                <Button
-                  label="Giới thiệu"
-                  variant="secondary"
-                  onPress={() => router.push(composeHref(ref))}
-                />
-              </View>
-            ) : null}
+            <View style={{ flex: 1 }}>
+              <Button
+                label="Nhắn shop"
+                variant="secondary"
+                loading={chat.busy}
+                onPress={() => void chat.open(product.shop.id, ref)}
+              />
+            </View>
             <View style={{ flex: 1.35 }}>
               <Button
                 label={soldOut ? 'Hết hàng' : 'Thêm vào giỏ'}
@@ -163,6 +164,7 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
           router.push({ pathname: '/customer/market/shop/[id]', params: { id: product.shop.id } })
         }
       />
+      {chat.error ? <T color="warning">{chat.error}</T> : null}
       {buyUsed ? (
         <Card tone="primarySoft">
           <T kind="bodyBold">Bản cũ từ {priceText(buyUsed.price, buyUsed.priceMax)}</T>
@@ -185,6 +187,11 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
               </T>
             </View>
           </Row>
+          <Button
+            label="Giới thiệu món này"
+            variant="ghost"
+            onPress={() => router.push(composeHref(ref))}
+          />
         </Card>
       ) : null}
       <Card>
