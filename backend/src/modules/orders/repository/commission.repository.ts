@@ -62,24 +62,28 @@ export class CommissionRepository {
     return new Map(rows.map((row) => [row.status, row._sum.amount ?? 0]));
   }
 
-  async listCounted(referrerId: string, since: Date) {
+  /** Hoa hồng của các đơn đã trả tiền từ `since`, lọc theo người giới thiệu hoặc theo món. */
+  async listCounted(filter: { referrerId: string } | { item: ItemRef }, since: Date) {
     const rows = await this.db.commission.findMany({
-      where: { referrerId, status: counted, createdAt: { gte: since } },
-      select: { amount: true, orderItem: { select: { productId: true, listingId: true } } },
+      where: {
+        status: counted,
+        createdAt: { gte: since },
+        ...('item' in filter
+          ? { orderItem: itemColumns(filter.item) }
+          : { referrerId: filter.referrerId }),
+      },
+      select: {
+        referrerId: true,
+        amount: true,
+        status: true,
+        orderItem: { select: { sellerOrderId: true, productId: true, listingId: true } },
+      },
     });
-    return rows.map(({ amount, orderItem }) => ({ amount, item: orderItem }));
-  }
-
-  /** Số đơn và tiền hoa hồng mỗi người mang về cho một món. */
-  async countByReferrer(ref: ItemRef, since: Date) {
-    const rows = await this.db.commission.groupBy({
-      by: ['referrerId'],
-      where: { status: counted, createdAt: { gte: since }, orderItem: itemColumns(ref) },
-      _count: { id: true },
-      _sum: { amount: true },
-    });
-    return new Map(
-      rows.map((row) => [row.referrerId, { orders: row._count.id, paid: row._sum.amount ?? 0 }]),
-    );
+    return rows.map(({ orderItem: { sellerOrderId, ...item }, status, ...row }) => ({
+      ...row,
+      status: status === 'AVAILABLE' ? ('AVAILABLE' as const) : ('PENDING' as const),
+      sellerOrderId,
+      item,
+    }));
   }
 }

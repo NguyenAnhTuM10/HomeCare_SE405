@@ -103,8 +103,9 @@ export class CommunityPresenter {
       const entry = ref && byRef.get(itemRefKey(ref));
       if (!entry) return [null, false];
       const { card, ownerId } = entry;
-      // Liên kết có hoa hồng: người đăng là người làm nội dung và món là của người khác.
-      return [card, creators.has(row.authorId) && !!ownerId && ownerId !== row.authorId];
+      // Liên kết có hoa hồng: người đăng là người làm nội dung, món của người khác và đang trả hoa hồng.
+      const earns = creators.has(row.authorId) && !!card.commissionPercent;
+      return [card, earns && !!ownerId && ownerId !== row.authorId];
     };
   }
 }

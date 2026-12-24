@@ -223,6 +223,11 @@ describe('Social (e2e)', () => {
     users.push(...(await addFollowers(api.prisma, author.id)));
     const seen = await call(buyer, 'get', posts + '/' + post.body.id).expect(200);
     expect(seen.body.affiliate).toBe(true);
+    // Shop tắt hoa hồng thì bài không còn là quảng cáo.
+    catalog.set(item.id, { owner: seller.id, rate: 0 });
+    const unpaid = await call(buyer, 'get', posts + '/' + post.body.id).expect(200);
+    expect(unpaid.body.affiliate).toBe(false);
+    catalog.set(item.id, { owner: seller.id, rate: 8 });
 
     await call(buyer, 'post', path + '/clicks')
       .send({ item: other, source })

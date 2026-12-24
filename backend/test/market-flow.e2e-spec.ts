@@ -283,6 +283,11 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
     // Đơn thứ hai cũng qua bài đó nhưng hàng lỗi: hoàn đủ, hoa hồng hủy, shop chịu phí giao hai chiều.
     const second = await buy(robot);
     const returned = second.groups[0].id;
+    // Đơn đã trả tiền tính là đơn ngay, nhưng hoa hồng chỉ tính là đã trả khi đơn hoàn tất.
+    const [waiting] = itemPromoterListSchema.parse(
+      (await call(shopOwner, 'get', promoters).expect(200)).body,
+    );
+    expect(waiting).toMatchObject({ orders: 2, paid: 199_200 });
     await deliver(returned);
     const photoKeys = [await upload(buyer, '/orders/photos')];
     await call(buyer, 'post', `/orders/purchases/${returned}/returns`)

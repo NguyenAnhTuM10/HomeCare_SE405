@@ -237,7 +237,8 @@ export type AffiliateDashboard = z.infer<typeof affiliateDashboardSchema>;
 
 /**
  * `GET /orders/affiliate/promoters?kind=&id=`: những người đang giới thiệu một món của tôi.
- * Chỉ chủ món xem được. Lượt bấm và đơn tính trong 30 ngày, `paid` là hoa hồng của các đơn đó.
+ * Chỉ chủ món xem được. Lượt bấm và đơn tính trong 30 ngày, `paid` là phần hoa hồng đã về ví họ;
+ * đơn còn trong hạn báo lỗi thì chưa tính.
  */
 export const itemPromoterSchema = z.strictObject({
   person: publicPersonSchema,
