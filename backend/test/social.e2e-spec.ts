@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { directMessageSchema, directThreadSchema, socialProfileSchema } from '@homecare/shared';
 import { ReferralService } from '../src/modules/social';
+import { addFollowers } from './creator-fixture';
 import { startM4Api } from './m4-fixtures';
 import { createActor, type Actor } from './resale-fixtures';
 
@@ -109,8 +110,28 @@ describe('Social (e2e)', () => {
     expect((await call(a, 'get', thread).expect(200)).body.canSend).toBe(false);
   });
 
+  it('đúng 50 người theo dõi thì chưa có Trưng bày, thêm một người là mở', async () => {
+    const a = await actor();
+    const item = { kind: 'PRODUCT' as const, id: randomUUID() };
+    catalog.set(item.id, {});
+    const me = async () => (await call(a, 'get', path + '/me').expect(200)).body;
+    users.push(...(await addFollowers(api.prisma, a.id, 50)));
+    expect(await me()).toMatchObject({ followerCount: 50, isCreator: false });
+    const refused = await call(a, 'post', path + '/showcase')
+      .send({ item })
+      .expect(403);
+    expect(refused.body.code).toBe('CREATOR_REQUIRED');
+    const fan = await actor();
+    await call(fan, 'put', path + '/follows/' + a.publicId).expect(200);
+    expect(await me()).toMatchObject({ followerCount: 51, isCreator: true });
+    await call(a, 'post', path + '/showcase')
+      .send({ item })
+      .expect(201);
+  });
+
   it('giữ hạn mức Trưng bày khi hai món được thêm đồng thời', async () => {
     const a = await actor();
+    users.push(...(await addFollowers(api.prisma, a.id)));
     await api.prisma.showcaseItem.createMany({
       data: Array.from({ length: 99 }, () => ({ ownerId: a.id, productId: randomUUID() })),
     });
@@ -142,6 +163,16 @@ describe('Social (e2e)', () => {
       .send({ body: 'Bài giới thiệu món trong nhà', item })
       .expect(201);
     const source = { type: 'POST', postId: post.body.id };
+    // Khách thường gắn món vẫn được, nhưng không phải liên kết có hoa hồng và lượt bấm không được ghi.
+    expect(post.body).toMatchObject({ affiliate: false, item: { ref: item } });
+    await call(buyer, 'post', path + '/clicks')
+      .send({ item, source })
+      .expect(204);
+    expect(await api.prisma.referralClick.count({ where: { buyerId: buyer.id } })).toBe(0);
+    users.push(...(await addFollowers(api.prisma, author.id)));
+    const seen = await call(buyer, 'get', posts + '/' + post.body.id).expect(200);
+    expect(seen.body.affiliate).toBe(true);
+
     await call(buyer, 'post', path + '/clicks')
       .send({ item: other, source })
       .expect(404);

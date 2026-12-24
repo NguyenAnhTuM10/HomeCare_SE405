@@ -25,6 +25,7 @@ import { useCommunityBase } from '@/features/community/base';
 import { relativeTime } from '@/features/community/community-ui';
 import { getWallet } from './social-api';
 import { money, walletTotal } from './social-logic';
+import { useIsCreator } from './use-creator';
 import { useLoad } from './use-load';
 
 const KEY = 'homecare.wallet_seen';
@@ -57,6 +58,7 @@ export function WalletScreen() {
 
 function Loaded({ wallet }: { wallet: OrderWallet }) {
   const total = walletTotal(wallet);
+  const creator = useIsCreator();
   const [fresh, setFresh] = useState(false);
   useEffect(() => {
     void read()
@@ -79,14 +81,16 @@ function Loaded({ wallet }: { wallet: OrderWallet }) {
         <T color="textSecondary">{fresh ? 'Có khoản mới vào ví' : 'Tổng tiền trong ví'}</T>
       </View>
       <Part title="Tiền bán đồ" part={wallet.sales} />
-      <Part title="Hoa hồng giới thiệu" part={wallet.commission} />
+      {creator || wallet.commission.available + wallet.commission.pending > 0 ? (
+        <Part title="Hoa hồng giới thiệu" part={wallet.commission} />
+      ) : null}
       <T kind="small" color="textSecondary">
         Tiền nằm trong app, hiện chưa rút về ngân hàng được. Khoản đang chờ vào số dùng được khi đơn
         hoàn tất.
       </T>
       <T kind="heading">Lịch sử</T>
       {wallet.entries.length === 0 && (
-        <EmptyState title="Chưa có khoản nào" line="Bán đồ hoặc giới thiệu món đầu tiên nhé." />
+        <EmptyState title="Chưa có khoản nào" line="Bán món đồ đầu tiên của bạn nhé." />
       )}
       {wallet.entries.map((entry, index) => (
         <Card key={index}>

@@ -30,6 +30,7 @@ import {
   Tag,
   useGoBack,
 } from '@/ui';
+import { useIsCreator } from '@/features/social/use-creator';
 import { AuthImage } from '@/components/AuthImage';
 import { acceptedOffers, addToCart } from '../orders/orders-api';
 import { useAction } from '../orders/use-action';
@@ -98,6 +99,7 @@ function Body({
     [listing.id],
   );
   const alternatives = useResource(loadAlternatives);
+  const creator = useIsCreator();
   const [offering, setOffering] = useState(false);
   const [added, setAdded] = useState(0);
   const action = useAction();
@@ -127,13 +129,15 @@ function Body({
               </T>
             ) : null}
             <Row>
-              <View style={{ flex: 1 }}>
-                <Button
-                  label="Giới thiệu"
-                  variant="secondary"
-                  onPress={() => router.push(composeHref(ref))}
-                />
-              </View>
+              {creator ? (
+                <View style={{ flex: 1 }}>
+                  <Button
+                    label="Giới thiệu"
+                    variant="secondary"
+                    onPress={() => router.push(composeHref(ref))}
+                  />
+                </View>
+              ) : null}
               <View style={{ flex: 1.35 }}>
                 {added ? (
                   <Button
@@ -238,7 +242,7 @@ function Body({
         </Card>
       )}
       <ListingFacts listing={listing as ResaleMarketDetail} />
-      {!listing.isMine ? (
+      {creator && !listing.isMine ? (
         <T kind="small" color="textSecondary">
           Giới thiệu nhận 1%, khoảng {vnd(commissionAmount(price, 1))}.
         </T>

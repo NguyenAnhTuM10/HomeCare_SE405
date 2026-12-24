@@ -8,6 +8,7 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import {
   adminOrderDetailSchema,
+  affiliateDashboardSchema,
   communityPostSchema,
   marketAlternativesSchema,
   marketPageSchema,
@@ -27,6 +28,7 @@ import { AppConfig } from '../src/common/config/app-config';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { StorageService } from '../src/infra/storage';
 import { TokenService } from '../src/modules/identity';
+import { addFollowers } from './creator-fixture';
 
 type Actor = { id: string; token: string };
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
@@ -87,6 +89,7 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
       actor('Người Lạ'),
     ]);
     addressId = await address(buyer.id, 'Quận 7');
+    await addFollowers(db, creator.id);
   });
   afterAll(async () => {
     await app?.close();
@@ -222,6 +225,30 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
     expect(product).toMatchObject({ soldCount: 1, ratingCount: 1, ratingSum: 5 });
     expect(product.variants[0].available).toBe(4);
 
+    // Trang quản lý tiếp thị chỉ có số liệu của chính người gọi.
+    const affiliateOf = async (who: Actor) =>
+      affiliateDashboardSchema.parse(
+        (await call(who, 'get', '/orders/affiliate').expect(200)).body,
+      );
+    expect(await affiliateOf(creator)).toMatchObject({
+      isCreator: true,
+      clicks: 1,
+      orders: 1,
+      commission: { available: 199_200, pending: 0 },
+      items: [
+        { item: { ref: robot.ref }, clicks: 1, orders: 1, earned: 199_200, showcaseId: null },
+      ],
+    });
+    expect(await affiliateOf(buyer)).toEqual({
+      followerCount: 0,
+      isCreator: false,
+      clicks: 0,
+      orders: 0,
+      commission: { available: 0, pending: 0 },
+      items: [],
+    });
+    await call(admin, 'get', '/orders/affiliate').expect(403);
+
     // Đơn thứ hai cũng qua bài đó nhưng hàng lỗi: hoàn đủ, hoa hồng hủy, shop chịu phí giao hai chiều.
     const second = await buy(robot);
     const returned = second.groups[0].id;
@@ -251,7 +278,9 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
     );
     const robot = market.items.find((item) => item.title === 'Robot hút bụi Lumi R2')!;
     await call(creator, 'post', '/social/showcase').send({ item: robot.ref }).expect(201);
-    // Món của mình không đưa vào Trưng bày được.
+    // Chưa đủ người theo dõi thì không giới thiệu được, đủ rồi thì món của mình vẫn không đưa vào được.
+    await call(shopOwner, 'post', '/social/showcase').send({ item: robot.ref }).expect(403);
+    await addFollowers(db, shopOwner.id);
     await call(shopOwner, 'post', '/social/showcase').send({ item: robot.ref }).expect(409);
 
     const photoKeys = [

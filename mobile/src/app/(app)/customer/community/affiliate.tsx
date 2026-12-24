@@ -1,2 +1,2 @@
-/** Chọn món để giới thiệu. */
-export { AffiliateScreen as default } from '@/features/social/affiliate-screen';
+/** Trang quản lý tiếp thị liên kết. */
+export { AffiliateDashboardScreen as default } from '@/features/social/affiliate-dashboard';

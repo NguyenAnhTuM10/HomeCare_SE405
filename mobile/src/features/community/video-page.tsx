@@ -202,9 +202,10 @@ export function VideoPage({
               }
             />
           )}
+          {/* Bài có hoa hồng phải ghi là quảng cáo; khách không cần biết thêm về giới thiệu. */}
           {post.affiliate && (
             <T kind="small" color="textSecondary">
-              Tác giả có thể nhận hoa hồng
+              Quảng cáo
             </T>
           )}
         </View>

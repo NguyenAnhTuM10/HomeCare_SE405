@@ -317,21 +317,25 @@ export class CommunityService {
       unique.set(itemRefKey(item), item);
     }
     if (!unique.size) return (_row: PostRow): [null, false] => [null, false];
+    // Chỉ bài của người làm nội dung mới là liên kết có hoa hồng, nên chỉ hỏi thêm cho các tác giả đó.
+    const creators = await this.people.creators([...groups.keys()]);
     const [cards, authors] = await Promise.all([
       this.market.cards([...unique.values()], viewerId),
       Promise.all(
-        [...groups].map(
-          async ([id, refs]) =>
-            [
-              id,
-              new Map(
-                (await this.market.cards([...refs.values()], id)).map((card) => [
-                  itemRefKey(card.ref),
-                  card.isMine,
-                ]),
-              ),
-            ] as const,
-        ),
+        [...groups]
+          .filter(([id]) => creators.has(id))
+          .map(
+            async ([id, refs]) =>
+              [
+                id,
+                new Map(
+                  (await this.market.cards([...refs.values()], id)).map((card) => [
+                    itemRefKey(card.ref),
+                    card.isMine,
+                  ]),
+                ),
+              ] as const,
+          ),
       ),
     ]);
     const byRef = new Map(cards.map((card) => [itemRefKey(card.ref), card]));

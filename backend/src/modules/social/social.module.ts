@@ -14,7 +14,7 @@ import { SocialService } from './social.service';
 
 /** Phần không có controller, để module đơn hàng dùng được ở cả API lẫn worker. */
 @Module({
-  imports: [UserDirectoryModule],
+  imports: [UserDirectoryModule, PeopleModule],
   providers: [{ provide: ReferralService, useClass: StoredReferralService }],
   exports: [ReferralService],
 })

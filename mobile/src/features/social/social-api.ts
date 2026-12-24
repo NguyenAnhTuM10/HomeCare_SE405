@@ -3,6 +3,7 @@
  * Mọi phản hồi kiểm bằng schema dùng chung với server.
  */
 import {
+  affiliateDashboardSchema,
   directMessagePageSchema,
   directMessageSchema,
   directThreadListSchema,
@@ -91,6 +92,11 @@ export async function listAffiliateItems(q?: string, cursor?: string, signal?: A
   );
 }
 
+/** Mọi món đang bán trên chợ, mới nhất trước. */
+export async function listMarketItems(q?: string, signal?: AbortSignal) {
+  return marketPageSchema.parse(await api('/market/items' + query({ q }), { signal }));
+}
+
 /** Món đang bán của một người, gồm sản phẩm của shop và tin đồ cũ. */
 export async function listSelling(publicId: string, cursor?: string, signal?: AbortSignal) {
   return marketPageSchema.parse(
@@ -106,6 +112,11 @@ export async function getItemCard(ref: ItemRef, signal?: AbortSignal) {
 
 export async function getWallet(signal?: AbortSignal) {
   return orderWalletSchema.parse(await api('/orders/wallet', { signal }));
+}
+
+/** Số liệu tiếp thị liên kết của chính mình. */
+export async function getAffiliate(signal?: AbortSignal) {
+  return affiliateDashboardSchema.parse(await api('/orders/affiliate', { signal }));
 }
 
 export async function listThreads(signal?: AbortSignal) {

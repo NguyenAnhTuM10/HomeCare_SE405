@@ -208,3 +208,28 @@ export const adminOrderDetailSchema = z.strictObject({
   demoTools: z.boolean(),
 });
 export type AdminOrderDetail = z.infer<typeof adminOrderDetailSchema>;
+
+/** `GET /orders/affiliate`: trang quản lý tiếp thị liên kết của chính người gọi. Lượt bấm và đơn tính trong 30 ngày. */
+export const AFFILIATE_DAYS = 30;
+const count = z.number().int().nonnegative();
+export const affiliateDashboardSchema = z.strictObject({
+  followerCount: count,
+  isCreator: z.boolean(),
+  clicks: count,
+  orders: count,
+  /** Mọi thời điểm, khớp với Ví. */
+  commission: walletPart,
+  items: z
+    .array(
+      z.strictObject({
+        item: marketItemCardSchema,
+        /** Có thì đang nằm trong Trưng bày; dùng để bỏ món. */
+        showcaseId: id.nullable(),
+        clicks: count,
+        orders: count,
+        earned: z.number().int().nonnegative(),
+      }),
+    )
+    .max(50),
+});
+export type AffiliateDashboard = z.infer<typeof affiliateDashboardSchema>;

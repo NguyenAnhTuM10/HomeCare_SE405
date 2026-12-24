@@ -17,6 +17,7 @@ import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
 import { Idempotent } from '../../../common/http/idempotency';
 import { cartLineSchema, orderCheckoutSchema, orderReviewInputSchema } from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
+import { AffiliateService } from '../service/affiliate.service';
 import { OrderService } from '../service/order.service';
 class CartLineDto extends createZodDto(cartLineSchema) {}
 class OrderCheckoutDto extends createZodDto(orderCheckoutSchema) {}
@@ -25,7 +26,10 @@ class OrderReviewInputDto extends createZodDto(orderReviewInputSchema) {}
 @Roles('CUSTOMER')
 @Controller('orders')
 export class OrderController {
-  constructor(private readonly service: OrderService) {}
+  constructor(
+    private readonly service: OrderService,
+    private readonly affiliates: AffiliateService,
+  ) {}
   // GET /orders/cart
   @Get('cart')
   cart(@CurrentUser() user: AuthenticatedUser) {
@@ -114,5 +118,11 @@ export class OrderController {
   @Roles('CUSTOMER', 'TECHNICIAN')
   myWallet(@CurrentUser() user: AuthenticatedUser) {
     return this.service.myWallet(user.id);
+  }
+  // GET /orders/affiliate: trang quản lý tiếp thị liên kết của chính người gọi.
+  @Get('affiliate')
+  @Roles('CUSTOMER', 'TECHNICIAN')
+  affiliate(@CurrentUser() user: AuthenticatedUser) {
+    return this.affiliates.dashboard(user.id);
   }
 }

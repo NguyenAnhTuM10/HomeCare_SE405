@@ -31,10 +31,19 @@ Người dùng đăng bài hoặc video về nhà cửa, gắn món đồ, ngư�
 1. Trang cá nhân công khai với người đã đăng nhập: tên hiển thị tự đặt, giới thiệu, ảnh, số theo dõi, bài và video, **Trưng bày**, Đang bán. Định danh là `publicId` ngẫu nhiên. Không trả id tài khoản, email, số điện thoại, địa chỉ, thiết bị.
 2. Chỉ có nút Theo dõi. Theo dõi nhau là bạn bè. Chỉ bạn bè nhắn tin riêng được; bỏ theo dõi thì vẫn đọc được lịch sử, không gửi thêm được.
 3. **Trưng bày** chứa món của người khác mà mình muốn giới thiệu, tối đa 100 món, gồm cả đồ mới và đồ cũ. Món của chính mình nằm ở Đang bán.
-4. Bài gắn tối đa một món. Bài video dài tối đa 60 giây, 30 MB, MP4 H.264; server bỏ metadata (có thể chứa GPS) và tạo ảnh bìa trước khi cho người khác xem. Bài có món của người khác luôn hiện dòng "Tác giả có thể nhận hoa hồng".
+4. Bài gắn tối đa một món. Bài video dài tối đa 60 giây, 30 MB, MP4 H.264; server bỏ metadata (có thể chứa GPS) và tạo ảnh bìa trước khi cho người khác xem. Bài có hoa hồng ghi nhãn "Quảng cáo" (mục 5).
 5. Lượt xem video tính sau 3 giây, mỗi người một lượt mỗi ngày cho mỗi bài, không tính chủ bài.
 
 ## 5. Hoa hồng
+
+Lead chốt 24/12/2026: **chỉ người làm nội dung, tức trên 50 người theo dõi** (`CREATOR_MIN_FOLLOWERS`), mới giới thiệu món và nhận hoa hồng. Khách đang mua sắm hay lướt video không thấy gì về giới thiệu và hoa hồng.
+
+- Server kiểm ở mọi chỗ: thêm vào Trưng bày (`CREATOR_REQUIRED`), ghi lượt bấm, cờ `affiliate` của bài. App chỉ ẩn hiện theo `isCreator` của trang cá nhân.
+- Khách thường vẫn gắn được món vào bài để mọi người mua, nhưng bài đó không phải liên kết có hoa hồng: lượt bấm không được ghi và không đè lên lượt bấm hợp lệ trước đó.
+- Xét điều kiện lúc người mua **bấm**. Người giới thiệu tụt xuống dưới 50 sau đó vẫn nhận hoa hồng của lượt đã bấm.
+- Bài có hoa hồng ghi nhãn nhỏ "Quảng cáo", vì quảng cáo phải công khai với người xem.
+- Trang quản lý riêng "Tiếp thị liên kết" (`GET /orders/affiliate`): lượt bấm và đơn trong 30 ngày, hoa hồng đã nhận và đang chờ, từng món đang giới thiệu, bỏ món. Người chưa đủ thấy còn thiếu bao nhiêu người theo dõi.
+- Chưa chống tài khoản ảo theo dõi chéo nhau; bản thật cần xét thêm tuổi tài khoản và hoạt động.
 
 1. Khi người mua bấm món đồ từ bài viết hoặc Trưng bày, server ghi lượt bấm kèm tỷ lệ lúc đó. Lúc đặt hàng, lượt bấm sau cùng trong 7 ngày của đúng người mua và đúng món được hưởng.
 2. Không tính khi người giới thiệu là người mua hoặc người bán, hoặc đang bị khóa.

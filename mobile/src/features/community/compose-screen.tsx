@@ -30,6 +30,7 @@ import {
   T,
   useGoBack,
 } from '@/ui';
+import { useIsCreator } from '@/features/social/use-creator';
 import { getItemCard } from '@/features/social/social-api';
 import type { CommunityBase } from './base';
 import { communityError, createCommunityPost, uploadCommunityPhoto } from './community-api';
@@ -54,6 +55,7 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
   const [busy, setBusy] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const sending = useRef(false);
+  const creator = useIsCreator();
   const back = useGoBack(base);
   const onVideo = useCallback((next: VideoDraft | undefined) => setVideo(next), []);
 
@@ -62,12 +64,12 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
     if (!ref.success) return;
     const task = new AbortController();
     void getItemCard(ref.data, task.signal)
-      .then((card) => setItem(pickedFromCard(card)))
+      .then((card) => setItem(pickedFromCard(card, creator)))
       .catch(() => {
         if (!task.signal.aborted) setError('Chưa gắn được món bạn chọn. Hãy chọn lại.');
       });
     return () => task.abort();
-  }, [params.kind, params.id]);
+  }, [params.kind, params.id, creator]);
 
   async function submit() {
     if (sending.current) return;
@@ -171,7 +173,11 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
             <Button variant="ghost" icon={X} label="Bỏ món" onPress={() => setItem(undefined)} />
           </>
         ) : (
-          <T color="textSecondary">Gắn một món để người xem mua ngay, bạn nhận hoa hồng.</T>
+          <T color="textSecondary">
+            {creator
+              ? 'Gắn một món để người xem mua ngay, bạn nhận hoa hồng.'
+              : 'Gắn món bạn đang nói tới để mọi người xem và mua ngay.'}
+          </T>
         )}
         <Button
           variant="secondary"

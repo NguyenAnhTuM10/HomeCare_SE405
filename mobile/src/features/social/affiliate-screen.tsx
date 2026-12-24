@@ -20,7 +20,7 @@ import {
   T,
   useGoBack,
 } from '@/ui';
-import { useCommunityBase } from '@/features/community/base';
+import { communityHref, useCommunityBase } from '@/features/community/base';
 import { ItemChip } from '@/features/community/item-chip';
 import { useCommunityPage } from '@/features/community/use-community-page';
 import { openItem } from './open-item';
@@ -29,7 +29,7 @@ import { commissionLine } from './social-logic';
 
 export function AffiliateScreen() {
   const base = useCommunityBase();
-  const back = useGoBack(base);
+  const back = useGoBack(communityHref(base, 'affiliate'));
   const [q, setQ] = useState('');
   const [added, setAdded] = useState<string[]>([]);
   const [error, setError] = useState('');
