@@ -28,6 +28,7 @@ export class ReferralModule {}
     MarketItemModule,
     ShopCoreModule,
     PeopleModule,
+    ReferralModule,
   ],
   controllers: [SocialController],
   providers: [SocialService, DirectService],
