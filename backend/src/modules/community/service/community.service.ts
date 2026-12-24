@@ -112,7 +112,9 @@ export class CommunityService {
 
   async deletePost(user: AuthenticatedUser, id: string) {
     await this.prisma.$transaction(async (tx) => {
-      await this.requireVisible(user, id, 'write', tx);
+      // Chủ bài xóa được cả bài đang bị ẩn; khóa hàng để không lẫn với lúc admin kiểm duyệt.
+      await this.posts.lockPost(id, tx);
+      await this.requireVisible(user, id, 'read', tx);
       const { count } = await this.posts.deletePost(id, user.id, new Date(), tx);
       if (!count) throw missingPost();
       await this.record(user, id, 'deleted', tx);
@@ -120,7 +122,8 @@ export class CommunityService {
   }
 
   async media(user: AuthenticatedUser, postId: string, photoId: string) {
-    const row = await this.requireVisible(user, postId);
+    // Admin phải xem được ảnh của bài đã ẩn để quyết định hiện lại hay không.
+    const row = await this.requireVisible(user, postId, user.role === 'ADMIN' ? 'admin' : 'read');
     return this.photos.read(row.photoKeys, photoId);
   }
 
@@ -213,11 +216,13 @@ export class CommunityService {
   async moderate(
     user: AuthenticatedUser,
     id: string,
-    { hidden, reason }: ModerateCommunityPostInput,
+    { hidden, wasHidden, reason }: ModerateCommunityPostInput,
   ) {
     await this.prisma.$transaction(async (tx) => {
       await this.posts.lockPost(id, tx);
       const row = await this.requireVisible(user, id, 'admin', tx);
+      if ((row.hiddenAt !== null) !== wasHidden)
+        throw AppException.conflict('CONFLICT', 'Bài vừa được admin khác xử lý. Hãy tải lại.');
       await this.posts.moderate(id, user.id, hidden, reason, new Date(), tx);
       const action = hidden ? 'hidden' : row.hiddenAt ? 'restored' : 'reports_dismissed';
       await this.record(user, id, action, tx, { reason });

@@ -5,6 +5,7 @@ import {
   type AdminCommunityPost,
   type AdminCommunityQuery,
   type CommunityTopic,
+  type ModerateCommunityPostInput,
 } from '@homecare/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
@@ -19,7 +20,7 @@ const topics: Record<CommunityTopic, string> = {
   QUESTION: 'Hỏi đáp',
   BEFORE_AFTER: 'Trước và sau',
 };
-type Decision = { id: string; hidden: boolean; heading: string };
+type Decision = { id: string; hidden: boolean; wasHidden: boolean; heading: string };
 
 export function AdminCommunityPage() {
   const [filter, setFilter] = useState<AdminCommunityQuery['filter']>('REPORTED');
@@ -126,7 +127,7 @@ function CommunityReviewCard({
           Lý do ẩn · {post.hiddenReason}
         </p>
       )}
-      {!post.hidden && post.photos.length > 0 && (
+      {post.photos.length > 0 && (
         <Gallery
           title="Ảnh bài viết"
           paths={post.photos.map((id) => `/community/media/${post.id}/${id}`)}
@@ -152,7 +153,14 @@ function CommunityReviewCard({
           <button
             className={secondary}
             type="button"
-            onClick={() => decide({ id: post.id, hidden: false, heading: 'Hiện lại bài viết' })}
+            onClick={() =>
+              decide({
+                id: post.id,
+                hidden: false,
+                wasHidden: post.hidden,
+                heading: 'Hiện lại bài viết',
+              })
+            }
           >
             Hiện lại
           </button>
@@ -161,7 +169,14 @@ function CommunityReviewCard({
             <button
               className={secondary}
               type="button"
-              onClick={() => decide({ id: post.id, hidden: true, heading: 'Ẩn bài viết' })}
+              onClick={() =>
+                decide({
+                  id: post.id,
+                  hidden: true,
+                  wasHidden: post.hidden,
+                  heading: 'Ẩn bài viết',
+                })
+              }
             >
               Ẩn bài
             </button>
@@ -169,7 +184,14 @@ function CommunityReviewCard({
               <button
                 className={secondary}
                 type="button"
-                onClick={() => decide({ id: post.id, hidden: false, heading: 'Bác báo cáo' })}
+                onClick={() =>
+                  decide({
+                    id: post.id,
+                    hidden: false,
+                    wasHidden: post.hidden,
+                    heading: 'Bác báo cáo',
+                  })
+                }
               >
                 Bác báo cáo
               </button>
@@ -186,18 +208,24 @@ function ModerationDialog({ decision, close }: { decision: Decision; close: () =
   const [reason, setReason] = useState('');
   const [invalid, setInvalid] = useState(false);
   const submit = useMutation({
-    mutationFn: (body: { hidden: boolean; reason: string }) =>
+    mutationFn: (body: ModerateCommunityPostInput) =>
       api<void>(`${path}/${decision.id}/moderate`, { method: 'POST', body }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: [path] });
       close();
     },
+    // Bài vừa được admin khác xử lý thì tải lại danh sách phía sau hộp thoại.
+    onError: () => void client.invalidateQueries({ queryKey: [path] }),
   });
 
   function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submit.isPending) return;
-    const parsed = moderateCommunityPostSchema.safeParse({ hidden: decision.hidden, reason });
+    const parsed = moderateCommunityPostSchema.safeParse({
+      hidden: decision.hidden,
+      wasHidden: decision.wasHidden,
+      reason,
+    });
     setInvalid(!parsed.success);
     if (parsed.success) submit.mutate(parsed.data);
   }

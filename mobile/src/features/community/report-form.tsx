@@ -4,7 +4,7 @@
  */
 import { reportCommunityPostSchema } from '@homecare/shared';
 import { useRef, useState } from 'react';
-import { Modal, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import {
   BookingButton,
   BookingField,
@@ -62,31 +62,39 @@ export function ReportCommunityForm({
         if (!sending.current) close();
       }}
     >
-      <View className="flex-1 justify-center bg-slate-950/50 p-4">
-        <View className="gap-3 rounded-3xl bg-white p-4" accessibilityViewIsModal>
-          <Text accessibilityRole="header" className="text-xl font-bold text-slate-950">
-            Báo cáo bài viết
-          </Text>
-          <BookingField
-            label="Lý do báo cáo"
-            multiline
-            maxLength={300}
-            value={reason}
-            editable={!busy}
-            onChangeText={(value) => {
-              setReason(value);
-              setError('');
-            }}
-          />
-          {!!error && <BookingNotice message={error} error />}
-          <BookingButton
-            label={busy ? 'Đang gửi báo cáo…' : 'Gửi báo cáo'}
-            busy={busy}
-            onPress={() => void submit()}
-          />
-          {!busy && <BookingButton variant="secondary" label="Quay lại" onPress={close} />}
-        </View>
-      </View>
+      <KeyboardAvoidingView
+        className="flex-1 bg-slate-950/50"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerClassName="grow justify-center p-4"
+          keyboardShouldPersistTaps="handled"
+        >
+          <View className="gap-3 rounded-3xl bg-white p-4" accessibilityViewIsModal>
+            <Text accessibilityRole="header" className="text-xl font-bold text-slate-950">
+              Báo cáo bài viết
+            </Text>
+            <BookingField
+              label="Lý do báo cáo"
+              multiline
+              maxLength={300}
+              value={reason}
+              editable={!busy}
+              onChangeText={(value) => {
+                setReason(value);
+                setError('');
+              }}
+            />
+            {!!error && <BookingNotice message={error} error />}
+            <BookingButton
+              label={busy ? 'Đang gửi báo cáo…' : 'Gửi báo cáo'}
+              busy={busy}
+              onPress={() => void submit()}
+            />
+            {!busy && <BookingButton variant="secondary" label="Quay lại" onPress={close} />}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -130,7 +130,13 @@ describe('Community (e2e)', () => {
     expect(duplicate.body).toMatchObject({ code: 'COMMUNITY_REPORT_EXISTS' });
     await call(tech, 'get', adminPosts).expect(403);
     const moderation = adminPosts + '/' + post.id + '/moderate';
-    await call(admin, 'post', moderation).send({ hidden: true, reason: 'Cần xem xét' }).expect(204);
+    await call(admin, 'post', moderation)
+      .send({ hidden: true, wasHidden: false, reason: 'Cần xem xét' })
+      .expect(204);
+    // Admin thứ hai bác báo cáo trên màn hình cũ: không được làm bài hiện lại.
+    await call(admin, 'post', moderation)
+      .send({ hidden: false, wasHidden: false, reason: 'Bác báo cáo' })
+      .expect(409);
     const hidden = adminCommunityPageSchema.parse(
       (await call(admin, 'get', adminPosts).query({ filter: 'HIDDEN' }).expect(200)).body,
     );
@@ -151,12 +157,17 @@ describe('Community (e2e)', () => {
     const ownerView = communityPostSchema.parse((await call(owner, 'get', url).expect(200)).body);
     expect(ownerView.hidden).toBe(true);
     await call(owner, 'get', image).expect(200);
-    await call(admin, 'get', image).expect(404);
+    await call(admin, 'get', image).expect(200);
 
     await call(admin, 'post', moderation)
-      .send({ hidden: false, reason: 'Đã kiểm tra' })
+      .send({ hidden: false, wasHidden: true, reason: 'Đã kiểm tra' })
       .expect(204);
     await call(tech, 'get', image).expect(200);
+    // Bài đang bị ẩn: người khác không xóa được, chủ bài thì được.
+    await call(admin, 'post', moderation)
+      .send({ hidden: true, wasHidden: false, reason: 'Ẩn lại' })
+      .expect(204);
+    await call(tech, 'delete', url).expect(404);
     await call(owner, 'delete', url).expect(204);
     await call(owner, 'get', image).expect(404);
     await call(admin, 'get', image).expect(404);
@@ -167,6 +178,7 @@ describe('Community (e2e)', () => {
     expect(audit.map(({ action }) => action).sort()).toEqual([
       'community.post_created',
       'community.post_deleted',
+      'community.post_hidden',
       'community.post_hidden',
       'community.post_restored',
     ]);

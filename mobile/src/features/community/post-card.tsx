@@ -8,7 +8,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { BookingButton, BookingNotice } from '@/features/customer/booking/booking-controls';
 import { communityError, communityPhotoSource, likeCommunityPost } from './community-api';
-import { CommunityAuthor, relativeTime, serviceLabels, topicLabels } from './community-ui';
+import { CommunityAuthor, serviceLabels, topicLabels } from './community-ui';
 
 type Props = { post: CommunityPost; open?: () => void; onLike: (like: CommunityLike) => void };
 
@@ -36,8 +36,9 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
 
   const content = (
     <View className="gap-3">
-      <CommunityAuthor {...post.author} />
-      <Text className="text-xs text-slate-600">{relativeTime(post.createdAt)}</Text>
+      <View className="flex-row">
+        <CommunityAuthor {...post.author} createdAt={post.createdAt} />
+      </View>
       <View className="flex-row flex-wrap gap-2">
         <Text className="rounded-lg bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-800">
           {topicLabels[post.topic]}
@@ -48,7 +49,9 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
           </Text>
         )}
       </View>
-      {post.hidden && <BookingNotice message="Đã bị ẩn. Bạn có thể xem lại bài và bình luận." />}
+      {post.hidden && (
+        <BookingNotice message="Bài này đã bị ẩn, chỉ mình bạn còn thấy. Bạn có thể xóa bài." />
+      )}
       <Text className="text-base leading-6 text-slate-900" numberOfLines={open ? 4 : undefined}>
         {post.body}
       </Text>

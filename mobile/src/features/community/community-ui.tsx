@@ -55,18 +55,40 @@ export function CommunityHeader({ title, back }: { title: string; back?: () => v
   );
 }
 
-export function CommunityAuthor({ name, isTechnician }: { name: string; isTechnician: boolean }) {
+/** Tác giả của bài hoặc bình luận: chữ cái đại diện, tên, huy hiệu KTV và thời điểm đăng trên một cụm. */
+export function CommunityAuthor({
+  name,
+  isTechnician,
+  createdAt,
+}: {
+  name: string;
+  isTechnician: boolean;
+  createdAt: string;
+}) {
   return (
-    <View className="gap-1">
-      <Text className="text-base font-bold text-slate-950">{name}</Text>
-      {isTechnician && (
-        <View className="flex-row items-center gap-1">
-          <BadgeCheck size={16} color="#4338ca" />
-          <Text className="shrink text-xs font-semibold text-indigo-700">
-            Kỹ thuật viên HomeCare
-          </Text>
+    <View className="flex-1 flex-row items-center gap-3">
+      <View
+        accessible={false}
+        className={`h-10 w-10 items-center justify-center rounded-full ${isTechnician ? 'bg-indigo-600' : 'bg-slate-200'}`}
+      >
+        <Text className={`font-bold ${isTechnician ? 'text-white' : 'text-slate-700'}`}>
+          {[...name][0]?.toLocaleUpperCase('vi')}
+        </Text>
+      </View>
+      <View className="flex-1">
+        <Text className="text-base font-bold text-slate-950">{name}</Text>
+        <View className="flex-row flex-wrap items-center gap-x-1">
+          {isTechnician && (
+            <>
+              <BadgeCheck size={14} color="#4338ca" />
+              <Text className="text-xs font-semibold text-indigo-700">
+                Kỹ thuật viên HomeCare ·
+              </Text>
+            </>
+          )}
+          <Text className="text-xs text-slate-600">{relativeTime(createdAt)}</Text>
         </View>
-      )}
+      </View>
     </View>
   );
 }

@@ -23,6 +23,8 @@ describe('community policy', () => {
     );
     expect(authorLabel('Nguyễn 0912 345 678 Khang', false)).toBe('Khang N.');
     expect(authorLabel('Khang 0912 345 678', true)).not.toContain('0912');
+    expect(authorLabel('Nguyễn Lan lan@example.com', false)).toBe('Lan N.');
+    expect(authorLabel('lan@example.com', true)).toBe('Thành viên HomeCare');
   });
 
   it('chỉ nhận khóa JPEG v4 đúng chủ và đúng đường dẫn', () => {

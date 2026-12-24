@@ -19,7 +19,9 @@ export function maskCommunityText(input: string): string {
 }
 
 export function authorLabel(name: string | undefined, isTechnician: boolean) {
-  const masked = maskCommunityText(name ?? '').trim();
+  // Bỏ từ chứa @: người đặt email vào tên không được biến tên hiển thị thành cách liên lạc riêng.
+  const plain = (name ?? '').split(/\s+/u).filter((word) => !word.includes('@'));
+  const masked = maskCommunityText(plain.join(' ')).trim();
   // Che trên tên đầy đủ trước khi tách từ để không bỏ sót số có dấu cách.
   const safe = isTechnician ? masked : masked.replaceAll(redaction, ' ').trim();
   if (!safe) return 'Thành viên HomeCare';

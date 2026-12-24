@@ -4,13 +4,14 @@
  */
 import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Text, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BookingButton,
   BookingLoading,
   BookingNotice,
 } from '@/features/customer/booking/booking-controls';
+import { ApiError } from '@/lib/api-client';
 import type { CommunityBase } from './base';
 import {
   commentOnCommunityPost,
@@ -24,7 +25,6 @@ import {
   CommunityAuthor,
   CommunityFailure,
   CommunityHeader,
-  relativeTime,
 } from './community-ui';
 import { ConfirmCommunityDelete } from './confirm-delete';
 import { CommunityPostCard } from './post-card';
@@ -63,6 +63,8 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
       await work();
     } catch (cause) {
       setError(communityError(cause));
+      // Bài vừa bị ẩn hoặc xóa: tải lại để màn chuyển sang trạng thái không còn bài.
+      if (cause instanceof ApiError && cause.code === 'NOT_FOUND') reload();
     } finally {
       locked.current = false;
       setBusy('');
@@ -75,11 +77,11 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
       return;
     }
     void run('Đang gửi bình luận…', async () => {
-      await commentOnCommunityPost(id, body.trim());
+      const created = await commentOnCommunityPost(id, body.trim());
       setBody('');
       adjustCount(1);
-      // Tải lại từ đầu để giữ thứ tự cũ nhất trước, kể cả khi còn các trang chưa tải.
-      comments.reload();
+      // Thêm ngay vào cuối để người gửi luôn thấy bình luận của mình, kể cả khi còn trang chưa tải.
+      comments.changeItems((items) => [...items, created]);
     });
   }
 
@@ -149,12 +151,18 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
                       onPress={() => router.push(booking)}
                     />
                   )}
-                  {!shown.hidden && !busy && (
-                    <BookingButton
-                      variant="secondary"
-                      label={shown.isMine ? 'Xóa bài viết' : 'Báo cáo bài viết'}
+                  {!busy && (
+                    <Pressable
+                      accessibilityRole="button"
                       onPress={shown.isMine ? () => setDeleting({}) : () => setReport(true)}
-                    />
+                      className="min-h-12 items-center justify-center self-end rounded-xl px-3 active:bg-slate-100"
+                    >
+                      <Text
+                        className={`text-sm font-semibold ${shown.isMine ? 'text-rose-700' : 'text-slate-600'}`}
+                      >
+                        {shown.isMine ? 'Xóa bài viết' : 'Báo cáo bài viết'}
+                      </Text>
+                    </Pressable>
                   )}
                   {!!notice && <BookingNotice message={notice} />}
                   {!!busy && busy !== 'Đang gửi bình luận…' && <BookingLoading label={busy} />}
@@ -165,16 +173,20 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
               }
               renderItem={({ item }) => (
                 <View className="gap-2 rounded-2xl border border-slate-200 bg-white p-4">
-                  <CommunityAuthor {...item.author} />
-                  <Text className="text-xs text-slate-600">{relativeTime(item.createdAt)}</Text>
+                  <View className="flex-row items-center">
+                    <CommunityAuthor {...item.author} createdAt={item.createdAt} />
+                    {!shown.hidden && item.isMine && !busy && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Xóa bình luận"
+                        onPress={() => setDeleting({ commentId: item.id })}
+                        className="min-h-12 justify-center rounded-xl px-3 active:bg-slate-100"
+                      >
+                        <Text className="text-sm font-semibold text-rose-700">Xóa</Text>
+                      </Pressable>
+                    )}
+                  </View>
                   <Text className="text-base text-slate-900">{item.body}</Text>
-                  {!shown.hidden && item.isMine && !busy && (
-                    <BookingButton
-                      label="Xóa bình luận"
-                      variant="secondary"
-                      onPress={() => setDeleting({ commentId: item.id })}
-                    />
-                  )}
                 </View>
               )}
               ListEmptyComponent={
