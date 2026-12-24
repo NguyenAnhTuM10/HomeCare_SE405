@@ -70,6 +70,7 @@ export function useListingForm({
   const [confirmation, setConfirmation] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const sending = useRef(false);
   const uploaded = useRef(new Map<string, string>());
 
@@ -200,6 +201,8 @@ export function useListingForm({
     errors,
     error,
     busy,
+    picking,
+    setPicking,
     confirmation,
     cancelConfirmation: () => setConfirmation(false),
     save,

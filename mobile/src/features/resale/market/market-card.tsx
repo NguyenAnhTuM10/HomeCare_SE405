@@ -2,7 +2,8 @@
  * Thẻ một tin trong trang mua (spec mục 4.2, 11): ảnh là thứ nổi nhất, rồi tới giá, tên, xếp loại, nơi bán.
  */
 import type { ResaleMarketCard } from '@homecare/shared';
-import { Image, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { AuthImage } from '@/components/AuthImage';
 import { resaleAmount } from '../listing-state';
 import { listingPhotoSource } from '../resale-api';
 import { marketGradeLabels, placeLabel, postedLabel } from './market-state';
@@ -45,7 +46,7 @@ export function MarketCardView({
   grade,
   meta,
 }: {
-  source?: ImageSourcePropType;
+  source?: { uri: string; headers?: Record<string, string> };
   price: string;
   name: string;
   grade?: string;
@@ -53,7 +54,7 @@ export function MarketCardView({
 }) {
   return (
     <View className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
-      <Image source={source} className="aspect-[4/3] w-full bg-slate-100" />
+      <AuthImage source={source} className="aspect-[4/3] w-full bg-slate-100" />
       <View className="gap-2 p-4">
         <Text className="text-xl font-bold text-slate-950">{price}</Text>
         <Text className="text-base font-semibold text-slate-950">{name}</Text>

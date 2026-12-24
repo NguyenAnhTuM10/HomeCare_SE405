@@ -53,10 +53,16 @@ export function ListingForm({
   } else if (form.step < 2) {
     footer = (
       <>
-        {form.step === 0 && noPhoto && (
-          <Text className="text-sm text-slate-600">Cần ít nhất 1 ảnh</Text>
+        {form.step === 0 && (noPhoto || form.picking) && (
+          <Text className="text-sm text-slate-600">
+            {form.picking ? 'Đang xử lý ảnh…' : 'Cần ít nhất 1 ảnh'}
+          </Text>
         )}
-        <BookingButton label="Tiếp tục" disabled={form.step === 0 && noPhoto} onPress={form.next} />
+        <BookingButton
+          label="Tiếp tục"
+          disabled={form.step === 0 && (noPhoto || form.picking)}
+          onPress={form.next}
+        />
       </>
     );
   } else {

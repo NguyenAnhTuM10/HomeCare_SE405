@@ -29,6 +29,7 @@ export function PhotoStep({ form }: { form: ListingFormState }) {
           <PhotoInput
             photos={form.photos}
             onChange={form.setPhotos}
+            onBusy={form.setPicking}
             max={RESALE_PHOTOS_MAX}
             disabled={form.busy}
             cover

@@ -5,7 +5,8 @@
 import type { ResaleListing } from '@homecare/shared';
 import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Image, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { AuthImage } from '@/components/AuthImage';
 import { BookingButton, BookingNotice } from '@/features/customer/booking/booking-controls';
 import type { ScheduleAttempt } from '@/features/customer/schedule/schedule-state';
 import { InspectionBooking } from './inspection-booking';
@@ -148,7 +149,7 @@ function ListingOverview({ listing }: { listing: ResaleListing }) {
         contentContainerClassName="gap-2"
       >
         {listing.photos.map((id, index) => (
-          <Image
+          <AuthImage
             key={id}
             source={listingPhotoSource(listing.id, id)}
             accessibilityLabel={'Ảnh máy ' + (index + 1)}
