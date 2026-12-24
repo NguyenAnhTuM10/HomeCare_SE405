@@ -270,6 +270,51 @@ function BookingCard({ booking, onPress }: { booking: HomeOverviewBooking; onPre
   );
 }
 
+// Lịch cần theo dõi nhất đứng trước: thợ đang tới, đã đến, đang làm, rồi mới tới lịch vừa có thợ.
+const trackedStatuses: HomeOverviewBooking['status'][] = [
+  'EN_ROUTE',
+  'ARRIVED',
+  'IN_PROGRESS',
+  'ASSIGNED',
+];
+
+/** Lịch đang có thợ. Thợ đang di chuyển thì mở thẳng bản đồ, còn lại mở chi tiết lịch. */
+function TrackingCard({ bookings }: { bookings: HomeOverviewBooking[] }) {
+  const booking = trackedStatuses
+    .map((status) => bookings.find((item) => item.status === status))
+    .find((item) => item !== undefined);
+  const moving = booking?.status === 'EN_ROUTE';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() =>
+        booking
+          ? router.push({
+              pathname: moving ? '/customer/tracking' : '/customer/schedule',
+              params: { bookingId: booking.id },
+            })
+          : router.push('/customer/schedule')
+      }
+      className="w-full flex-row items-center gap-3 rounded-xl bg-sky-50 p-4 active:bg-sky-100"
+    >
+      <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white">
+        {moving ? <MapPin size={20} color="#0369a1" /> : <UserRound size={20} color="#0369a1" />}
+      </View>
+      <View className="min-w-0 flex-1">
+        <Text className="font-bold text-slate-950">
+          {booking ? statusLabels[booking.status] : 'Chưa phân công kỹ thuật viên'}
+        </Text>
+        <Text className="mt-1 text-sm text-slate-600">
+          {booking
+            ? `${booking.serviceTitle} · ${formatDateTime(booking.scheduledStart)}${moving ? ' · Xem bản đồ' : ''}`
+            : 'Chưa có cập nhật điều phối'}
+        </Text>
+      </View>
+      <ChevronRight size={19} color="#0369a1" />
+    </Pressable>
+  );
+}
+
 function AlertItem({ alert, onPress }: { alert: HomeOverviewAlert; onPress: () => void }) {
   // Đợt 1, B5: "Cao" màu đỏ, "Trung bình" màu vàng (kèm chữ, không chỉ dựa vào màu).
   const high = alert.level === 'high';
@@ -684,20 +729,7 @@ export default function CustomerHomeScreen() {
               actionLabel="Chi tiết"
               onAction={() => router.push('/customer/schedule')}
             >
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push('/customer/schedule')}
-                className="w-full flex-row items-center gap-3 rounded-xl bg-sky-50 p-4 active:bg-sky-100"
-              >
-                <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white">
-                  <UserRound size={20} color="#0369a1" />
-                </View>
-                <View className="min-w-0 flex-1">
-                  <Text className="font-bold text-slate-950">Chưa phân công kỹ thuật viên</Text>
-                  <Text className="mt-1 text-sm text-slate-600">Chưa có cập nhật điều phối</Text>
-                </View>
-                <ChevronRight size={19} color="#0369a1" />
-              </Pressable>
+              <TrackingCard bookings={overview.upcomingBookings} />
             </Panel>
 
             <Panel title="Cảnh báo thiết bị" description="Việc nên làm sớm">
