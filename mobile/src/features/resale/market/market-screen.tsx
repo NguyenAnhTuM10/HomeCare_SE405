@@ -1,9 +1,9 @@
 /**
- * Trang đồ cũ cho người mua, mở từ Tổng quan (spec mục 4.2 và 11).
+ * Trang đầu của tab Đồ cũ cho người mua (spec mục 4.2 và 11).
  * Chỉ ghép bộ lọc, danh sách và bốn trạng thái; dữ liệu do `useMarketFeed` lo.
  */
 import { router } from 'expo-router';
-import { ArrowLeft, MessageCircle, PackageOpen } from 'lucide-react-native';
+import { MessageCircle, PackageOpen } from 'lucide-react-native';
 import { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -32,14 +32,6 @@ export default function MarketScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View className="flex-row items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Quay lại"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/customer/home'))}
-            className="h-11 w-11 items-center justify-center rounded-2xl bg-indigo-100"
-          >
-            <ArrowLeft size={21} color="#4338ca" />
-          </Pressable>
           <Text accessibilityRole="header" className="flex-1 text-xl font-bold text-slate-950">
             Đồ cũ
           </Text>
@@ -96,12 +88,13 @@ export default function MarketScreen() {
                 <Text className="text-sm text-slate-500">
                   {filtered ? 'Không có tin phù hợp với bộ lọc.' : 'Chưa có máy nào đang bán.'}
                 </Text>
-                <BookingButton
-                  label={filtered ? 'Xóa bộ lọc' : 'Đăng bán máy của bạn'}
-                  onPress={() =>
-                    filtered ? setFilters(emptyFilters) : router.push('/customer/resale/new')
-                  }
-                />
+                {filtered && (
+                  <BookingButton
+                    label="Xóa bộ lọc"
+                    variant="secondary"
+                    onPress={() => setFilters(emptyFilters)}
+                  />
+                )}
               </BookingPanel>
             )
           }
@@ -120,6 +113,9 @@ export default function MarketScreen() {
             ) : undefined
           }
         />
+        <View className="border-t border-slate-200 bg-white px-4 py-3">
+          <BookingButton label="Đăng bán" onPress={() => router.push('/customer/resale/new')} />
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

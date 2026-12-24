@@ -121,6 +121,7 @@ export function ListingFacts({
     | 'hasInvoice'
     | 'warrantyVerified'
     | 'invoiceVerified'
+    | 'description'
   >;
 }) {
   return (
@@ -137,6 +138,12 @@ export function ListingFacts({
       <Text className="text-sm text-slate-700">
         Hóa đơn · {listing.hasInvoice ? 'Có' : 'Không'} · {paperLabel(listing.invoiceVerified)}
       </Text>
+      {!!listing.description && (
+        <View className="gap-1">
+          <Text className="text-sm font-bold text-slate-950">Mô tả của người bán</Text>
+          <Text className="text-sm leading-5 text-slate-700">{listing.description}</Text>
+        </View>
+      )}
     </BookingPanel>
   );
 }

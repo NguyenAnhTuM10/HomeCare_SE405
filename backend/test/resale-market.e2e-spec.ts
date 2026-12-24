@@ -228,6 +228,18 @@ describe('Resale market (e2e)', () => {
     ]);
   });
 
+  // §6.5: người mua không đọc được số điện thoại trong mô tả, chủ tin vẫn thấy bản gốc.
+  it('masks the phone number in the description for buyers only', async () => {
+    const [owner, buyer] = await Promise.all([seller(), actor()]);
+    const description = 'Bán vì chuyển nhà, gọi 0912 345 678';
+    const item = await listing(owner.id, { row: { description } });
+    const shown = await call(buyer.token, 'get', `${MARKET}/${item.id}`).expect(200);
+    expect((shown.body as ResaleMarketDetail).description).toBe('Bán vì chuyển nhà, gọi •••••');
+    expect(JSON.stringify(shown.body)).not.toContain('0912');
+    const own = await call(owner.token, 'get', `/api/v1/resale/my/listings/${item.id}`).expect(200);
+    expect(own.body).toMatchObject({ description });
+  });
+
   it.each(['expired', 'invalidated', 'disputed', 'hidden', 'unissued', 'unpriced'] as const)(
     'M1.1 loại tin %s khỏi danh sách, chi tiết, ảnh và số trước khi job chạy',
     async (state) => {

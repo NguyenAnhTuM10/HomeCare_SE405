@@ -4,8 +4,16 @@
  */
 import { router, useFocusEffect } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
-import { useCallback, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useState, type ReactNode, type Ref } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BookingButton,
@@ -18,11 +26,13 @@ export function ResaleScreen({
   title,
   back,
   footer,
+  scrollRef,
   children,
 }: {
   title: string;
   back?: () => void;
   footer?: ReactNode;
+  scrollRef?: Ref<ScrollViewInstance>;
   children: ReactNode;
 }) {
   return (
@@ -48,6 +58,7 @@ export function ResaleScreen({
           </Text>
         </View>
         <ScrollView
+          ref={scrollRef}
           className="flex-1"
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="gap-4 p-4"

@@ -2,42 +2,23 @@
  * Chi tiết tin của người bán (spec mục 4.1, 5, 6.3 và 11).
  * Đi từ ảnh và phiếu kiểm định đến thao tác hợp lệ cho trạng thái hiện tại.
  */
-import {
-  publishResaleListingSchema,
-  RESALE_PRICE_MIN,
-  RESALE_PRICE_MAX,
-  type ProfileView,
-  type ResaleListing,
-} from '@homecare/shared';
+import type { ResaleListing } from '@homecare/shared';
 import { router } from 'expo-router';
-import { Radio, Tag } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { Image, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import {
-  BookingButton,
-  BookingChoice,
-  BookingField,
-  BookingNotice,
-  BookingPanel,
-} from '@/features/customer/booking/booking-controls';
+import { BookingButton, BookingNotice } from '@/features/customer/booking/booking-controls';
 import type { ScheduleAttempt } from '@/features/customer/schedule/schedule-state';
-import { api, ApiError } from '@/lib/api-client';
 import { InspectionBooking } from './inspection-booking';
 import { InspectionReport, ListingFacts } from './inspection-report';
-import { ListingForm, type ListingPhotoTools } from './listing-form';
-import { listingActions, publishInput, resaleAmount } from './listing-state';
+import { DescriptionForm, HideForm, PriceForm, PublishForm } from './listing-detail-forms';
+import { ListingForm } from './listing-form';
+import { listingActions, progressStage, resaleAmount } from './listing-state';
 import { ListingStatus } from './my-listings';
-import {
-  getListing,
-  hideListing,
-  listingPhotoSource,
-  publishListing,
-  resaleError,
-  updateListing,
-} from './resale-api';
+import { ListingProgress } from './progress-bar';
+import { getListing, listingPhotoSource } from './resale-api';
 import { ResaleLoading, ResaleScreen, useResaleResource } from './resale-screen';
 
-type Mode = 'detail' | 'inspect' | 'edit' | 'publish' | 'hide' | 'price';
+type Mode = 'detail' | 'inspect' | 'edit' | 'publish' | 'hide' | 'price' | 'describe';
 
 const actionLabels = {
   inspect: 'Đặt kiểm định',
@@ -46,17 +27,7 @@ const actionLabels = {
   hide: 'Ẩn tin',
 };
 
-const loadProfile = () => api<ProfileView>('/profile');
-
-export function ListingDetail({
-  id,
-  inspect,
-  tools,
-}: {
-  id: string;
-  inspect: boolean;
-  tools: ListingPhotoTools;
-}) {
+export function ListingDetail({ id, inspect }: { id: string; inspect: boolean }) {
   const load = useCallback(() => getListing(id), [id]);
   const resource = useResaleResource(load);
   const { data: listing, error, reload } = resource;
@@ -84,7 +55,10 @@ export function ListingDetail({
     return <InspectionBooking listing={listing} attempt={attempt} back={back} onBooked={reload} />;
   }
   if (mode === 'edit' && actions.includes('edit') && listing.status !== 'PUBLISHED') {
-    return <ListingForm listing={listing} tools={tools} onSaved={saved} onBack={back} />;
+    return <ListingForm listing={listing} onSaved={saved} onBack={back} />;
+  }
+  if (mode === 'describe' && listing.status === 'PUBLISHED') {
+    return <DescriptionForm listing={listing} onSaved={saved} back={back} />;
   }
   if (mode === 'publish' && actions.includes('publish')) {
     return <PublishForm listing={listing} onSaved={saved} back={back} />;
@@ -127,6 +101,7 @@ export function ListingDetail({
         ) : undefined
       }
     >
+      <ListingProgress current={progressStage(listing)} />
       <ListingOverview listing={listing} />
       {listing.suspended && (
         <BookingNotice message="HomeCare đang tạm treo tin này để xem xét. Người mua chưa thấy tin. Bạn có thể liên hệ hỗ trợ để biết thêm." />
@@ -149,6 +124,9 @@ export function ListingDetail({
       ))}
       {canChangePrice && listing.status !== 'PUBLISHED' && (
         <BookingButton label="Sửa giá bán" variant="secondary" onPress={() => setMode('price')} />
+      )}
+      {listing.status === 'PUBLISHED' && (
+        <BookingButton label="Sửa mô tả" variant="secondary" onPress={() => setMode('describe')} />
       )}
       {listing.status === 'PUBLISHED' && (
         <Text className="text-sm text-slate-500">
@@ -187,210 +165,5 @@ function ListingOverview({ listing }: { listing: ResaleListing }) {
       </Text>
       <ListingStatus listing={listing} />
     </View>
-  );
-}
-
-type DetailFormProps = {
-  listing: ResaleListing;
-  back: () => void;
-  onSaved: (listing: ResaleListing) => void;
-};
-
-function useListingSave(onSaved: DetailFormProps['onSaved']) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ message: string; phoneRequired: boolean }>();
-  const sending = useRef(false);
-  async function send(request: () => Promise<ResaleListing>) {
-    if (sending.current) return;
-    sending.current = true;
-    setBusy(true);
-    setError(undefined);
-    try {
-      onSaved(await request());
-    } catch (cause) {
-      setError({
-        message: resaleError(cause),
-        phoneRequired: cause instanceof ApiError && cause.code === 'RESALE_PHONE_REQUIRED',
-      });
-    } finally {
-      sending.current = false;
-      setBusy(false);
-    }
-  }
-  return { busy, error, send, clearError: () => setError(undefined) };
-}
-
-function PublishForm({ listing, back, onSaved }: DetailFormProps) {
-  const { data, error, reload, loading } = useResaleResource(loadProfile);
-  const [price, setPrice] = useState(listing.askingPrice?.toString() ?? '');
-  const [confirmedPhone, setConfirmedPhone] = useState<string>();
-  const save = useListingSave(onSaved);
-  const phone = data?.phone ?? null;
-  const input = publishInput(price, phone, !!phone && phone === confirmedPhone);
-
-  // Mục 4.1: nếu hồ sơ đổi số khi quay về, phải xác nhận lại số mới trước khi đăng.
-  function openPersonalInfo() {
-    setConfirmedPhone(undefined);
-    save.clearError();
-    router.push('/customer/personal-info');
-  }
-
-  return (
-    <ResaleScreen
-      title="Đăng tin"
-      back={() => {
-        if (!save.busy) back();
-      }}
-      footer={
-        data && (
-          <BookingButton
-            label={
-              save.error
-                ? 'Thử đăng lại'
-                : listing.publishedAt
-                  ? 'Xác nhận hiện tin'
-                  : 'Xác nhận đăng tin'
-            }
-            disabled={loading || !input || save.error?.phoneRequired}
-            busy={save.busy}
-            onPress={() => {
-              if (!loading && input) void save.send(() => publishListing(listing.id, input));
-            }}
-          />
-        )
-      }
-    >
-      {!data ? (
-        <ResaleLoading label="Đang tải số điện thoại…" error={error} retry={reload} />
-      ) : (
-        <BookingPanel title="Giá bán và liên hệ" icon={Radio}>
-          <PriceField price={price} setPrice={setPrice} disabled={save.busy} />
-          <Text className="text-sm font-semibold text-slate-700">
-            Số điện thoại sẽ công khai trên tin
-          </Text>
-          <Text selectable className="font-bold text-slate-950">
-            {phone || 'Chưa cập nhật'}
-          </Text>
-          {/* Mục 6.5: ảnh do người bán chụp, hệ thống không tự che được. */}
-          <Text className="text-sm text-slate-600">
-            Ảnh cũng sẽ công khai. Hãy chắc ảnh không lộ số serial hoặc đồ đạc riêng trong nhà.
-          </Text>
-          {(!phone || save.error?.phoneRequired) && (
-            <>
-              <BookingNotice message="Bạn cần thêm số điện thoại trước khi đăng tin" />
-              <BookingButton
-                label="Thông tin cá nhân"
-                variant="secondary"
-                onPress={openPersonalInfo}
-              />
-            </>
-          )}
-          <BookingChoice
-            title="Máy vẫn như lúc kiểm định và chưa chuyển đi nơi khác"
-            selected={!!phone && phone === confirmedPhone}
-            disabled={loading || !phone || save.busy}
-            onPress={() =>
-              setConfirmedPhone(confirmedPhone === phone ? undefined : (phone ?? undefined))
-            }
-            multiple
-          />
-          {save.error && <BookingNotice message={save.error.message} error />}
-        </BookingPanel>
-      )}
-    </ResaleScreen>
-  );
-}
-
-function PriceField({
-  price,
-  setPrice,
-  disabled,
-}: {
-  price: string;
-  setPrice: (value: string) => void;
-  disabled: boolean;
-}) {
-  return (
-    <>
-      <BookingField
-        label="Giá bán (đồng)"
-        value={price}
-        onChangeText={setPrice}
-        keyboardType="number-pad"
-        maxLength={8}
-        editable={!disabled}
-      />
-      <Text className="text-sm text-slate-500">
-        {/^\d+$/.test(price) ? resaleAmount(Number(price)) + ' · ' : ''}Từ{' '}
-        {resaleAmount(RESALE_PRICE_MIN)} đến {resaleAmount(RESALE_PRICE_MAX)}
-      </Text>
-    </>
-  );
-}
-
-function PriceForm({ listing, back, onSaved }: DetailFormProps) {
-  const [price, setPrice] = useState(listing.askingPrice?.toString() ?? '');
-  const save = useListingSave(onSaved);
-  const candidate = publishResaleListingSchema.safeParse({
-    askingPrice: /^\d+$/.test(price) ? Number(price) : NaN,
-  });
-  return (
-    <ResaleScreen
-      title="Sửa giá bán"
-      back={() => {
-        if (!save.busy) back();
-      }}
-      footer={
-        <BookingButton
-          label={save.error ? 'Thử lại' : 'Lưu giá bán'}
-          disabled={!candidate.success || candidate.data.askingPrice === listing.askingPrice}
-          busy={save.busy}
-          onPress={() => {
-            if (candidate.success) void save.send(() => updateListing(listing.id, candidate.data));
-          }}
-        />
-      }
-    >
-      <BookingPanel title="Giá bán" icon={Tag}>
-        <PriceField price={price} setPrice={setPrice} disabled={save.busy} />
-        {save.error && <BookingNotice message={save.error.message} error />}
-      </BookingPanel>
-    </ResaleScreen>
-  );
-}
-
-function HideForm({ listing, back, onSaved }: DetailFormProps) {
-  const [reason, setReason] = useState<'SOLD' | 'PAUSED'>('PAUSED');
-  const save = useListingSave(onSaved);
-  return (
-    <ResaleScreen
-      title="Ẩn tin"
-      back={() => {
-        if (!save.busy) back();
-      }}
-      footer={
-        <BookingButton
-          label={save.error ? 'Thử lại' : 'Xác nhận ẩn tin'}
-          busy={save.busy}
-          onPress={() => void save.send(() => hideListing(listing.id, { reason }))}
-        />
-      }
-    >
-      <BookingPanel title="Lý do ẩn tin" icon={Tag}>
-        <BookingChoice
-          title="Tạm ẩn"
-          selected={reason === 'PAUSED'}
-          disabled={save.busy}
-          onPress={() => setReason('PAUSED')}
-        />
-        <BookingChoice
-          title="Đã bán"
-          selected={reason === 'SOLD'}
-          disabled={save.busy}
-          onPress={() => setReason('SOLD')}
-        />
-        {save.error && <BookingNotice message={save.error.message} error />}
-      </BookingPanel>
-    </ResaleScreen>
   );
 }

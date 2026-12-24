@@ -63,6 +63,11 @@ export function publicNote({ code, note }: InspectionResult, serial: string | nu
   return redactInspectionText(note, serial);
 }
 
+// §6.5: mô tả là chữ người bán gõ tự do nên che số điện thoại và serial trên phiếu trước khi người mua đọc.
+export function publicDescription(text: string | null, serial: string | null): string | null {
+  return text ? redactInspectionText(text, serial) : null;
+}
+
 export function toMarketCard(row: MarketRow, buyerId: string): ResaleMarketCard {
   return { ...marketFields(row, buyerId), photo: photoIdOf(row.photoKeys[0]) };
 }
@@ -96,8 +101,7 @@ export function toMarketDetail(
     hasInvoice: row.hasInvoice,
     warrantyVerified: row.warrantyVerified,
     invoiceVerified: row.invoiceVerified,
-    // Khung đợt 1: phần A thay bằng mô tả đã che số điện thoại, không trả nguyên văn.
-    description: null,
+    description: publicDescription(row.description, report.serial),
     seller: { name: seller.fullName, phoneMasked },
     report: {
       inspectedAt: report.submittedAt.toISOString(),
