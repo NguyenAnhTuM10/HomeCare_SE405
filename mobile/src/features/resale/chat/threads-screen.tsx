@@ -17,16 +17,14 @@ import { listingPhotoSource } from '../resale-api';
 import { ChatHeader } from './chat-screen';
 import { previewText } from './chat-state';
 import { useResaleThreads } from './use-threads';
+import { goBackOr, openTab } from '@/lib/navigation';
 
 export default function ThreadsScreen() {
   const list = useResaleThreads();
 
   return (
     <SafeAreaView className="flex-1 bg-slate-50">
-      <ChatHeader
-        title="Chat đồ cũ"
-        back={() => (router.canGoBack() ? router.back() : router.replace('/customer/market'))}
-      />
+      <ChatHeader title="Chat đồ cũ" back={() => goBackOr('/customer/market')} />
       <FlatList
         className="flex-1"
         contentContainerClassName="gap-4 p-4"
@@ -51,10 +49,7 @@ export default function ThreadsScreen() {
               <Text className="text-sm text-slate-500">
                 Mở một tin đồ cũ và nhắn người bán để bắt đầu.
               </Text>
-              <BookingButton
-                label="Xem đồ cũ"
-                onPress={() => router.dismissTo('/customer/market')}
-              />
+              <BookingButton label="Xem đồ cũ" onPress={() => openTab('/customer/market')} />
             </BookingPanel>
           )
         }

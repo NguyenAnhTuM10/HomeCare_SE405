@@ -12,7 +12,7 @@ import {
   itemRefSchema,
   type CommunityTopic,
 } from '@homecare/shared';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { Tag, X } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -36,6 +36,7 @@ import { communityError, createCommunityPost, uploadCommunityPhoto } from './com
 import { topicHints, topicLabels } from './community-ui';
 import { ItemPicker, pickedFromCard, PickedRow, type PickedItem } from './item-picker';
 import { VideoUpload, type VideoDraft } from './video-upload';
+import { openTab } from '@/lib/navigation';
 
 type Media = 'VIDEO' | 'PHOTO' | 'TEXT';
 
@@ -103,7 +104,7 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
       }
       const post = await createCommunityPost({ ...input.data, photoKeys: keys });
       sound('send');
-      router.dismissTo({ pathname: base, params: { posted: post.id } });
+      openTab({ pathname: base, params: { posted: post.id } });
     } catch (cause) {
       setError(communityError(cause));
     } finally {

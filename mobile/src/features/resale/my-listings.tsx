@@ -12,6 +12,7 @@ import { declaredOf } from './listing-form/form-logic';
 import { canPublishGrade, categoryLabels, listingStatusLabel, resaleAmount } from './listing-state';
 import { listListings, listingPhotoSource } from './resale-api';
 import { ResaleLoading, ResaleScreen, useResaleResource } from './resale-screen';
+import { goBackOr } from '@/lib/navigation';
 
 const statusStyles = {
   DRAFT: { box: 'bg-slate-100', text: 'text-slate-700' },
@@ -51,7 +52,7 @@ export default function MyListings() {
   return (
     <ResaleScreen
       title="Đồ cũ của tôi"
-      back={() => router.dismissTo('/customer/market/selling')}
+      back={() => goBackOr('/customer/market/selling')}
       footer={!!data?.length && <BookingButton label="Tạo hồ sơ máy" onPress={openNew} />}
     >
       {!data ? (

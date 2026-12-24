@@ -8,7 +8,6 @@ import {
   RESALE_REPORT_REASONS,
   type ResaleReportReason,
 } from '@homecare/shared';
-import { router } from 'expo-router';
 import { Camera, Flag } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Text } from 'react-native';
@@ -23,6 +22,7 @@ import type { ListingPhotoTools } from '../listing-form';
 import { reportListing, uploadListingPhoto } from '../resale-api';
 import { ResaleScreen } from '../resale-screen';
 import { reportError, reportInput, reportProblem, reportReasons } from './report-state';
+import { goBackOr } from '@/lib/navigation';
 
 /**
  * Yêu cầu:
@@ -50,7 +50,7 @@ export function ReportScreen({
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const uploaded = useRef(new Map<string, string>());
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/customer/market'));
+  const back = () => goBackOr('/customer/market');
 
   async function send() {
     if (sending.current) return;

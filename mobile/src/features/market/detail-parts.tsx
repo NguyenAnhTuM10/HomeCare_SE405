@@ -24,6 +24,7 @@ import { ItemPhoto, ItemTile } from './item-tile';
 import { getAlternatives, getItemCard } from './market-api';
 import { availabilityLabel } from './market-logic';
 import { useLoad } from '@/lib/query';
+import { openTab } from '@/lib/navigation';
 
 /** Nút giỏ kèm số ở đầu trang chi tiết. */
 export function CartButton() {
@@ -120,7 +121,7 @@ export function GoneItem({ itemRef, onBack }: { itemRef: ItemRef; onBack: () => 
             title={availabilityLabel(state.data.card) ?? 'Món này không còn hiển thị'}
             line="Bạn xem thử món cùng loại nhé."
           >
-            <Button label="Về chợ" onPress={() => router.dismissTo('/customer/market')} />
+            <Button label="Về chợ" onPress={() => openTab('/customer/market')} />
           </EmptyState>
           <Similar title="Món cùng loại" cards={similarCards(state.data.alternatives)} />
         </>

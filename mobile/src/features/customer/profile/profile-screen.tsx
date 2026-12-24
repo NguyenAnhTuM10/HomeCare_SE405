@@ -2,20 +2,21 @@
  * Bố cục màn con của Hồ sơ (HC-32), dùng cho thông tin cá nhân và sổ địa chỉ.
  * Nút trên tiêu đề và nút Back Android gọi cùng một hành động.
  */
-import { router } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useHardwareBack } from '@/lib/use-hardware-back';
+import { goBackOr } from '@/lib/navigation';
 
-function backToProfile() {
-  router.navigate('/customer/profile');
+/** Về màn đã mở: Hồ sơ, giỏ hàng, hồ sơ máy… */
+function leave() {
+  goBackOr('/customer/profile');
 }
 
 export function ProfileScreen({
   title,
-  onBack = backToProfile,
+  onBack = leave,
   children,
 }: {
   title: string;

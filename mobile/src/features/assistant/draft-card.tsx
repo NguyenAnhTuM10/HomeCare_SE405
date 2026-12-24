@@ -1,5 +1,4 @@
 import type { AssistantBookingDraft } from '@homecare/shared';
-import { router } from 'expo-router';
 import { CalendarClock, Clock3 } from 'lucide-react-native';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -25,6 +24,7 @@ import {
 } from './assistant-state';
 import { CardFrame, CardLine, QuoteLines } from './card-parts';
 import type { DraftView } from './use-draft-actions';
+import { openTab } from '@/lib/navigation';
 
 const endTimeFormat = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -100,7 +100,7 @@ export function DraftCard({
             label="Xem lịch hẹn"
             variant="secondary"
             onPress={() =>
-              router.navigate({
+              openTab({
                 pathname: '/customer/schedule',
                 params: { bookingId: receipt.id },
               })
@@ -141,7 +141,7 @@ export function DraftCard({
             <BookingButton
               label="Thanh toán công nợ"
               variant="secondary"
-              onPress={() => router.push('/customer/payment')}
+              onPress={() => openTab('/customer/payment')}
             />
           )}
           {!!view.retry && (

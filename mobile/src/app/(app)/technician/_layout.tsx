@@ -25,6 +25,8 @@ export default function TechnicianLayout() {
 function TechnicianTabs() {
   return (
     <Tabs
+      // Quay lại từ màn mở qua tab khác thì về đúng tab vừa rời.
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: '#0284c7',

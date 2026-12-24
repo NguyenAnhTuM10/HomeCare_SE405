@@ -3,7 +3,6 @@
  * Đi từ ảnh và phiếu kiểm định đến thao tác hợp lệ cho trạng thái hiện tại.
  */
 import type { ResaleListing } from '@homecare/shared';
-import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
@@ -19,6 +18,7 @@ import { ListingStatus } from './my-listings';
 import { ListingProgress } from './progress-bar';
 import { getListing, listingPhotoSource } from './resale-api';
 import { ResaleLoading, ResaleScreen, useResaleResource } from './resale-screen';
+import { openTab } from '@/lib/navigation';
 
 type Mode = 'detail' | 'inspect' | 'edit' | 'publish' | 'hide' | 'price' | 'describe';
 
@@ -94,7 +94,7 @@ export function ListingDetail({ id, inspect }: { id: string; inspect: boolean })
           <BookingButton
             label="Xem lịch kiểm định"
             onPress={() =>
-              router.navigate({
+              openTab({
                 pathname: '/customer/schedule',
                 params: { bookingId },
               })

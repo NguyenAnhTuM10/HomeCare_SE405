@@ -1,8 +1,10 @@
 /**
  * Đường dẫn đồ cũ cũ (Tổng quan, liên kết đã lưu): nay là tab Chợ lọc "Đồ cũ".
  */
-import { Redirect } from 'expo-router';
+import { useEffect } from 'react';
+import { openTab } from '@/lib/navigation';
 
 export default function ResaleRoute() {
-  return <Redirect href={{ pathname: '/customer/market', params: { condition: 'USED' } }} />;
+  useEffect(() => openTab({ pathname: '/customer/market', params: { condition: 'USED' } }), []);
+  return null;
 }

@@ -1,9 +1,10 @@
 // Bộ giao diện Sương sớm: thanh đầu màn, nút icon tròn (chạm 48px) và nút quay lại.
-import { useRouter, type Href } from 'expo-router';
+import type { Href } from 'expo-router';
 import { ChevronLeft, type LucideIcon } from 'lucide-react-native';
 import { useCallback, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { goBackOr } from '@/lib/navigation';
 import { useHardwareBack } from '@/lib/use-hardware-back';
 import { feel } from './motion';
 import { sound } from './sound';
@@ -54,11 +55,7 @@ export function IconButton({
  * Quay lại: về màn trước, không có (mở từ liên kết) thì về `fallback`. Nút Back Android làm y hệt.
  */
 export function useGoBack(fallback: Href) {
-  const router = useRouter();
-  const goBack = useCallback(() => {
-    if (router.canGoBack()) router.back();
-    else router.replace(fallback);
-  }, [router, fallback]);
+  const goBack = useCallback(() => goBackOr(fallback), [fallback]);
   useHardwareBack(goBack);
   return goBack;
 }

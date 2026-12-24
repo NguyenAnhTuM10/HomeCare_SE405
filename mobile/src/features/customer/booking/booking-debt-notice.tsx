@@ -3,11 +3,11 @@
  * Cho khách biết đang nợ bao nhiêu và dẫn thẳng tới mục công nợ; không tự đặt lại lịch sau khi trả.
  */
 import type { CustomerDebtListResponse } from '@homecare/shared';
-import { router } from 'expo-router';
 import { View } from 'react-native';
 import { useDebt } from '../../debt/use-debt';
 import { BookingButton, BookingNotice } from './booking-controls';
 import { formatBookingAmount } from './booking-draft';
+import { openTab } from '@/lib/navigation';
 
 export function BookingDebtNotice() {
   // useDebt đọc lại mỗi khi màn được mở lại, nên trả nợ xong quay về là số tiền tự cập nhật.
@@ -28,7 +28,7 @@ export function BookingDebtNotice() {
       {total !== 0 && (
         <BookingButton
           label="Trả ngay"
-          onPress={() => router.push('/customer/payment')}
+          onPress={() => openTab('/customer/payment')}
           variant="secondary"
         />
       )}

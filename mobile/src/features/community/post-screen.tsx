@@ -2,7 +2,6 @@
  * Chi tiết bài và bình luận (spec cộng đồng §2–3): thẻ bài, xóa bài của mình, báo cáo bài người khác,
  * ô bình luận ở chân màn. Bài chỉ là chia sẻ nên không chèn lời mời đặt dịch vụ.
  */
-import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Button, ErrorState, LoadingState, Screen, ScreenHeader, T, useGoBack } from '@/ui';
 import { ApiError } from '@/lib/api-client';
@@ -14,6 +13,7 @@ import { CommunityPostCard } from './post-card';
 import { ReportCommunityForm } from './report-form';
 import { useComments } from './use-comments';
 import { useCommunityPost } from './use-community-post';
+import { openTab } from '@/lib/navigation';
 
 export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: string }) {
   const { post: shown, setPost, error: loadError, reload } = useCommunityPost(id);
@@ -38,7 +38,7 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
     setError('');
     try {
       await deleteCommunityPost(id);
-      router.dismissTo(base);
+      openTab(base);
     } catch (cause) {
       setError(communityError(cause));
       // Bài vừa bị ẩn hoặc xóa: tải lại để màn chuyển sang trạng thái không còn bài.
