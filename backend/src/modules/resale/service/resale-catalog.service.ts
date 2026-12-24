@@ -7,6 +7,7 @@ import {
   type MarketEntry,
   type MarketKey,
   type ModelMatch,
+  type MarketSource,
 } from '../../../common/market/market-page';
 import { modelKey } from '../../../common/market/model-key';
 import { PrismaService } from '../../../common/prisma/prisma.service';
@@ -18,7 +19,9 @@ const kind = 'LISTING' as const;
 const commission = 1;
 
 @Injectable()
-export class ResaleCatalogService {
+export class ResaleCatalogService implements MarketSource {
+  readonly kind = 'LISTING';
+
   constructor(private readonly db: PrismaService) {}
 
   async cards(ids: string[], viewerId: string | null) {

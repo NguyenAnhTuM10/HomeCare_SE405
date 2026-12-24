@@ -1,6 +1,5 @@
 // Dịch vụ tiền nhận tx của giao nhận, trả hàng hoặc worker. Không gọi cổng trong giao dịch.
 import { Injectable } from '@nestjs/common';
-import type { ReturnReason } from '@homecare/shared';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { AppException } from '../../../common/http/app.exception';
 import type { SellerOrder } from '../../../generated/prisma/client';
@@ -8,10 +7,11 @@ import { OrderRepository } from '../repository/order.repository';
 import { OrderHistoryService } from './order-history.service';
 import { OrderStockService } from './order-stock.service';
 import { OrderLedger, fundCoverage } from './order-ledger';
+import { returnSplits, roundTrip, type SplitReason } from '../domain/return-split';
 import { assertReturnTransition } from '../domain/return.state';
 
 export interface RefundPlan {
-  reason: ReturnReason | 'CANCEL';
+  reason: SplitReason;
   restock: boolean;
 }
 
@@ -199,30 +199,21 @@ export class OrderMoneyService {
     );
   }
 
+  /** Chọn luật theo lý do rồi ghi bút toán của luật đó; trả về số tiền hoàn cho người mua. */
   private async allocateReturn(
-    g: SellerOrder,
+    order: SellerOrder,
     { reason }: RefundPlan,
     ledger: OrderLedger,
     tx: DbClient,
   ) {
-    if (reason === 'CANCEL') return g.total;
-    if (reason === 'CHANGE_OF_MIND') {
-      const back = Math.min(g.subtotal, g.shipping);
-      ledger.post('ESCROW', 'CARRIER', g.shipping + back);
-      ledger.post('ESCROW', 'FUND', g.protection);
-      return g.subtotal - back;
-    }
-    const cost = g.shipping * 2;
-    if (reason === 'DAMAGED_IN_TRANSIT') {
-      // Hãng đền giá hàng cho người bán. Quỹ chỉ chịu phí vận chuyển đồ cũ trong phạm vi còn dư.
-      ledger.post('CARRIER_RECEIVABLE', 'SELLER', g.subtotal, g.sellerId);
-      const covered = g.channel === 'RESALE' ? await fundCoverage(tx, cost) : 0;
-      ledger.post('FUND', 'CARRIER', covered);
-      ledger.post('PLATFORM_EXPENSE', 'CARRIER', cost - covered);
-    } else {
-      // Không giới hạn theo số dư: người bán có thể âm và bù bằng lần bán tiếp theo.
-      ledger.post('SELLER', 'CARRIER', cost, g.sellerId);
-    }
-    return g.total;
+    // Quỹ bảo vệ chỉ đỡ phí của đồ cũ hỏng khi giao; đọc phần dư dưới khóa nên phải làm trước, trong giao dịch.
+    const covered =
+      reason === 'DAMAGED_IN_TRANSIT' && order.channel === 'RESALE'
+        ? await fundCoverage(tx, roundTrip(order))
+        : 0;
+    const { refund, postings } = returnSplits[reason](order, covered);
+    for (const { debit, credit, amount, ownerId } of postings)
+      ledger.post(debit, credit, amount, ownerId);
+    return refund;
   }
 }
