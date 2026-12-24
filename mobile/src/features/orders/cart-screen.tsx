@@ -2,13 +2,13 @@
 // Tiền và phí đều do server tính; app chỉ gửi giá đang thấy để server phát hiện đã đổi.
 import { itemRefKey, MOBILE_PAYMENT_RETURN_URL } from '@homecare/shared';
 import { router } from 'expo-router';
-import { openAuthSessionAsync } from 'expo-web-browser';
 import { MapPin, Minus, Plus, Trash2 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { listAddresses } from '@/features/customer/address/address-api';
 import { ApiError } from '@/lib/api-client';
+import { openPayment } from '@/lib/open-payment';
 import {
   Button,
   Card,
@@ -28,8 +28,15 @@ import {
 import { vnd } from '../market/market-logic';
 import { useResource } from '../market/use-resource';
 import { lineProblem, toCartLine, type CartEntry } from './order-logic';
-import { LineRow, MoneyRow } from './order-lines';
-import { checkout, loadCart, previewOrder, putCart, removeCart } from './orders-api';
+import { HeldMoneyNote, LineRow, MoneyRow } from './order-lines';
+import {
+  checkout,
+  isOrderSettled,
+  loadCart,
+  previewOrder,
+  putCart,
+  removeCart,
+} from './orders-api';
 import { errorText, useAction } from './use-action';
 
 export default function CartScreen() {
@@ -64,11 +71,14 @@ export default function CartScreen() {
         sound('cash');
         if (order.paymentUrl) {
           // Cổng đóng hay người mua quay về đều mở trang đơn; trạng thái thật đọc từ server.
-          await openAuthSessionAsync(order.paymentUrl, MOBILE_PAYMENT_RETURN_URL).catch(
-            () => undefined,
-          );
+          await openPayment(order.paymentUrl, MOBILE_PAYMENT_RETURN_URL, () =>
+            isOrderSettled(order.id),
+          ).catch(() => undefined);
         }
-        router.replace({ pathname: '/customer/market/orders/[id]', params: { id: order.id } });
+        router.replace({
+          pathname: '/customer/market/orders/[id]',
+          params: { id: order.id, paid: '1' },
+        });
       } catch (e) {
         // Giá đổi hoặc hết hàng: tải lại giỏ để chỉ ra đúng món.
         if (e instanceof ApiError && e.status === 409) cart.reload();
@@ -116,7 +126,7 @@ export default function CartScreen() {
             />
           ) : (
             <Button
-              label={preview.data ? `Trả ${vnd(preview.data.total)}, sàn giữ giúp` : 'Trả tiền'}
+              label={preview.data ? `Thanh toán ${vnd(preview.data.total)}` : 'Thanh toán'}
               disabled={!preview.data || !ready.length}
               loading={action.busy}
               onPress={() => void pay()}
@@ -184,11 +194,7 @@ export default function CartScreen() {
               ) : null}
             </View>
           ))}
-          <MoneyRow label="Trả hôm nay" amount={preview.data.total} strong />
-          <T kind="small" color="textSecondary">
-            Sàn giữ tiền tới khi bạn nhận đúng hàng. Hoa hồng giới thiệu trích từ tiền người bán,
-            bạn không tốn thêm.
-          </T>
+          <MoneyRow label="Tổng thanh toán" amount={preview.data.total} strong />
         </Card>
       ) : preview.error ? (
         <Card tone="warningSoft">
@@ -197,6 +203,9 @@ export default function CartScreen() {
         </Card>
       ) : body ? (
         <LoadingState label="Đang tính phí giao" rows={1} />
+      ) : null}
+      {preview.data ? (
+        <HeldMoneyNote hasUsed={preview.data.groups.some((g) => g.protection > 0)} />
       ) : null}
 
       <Sheet open={picking} title="Địa chỉ nhận" onClose={() => setPicking(false)}>

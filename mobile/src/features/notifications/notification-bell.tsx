@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { useRealtime, useRealtimeReconnect } from '@/lib/realtime';
+import { IconButton } from '@/ui';
 import { getUnreadCount } from './notifications-api';
 import { badgeText } from './notification-state';
 
@@ -13,7 +14,7 @@ import { badgeText } from './notification-state';
  * prototype (`legacy/web/src/customer/App.jsx`). Số tải lại mỗi lần màn chứa nút hiện ra hoặc socket
  * nối lại, và tăng ngay khi có `notification.created`.
  */
-export function NotificationBell() {
+export function NotificationBell({ soft = false }: { soft?: boolean }) {
   const { user } = useAuth();
   const technician = user?.role === 'TECHNICIAN';
   const [count, setCount] = useState(0);
@@ -50,14 +51,17 @@ export function NotificationBell() {
   });
 
   const label = count > 0 ? `Xem thông báo, ${count} chưa đọc` : 'Xem thông báo';
+  const open = () =>
+    router.navigate(technician ? '/technician/notifications' : '/customer/notifications');
+
+  // Màn theo bộ giao diện mới dùng nút icon tròn cùng kiểu với các nút bên cạnh.
+  if (soft) return <IconButton icon={Bell} label="Xem thông báo" badge={count} onPress={open} />;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={() =>
-        router.navigate(technician ? '/technician/notifications' : '/customer/notifications')
-      }
+      onPress={open}
       className="h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white active:bg-slate-50"
     >
       <Bell size={22} color="#334155" />

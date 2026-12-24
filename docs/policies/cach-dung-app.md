@@ -4,7 +4,7 @@ HomeCare là nền tảng đặt dịch vụ tại nhà: vệ sinh, sửa chữa
 
 ## Các tab của app
 
-App có 5 tab: Tổng quan, Đặt lịch, Lịch của tôi, Thanh toán, Hồ sơ. Từ Tổng quan bạn mở được Thông báo (nút chuông), Quản lý vật dụng (nút Xem thiết bị) và các lối tắt đặt vệ sinh, sửa chữa.
+App có 5 tab: Trang chủ, Lịch, Cộng đồng, Chợ, Tôi. Từ Trang chủ bạn mở được Thông báo (nút chuông), Hộp thư, và các lối tắt: vệ sinh nhà, sửa chữa, mua đồ mới, đồ cũ, đăng bài, bán đồ, thiết bị, hỏi trợ lý.
 
 ## Đăng ký tài khoản
 
@@ -97,7 +97,7 @@ Sửa hoặc xóa địa chỉ trong app đang được hoàn thiện. Sửa đ�
 
 ## Quản lý vật dụng trong nhà
 
-Ở tab Tổng quan, bấm Xem thiết bị để mở Quản lý vật dụng. Bạn thêm thiết bị (tên, loại, phòng, thương hiệu, ngày hết bảo hành của hãng) và cập nhật thông tin. Hiện chưa xóa được thiết bị.
+Ở Trang chủ, bấm Thiết bị để mở Quản lý vật dụng. Bạn thêm thiết bị (tên, loại, phòng, thương hiệu, ngày hết bảo hành của hãng) và cập nhật thông tin. Hiện chưa xóa được thiết bị.
 
 App tự tính điểm sức khỏe cho từng thiết bị theo thời gian từ lần bảo trì gần nhất: Hoạt động tốt, Cần theo dõi, Cần bảo trì, Cần kiểm tra. Bạn tạo nhắc việc (bảo trì, vệ sinh định kỳ, kiểm tra kỹ thuật, bảo hành); đánh dấu Hoàn tất thì nhắc việc được ghi vào lịch sử chăm sóc của thiết bị.
 

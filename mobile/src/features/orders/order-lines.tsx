@@ -1,9 +1,10 @@
 // Dòng hàng và bảng tiền dùng chung cho giỏ, đơn mua và đơn bán.
 import type { OrderLineView } from '@homecare/shared';
+import { ShieldCheck } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Row, Spacing, T } from '@/ui';
+import { Card, Icon, Row, Spacing, T } from '@/ui';
 import { ItemPhoto } from '../market/item-tile';
 import { vnd } from '../market/market-logic';
 
@@ -68,6 +69,33 @@ export function MoneyRow({
       </T>
       <T kind={strong ? 'heading' : 'bodyBold'}>{vnd(amount)}</T>
     </Row>
+  );
+}
+
+/** Giải thích trước nút thanh toán: tiền đi đâu và khi nào người bán mới nhận (market.md mục 6). */
+export function HeldMoneyNote({ hasUsed }: { hasUsed: boolean }) {
+  return (
+    <Card tone="successSoft">
+      <Row>
+        <Icon icon={ShieldCheck} color="success" />
+        <T kind="bodyBold" style={styles.flex}>
+          Tiền của bạn được giữ an toàn
+        </T>
+      </Row>
+      {[
+        'Bạn thanh toán, HomeCare giữ tiền.',
+        'Bạn nhận hàng và kiểm tra thử.',
+        'Bạn bấm "Đã nhận đúng hàng", người bán mới nhận được tiền.',
+      ].map((line, index) => (
+        <T key={line} kind="small">
+          {index + 1}. {line}
+        </T>
+      ))}
+      <T kind="small">
+        Hàng lỗi hoặc sai mô tả: báo trong {hasUsed ? '3 ngày với đồ cũ, ' : ''}7 ngày
+        {hasUsed ? ' với đồ mới' : ''} để được hoàn tiền.
+      </T>
+    </Card>
   );
 }
 

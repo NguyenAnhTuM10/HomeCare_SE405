@@ -45,7 +45,7 @@ export default function CustomerLayout() {
       <Tabs.Screen
         name="home"
         options={{
-          title: 'Tổng quan',
+          title: 'Trang chủ',
           tabBarIcon: ({ color, focused }) => (
             <Home size={24} color={color} fill={focused ? theme.marker : 'none'} />
           ),

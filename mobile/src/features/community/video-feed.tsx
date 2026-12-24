@@ -5,7 +5,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { Button, EmptyState, ErrorState, LoadingState, Spacing } from '@/ui';
 import { CommentsSheet } from './comments-sheet';
-import { listCommunity } from './community-api';
+import { getCommunityPost, listCommunity } from './community-api';
 import { ShareSheet } from './share-sheet';
 import { useCommunityPage } from './use-community-page';
 import { VideoPage } from './video-page';
@@ -16,19 +16,29 @@ const viewability = { itemVisiblePercentThreshold: 70 };
 export function VideoFeed({
   feed,
   refreshKey,
+  first,
   compose,
 }: {
   feed: 'ALL' | 'FOLLOWING';
   refreshKey: string;
+  /** Mở từ trang chủ: phát video này trước rồi tới các video khác. */
+  first?: string;
   compose: () => void;
 }) {
   const focused = useIsFocused();
   const load = useCallback(
-    (cursor: string | undefined, signal: AbortSignal) =>
-      listCommunity({ kind: 'VIDEO', feed }, cursor, signal),
-    [feed],
+    async (cursor: string | undefined, signal: AbortSignal) => {
+      const [page, lead] = await Promise.all([
+        listCommunity({ kind: 'VIDEO', feed }, cursor, signal),
+        // Video vừa bị gỡ thì phát danh sách như thường.
+        first && !cursor ? getCommunityPost(first, signal).catch(() => undefined) : undefined,
+      ]);
+      if (!lead?.video) return page;
+      return { ...page, items: [lead, ...page.items.filter(({ id }) => id !== lead.id)] };
+    },
+    [feed, first],
   );
-  const page = useCommunityPage(`video:${feed}:${refreshKey}`, load);
+  const page = useCommunityPage(`video:${feed}:${refreshKey}:${first ?? ''}`, load);
   const [height, setHeight] = useState(0);
   const [active, setActive] = useState(0);
   const [comments, setComments] = useState<CommunityPost>();

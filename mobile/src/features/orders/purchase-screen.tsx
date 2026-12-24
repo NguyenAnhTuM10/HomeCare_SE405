@@ -1,11 +1,11 @@
 // Chi tiết đơn mua: bản đồ đường giao hàng, món, tiền; xác nhận đã nhận, trả hàng, đánh giá, đặt thợ lắp.
 import { MOBILE_PAYMENT_RETURN_URL, ServerEvent, type SellerOrderView } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
-import { openAuthSessionAsync } from 'expo-web-browser';
 import { Home, PackageCheck, Truck, Wallet } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
+import { openPayment } from '@/lib/open-payment';
 import { useRealtime } from '@/lib/realtime/hooks';
 import {
   Button,
@@ -37,13 +37,13 @@ import {
   statusLabels,
 } from './order-logic';
 import { MoneyRow, OrderItemRow } from './order-lines';
-import { cancelOrder, confirmReceived, getPurchase } from './orders-api';
+import { cancelOrder, confirmReceived, getPurchase, isOrderSettled } from './orders-api';
 import { ReturnSheet } from './return-sheet';
 import { ReviewSheet } from './review-sheet';
 import { useAction } from './use-action';
 
 export default function PurchaseScreen() {
-  const { id, group } = useLocalSearchParams<{ id: string; group?: string }>();
+  const { id, group, paid } = useLocalSearchParams<{ id: string; group?: string; paid?: string }>();
   const back = useGoBack('/customer/market/orders');
   const load = useCallback(() => getPurchase(id), [id]);
   const order = useResource(load);
@@ -80,11 +80,11 @@ export default function PurchaseScreen() {
   const primary = paying ? (
     paymentUrl ? (
       <Button
-        label="Trả tiền, sàn giữ giúp"
+        label={`Thanh toán ${vnd(order.data.total)}`}
         loading={action.busy}
         onPress={() =>
           void done(async () => {
-            await openAuthSessionAsync(paymentUrl, MOBILE_PAYMENT_RETURN_URL);
+            await openPayment(paymentUrl, MOBILE_PAYMENT_RETURN_URL, () => isOrderSettled(id));
           })
         }
       />
@@ -133,7 +133,8 @@ export default function PurchaseScreen() {
         ) : undefined
       }
     >
-      {party ? <Confetti /> : null}
+      {/* Vừa trả tiền xong ở cổng quay về thì mừng một nhịp. */}
+      {party || (paid && current.status === 'AWAITING_PICKUP') ? <Confetti /> : null}
       {groups.length > 1 ? (
         <Row style={{ flexWrap: 'wrap' }}>
           {groups.map((g) => (
@@ -156,7 +157,9 @@ export default function PurchaseScreen() {
             <T kind="heading">{orderHeadline(current)}</T>
             <T kind="small" color="textSecondary">
               {held
-                ? `Sàn đang giữ ${vnd(current.total)}`
+                ? current.status === 'DELIVERED'
+                  ? `Bấm "Đã nhận đúng hàng" để HomeCare chuyển tiền cho người bán.`
+                  : `HomeCare đang giữ ${vnd(current.total)}, người bán chưa nhận tiền.`
                 : paying
                   ? `Giữ hàng tới ${dateTime(holdUntil)}`
                   : statusLabels[current.status]}

@@ -126,6 +126,9 @@ export async function listPurchases() {
 export async function getPurchase(id: string) {
   return purchaseOrderSchema.parse(await api('/orders/purchases/' + encode(id)));
 }
+/** Lượt trả tiền đã có kết quả (thành công, thất bại, hủy), để bản web tự đóng cửa sổ cổng. */
+export const isOrderSettled = async (id: string) =>
+  (await getPurchase(id)).paymentStatus !== 'PENDING';
 // Các thao tác dưới đây dùng id đơn con.
 export async function cancelOrder(id: string) {
   await post(`/orders/purchases/${encode(id)}/cancel`);
