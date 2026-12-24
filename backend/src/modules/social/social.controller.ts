@@ -4,7 +4,6 @@ import {
   Controller,
   Delete,
   Get,
-  Header,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -17,6 +16,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { CachedMedia } from '../../common/http/cached-media.decorator';
 import { createZodDto } from 'nestjs-zod';
 import {
   addShowcaseItemSchema,
@@ -69,9 +69,10 @@ export class SocialController {
     return this.social.upload(user.id, file?.buffer);
   }
 
+  // Đường dẫn kèm mã của ảnh (`v`), đổi ảnh là đổi đường dẫn nên nhớ được cả ngày.
   @Get('media/:publicId/:kind')
   @Roles('CUSTOMER', 'TECHNICIAN', 'ADMIN')
-  @Header('Cache-Control', 'private, no-store')
+  @CachedMedia(86_400)
   async media(@Param('publicId', uuid) id: string, @Param('kind') kind: string) {
     return new StreamableFile(await this.social.media(id, kind), { type: 'image/jpeg' });
   }

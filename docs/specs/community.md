@@ -34,7 +34,7 @@ Khách và KTV chia sẻ mẹo chăm nhà, hỏi đáp và ảnh trước sau. B
 | DELETE | `/community/posts/:id/comments/:cid`  | Chủ bình luận     | người khác 404                                                              |
 | PUT    | `/community/posts/:id/like`           | Khách, KTV        | gọi lại vẫn một lượt; `DELETE` để bỏ                                        |
 | POST   | `/community/posts/:id/reports`        | Khách, KTV        | `COMMUNITY_REPORT_EXISTS`                                                   |
-| GET    | `/community/media/:postId/:photoId`   | Khách, KTV, admin | `private, no-store`                                                         |
+| GET    | `/community/media/:postId/:photoId`   | Khách, KTV, admin | `private, max-age=3600`, `Vary: Authorization`                              |
 | GET    | `/admin/community/posts`              | Admin             | lọc bị báo cáo, đã ẩn, tất cả                                               |
 | POST   | `/admin/community/posts/:id/moderate` | Admin             | ẩn, hiện lại hoặc bác báo cáo; xử lý xong mọi báo cáo đang mở               |
 

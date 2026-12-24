@@ -112,7 +112,7 @@ describe('Community (e2e)', () => {
       (await api.prisma.communityPost.findUniqueOrThrow({ where: { id: post.id } })).body,
     ).toBe(body);
 
-    await call(tech, 'get', image).expect('Cache-Control', 'private, no-store').expect(200);
+    await call(tech, 'get', image).expect('Cache-Control', 'private, max-age=3600').expect(200);
     await call(tech, 'delete', url).expect(404);
     await call(tech, 'put', url + '/like').expect(200, { liked: true, likeCount: 1 });
     await call(tech, 'put', url + '/like').expect(200, { liked: true, likeCount: 1 });
@@ -244,6 +244,10 @@ describe('Community (e2e)', () => {
       .expect('Content-Range', 'bytes 2-4/10')
       .expect('Content-Length', '3');
     await request(api.http).get(play).set('Range', 'bytes=10-').expect(416);
+    // Trong cùng một giờ đường dẫn không đổi và được máy người xem nhớ, lướt ngược lại không phải tải lại.
+    const cached = await request(api.http).get(play).set('Range', 'bytes=0-').expect(206);
+    expect(cached.headers['cache-control']).toMatch(/^private, max-age=\d+, immutable$/);
+    expect(cached.headers.etag).toBeTruthy();
     await request(api.http)
       .get(play.replace(/signature=.+/, 'signature=invalid'))
       .expect(404);

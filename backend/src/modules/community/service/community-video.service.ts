@@ -22,6 +22,7 @@ export const invalidVideo = () =>
   new AppException('COMMUNITY_VIDEO_INVALID', 'Video không hợp lệ hoặc chưa sẵn sàng để đăng', 400);
 const missing = () => AppException.notFound('Không tìm thấy video');
 const hour = 3_600_000;
+const SIZES_MAX = 1000;
 
 /** Multer tự đặt tên file trong thư mục tạm; kiểm lại để không bao giờ đọc hay xóa file ở nơi khác. */
 function insideTemp(path: string) {
@@ -32,6 +33,9 @@ function insideTemp(path: string) {
 
 @Injectable()
 export class CommunityVideoService {
+  // Bản nhớ riêng của từng tiến trình, mất thì hỏi lại kho nên không cần chia sẻ giữa các replica.
+  private readonly sizes = new Map<string, number>();
+
   constructor(
     private readonly db: PrismaService,
     private readonly storage: StorageService,
@@ -86,7 +90,9 @@ export class CommunityVideoService {
   }
 
   present(row: CommunityVideo, postId?: string): VideoDto {
-    const expires = Date.now() + hour;
+    // Làm tròn lên đầu giờ: trong cùng một giờ mọi lần tải bảng tin đều ra đúng một đường dẫn, máy người xem nhớ được
+    // video đã tải và trình phát không phải dựng lại. Đường dẫn sống từ một tới hai giờ.
+    const expires = Math.ceil(Date.now() / hour + 1) * hour;
     const path = (asset: string) =>
       postId && row.status === 'READY'
         ? `/community/video-media/${postId}/${asset}?expires=${expires}&signature=${this.sign(postId, asset, expires)}`
@@ -99,6 +105,17 @@ export class CommunityVideoService {
       width: row.width,
       height: row.height,
     });
+  }
+
+  /** Tệp đã xử lý xong không bao giờ đổi nên nhớ kích thước, đỡ một lượt hỏi kho cho mỗi đoạn video. */
+  private async sizeOf(key: string) {
+    const known = this.sizes.get(key);
+    if (known) return known;
+    const object = await this.storage.head(key);
+    if (!object) throw missing();
+    if (this.sizes.size >= SIZES_MAX) this.sizes.clear();
+    this.sizes.set(key, object.size);
+    return object.size;
   }
 
   private sign(id: string, asset: string, expires: number) {
@@ -126,9 +143,7 @@ export class CommunityVideoService {
     });
     const key = asset === 'play' ? post?.video?.playKey : post?.video?.posterKey;
     if (!key) throw missing();
-    const object = await this.storage.head(key);
-    if (!object) throw missing();
-    const { size } = object;
+    const size = await this.sizeOf(key);
     const range = header && asset === 'play' ? byteRange(header, size) : undefined;
     if (range === null) return { size, invalidRange: true } as const;
     const stream = await this.storage.stream(
@@ -137,6 +152,7 @@ export class CommunityVideoService {
     );
     return {
       size,
+      maxAge: Math.floor((expires - Date.now()) / 1000),
       stream,
       range,
       type: asset === 'play' ? 'video/mp4' : 'image/jpeg',
