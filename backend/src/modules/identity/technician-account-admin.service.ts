@@ -57,6 +57,19 @@ export class TechnicianAccountAdminService {
     return this.passwords.hash(password);
   }
 
+  /** Spec đơn KTV §2: kiểm định danh trên tất cả vai trò, qua Identity. */
+  async identifierExists(
+    input: { email: string | null; phone: string | null },
+    tx: DbClient = this.prisma,
+  ): Promise<boolean> {
+    const clashes = [
+      ...(input.email ? [{ email: input.email }] : []),
+      ...(input.phone ? [{ phone: input.phone }] : []),
+    ];
+    if (clashes.length === 0) return false;
+    return Boolean(await tx.user.findFirst({ where: { OR: clashes }, select: { id: true } }));
+  }
+
   /**
    * Tạo User role TECHNICIAN với mã TECH kế tiếp trong transaction của caller, để hồ sơ KTV,
    * audit và outbox cùng commit (quy tắc 5).
@@ -72,17 +85,7 @@ export class TechnicianAccountAdminService {
   ): Promise<TechnicianAccountRow> {
     // ACC-6/TEC-5: email và SĐT của KTV không được dùng chung với bất kỳ tài khoản nào khác
     // (khách hàng, KTV khác hay admin). Unique index là chốt cuối khi hai request chạy song song.
-    const clashes = [
-      ...(input.email ? [{ email: input.email }] : []),
-      ...(input.phone ? [{ phone: input.phone }] : []),
-    ];
-    if (clashes.length > 0) {
-      const taken = await tx.user.findFirst({
-        where: { OR: clashes },
-        select: { id: true },
-      });
-      if (taken) throw identifierTaken();
-    }
+    if (await this.identifierExists(input, tx)) throw identifierTaken();
 
     const technicianCode = await this.nextTechnicianCode(tx);
     try {
@@ -100,7 +103,10 @@ export class TechnicianAccountAdminService {
       return { ...user, technicianCode: user.technicianCode! };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        const target = error.meta?.target;
+        const adapter = error.meta?.driverAdapterError as
+          { cause?: { constraint?: { fields?: string[]; index?: string } } } | undefined;
+        const constraint = adapter?.cause?.constraint;
+        const target = error.meta?.target ?? constraint?.fields ?? constraint?.index;
         const text = Array.isArray(target) ? target.join(',') : String(target ?? '');
         // Hai admin tạo cùng lúc lấy trùng mã TECH: caller thử lại với mã kế tiếp.
         if (text.includes('technician_code') || text.includes('technicianCode')) {

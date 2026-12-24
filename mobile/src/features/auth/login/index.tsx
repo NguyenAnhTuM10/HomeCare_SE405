@@ -278,6 +278,16 @@ export default function LoginScreen() {
                   </Text>
                 </Pressable>
               ) : null}
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => router.push('/technician-apply')}
+                className="mt-3 min-h-12 items-center justify-center"
+              >
+                <Text className="text-center text-sm text-slate-700">
+                  Muốn làm kỹ thuật viên?{' '}
+                  <Text className="font-bold text-slate-950">Đăng ký tại đây</Text>
+                </Text>
+              </Pressable>
             </View>
           </View>
         </ScrollView>

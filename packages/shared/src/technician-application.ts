@@ -15,12 +15,20 @@ export const APPLICATION_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const
 export const applicationStatusSchema = z.enum(APPLICATION_STATUSES);
 export type ApplicationStatus = z.infer<typeof applicationStatusSchema>;
 
+/** Postgres không lưu được ký tự NUL; chặn ở đây để mọi đơn sai đều nhận cùng lỗi 400. */
+const line = z.string().refine((value) => !value.includes('\u0000'), 'Có ký tự không hợp lệ');
+
 const unique = (values: readonly string[]) => new Set(values).size === values.length;
 
 // `POST /technician-applications` (công khai).
 export const submitTechnicianApplicationSchema = z
   .object({
-    fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
+    // Khách sẽ thấy tên này khi có lịch, nên không cho gài số điện thoại vào tên.
+    fullName: line
+      .trim()
+      .min(2, 'Họ tên tối thiểu 2 ký tự')
+      .max(100)
+      .regex(/^\P{N}*$/u, 'Họ tên không chứa chữ số'),
     email: z
       .string()
       .trim()
@@ -34,13 +42,13 @@ export const submitTechnicianApplicationSchema = z
       .max(APPLICATION_SKILLS.length)
       .refine(unique, 'Kỹ năng bị trùng'),
     serviceAreas: z
-      .array(z.string().trim().min(1).max(120))
+      .array(line.trim().min(1).max(120))
       .min(1, 'Chọn ít nhất một khu vực')
       .max(30)
       .refine(unique, 'Khu vực bị trùng'),
     experienceYears: z.number().int().min(0).max(60),
-    certificates: z.string().trim().max(500).optional(),
-    introduction: z.string().trim().max(500).optional(),
+    certificates: line.trim().max(500).optional(),
+    introduction: line.trim().max(500).optional(),
   })
   .strict();
 export type SubmitTechnicianApplicationInput = z.infer<typeof submitTechnicianApplicationSchema>;
