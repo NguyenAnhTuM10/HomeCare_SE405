@@ -87,6 +87,9 @@ export default function ProductFormScreen() {
   );
 }
 
+const photosOf = (p: MyShopProduct): LocalPhoto[] =>
+  p.photoKeys.map((key, i) => ({ ...mediaSource(p.photoPaths[i])!, key }));
+
 function draftOf(p: MyShopProduct): ProductDraft {
   return {
     title: p.title,
@@ -109,21 +112,26 @@ function Form({
   reload: () => void;
 }) {
   const [draft, setDraft] = useState(() => (product ? draftOf(product) : emptyDraft));
-  const [photos, setPhotos] = useState<LocalPhoto[]>(() =>
-    (product?.photoKeys ?? []).map((key, i) => ({
-      ...mediaSource(product!.photoPaths[i])!,
-      key,
-    })),
-  );
+  const [photos, setPhotos] = useState(() => (product ? photosOf(product) : []));
   const [picking, setPicking] = useState(false);
   const [errors, setErrors] = useState<ProductErrors>({});
   const [saved, setSaved] = useState(false);
   // Mức đang lưu trên máy chủ, để chỉ gửi khi thật sự đổi và nhắc đúng khi hạ lần nữa.
   const [savedPercent, setSavedPercent] = useState(product?.commissionPercent);
+  const [dirty, setDirty] = useState(false);
+  const [shown, setShown] = useState(product);
+  // Màn mở bằng dữ liệu nhớ tạm rồi bản của máy chủ mới về: chưa gõ gì thì lấy bản mới, đang gõ dở thì giữ nguyên.
+  if (product && product !== shown && !dirty) {
+    setShown(product);
+    setDraft(draftOf(product));
+    setPhotos(photosOf(product));
+    setSavedPercent(product.commissionPercent);
+  }
   const [extra, setExtra] = useState<VariantDraft>({ label: '', price: '', stock: '' });
   const action = useAction();
   const set = (patch: Partial<ProductDraft>) => {
     setSaved(false);
+    setDirty(true);
     setDraft((d) => ({ ...d, ...patch }));
   };
   const setVariant = (index: number, patch: Partial<VariantDraft>) =>
@@ -154,6 +162,8 @@ function Form({
         await updateProduct(product.id, changed ? { ...body, commissionPercent } : body);
         setSavedPercent(commissionPercent);
         setSaved(true);
+        setDirty(false);
+        reload();
       } else {
         const created = await createProduct({
           ...productBody(draft, keys),
@@ -208,7 +218,11 @@ function Form({
       <T kind="bodyBold">Ảnh (ảnh đầu là ảnh bìa)</T>
       <PhotoInput
         photos={photos}
-        onChange={setPhotos}
+        onChange={(next) => {
+          setSaved(false);
+          setDirty(true);
+          setPhotos(next);
+        }}
         onBusy={setPicking}
         max={SHOP_PRODUCT_PHOTOS_MAX}
         cover
