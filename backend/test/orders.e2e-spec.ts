@@ -241,8 +241,11 @@ describe('Đơn hàng', () => {
     const e = evidence(o);
     await Promise.all([e.ipn(), e.back(), e.sync()]);
     expect((await read('/sales/' + id, seller)).body.recipient.name).toBe('Người mua');
-    expect(await db.orderLedgerEntry.count({ where: { debit: 'GATEWAY' } })).toBe(1);
-    expect(await db.commission.count({ where: { status: 'PENDING' } })).toBe(2);
+    // Đếm trong đúng đơn này: các bộ kiểm thử chạy nối tiếp trên cùng một database.
+    const payment = { orderId: o.id };
+    expect(await db.orderLedgerEntry.count({ where: { debit: 'GATEWAY', payment } })).toBe(1);
+    const orderItem = { sellerOrder: { orderId: o.id } };
+    expect(await db.commission.count({ where: { status: 'PENDING', orderItem } })).toBe(2);
     const expiry = app.get(ReportExpiryService);
     for (const group of o.groups) {
       await db.sellerOrder.update({
