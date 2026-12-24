@@ -25,7 +25,7 @@ import { compactCount, isFollowing } from '@/features/social/social-logic';
 import { useFollow } from '@/features/social/use-follow';
 import { communityHref, useCommunityBase } from './base';
 import { viewCommunityPost } from './community-api';
-import { ItemChip } from './item-chip';
+import { ItemChip, OwnItemTag } from './item-chip';
 import { setVideoMuted, useVideoMuted } from './mute';
 import { useLike } from './use-like';
 import { isDoubleTap, VIEW_AFTER_MS } from './video-logic';
@@ -192,6 +192,7 @@ export function VideoPage({
           </Side>
         </View>
         <View style={[styles.info, { backgroundColor: theme.card + 'E6' }]}>
+          {item?.isMine && <OwnItemTag />}
           <T kind="bodyBold" numberOfLines={1}>
             {post.author.name}
           </T>
@@ -209,7 +210,7 @@ export function VideoPage({
           {/* Bài có hoa hồng phải ghi là quảng cáo; khách không cần biết thêm về giới thiệu. */}
           {post.affiliate && (
             <T kind="small" color="textSecondary">
-              {item?.isMine ? 'Quảng cáo cho món của bạn' : 'Quảng cáo'}
+              Quảng cáo
             </T>
           )}
         </View>

@@ -1,9 +1,9 @@
-/** Thẻ món đồ gắn vào bài, video hoặc tin nhắn: ảnh, tên, giá và nút Xem. Món của người đang xem thì ghi rõ. */
+/** Thẻ món đồ gắn vào bài, video hoặc tin nhắn: ảnh, tên, giá và nút Xem. */
 import type { MarketItemCard } from '@homecare/shared';
 import { Package } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
-import { Icon, Radius, Spacing, T, useTheme } from '@/ui';
+import { Icon, Radius, Spacing, T, Tag, useTheme } from '@/ui';
 import { mediaSource } from '@/lib/media';
 import { money } from '@/features/social/social-logic';
 
@@ -45,14 +45,24 @@ export function ItemChip({ item, onPress }: { item: MarketItemCard; onPress?: ()
       </View>
       {onPress && !gone && (
         <T kind="bodyBold" color="primary">
-          {item.isMine ? 'Món của bạn' : 'Xem'}
+          Xem
         </T>
       )}
     </Pressable>
   );
 }
 
+/** Đặt đầu bài có gắn món của người đang xem, để chủ món lướt qua là nhận ra. */
+export function OwnItemTag() {
+  return (
+    <View style={styles.own}>
+      <Tag label="Bài này có món của bạn" tone="success" />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  own: { flexDirection: 'row' },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

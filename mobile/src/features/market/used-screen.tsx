@@ -7,6 +7,7 @@ import {
   type ResaleMarketDetail,
 } from '@homecare/shared';
 import { router } from 'expo-router';
+import { Pencil } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { z } from 'zod';
@@ -21,6 +22,7 @@ import {
   Button,
   Card,
   ErrorState,
+  IconButton,
   LoadingState,
   Row,
   Screen,
@@ -34,6 +36,7 @@ import { useIsCreator } from '@/features/social/use-creator';
 import { AuthImage } from '@/components/AuthImage';
 import { acceptedOffers, addToCart } from '../orders/orders-api';
 import { useAction } from '../orders/use-action';
+import { PromotersCard } from '../shop/promoters-card';
 import { CartButton, GoneItem, Similar } from './detail-parts';
 import { getAlternatives, getItemCard } from './market-api';
 import {
@@ -109,16 +112,29 @@ function Body({
 
   return (
     <Screen
-      header={<ScreenHeader title="Đồ cũ" onBack={back} right={<CartButton />} />}
+      header={
+        <ScreenHeader
+          title="Đồ cũ"
+          onBack={back}
+          right={
+            listing.isMine ? (
+              <IconButton
+                icon={Pencil}
+                label="Quản lý tin này"
+                color="primary"
+                onPress={() =>
+                  router.push({ pathname: '/customer/resale/[id]', params: { id: listing.id } })
+                }
+              />
+            ) : (
+              <CartButton />
+            )
+          }
+        />
+      }
       footer={
-        listing.isMine ? (
-          <Button
-            label="Quản lý tin"
-            onPress={() =>
-              router.push({ pathname: '/customer/resale/[id]', params: { id: listing.id } })
-            }
-          />
-        ) : (
+        // Chủ tin xem đúng như người mua, chỉ không có nút mua hàng của chính mình.
+        listing.isMine ? undefined : (
           <>
             {action.error ? (
               <T kind="small" color="warning" accessibilityLiveRegion="polite">
@@ -176,6 +192,7 @@ function Body({
             tone={inspected ? 'success' : 'neutral'}
           />
           {gone ? <Tag label={gone} tone="warning" /> : null}
+          {listing.isMine ? <Tag label="Món của bạn" tone="success" /> : null}
         </Row>
         <T kind="small" color="textSecondary">
           {[HOME_CATEGORY_LABELS[listing.category], placeLabel(listing)]
@@ -187,6 +204,7 @@ function Body({
           Người bán {listing.seller.name}
         </T>
       </View>
+      {listing.isMine ? <PromotersCard item={ref} commission={1} /> : null}
       {buyNew ? (
         <Card tone="primarySoft">
           <T kind="bodyBold">Mua mới từ {priceText(buyNew.price, buyNew.priceMax)}</T>

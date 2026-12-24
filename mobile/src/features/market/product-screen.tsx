@@ -2,7 +2,7 @@
 import { compactCount, ratingText } from '@/features/social/social-logic';
 import { HOME_CATEGORY_LABELS, type ShopProduct } from '@homecare/shared';
 import { router } from 'expo-router';
-import { Minus, Plus, Star, Store } from 'lucide-react-native';
+import { Minus, Pencil, Plus, Star, Store } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -30,6 +30,7 @@ import { useIsCreator } from '@/features/social/use-creator';
 import { useShopChat } from '@/features/social/use-shop-chat';
 import { addToCart } from '../orders/orders-api';
 import { useAction } from '../orders/use-action';
+import { PromotersCard } from '../shop/promoters-card';
 import { CartButton, Gallery, GoneItem, Similar } from './detail-parts';
 import { getAlternatives, getShopProduct } from './market-api';
 import { commissionAmount, composeHref, itemHref, priceText, vnd } from './market-logic';
@@ -93,19 +94,32 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
   const buyUsed = alternatives.data?.buyUsed;
   return (
     <Screen
-      header={<ScreenHeader title="Chi tiết" onBack={back} right={<CartButton />} />}
+      header={
+        <ScreenHeader
+          title="Chi tiết"
+          onBack={back}
+          right={
+            product.isMine ? (
+              <IconButton
+                icon={Pencil}
+                label="Sửa món này"
+                color="primary"
+                onPress={() =>
+                  router.push({
+                    pathname: '/customer/market/selling/product',
+                    params: { id: product.id },
+                  })
+                }
+              />
+            ) : (
+              <CartButton />
+            )
+          }
+        />
+      }
       footer={
-        product.isMine ? (
-          <Button
-            label="Sửa món này"
-            onPress={() =>
-              router.push({
-                pathname: '/customer/market/selling/product',
-                params: { id: product.id },
-              })
-            }
-          />
-        ) : (
+        // Chủ món xem đúng như người mua, chỉ không có nút mua hàng của chính mình.
+        product.isMine ? undefined : (
           <Row>
             <View style={{ flex: 1 }}>
               <Button
@@ -129,25 +143,13 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
         )
       }
     >
-      {/* Chủ shop hay tới đây từ video của người khác: phải nói rõ vì sao thấy nút sửa thay vì nút mua. */}
-      {product.isMine ? (
-        <Card tone="primarySoft">
-          <T kind="bodyBold" color="questionText">
-            Đây là món của gian hàng bạn
-          </T>
-          <T kind="small" color="questionText">
-            {product.commissionPercent > 0
-              ? `Người khác được giới thiệu món này. Bán được qua bài của họ, bạn trả họ ${product.commissionPercent}% hoa hồng.`
-              : 'Người mua thấy trang này cùng nút Thêm vào giỏ.'}
-          </T>
-        </Card>
-      ) : null}
       <Gallery paths={product.photoPaths} title={product.title} />
       <View style={{ gap: 4 }}>
         <T kind="title">{priceText(low, high)}</T>
         <T kind="heading">{product.title}</T>
         <Row style={{ flexWrap: 'wrap' }}>
           <Tag label="Đồ mới" tone="neutral" />
+          {product.isMine ? <Tag label="Món của bạn" tone="success" /> : null}
           <T kind="small" color="textSecondary">
             {HOME_CATEGORY_LABELS[product.category]} · {product.brand}
             {product.model ? ` ${product.model}` : ''} · Đã bán {compactCount(product.soldCount)}
@@ -183,6 +185,7 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
         }
       />
       {chat.error ? <T color="warning">{chat.error}</T> : null}
+      {product.isMine ? <PromotersCard item={ref} commission={product.commissionPercent} /> : null}
       {buyUsed ? (
         <Card tone="primarySoft">
           <T kind="bodyBold">Bản cũ từ {priceText(buyUsed.price, buyUsed.priceMax)}</T>

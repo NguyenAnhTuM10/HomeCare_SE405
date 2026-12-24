@@ -18,7 +18,7 @@ import { communityHref, useCommunityBase } from './base';
 import { communityPhotoSource } from './community-api';
 import { relativeTime, topicLabels } from './community-ui';
 import { InlineVideo } from './inline-video';
-import { ItemChip } from './item-chip';
+import { ItemChip, OwnItemTag } from './item-chip';
 import { ShareSheet } from './share-sheet';
 import { useLike } from './use-like';
 
@@ -68,6 +68,7 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
           </Pressable>
         )}
       </View>
+      {item?.isMine && <OwnItemTag />}
       {post.hidden && <T color="warning">Bài này đã bị ẩn, chỉ mình bạn còn thấy.</T>}
       <Pressable accessibilityRole={open ? 'button' : undefined} disabled={!open} onPress={open}>
         {post.title ? <T kind="heading">{post.title}</T> : null}
@@ -150,7 +151,7 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
       {/* Bài có hoa hồng phải ghi là quảng cáo; khách không cần biết thêm về giới thiệu. */}
       {post.affiliate && (
         <T kind="small" color="textSecondary">
-          {item?.isMine ? 'Quảng cáo cho món của bạn' : 'Quảng cáo'}
+          Quảng cáo
         </T>
       )}
       {follow.banner}

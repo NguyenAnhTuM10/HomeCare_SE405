@@ -1,6 +1,6 @@
 /**
- * Tab Tôi: tôi là ai (tài khoản, tên trên Cộng đồng, gian hàng), rồi các lối vào gom theo việc:
- * bán hàng, mua sắm và cộng đồng, dịch vụ tại nhà, tài khoản và hỗ trợ.
+ * Tab Tài khoản: tài khoản đang dùng và gian hàng của nó, rồi các lối vào gom theo việc: bán hàng, mua sắm và
+ * cộng đồng, dịch vụ tại nhà, cài đặt và hỗ trợ. Trang cá nhân người khác thấy thì nằm ở Cộng đồng.
  */
 import { router } from 'expo-router';
 import {
@@ -13,6 +13,7 @@ import {
   Package,
   Store,
   User,
+  UserRound,
   Wallet,
   Wrench,
 } from 'lucide-react-native';
@@ -42,7 +43,7 @@ export default function CustomerProfileScreen() {
   const waiting = sellerLine(seller);
 
   return (
-    <Screen header={<ScreenHeader title="Tôi" />}>
+    <Screen header={<ScreenHeader title="Tài khoản" />}>
       <Card>
         <Row>
           <Avatar name={name} path={me.data?.avatarPath ?? null} size={68} />
@@ -56,28 +57,10 @@ export default function CustomerProfileScreen() {
             </T>
           </View>
         </Row>
-        {me.data ? (
-          <T>
-            Trên Cộng đồng bạn là <T kind="bodyBold">{me.data.name}</T>,{' '}
-            {compactCount(me.data.followerCount)} người theo dõi.
-          </T>
-        ) : null}
         {shop ? (
           <Row>
             <Tag label={`Chủ gian hàng ${shop.name}`} tone="success" />
           </Row>
-        ) : null}
-        {me.data ? (
-          <Button
-            label="Xem trang cá nhân"
-            variant="secondary"
-            onPress={() =>
-              router.push({
-                pathname: '/customer/community/u/[publicId]',
-                params: { publicId: me.data!.publicId },
-              })
-            }
-          />
         ) : null}
       </Card>
       {error ? (
@@ -98,6 +81,19 @@ export default function CustomerProfileScreen() {
         />
       </Group>
       <Group title="Mua sắm và cộng đồng">
+        {me.data ? (
+          <LinkRow
+            icon={UserRound}
+            title="Trang cá nhân"
+            line={`Trên Cộng đồng bạn là ${me.data.name}, ${compactCount(me.data.followerCount)} người theo dõi`}
+            onPress={() =>
+              router.push({
+                pathname: '/customer/community/u/[publicId]',
+                params: { publicId: me.data!.publicId },
+              })
+            }
+          />
+        ) : null}
         <LinkRow
           icon={Package}
           title="Đơn mua"
@@ -141,7 +137,7 @@ export default function CustomerProfileScreen() {
           onPress={() => router.push('/customer/address-book')}
         />
       </Group>
-      <Group title="Tài khoản và hỗ trợ">
+      <Group title="Cài đặt và hỗ trợ">
         <LinkRow
           icon={User}
           title="Thông tin cá nhân"
