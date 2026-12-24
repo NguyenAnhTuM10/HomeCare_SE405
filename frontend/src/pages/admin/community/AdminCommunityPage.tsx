@@ -16,7 +16,9 @@ import { date, Failure, field, Modal, primary, secondary } from '../support/ui';
 const path = '/admin/community/posts';
 const filters = { REPORTED: 'Có báo cáo', HIDDEN: 'Đã ẩn', ALL: 'Tất cả' } as const;
 const topics: Record<CommunityTopic, string> = {
-  TIP: 'Mẹo hay',
+  TIP: 'Cẩm nang',
+  HOME_TOUR: 'Khoe nhà',
+  DAILY: 'Chuyện nhà',
   QUESTION: 'Hỏi đáp',
   BEFORE_AFTER: 'Trước và sau',
 };
@@ -118,6 +120,7 @@ function CommunityReviewCard({
           {post.hidden ? 'Đã ẩn' : 'Đang hiển thị'}
         </p>
       </header>
+      {post.title && <p className="font-bold text-slate-950">{post.title}</p>}
       <p className="whitespace-pre-wrap text-slate-900">{post.body}</p>
       <p className="text-slate-600">
         {post.likeCount} lượt thích · {post.commentCount} bình luận

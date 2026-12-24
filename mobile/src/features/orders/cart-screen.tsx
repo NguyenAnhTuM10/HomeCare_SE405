@@ -21,7 +21,6 @@ import {
   Screen,
   ScreenHeader,
   Sheet,
-  sound,
   T,
   useGoBack,
 } from '@/ui';
