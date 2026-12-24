@@ -133,6 +133,26 @@ export function bookingDetailDisplay(
   };
 }
 
+// Đợt 1, B6: trả tiền sau khi thợ làm xong, nên trước đó không báo "Chưa chọn phương thức" làm khách
+// tưởng không trả được. Lịch hủy và bảo hành miễn phí không hiện câu hẹn trả sau.
+export function paymentLine(
+  booking: Pick<BookingDetail, 'status' | 'paymentStatus' | 'warrantyRedo' | 'technician'>,
+  method: BookingPayment['method'] | undefined,
+) {
+  const { paymentLabel } = bookingDetailDisplay(booking);
+  if (booking.warrantyRedo) return paymentLabel;
+  const notDue = !['WORK_DONE', 'COMPLETED', 'CANCELLED'].includes(booking.status);
+  if (notDue && booking.paymentStatus === 'UNPAID')
+    return 'Thanh toán sau khi thợ làm xong, qua app hoặc tiền mặt';
+  const methodLabel =
+    method === 'CASH'
+      ? 'Tiền mặt'
+      : method === 'GATEWAY'
+        ? 'Qua ứng dụng'
+        : 'Chưa chọn phương thức';
+  return `${paymentLabel} · ${methodLabel}`;
+}
+
 export const statusLabels: Record<BookingDetail['status'], string> = {
   PENDING_DISPATCH: 'Đang điều phối',
   ASSIGNED: 'Đã có kỹ thuật viên',

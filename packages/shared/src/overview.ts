@@ -62,6 +62,8 @@ export interface CustomerHomeOverview {
   devices: HomeOverviewDevice[];
   alerts: HomeOverviewAlert[];
   upcomingBookings: HomeOverviewBooking[];
+  /** Lịch cần theo dõi nhất: thợ đang tới, đã đến, đang làm, rồi mới tới lịch vừa có thợ; null khi chưa có. */
+  trackedBooking: HomeOverviewBooking | null;
   recentPayments: HomeOverviewPayment[];
 }
 

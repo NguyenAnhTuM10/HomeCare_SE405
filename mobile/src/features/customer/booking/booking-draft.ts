@@ -95,6 +95,7 @@ interface BookingSelections {
   addressId: string;
   scheduledStart: string;
   preferredTechnicianId?: string;
+  deviceId?: string;
   note: string;
 }
 
@@ -103,6 +104,7 @@ export function toBookingRequest({
   addressId,
   scheduledStart,
   preferredTechnicianId,
+  deviceId,
   note,
 }: BookingSelections): CreateBookingRequest {
   return {
@@ -110,8 +112,14 @@ export function toBookingRequest({
     addressId,
     scheduledStart,
     preferredTechnicianId,
+    deviceId,
     note: note.trim() || undefined,
   };
+}
+
+/** Nhóm mở sẵn khi đặt từ thiết bị: thiết bị gia dụng (APPLIANCE) nằm ở nhóm sửa chữa (đợt 1, B4a). */
+export function bookingDomain(domain: string | undefined): BookingDomain {
+  return domain === 'REPAIR' || domain === 'APPLIANCE' ? 'REPAIR' : 'CLEANING';
 }
 
 export interface BookingAttempt {

@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BookingScreen from '@/features/customer/booking';
+import { bookingDomain } from '@/features/customer/booking/booking-draft';
 import {
   BookingLoading,
   BookingButton,
@@ -12,8 +13,24 @@ import { isBookingId } from '@/features/customer/payment/payment-state';
 import { getMyBooking } from '@/features/customer/schedule/schedule-api';
 
 export default function BookingRoute() {
-  const { rebookId } = useLocalSearchParams<{ rebookId?: string }>();
-  return isBookingId(rebookId) ? <Rebook key={rebookId} id={rebookId} /> : <BookingScreen />;
+  const { rebookId, deviceId, deviceName, domain, at } = useLocalSearchParams<{
+    rebookId?: string;
+    deviceId?: string;
+    deviceName?: string;
+    domain?: string;
+    at?: string;
+  }>();
+  if (isBookingId(rebookId)) return <Rebook key={rebookId} id={rebookId} />;
+  // Tab không bị hủy khi rời đi, nên đổi `key` theo lần bấm để nhận đúng thiết bị mới (đợt 1, B4a).
+  const linked = isBookingId(deviceId) ? deviceId : undefined;
+  return (
+    <BookingScreen
+      key={linked ? `${linked}:${at}` : 'none'}
+      initialDomain={linked ? bookingDomain(domain) : 'CLEANING'}
+      deviceId={linked}
+      deviceName={linked ? deviceName : undefined}
+    />
+  );
 }
 
 function Rebook({ id }: { id: string }) {

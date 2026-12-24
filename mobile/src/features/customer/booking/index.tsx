@@ -14,11 +14,15 @@ import { useBookingFlow } from './use-booking-flow';
 export default function BookingScreen({
   initialDomain = 'CLEANING',
   previous,
+  deviceId,
+  deviceName,
 }: {
   initialDomain?: BookingDomain;
   previous?: BookingDetail;
+  deviceId?: string;
+  deviceName?: string;
 }) {
-  const flow = useBookingFlow(initialDomain, previous);
+  const flow = useBookingFlow(initialDomain, previous, deviceId);
   const [addingAddress, setAddingAddress] = useState(false);
   const locked = !!flow.pending || !!flow.retryBody;
 
@@ -62,6 +66,19 @@ export default function BookingScreen({
                     label="Bỏ ưu tiên"
                     disabled={locked}
                     onPress={flow.actions.removePreference}
+                  />
+                </View>
+              )}
+              {flow.deviceId && (
+                <View className="gap-2">
+                  <BookingNotice
+                    message={`Lịch này gắn với thiết bị ${deviceName ?? 'đã chọn'}.`}
+                  />
+                  <BookingButton
+                    variant="secondary"
+                    label="Không gắn thiết bị"
+                    disabled={locked}
+                    onPress={flow.actions.removeDevice}
                   />
                 </View>
               )}
