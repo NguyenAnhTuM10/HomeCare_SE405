@@ -11,15 +11,22 @@ import {
   Header,
   Headers,
   Ip,
+  Query,
   StreamableFile,
 } from '@nestjs/common';
 import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
 import { Idempotent } from '../../../common/http/idempotency';
-import { cartLineSchema, orderCheckoutSchema, orderReviewInputSchema } from '@homecare/shared';
+import {
+  cartLineSchema,
+  itemRefSchema,
+  orderCheckoutSchema,
+  orderReviewInputSchema,
+} from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
 import { AffiliateService } from '../service/affiliate.service';
 import { OrderService } from '../service/order.service';
 class CartLineDto extends createZodDto(cartLineSchema) {}
+class ItemRefDto extends createZodDto(itemRefSchema) {}
 class OrderCheckoutDto extends createZodDto(orderCheckoutSchema) {}
 class OrderReviewInputDto extends createZodDto(orderReviewInputSchema) {}
 
@@ -124,5 +131,10 @@ export class OrderController {
   @Roles('CUSTOMER', 'TECHNICIAN')
   affiliate(@CurrentUser() user: AuthenticatedUser) {
     return this.affiliates.dashboard(user.id);
+  }
+  // GET /orders/affiliate/promoters: người đang giới thiệu một món của chính người gọi.
+  @Get('affiliate/promoters')
+  promoters(@CurrentUser() user: AuthenticatedUser, @Query() item: ItemRefDto) {
+    return this.affiliates.promoters(user.id, item);
   }
 }

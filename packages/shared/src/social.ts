@@ -105,11 +105,19 @@ export type RecordReferralInput = z.infer<typeof recordReferralSchema>;
 
 // ---- Nhắn tin riêng: giữa bạn bè, hoặc giữa khách và gian hàng ----
 export const DIRECT_MESSAGE_MAX = 1000;
-// Bạn bè mở bằng `publicId`; hỏi mua thì mở bằng `shopId`, không cần kết bạn trước.
+// Bạn bè mở bằng `publicId`; hỏi mua thì mở bằng `shopId`; chủ gian hàng nhắn người đang giới thiệu món của mình
+// thì mở bằng `postId` của bài đó. Hai cách sau không cần kết bạn trước.
 export const openDirectThreadSchema = z
-  .object({ publicId: z.uuid().optional(), shopId: z.uuid().optional() })
+  .object({
+    publicId: z.uuid().optional(),
+    shopId: z.uuid().optional(),
+    postId: z.uuid().optional(),
+  })
   .strict()
-  .refine((input) => !input.publicId !== !input.shopId, 'Chọn một người hoặc một gian hàng');
+  .refine(
+    (input) => [input.publicId, input.shopId, input.postId].filter(Boolean).length === 1,
+    'Chọn một người, một gian hàng hoặc một bài viết',
+  );
 export type OpenDirectThreadInput = z.infer<typeof openDirectThreadSchema>;
 export const sendDirectMessageSchema = z
   .object({

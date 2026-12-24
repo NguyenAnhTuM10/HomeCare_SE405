@@ -3,6 +3,7 @@
  * Không trả id tài khoản: người bán hiện qua `itemSellerSchema`, người mua chỉ hiện tên và địa chỉ nhận cho người bán.
  */
 import { z } from 'zod';
+import { publicPersonSchema } from './social';
 import {
   homeCategorySchema,
   itemRefSchema,
@@ -233,3 +234,19 @@ export const affiliateDashboardSchema = z.strictObject({
     .max(50),
 });
 export type AffiliateDashboard = z.infer<typeof affiliateDashboardSchema>;
+
+/**
+ * `GET /orders/affiliate/promoters?kind=&id=`: những người đang giới thiệu một món của tôi.
+ * Chỉ chủ món xem được. Lượt bấm và đơn tính trong 30 ngày, `paid` là hoa hồng của các đơn đó.
+ */
+export const itemPromoterSchema = z.strictObject({
+  person: publicPersonSchema,
+  /** Bài mới nhất có gắn món; null khi bài đã gỡ nhưng vẫn còn lượt bấm hoặc đơn. */
+  post: z.strictObject({ id, excerpt: z.string(), isVideo: z.boolean() }).nullable(),
+  postCount: count,
+  clicks: count,
+  orders: count,
+  paid: z.number().int().nonnegative(),
+});
+export type ItemPromoter = z.infer<typeof itemPromoterSchema>;
+export const itemPromoterListSchema = z.array(itemPromoterSchema).max(20);

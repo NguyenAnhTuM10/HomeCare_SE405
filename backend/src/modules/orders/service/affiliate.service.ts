@@ -5,14 +5,18 @@ import {
   isCreator,
   itemRefKey,
   type AffiliateDashboard,
+  type ItemPromoter,
   type ItemRef,
 } from '@homecare/shared';
+import { AppException } from '../../../common/http/app.exception';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { MarketItemService } from '../../market';
 import { ReferralService } from '../ports';
 import { OrderStockService } from './order-stock.service';
 
 const DAY = 86_400_000;
 const MAX_ITEMS = 50;
+const MAX_PROMOTERS = 20;
 
 @Injectable()
 export class AffiliateService {
@@ -20,7 +24,39 @@ export class AffiliateService {
     private readonly db: PrismaService,
     private readonly referrals: ReferralService,
     private readonly stock: OrderStockService,
+    private readonly market: MarketItemService,
   ) {}
+
+  /** Chủ món xem ai đang giới thiệu món của mình và họ mang về bao nhiêu đơn. Không phải chủ thì 404. */
+  async promoters(userId: string, ref: ItemRef): Promise<ItemPromoter[]> {
+    const [entry] = await this.market.owned([ref], userId);
+    if (!entry || entry.ownerId !== userId) throw AppException.notFound('Không tìm thấy món này');
+    const since = new Date(Date.now() - AFFILIATE_DAYS * DAY);
+    const sold = await this.db.commission.groupBy({
+      by: ['referrerId'],
+      // RESERVED là đơn chưa trả tiền, chưa tính là đơn.
+      where: {
+        status: { in: ['PENDING', 'AVAILABLE'] },
+        createdAt: { gte: since },
+        orderItem: ref.kind === 'PRODUCT' ? { productId: ref.id } : { listingId: ref.id },
+      },
+      _count: { id: true },
+      _sum: { amount: true },
+    });
+    const people = await this.referrals.promoters(
+      ref,
+      userId,
+      since,
+      sold.map((row) => row.referrerId),
+    );
+    return people
+      .map(({ userId: referrerId, ...promoter }) => {
+        const own = sold.find((row) => row.referrerId === referrerId);
+        return { ...promoter, orders: own?._count.id ?? 0, paid: own?._sum.amount ?? 0 };
+      })
+      .sort((a, b) => b.orders - a.orders || b.clicks - a.clicks || b.postCount - a.postCount)
+      .slice(0, MAX_PROMOTERS);
+  }
 
   async dashboard(userId: string): Promise<AffiliateDashboard> {
     const since = new Date(Date.now() - AFFILIATE_DAYS * DAY);
