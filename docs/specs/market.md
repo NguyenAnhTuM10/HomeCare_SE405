@@ -73,6 +73,8 @@ Người dùng đăng bài hoặc video về nhà cửa, gắn món đồ, ngư�
 - Máy thuộc nhóm phải kiểm định không đổi được sang nhóm tự khai.
 - Cổng từ chối hoàn tiền: khoản hoàn ở `FAILED`, admin bấm hoàn lại với cùng mã yêu cầu nên cổng không chi hai lần.
 - Kỹ thuật viên giới thiệu món và xem ví như khách, chưa mua bán bằng tài khoản kỹ thuật viên.
+- Câu chữ với khách: nói "HomeCare giữ tiền", không nói "sàn". Trước nút thanh toán luôn có ba bước giải thích tiền đi đâu và khi nào người bán nhận được.
+- Bản web của app mở cổng thanh toán ở cửa sổ riêng. App hỏi server mỗi 1,5 giây, có kết quả thì tự đóng cửa sổ và mở trang đơn (`mobile/src/lib/open-payment.ts`). Trên điện thoại, trang kết quả tự mở lại app bằng liên kết `homecare://`.
 - Ảnh món trong đơn đọc theo quyền của đơn, kể cả khi tin đã ẩn.
 - Người mua xem đơn của mình; người bán chỉ xem đơn con của mình, thấy tên và địa chỉ nhận từ lúc đơn đã trả tiền; người giới thiệu chỉ thấy số tiền và tên món. Người khác nhận 404.
 - Ngày tính lượt xem và mọi mốc theo ngày dùng giờ Việt Nam.

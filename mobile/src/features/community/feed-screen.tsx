@@ -34,9 +34,18 @@ type Feed = 'ALL' | 'FOLLOWING';
 
 export function CommunityFeed({ base }: { base: CommunityBase }) {
   const theme = useTheme();
-  const { posted } = useLocalSearchParams<{ posted?: string }>();
+  const { posted, video } = useLocalSearchParams<{ posted?: string; video?: string }>();
   const [mode, setMode] = useState<Mode>('VIDEO');
   const [feed, setFeed] = useState<Feed>('ALL');
+  // Trang chủ mở một video cụ thể: chuyển về mục Video dù đang xem mục khác.
+  const [opened, setOpened] = useState(video);
+  if (video !== opened) {
+    setOpened(video);
+    if (video) {
+      setMode('VIDEO');
+      setFeed('ALL');
+    }
+  }
   const { unread } = useDirectThreads();
   const me = useLoad('me', getMe);
   const back = useGoBack('/technician/dashboard');
@@ -77,7 +86,13 @@ export function CommunityFeed({ base }: { base: CommunityBase }) {
         />
       </View>
       {mode === 'VIDEO' ? (
-        <VideoFeed feed={feed} refreshKey={posted ?? ''} compose={compose} />
+        <VideoFeed
+          key={`${feed}:${video ?? ''}`}
+          feed={feed}
+          first={feed === 'ALL' ? video : undefined}
+          refreshKey={posted ?? ''}
+          compose={compose}
+        />
       ) : (
         <PostList
           base={base}

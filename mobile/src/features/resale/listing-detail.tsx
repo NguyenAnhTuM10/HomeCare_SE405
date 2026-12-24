@@ -136,7 +136,8 @@ export function ListingDetail({ id, inspect }: { id: string; inspect: boolean })
       )}
       {listing.status === 'PUBLISHED' && (
         <Text className="text-sm text-slate-500">
-          Người mua đặt trong app, sàn giữ tiền tới khi họ nhận đúng món.
+          Người mua trả tiền trong app. HomeCare giữ tiền và chuyển vào Ví của bạn khi họ nhận đúng
+          món.
         </Text>
       )}
     </ResaleScreen>

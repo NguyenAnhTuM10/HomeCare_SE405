@@ -17,6 +17,7 @@ import { useFollow } from '@/features/social/use-follow';
 import { communityHref, useCommunityBase } from './base';
 import { communityPhotoSource } from './community-api';
 import { relativeTime, topicLabels } from './community-ui';
+import { InlineVideo } from './inline-video';
 import { ItemChip } from './item-chip';
 import { ShareSheet } from './share-sheet';
 import { useLike } from './use-like';
@@ -86,7 +87,7 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
             ))}
           </View>
         )}
-        {post.video && (
+        {post.video && (open || post.video.status !== 'READY') && (
           <View
             style={[
               styles.photo,
@@ -115,6 +116,7 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
           </View>
         )}
       </Pressable>
+      {!open && post.video?.status === 'READY' && <InlineVideo video={post.video} />}
       <View style={styles.actions}>
         <Action
           label={like.liked ? 'Bỏ thích' : 'Thích'}

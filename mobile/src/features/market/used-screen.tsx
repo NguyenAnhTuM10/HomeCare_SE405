@@ -232,8 +232,8 @@ function Body({
         <Card>
           <T kind="bodyBold">Người bán tự khai</T>
           <T kind="small" color="textSecondary">
-            Nhóm hàng này không qua kiểm định. Sàn vẫn giữ tiền, bạn báo lỗi trong 3 ngày sau khi
-            nhận.
+            Nhóm hàng này không qua kiểm định. HomeCare giữ tiền tới khi bạn nhận đúng hàng, bạn báo
+            lỗi trong 3 ngày sau khi nhận.
           </T>
         </Card>
       )}

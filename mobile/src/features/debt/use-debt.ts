@@ -6,10 +6,10 @@ import type {
 } from '@homecare/shared';
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect } from 'expo-router';
-import { openAuthSessionAsync } from 'expo-web-browser';
 import { useCallback, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { api, ApiError } from '@/lib/api-client';
+import { openPayment } from '@/lib/open-payment';
 import { shouldDiscardPaymentKey } from '../customer/payment/payment-state';
 import { canOpenCheckout } from './debt-state';
 
@@ -89,7 +89,11 @@ export function useDebt<T>(path: string) {
         // Một Idempotency-Key có thể trả lại phản hồi cũ sau khi IPN đã tới.
         const current = await currentSession(session);
         if (canOpenCheckout(current) && current.amount === session.amount) {
-          await openAuthSessionAsync(session.paymentUrl, returnUrl);
+          await openPayment(
+            session.paymentUrl,
+            returnUrl,
+            async () => !canOpenCheckout(await currentSession(session)),
+          );
           setWatchUntil(Date.now() + 30000);
         } else setActionError('Phiên thanh toán đã kết thúc. Vui lòng kiểm tra lại số dư.');
       }
