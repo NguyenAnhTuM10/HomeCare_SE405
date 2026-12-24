@@ -351,7 +351,7 @@ it.each([
   expect(qr.status).toBe(200);
   const page = await qr.text();
   expect(page).toContain('<svg');
-  expect(page).toContain('Ngân hàng báo đã nhận đủ tiền');
+  expect(page).toContain('Tôi đã chuyển khoản');
   expect(page).toContain('Chuyển thiếu tiền');
   returnParams(await post(path, action));
   const ipn = Object.fromEntries(onlyIpn());
