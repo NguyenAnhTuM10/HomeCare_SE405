@@ -441,14 +441,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: Radius.sm,
   },
+  // Dồn trái để hàng cuối thiếu ô không bị hở ở giữa.
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
     gap: Spacing.two,
   },
   tile: {
-    width: '31.5%',
+    width: '31%',
     aspectRatio: 3 / 4,
     borderRadius: Radius.md,
     overflow: 'hidden',
