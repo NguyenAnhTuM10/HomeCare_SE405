@@ -6,7 +6,8 @@ import type { ResaleMarketDetail } from '@homecare/shared';
 import { router } from 'expo-router';
 import { PackageX } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Image, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { AuthImage } from '@/components/AuthImage';
 import { BookingButton, BookingPanel } from '@/features/customer/booking/booking-controls';
 import { OfferForm } from '../chat/offer-form';
 import { QuickMessage } from '../chat/quick-message';
@@ -71,7 +72,7 @@ function ListingBody({ listing }: { listing: ResaleMarketDetail }) {
         contentContainerClassName="gap-2"
       >
         {listing.photos.map((photo, index) => (
-          <Image
+          <AuthImage
             key={photo}
             source={listingPhotoSource(listing.id, photo)}
             accessibilityLabel={'Ảnh máy ' + (index + 1) + ' trên ' + listing.photos.length}
