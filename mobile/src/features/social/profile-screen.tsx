@@ -82,7 +82,7 @@ function Loaded({ profile, back }: { profile: SocialProfile; back: () => void })
     opening.current = true;
     setError('');
     try {
-      const thread = await openThread(profile.publicId);
+      const thread = await openThread({ publicId: profile.publicId });
       go(`chat/${thread.id}`);
     } catch (cause) {
       setError(socialError(cause));

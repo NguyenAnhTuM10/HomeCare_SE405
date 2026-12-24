@@ -131,10 +131,8 @@ export async function listThreads(signal?: AbortSignal) {
 export async function getThread(threadId: string) {
   return directThreadSchema.parse(await api('/social/threads/' + id(threadId)));
 }
-export async function openThread(publicId: string) {
-  return directThreadSchema.parse(
-    await api('/social/threads', { method: 'POST', body: { publicId } }),
-  );
+export async function openThread(target: { publicId: string } | { shopId: string }) {
+  return directThreadSchema.parse(await api('/social/threads', { method: 'POST', body: target }));
 }
 export async function listMessages(threadId: string, cursor?: string | null) {
   return directMessagePageSchema.parse(

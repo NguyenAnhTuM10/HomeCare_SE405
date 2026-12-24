@@ -195,7 +195,7 @@ export function VideoPage({
           <T kind="bodyBold" numberOfLines={1}>
             {post.author.name}
           </T>
-          <T numberOfLines={2}>{post.body}</T>
+          <T numberOfLines={2}>{post.title ?? post.body}</T>
           {item && (
             <ItemChip
               item={item}

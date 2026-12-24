@@ -1,6 +1,6 @@
 /**
- * Thẻ bài trong bảng tin và chi tiết (ảnh `bang-tin`): tác giả, theo dõi, ảnh hoặc bìa video, tim, bình luận,
- * chia sẻ, nội dung và món gắn kèm kèm dòng hoa hồng.
+ * Thẻ bài trong bảng tin và chi tiết (ảnh `bang-tin`): tác giả, theo dõi, tiêu đề, nội dung, ảnh hoặc bìa video, tim,
+ * bình luận, chia sẻ. Món gắn kèm chỉ hiện ở bài có gắn; bài chia sẻ bình thường không có gì để mua.
  */
 import type { CommunityLike, CommunityPost } from '@homecare/shared';
 import { router } from 'expo-router';
@@ -70,6 +70,7 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
       </View>
       {post.hidden && <T color="warning">Bài này đã bị ẩn, chỉ mình bạn còn thấy.</T>}
       <Pressable accessibilityRole={open ? 'button' : undefined} disabled={!open} onPress={open}>
+        {post.title ? <T kind="heading">{post.title}</T> : null}
         <T numberOfLines={open ? 4 : undefined}>{post.body}</T>
         {post.photos.length > 0 && (
           <View style={styles.photos}>

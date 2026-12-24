@@ -7,6 +7,7 @@ import {
   type ShopProduct,
 } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
+import { MessageCircle } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -24,6 +25,7 @@ import {
   T,
   useGoBack,
 } from '@/ui';
+import { useShopChat } from '@/features/social/use-shop-chat';
 import { useAction } from '../orders/use-action';
 import { ItemPhoto, ItemTile } from '../market/item-tile';
 import { getShop, listShopProducts } from '../market/market-api';
@@ -100,6 +102,7 @@ function Intro({ shop }: { shop: Shop }) {
     socialProfileSchema.parse(await api(path)),
   );
   const action = useAction();
+  const chat = useShopChat();
   const [changed, setChanged] = useState<string>();
   const relation = changed ?? profile.data?.relation;
   const following = relation === 'FOLLOWING' || relation === 'FRIENDS';
@@ -149,7 +152,16 @@ function Intro({ shop }: { shop: Shop }) {
           onPress={() => void toggle()}
         />
       ) : null}
-      {action.error ? <T color="warning">{action.error}</T> : null}
+      {!shop.isMine ? (
+        <Button
+          label="Nhắn tin"
+          icon={MessageCircle}
+          variant="secondary"
+          loading={chat.busy}
+          onPress={() => void chat.open(shop.id)}
+        />
+      ) : null}
+      {action.error || chat.error ? <T color="warning">{action.error || chat.error}</T> : null}
     </Card>
   );
 }

@@ -12,6 +12,7 @@ import {
   communityVideoSchema,
   communityVideoUploadSchema,
   type CommunityTopic,
+  type CreateCommunityCommentInput,
   type ErrorCode,
   type CreateCommunityPostInput,
 } from '@homecare/shared';
@@ -131,12 +132,9 @@ export async function listCommunityComments(id: string, cursor?: string, signal?
   );
 }
 
-export async function commentOnCommunityPost(id: string, body: string) {
+export async function commentOnCommunityPost(id: string, body: CreateCommunityCommentInput) {
   return communityCommentSchema.parse(
-    await api(postPath(id) + '/comments', {
-      method: 'POST',
-      body: { body },
-    }),
+    await api(postPath(id) + '/comments', { method: 'POST', body }),
   );
 }
 

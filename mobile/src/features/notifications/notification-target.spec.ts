@@ -121,6 +121,37 @@ describe('thông báo trả giá đồ cũ', () => {
   });
 });
 
+describe('thông báo cộng đồng và chợ', () => {
+  const customer = (type: string, data: Record<string, unknown>) =>
+    notificationTarget('CUSTOMER', { type, data });
+
+  it('bình luận và trả lời mở đúng bài ở nhánh của vai trò', () => {
+    const data = { postId: BOOKING, name: 'Hà T.' };
+    for (const type of ['community.commented', 'community.replied']) {
+      const params = { id: BOOKING };
+      expect(customer(type, data)).toEqual({ pathname: '/customer/community/[id]', params });
+      expect(notificationTarget('TECHNICIAN', { type, data })).toEqual({
+        pathname: '/technician/community/[id]',
+        params,
+      });
+      expect(customer(type, {})).toBeNull();
+    }
+  });
+
+  it.each([
+    ['order.sold', '/customer/market/selling/sales'],
+    ['order.return_opened', '/customer/market/selling/sales'],
+    ['order.delivered', '/customer/market/orders/[id]'],
+    ['order.refunded', '/customer/market/orders/[id]'],
+    ['order.paid_out', '/customer/community/wallet'],
+    ['order.commission_earned', '/customer/community/affiliate'],
+  ])('%s mở %s', (type, pathname) => {
+    expect(customer(type, { orderId: BOOKING, sellerOrderId: BOOKING })).toMatchObject({
+      pathname,
+    });
+  });
+});
+
 describe('fromPushData', () => {
   it('reads notificationId and type from the push data (notifications.md 4.5)', () => {
     const data = {

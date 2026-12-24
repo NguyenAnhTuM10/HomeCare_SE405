@@ -1,5 +1,5 @@
-/** Hộp thư chung: Bạn bè (tin riêng) và Mua bán (chat đồ cũ có sẵn), có số chưa đọc. */
-import { router } from 'expo-router';
+/** Hộp thư chung: Bạn bè (tin riêng) và Mua bán (gian hàng đồ mới, rồi đồ cũ), có số chưa đọc. */
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
@@ -22,15 +22,22 @@ import { previewText } from '@/features/resale/chat/chat-state';
 import { useResaleThreads } from '@/features/resale/chat/use-threads';
 import { ApiError } from '@/lib/api-client';
 import { Avatar } from './avatar';
+import { totalUnread } from './direct-chat-state';
 import { useDirectThreads } from './use-threads';
 
 export function InboxScreen() {
   const base = useCommunityBase();
   const back = useGoBack(base);
-  const [tab, setTab] = useState<'FRIENDS' | 'TRADE'>('FRIENDS');
-  const friends = useDirectThreads();
+  // `?tab=TRADE`: mở từ "Tôi bán" thì vào thẳng mục Mua bán.
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<'FRIENDS' | 'TRADE'>(params.tab === 'TRADE' ? 'TRADE' : 'FRIENDS');
+  const direct = useDirectThreads();
   const trade = useResaleThreads();
-  const tradeUnread = trade.threads.reduce((sum, thread) => sum + thread.unreadCount, 0);
+  const friends = direct.threads?.filter((thread) => !thread.shop);
+  const shops = direct.threads?.filter((thread) => thread.shop) ?? [];
+  const friendUnread = totalUnread(friends ?? []);
+  const tradeUnread =
+    totalUnread(shops) + trade.threads.reduce((sum, thread) => sum + thread.unreadCount, 0);
   const customer = base === '/customer/community';
 
   return (
@@ -38,7 +45,7 @@ export function InboxScreen() {
       {customer && (
         <View style={styles.tabs}>
           <Chip
-            label={friends.unread ? `Bạn bè (${friends.unread})` : 'Bạn bè'}
+            label={friendUnread ? `Bạn bè (${friendUnread})` : 'Bạn bè'}
             active={tab === 'FRIENDS'}
             onPress={() => setTab('FRIENDS')}
           />
@@ -51,7 +58,7 @@ export function InboxScreen() {
       )}
       {tab === 'FRIENDS' ? (
         <>
-          {friends.threads?.map((thread) => (
+          {friends?.map((thread) => (
             <Row
               key={thread.id}
               name={thread.person.name}
@@ -62,14 +69,14 @@ export function InboxScreen() {
               onPress={() => router.push(communityHref(base, `chat/${thread.id}`))}
             />
           ))}
-          {friends.error ? (
+          {direct.error ? (
             <ErrorState
-              error={new ApiError(400, 'INTERNAL', friends.error)}
-              onRetry={friends.reload}
+              error={new ApiError(400, 'INTERNAL', direct.error)}
+              onRetry={direct.reload}
             />
-          ) : !friends.threads ? (
+          ) : !friends ? (
             <LoadingState label="Đang tải tin nhắn" />
-          ) : friends.threads.length === 0 ? (
+          ) : friends.length === 0 ? (
             <EmptyState
               title="Chưa có tin nhắn"
               line="Hai người theo dõi nhau là bạn bè, rồi nhắn từ trang cá nhân."
@@ -78,11 +85,27 @@ export function InboxScreen() {
         </>
       ) : (
         <>
+          {shops.map((thread) => (
+            <Row
+              key={thread.id}
+              // Khách thấy tên gian hàng, chủ shop thấy tên khách đang hỏi.
+              name={thread.shop!.isMine ? thread.person.name : thread.shop!.name}
+              avatar={thread.shop!.isMine ? thread.person.avatarPath : thread.shop!.logoPath}
+              tag={thread.shop!.isMine ? 'Khách của shop' : 'Gian hàng'}
+              line={
+                thread.lastMessage || (thread.lastMessageAt ? 'Đã gửi một món' : 'Chưa có tin nhắn')
+              }
+              time={thread.lastMessageAt}
+              unread={thread.unread}
+              onPress={() => router.push(communityHref(base, `chat/${thread.id}`))}
+            />
+          ))}
           {trade.threads.map((thread) => (
             <Row
               key={thread.id}
               name={thread.otherName}
               avatar={null}
+              tag="Đồ cũ"
               line={previewText(thread)}
               time={thread.lastMessage?.createdAt ?? null}
               unread={thread.unreadCount}
@@ -98,10 +121,10 @@ export function InboxScreen() {
             />
           ) : trade.status === 'loading' ? (
             <LoadingState label="Đang tải tin nhắn" />
-          ) : trade.threads.length === 0 ? (
+          ) : trade.threads.length + shops.length === 0 ? (
             <EmptyState
               title="Chưa có cuộc trò chuyện mua bán"
-              line="Mở một món đồ cũ và nhắn người bán."
+              line="Mở một món trên Chợ rồi nhắn người bán."
             />
           ) : trade.hasMore ? (
             <Button variant="secondary" label="Xem thêm" onPress={trade.loadMore} />
@@ -115,6 +138,7 @@ export function InboxScreen() {
 function Row({
   name,
   avatar,
+  tag,
   line,
   time,
   unread,
@@ -122,6 +146,7 @@ function Row({
 }: {
   name: string;
   avatar: string | null;
+  tag?: string;
   line: string;
   time: string | null;
   unread: number;
@@ -140,6 +165,12 @@ function Row({
           <View style={styles.flex}>
             <T kind="bodyBold" numberOfLines={1}>
               {name}
+              {tag ? (
+                <T kind="small" color="primary">
+                  {'  '}
+                  {tag}
+                </T>
+              ) : null}
             </T>
             <T kind="small" color="textSecondary" numberOfLines={1}>
               {line}

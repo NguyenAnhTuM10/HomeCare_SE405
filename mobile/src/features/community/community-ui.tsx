@@ -1,16 +1,21 @@
-/** Nhãn loại bài, nhóm dịch vụ và giờ đăng dùng chung cho các màn Cộng đồng (spec §1–3). */
-import type { CommunityServiceDomain, CommunityTopic } from '@homecare/shared';
+/** Nhãn loại bài và giờ đăng dùng chung cho các màn Cộng đồng (spec §1–3). */
+import type { CommunityTopic } from '@homecare/shared';
 
 export const topicLabels: Record<CommunityTopic, string> = {
-  TIP: 'Mẹo hay',
+  TIP: 'Cẩm nang',
+  HOME_TOUR: 'Khoe nhà',
+  DAILY: 'Chuyện nhà',
   QUESTION: 'Hỏi đáp',
   BEFORE_AFTER: 'Trước và sau',
 };
 
-export const serviceLabels: Record<CommunityServiceDomain, string> = {
-  CLEANING: 'Vệ sinh',
-  REPAIR: 'Sửa chữa',
-  APPLIANCE: 'Chăm sóc thiết bị',
+/** Gợi ý trong ô viết, để người đăng biết loại bài này nói về gì. */
+export const topicHints: Record<CommunityTopic, string> = {
+  TIP: 'Chia sẻ cách làm, từng bước càng rõ càng tốt',
+  HOME_TOUR: 'Khoe góc nhà bạn thích nhất',
+  DAILY: 'Hôm nay ở nhà có chuyện gì vui?',
+  QUESTION: 'Bạn đang bí chỗ nào? Hỏi mọi người nhé',
+  BEFORE_AFTER: 'Trước đó thế nào, giờ ra sao?',
 };
 
 export function relativeTime(date: string) {

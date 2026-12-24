@@ -48,11 +48,14 @@ type Tab = 'MARKET' | 'SHOWCASE' | 'MINE';
 export function ItemPicker({
   onPick,
   onClose,
+  commission = true,
 }: {
   onPick: (item: PickedItem) => void;
   onClose: () => void;
+  /** false ở bình luận và tin nhắn: chỉ cho nhau chỗ mua, không tính hoa hồng nên không nhắc tới. */
+  commission?: boolean;
 }) {
-  const creator = useIsCreator();
+  const creator = useIsCreator() && commission;
   const [tab, setTab] = useState<Tab>('MARKET');
   const [q, setQ] = useState('');
   const search = q.trim();

@@ -1,10 +1,12 @@
 // Chi tiết đơn mua: bản đồ đường giao hàng, món, tiền; xác nhận đã nhận, trả hàng, đánh giá, đặt thợ lắp.
 import { MOBILE_PAYMENT_RETURN_URL, ServerEvent, type SellerOrderView } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Home, PackageCheck, Truck, Wallet } from 'lucide-react-native';
+import { Home, MessageCircle, PackageCheck, Truck, Wallet } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { PaymentResult } from '@/components/PaymentResult';
+import { useShopChat } from '@/features/social/use-shop-chat';
 import { openPayment } from '@/lib/open-payment';
 import { useRealtime } from '@/lib/realtime/hooks';
 import {
@@ -51,6 +53,9 @@ export default function PurchaseScreen() {
   const [sheet, setSheet] = useState<'return' | 'review' | 'cancel' | null>(null);
   const [party, setParty] = useState(false);
   const action = useAction();
+  const chat = useShopChat();
+  // Vừa rời cổng thanh toán (từ giỏ hoặc từ nút trả lại ở đây): báo kết quả một lần.
+  const [receipt, setReceipt] = useState(!!paid);
 
   const header = <ScreenHeader title="Đơn của bạn" onBack={back} />;
   if (!order.data)
@@ -64,7 +69,7 @@ export default function PurchaseScreen() {
       </Screen>
     );
 
-  const { groups, paymentUrl, holdUntil } = order.data;
+  const { groups, paymentUrl, holdUntil, paymentStatus, total } = order.data;
   const current = groups.find((g) => g.id === (picked ?? group)) ?? (groups[0] as SellerOrderView);
   const paying = current.status === 'PENDING_PAYMENT';
   const request = current.returnRequest;
@@ -84,6 +89,7 @@ export default function PurchaseScreen() {
         onPress={() =>
           void done(async () => {
             await openPayment(paymentUrl, MOBILE_PAYMENT_RETURN_URL, () => isOrderSettled(id));
+            setReceipt(true);
           })
         }
       />
@@ -132,8 +138,41 @@ export default function PurchaseScreen() {
         ) : undefined
       }
     >
-      {/* Vừa trả tiền xong ở cổng quay về thì mừng một nhịp. */}
-      {party || (paid && current.status === 'AWAITING_PICKUP') ? <Confetti /> : null}
+      {party ? <Confetti /> : null}
+      {receipt && paymentStatus === 'SUCCEEDED' ? (
+        <PaymentResult
+          receipt={{
+            ok: true,
+            amount: vnd(total),
+            rows: [
+              ['Trả cho', groups.map((g) => g.seller.name).join(', ')],
+              ['Đặt lúc', dateTime(order.data.createdAt)],
+            ],
+            next: 'HomeCare giữ số tiền này, chỉ chuyển cho người bán khi bạn bấm đã nhận đúng hàng.',
+          }}
+          primary={{ label: 'Xem đơn hàng', onPress: () => setReceipt(false) }}
+          secondary={{
+            label: 'Tiếp tục mua sắm',
+            onPress: () => {
+              setReceipt(false);
+              router.dismissTo('/customer/market');
+            },
+          }}
+          onClose={() => setReceipt(false)}
+        />
+      ) : null}
+      {receipt && paymentStatus !== 'SUCCEEDED' ? (
+        <Card tone="warningSoft">
+          <T kind="bodyBold" color="warning" accessibilityLiveRegion="polite">
+            {paying ? 'Bạn chưa thanh toán xong' : 'Thanh toán chưa thành công'}
+          </T>
+          <T>
+            {paying
+              ? `Chưa trừ tiền hoặc cổng chưa báo về. Bạn trả tiếp được tới ${dateTime(holdUntil)}.`
+              : 'Đơn đã hủy và món được trả lại chợ. Bạn đặt lại khi sẵn sàng nhé.'}
+          </T>
+        </Card>
+      ) : null}
       {groups.length > 1 ? (
         <Row style={{ flexWrap: 'wrap' }}>
           {groups.map((g) => (
@@ -215,6 +254,16 @@ export default function PurchaseScreen() {
         <MoneyRow label="Tổng" amount={current.total} strong />
       </Card>
 
+      {current.seller.shopId ? (
+        <Button
+          label="Nhắn người bán"
+          icon={MessageCircle}
+          variant="secondary"
+          loading={chat.busy}
+          onPress={() => void chat.open(current.seller.shopId!, current.items[0]?.ref)}
+        />
+      ) : null}
+      {chat.error ? <T color="warning">{chat.error}</T> : null}
       {current.review ? (
         <T color="textSecondary">Bạn đã đánh giá {current.review.rating} sao.</T>
       ) : null}

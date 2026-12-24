@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { ArrowLeft, RefreshCw } from 'lucide-react-native';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PaymentResult } from '@/components/PaymentResult';
 import { api } from '@/lib/api-client';
 import { currency, formatPaymentTime } from '../../customer/payment/payment-state';
 import { DebtButton, DebtError } from '../../debt/DebtControls';
@@ -26,9 +27,21 @@ const labels = {
 const statuses = { PENDING: 'Đang chờ', HELD: 'Tạm giữ', AVAILABLE: 'Khả dụng' };
 
 export default function EarningsScreen() {
-  const { data, error, busy, run, refresh } = useDebt<MyEarnings>('/payments/earnings/me');
+  const { data, error, busy, run, refresh, paidAmount, dismissPaid } =
+    useDebt<MyEarnings>('/payments/earnings/me');
   return (
     <SafeAreaView className="flex-1 bg-slate-50" edges={['top', 'left', 'right']}>
+      {paidAmount !== null && (
+        <PaymentResult
+          receipt={{
+            ok: true,
+            amount: currency.format(paidAmount),
+            next: 'Tiền đã vào số dư. Bạn nhận việc bình thường.',
+          }}
+          primary={{ label: 'Xong', onPress: dismissPaid }}
+          onClose={dismissPaid}
+        />
+      )}
       <ScrollView contentContainerClassName="mx-auto w-full max-w-2xl gap-4 px-4 py-4">
         <View className="flex-row items-center gap-2">
           <Pressable

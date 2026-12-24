@@ -6,11 +6,10 @@ import {
   COMMUNITY_BODY_MAX,
   COMMUNITY_BODY_MIN,
   COMMUNITY_PHOTOS_MAX,
-  COMMUNITY_SERVICE_DOMAINS,
+  COMMUNITY_TITLE_MAX,
   COMMUNITY_TOPICS,
   createCommunityPostSchema,
   itemRefSchema,
-  type CommunityServiceDomain,
   type CommunityTopic,
 } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -34,7 +33,7 @@ import { useIsCreator } from '@/features/social/use-creator';
 import { getItemCard } from '@/features/social/social-api';
 import type { CommunityBase } from './base';
 import { communityError, createCommunityPost, uploadCommunityPhoto } from './community-api';
-import { serviceLabels, topicLabels } from './community-ui';
+import { topicHints, topicLabels } from './community-ui';
 import { ItemPicker, pickedFromCard, PickedRow, type PickedItem } from './item-picker';
 import { VideoUpload, type VideoDraft } from './video-upload';
 
@@ -42,10 +41,10 @@ type Media = 'VIDEO' | 'PHOTO' | 'TEXT';
 
 export function CommunityCompose({ base }: { base: CommunityBase }) {
   const params = useLocalSearchParams<{ kind?: string; id?: string }>();
-  const [media, setMedia] = useState<Media>('VIDEO');
+  const [media, setMedia] = useState<Media>('PHOTO');
   const [topic, setTopic] = useState<CommunityTopic>('TIP');
+  const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [serviceDomain, setServiceDomain] = useState<CommunityServiceDomain>();
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [video, setVideo] = useState<VideoDraft>();
   const [item, setItem] = useState<PickedItem>();
@@ -77,8 +76,8 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
     setError('');
     const input = createCommunityPostSchema.safeParse({
       topic,
+      title: topic === 'TIP' ? title.trim() || undefined : undefined,
       body,
-      serviceDomain,
       videoId: media === 'VIDEO' ? video?.videoId : undefined,
       item: item?.ref,
     });
@@ -129,8 +128,8 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
       }
     >
       <View style={styles.chips}>
-        <Chip label="Video" active={media === 'VIDEO'} onPress={() => setMedia('VIDEO')} />
         <Chip label="Ảnh" active={media === 'PHOTO'} onPress={() => setMedia('PHOTO')} />
+        <Chip label="Video" active={media === 'VIDEO'} onPress={() => setMedia('VIDEO')} />
         <Chip label="Chỉ chữ" active={media === 'TEXT'} onPress={() => setMedia('TEXT')} />
       </View>
       {/* Giữ ô video khi đổi chế độ để video đã tải không mất. */}
@@ -150,8 +149,29 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
           />
         </Card>
       )}
+      <T kind="bodyBold">Bài của bạn là</T>
+      <View style={styles.chips}>
+        {COMMUNITY_TOPICS.map((value) => (
+          <Chip
+            key={value}
+            label={topicLabels[value]}
+            active={topic === value}
+            onPress={() => setTopic(value)}
+          />
+        ))}
+      </View>
+      {topic === 'TIP' && (
+        <Field
+          label="Tiêu đề (không bắt buộc)"
+          value={title}
+          onChangeText={setTitle}
+          maxLength={COMMUNITY_TITLE_MAX}
+          editable={!busy}
+        />
+      )}
       <Field
-        label="Bạn muốn chia sẻ điều gì?"
+        label="Nội dung"
+        placeholder={topicHints[topic]}
         value={body}
         onChangeText={(value) => {
           setBody(value);
@@ -166,7 +186,7 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
         Tối thiểu {COMMUNITY_BODY_MIN} ký tự · {body.length}/{COMMUNITY_BODY_MAX}
       </T>
       <Card>
-        <T kind="heading">Món đồ trong bài</T>
+        <T kind="bodyBold">Gắn món đồ (không bắt buộc)</T>
         {item ? (
           <>
             <PickedRow item={item} />
@@ -175,8 +195,8 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
         ) : (
           <T color="textSecondary">
             {creator
-              ? 'Gắn một món để người xem mua ngay, bạn nhận hoa hồng.'
-              : 'Gắn món bạn đang nói tới để mọi người xem và mua ngay.'}
+              ? 'Bài có giới thiệu món nào thì gắn vào, bạn nhận hoa hồng khi có người mua.'
+              : 'Chỉ gắn khi bài nói về một món đang bán trên Chợ.'}
           </T>
         )}
         <Button
@@ -186,28 +206,6 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
           onPress={() => setPicker(true)}
         />
       </Card>
-      <T kind="bodyBold">Loại bài</T>
-      <View style={styles.chips}>
-        {COMMUNITY_TOPICS.map((value) => (
-          <Chip
-            key={value}
-            label={topicLabels[value]}
-            active={topic === value}
-            onPress={() => setTopic(value)}
-          />
-        ))}
-      </View>
-      <T kind="bodyBold">Nhóm dịch vụ (không bắt buộc)</T>
-      <View style={styles.chips}>
-        {COMMUNITY_SERVICE_DOMAINS.map((value) => (
-          <Chip
-            key={value}
-            label={serviceLabels[value]}
-            active={serviceDomain === value}
-            onPress={() => setServiceDomain(serviceDomain === value ? undefined : value)}
-          />
-        ))}
-      </View>
       {picker && (
         <ItemPicker
           onClose={() => setPicker(false)}

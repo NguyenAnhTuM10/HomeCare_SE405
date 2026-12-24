@@ -9,6 +9,11 @@ export type NotificationTarget =
   | { pathname: '/customer/resale/[id]'; params: { id: string } }
   | { pathname: '/customer/schedule'; params: { bookingId: string } }
   | { pathname: '/customer/booking' }
+  | { pathname: '/customer/community/[id]' | '/technician/community/[id]'; params: { id: string } }
+  | { pathname: '/customer/market/orders/[id]'; params: { id: string } }
+  | { pathname: '/customer/market/selling/sales' }
+  | { pathname: '/customer/community/wallet' }
+  | { pathname: '/customer/community/affiliate' }
   | { pathname: '/customer/payment'; params: { bookingId: string } }
   | { pathname: '/technician/jobs/[bookingId]'; params: { bookingId: string } }
   | { pathname: '/technician/jobs' }
@@ -69,6 +74,31 @@ export function notificationTarget(
         ? { pathname: '/customer/resale/chat/[id]', params: { id: threadId } }
         : null;
     }
+    // Có người bình luận hoặc trả lời: mở đúng bài viết, ở nhánh của vai trò đang dùng.
+    case NotificationTemplate.COMMUNITY_COMMENTED:
+    case NotificationTemplate.COMMUNITY_REPLIED: {
+      const { postId } = data;
+      if (typeof postId !== 'string' || !postId) return null;
+      return {
+        pathname: role === 'CUSTOMER' ? '/customer/community/[id]' : '/technician/community/[id]',
+        params: { id: postId },
+      };
+    }
+    // Chợ (spec market mục 6): người bán tới đơn bán, người mua tới đơn mua, tiền về thì mở ví.
+    case NotificationTemplate.ORDER_SOLD:
+    case NotificationTemplate.ORDER_RETURN_OPENED:
+      return role === 'CUSTOMER' ? { pathname: '/customer/market/selling/sales' } : null;
+    case NotificationTemplate.ORDER_DELIVERED:
+    case NotificationTemplate.ORDER_REFUNDED: {
+      const { orderId } = data;
+      return role === 'CUSTOMER' && typeof orderId === 'string' && orderId
+        ? { pathname: '/customer/market/orders/[id]', params: { id: orderId } }
+        : null;
+    }
+    case NotificationTemplate.ORDER_PAID_OUT:
+      return role === 'CUSTOMER' ? { pathname: '/customer/community/wallet' } : null;
+    case NotificationTemplate.ORDER_COMMISSION_EARNED:
+      return role === 'CUSTOMER' ? { pathname: '/customer/community/affiliate' } : null;
     case NotificationTemplate.DEVICE_MAINTENANCE_DUE:
       return role === 'CUSTOMER' ? { pathname: '/devices' } : null;
     // HC-48: mở màn đặt lịch, giống nút của thẻ gợi ý ở trang chủ.

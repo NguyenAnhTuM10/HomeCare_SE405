@@ -20,6 +20,8 @@ export function useBookingPayment(bookingId: string) {
   const [readError, setReadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
+  // Khách vừa rời cổng thanh toán: màn báo kết quả một lần khi server xác nhận đã thu.
+  const [returned, setReturned] = useState(false);
   const activeOperation = useRef(false);
   const checkoutKey = useRef<string | null>(null);
   const inFlight = useRef<Promise<void> | null>(null);
@@ -84,6 +86,7 @@ export function useBookingPayment(bookingId: string) {
             const { booking, payment } = await getPayment(bookingId);
             return paymentState(booking, payment) !== 'gateway-pending';
           });
+          setReturned(true);
         } catch {
           setActionError('Không thể mở cổng thanh toán. Vui lòng thử lại.');
         }
@@ -102,5 +105,14 @@ export function useBookingPayment(bookingId: string) {
     }
   }
 
-  return { details, readError, actionError, checkingOut, refresh, checkout };
+  return {
+    details,
+    readError,
+    actionError,
+    checkingOut,
+    refresh,
+    checkout,
+    returned,
+    dismissResult: () => setReturned(false),
+  };
 }

@@ -99,6 +99,7 @@ describe('CommunityService', () => {
     repo.createPost.mockResolvedValue({
       id,
       topic: 'QUESTION',
+      title: null,
       body,
       authorId: user.id,
       authorRole: user.role,
