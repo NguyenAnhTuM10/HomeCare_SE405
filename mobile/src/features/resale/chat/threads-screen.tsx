@@ -25,7 +25,7 @@ export default function ThreadsScreen() {
     <SafeAreaView className="flex-1 bg-slate-50">
       <ChatHeader
         title="Chat đồ cũ"
-        back={() => (router.canGoBack() ? router.back() : router.replace('/customer/resale'))}
+        back={() => (router.canGoBack() ? router.back() : router.replace('/customer/market'))}
       />
       <FlatList
         className="flex-1"
@@ -53,7 +53,7 @@ export default function ThreadsScreen() {
               </Text>
               <BookingButton
                 label="Xem đồ cũ"
-                onPress={() => router.dismissTo('/customer/resale')}
+                onPress={() => router.dismissTo('/customer/market')}
               />
             </BookingPanel>
           )

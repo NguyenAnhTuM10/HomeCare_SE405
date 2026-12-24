@@ -1,16 +1,25 @@
 /**
- * Chi tiết bài Cộng đồng và bình luận (spec §2–3).
- * Cùng quyền và thẻ giữa hai vai trò; đặt dịch vụ chỉ có trong nhánh khách.
+ * Chi tiết bài và bình luận (spec cộng đồng §2–3): thẻ bài, đặt dịch vụ (chỉ khách), xóa bài của mình,
+ * báo cáo bài người khác, ô bình luận ở chân màn.
  */
+import { COMMUNITY_COMMENT_MAX } from '@homecare/shared';
 import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 import {
-  BookingButton,
-  BookingLoading,
-  BookingNotice,
-} from '@/features/customer/booking/booking-controls';
+  Button,
+  Card,
+  ErrorState,
+  Field,
+  LoadingState,
+  Screen,
+  ScreenHeader,
+  sound,
+  Spacing,
+  T,
+  useGoBack,
+} from '@/ui';
+import { Avatar } from '@/features/social/avatar';
 import { ApiError } from '@/lib/api-client';
 import type { CommunityBase } from './base';
 import {
@@ -20,12 +29,7 @@ import {
   deleteCommunityPost,
   listCommunityComments,
 } from './community-api';
-import {
-  CommentComposer,
-  CommunityAuthor,
-  CommunityFailure,
-  CommunityHeader,
-} from './community-ui';
+import { relativeTime } from './community-ui';
 import { ConfirmCommunityDelete } from './confirm-delete';
 import { CommunityPostCard } from './post-card';
 import { ReportCommunityForm } from './report-form';
@@ -41,6 +45,7 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
   const [notice, setNotice] = useState('');
   const [deleting, setDeleting] = useState<{ commentId?: string }>();
   const locked = useRef(false);
+  const back = useGoBack(base);
 
   const load = useCallback(
     (cursor: string | undefined, signal: AbortSignal) => listCommunityComments(id, cursor, signal),
@@ -72,12 +77,10 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
   }
 
   function send() {
-    if (!body.trim()) {
-      setError('Nhập nội dung bình luận.');
-      return;
-    }
-    void run('Đang gửi bình luận…', async () => {
+    if (!body.trim()) return;
+    void run('send', async () => {
       const created = await commentOnCommunityPost(id, body.trim());
+      sound('send');
       setBody('');
       adjustCount(1);
       // Thêm ngay vào cuối để người gửi luôn thấy bình luận của mình, kể cả khi còn trang chưa tải.
@@ -89,8 +92,7 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
     if (!deleting) return;
     const { commentId } = deleting;
     setDeleting(undefined);
-    const noun = commentId ? 'bình luận' : 'bài viết';
-    void run('Đang xóa ' + noun + '…', async () => {
+    void run('delete', async () => {
       if (!commentId) {
         await deleteCommunityPost(id);
         router.dismissTo(base);
@@ -110,135 +112,122 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
       : undefined;
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50">
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <CommunityHeader title="Bài viết" back={() => router.dismissTo(base)} />
-        {!shown ? (
-          <View className="p-4">
-            {loadError ? (
-              <CommunityFailure error={loadError} retry={reload} />
-            ) : (
-              <BookingLoading label="Đang tải bài viết…" />
-            )}
-          </View>
-        ) : (
+    <Screen
+      header={<ScreenHeader title="Bài viết" onBack={back} />}
+      footer={
+        shown && !shown.hidden ? (
           <>
-            <FlatList
-              data={comments.items}
-              keyExtractor={(item) => item.id}
-              contentContainerClassName="gap-4 p-4"
-              keyboardShouldPersistTaps="handled"
-              ListHeaderComponent={
-                <View className="gap-3">
-                  <CommunityPostCard
-                    key={shown.id}
-                    post={shown}
-                    onLike={(like) =>
-                      setPost((value) =>
-                        value?.id === id
-                          ? { ...value, likedByMe: like.liked, likeCount: like.likeCount }
-                          : value,
-                      )
-                    }
-                  />
-                  {booking && !shown.hidden && (
-                    <BookingButton
-                      variant="secondary"
-                      label="Đặt dịch vụ này"
-                      onPress={() => router.push(booking)}
-                    />
-                  )}
-                  {!busy && (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={shown.isMine ? () => setDeleting({}) : () => setReport(true)}
-                      className="min-h-12 items-center justify-center self-end rounded-xl px-3 active:bg-slate-100"
-                    >
-                      <Text
-                        className={`text-sm font-semibold ${shown.isMine ? 'text-rose-700' : 'text-slate-600'}`}
-                      >
-                        {shown.isMine ? 'Xóa bài viết' : 'Báo cáo bài viết'}
-                      </Text>
-                    </Pressable>
-                  )}
-                  {!!notice && <BookingNotice message={notice} />}
-                  {!!busy && busy !== 'Đang gửi bình luận…' && <BookingLoading label={busy} />}
-                  <Text accessibilityRole="header" className="text-lg font-bold text-slate-950">
-                    Bình luận
-                  </Text>
-                </View>
-              }
-              renderItem={({ item }) => (
-                <View className="gap-2 rounded-2xl border border-slate-200 bg-white p-4">
-                  <View className="flex-row items-center">
-                    <CommunityAuthor {...item.author} createdAt={item.createdAt} />
-                    {!shown.hidden && item.isMine && !busy && (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Xóa bình luận"
-                        onPress={() => setDeleting({ commentId: item.id })}
-                        className="min-h-12 justify-center rounded-xl px-3 active:bg-slate-100"
-                      >
-                        <Text className="text-sm font-semibold text-rose-700">Xóa</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                  <Text className="text-base text-slate-900">{item.body}</Text>
-                </View>
-              )}
-              ListEmptyComponent={
-                comments.loading ? (
-                  <BookingLoading label="Đang tải bình luận…" />
-                ) : comments.error ? undefined : (
-                  <Text className="text-sm text-slate-600">
-                    {shown.hidden
-                      ? 'Chưa có bình luận.'
-                      : 'Chưa có bình luận. Hãy bắt đầu cuộc trò chuyện.'}
-                  </Text>
-                )
-              }
-              ListFooterComponent={
-                comments.error ? (
-                  <CommunityFailure error={comments.error} retry={comments.retry} />
-                ) : comments.items.length > 0 && comments.loading ? (
-                  <BookingLoading label="Đang tải bình luận…" />
-                ) : comments.hasMore ? (
-                  <BookingButton
-                    variant="secondary"
-                    label="Xem thêm bình luận"
-                    onPress={comments.more}
-                  />
-                ) : undefined
-              }
+            <Field
+              placeholder="Viết bình luận"
+              accessibilityLabel="Bình luận của bạn"
+              value={body}
+              onChangeText={(value) => {
+                setBody(value);
+                setError('');
+              }}
+              maxLength={COMMUNITY_COMMENT_MAX}
+              multiline
+              error={error}
+              style={styles.input}
             />
-            {!shown.hidden && (
-              <CommentComposer
-                body={body}
-                error={error}
-                busy={busy}
-                send={send}
-                onChange={(value) => {
-                  setBody(value);
-                  setError('');
-                }}
-              />
-            )}
-            {report && (
-              <ReportCommunityForm id={id} close={() => setReport(false)} onResult={setNotice} />
-            )}
-            {deleting && (
-              <ConfirmCommunityDelete
-                comment={!!deleting.commentId}
-                close={() => setDeleting(undefined)}
-                confirm={confirmDelete}
-              />
-            )}
+            <Button
+              label="Gửi bình luận"
+              loading={busy === 'send'}
+              disabled={!body.trim()}
+              onPress={send}
+            />
           </>
-        )}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        ) : undefined
+      }
+    >
+      {!shown ? (
+        loadError ? (
+          <ErrorState error={new ApiError(400, 'INTERNAL', loadError)} onRetry={reload} />
+        ) : (
+          <LoadingState label="Đang tải bài viết" />
+        )
+      ) : (
+        <>
+          <CommunityPostCard
+            key={shown.id}
+            post={shown}
+            onLike={(like) =>
+              setPost((value) =>
+                value?.id === id
+                  ? { ...value, likedByMe: like.liked, likeCount: like.likeCount }
+                  : value,
+              )
+            }
+          />
+          {booking && !shown.hidden && (
+            <Button
+              variant="secondary"
+              label="Đặt dịch vụ này"
+              onPress={() => router.push(booking)}
+            />
+          )}
+          {!busy && (
+            <Button
+              variant={shown.isMine ? 'danger' : 'ghost'}
+              label={shown.isMine ? 'Xóa bài viết' : 'Báo cáo bài viết'}
+              onPress={shown.isMine ? () => setDeleting({}) : () => setReport(true)}
+            />
+          )}
+          {!!notice && <T color="success">{notice}</T>}
+          <T kind="heading" accessibilityRole="header">
+            Bình luận
+          </T>
+          {comments.items.map((comment) => (
+            <Card key={comment.id}>
+              <View style={styles.row}>
+                <Avatar name={comment.author.name} path={comment.author.avatarPath} size={36} />
+                <View style={styles.flex}>
+                  <T kind="bodyBold">{comment.author.name}</T>
+                  <T kind="small" color="textSecondary">
+                    {relativeTime(comment.createdAt)}
+                  </T>
+                </View>
+                {!shown.hidden && comment.isMine && !busy && (
+                  <Button
+                    variant="ghost"
+                    label="Xóa"
+                    onPress={() => setDeleting({ commentId: comment.id })}
+                  />
+                )}
+              </View>
+              <T>{comment.body}</T>
+            </Card>
+          ))}
+          {comments.loading ? (
+            <LoadingState label="Đang tải bình luận" rows={1} />
+          ) : comments.error ? (
+            <>
+              <T color="warning">{comments.error}</T>
+              <Button variant="secondary" label="Thử lại" onPress={comments.retry} />
+            </>
+          ) : comments.items.length === 0 ? (
+            <T color="textSecondary">Chưa có bình luận. Bạn mở lời trước đi.</T>
+          ) : comments.hasMore ? (
+            <Button variant="secondary" label="Xem thêm bình luận" onPress={comments.more} />
+          ) : null}
+          {report && (
+            <ReportCommunityForm id={id} close={() => setReport(false)} onResult={setNotice} />
+          )}
+          {deleting && (
+            <ConfirmCommunityDelete
+              comment={!!deleting.commentId}
+              close={() => setDeleting(undefined)}
+              confirm={confirmDelete}
+            />
+          )}
+        </>
+      )}
+    </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  flex: { flex: 1 },
+  input: { minHeight: 52 },
+});

@@ -1,7 +1,7 @@
 /**
  * Bước 1 của form đăng đồ cũ: báo trước việc kiểm định kèm phí (lấy từ server, spec mục 6.4) và chọn ảnh.
  */
-import { RESALE_PHOTOS_MAX } from '@homecare/shared';
+import { RESALE_INSPECTED_CATEGORIES, RESALE_PHOTOS_MAX } from '@homecare/shared';
 import { Camera, ClipboardCheck } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 import { PhotoInput } from '@/components/PhotoInput';
@@ -22,7 +22,7 @@ export function PhotoStep({ form }: { form: ListingFormState }) {
   return (
     <>
       <View onLayout={form.anchor('photos')}>
-        <BookingPanel title="Ảnh máy" icon={Camera}>
+        <BookingPanel title="Ảnh món đồ" icon={Camera}>
           <Text className="text-sm text-slate-600">
             {form.photos.length}/{RESALE_PHOTOS_MAX} ảnh · Ảnh đầu tiên là ảnh bìa
           </Text>
@@ -38,23 +38,28 @@ export function PhotoStep({ form }: { form: ListingFormState }) {
           <FieldError message={form.errors.photos} />
         </BookingPanel>
       </View>
-      <BookingPanel title="Máy cần được kiểm định" icon={ClipboardCheck}>
+      <BookingPanel title="Máy giặt, tủ lạnh, máy lạnh cần kiểm định" icon={ClipboardCheck}>
         <Text className="text-sm text-slate-700">
-          Kỹ thuật viên HomeCare đến kiểm máy. Máy đạt thì bạn mới đặt giá và đăng bán được.
+          Kỹ thuật viên HomeCare đến kiểm máy. Máy đạt thì bạn mới đặt giá và đăng bán được. Nhóm
+          khác bạn tự khai tình trạng và đăng luôn.
         </Text>
         {options.data ? (
-          options.data.map((option) => (
-            <View key={option.category} className="gap-1">
-              <Text className="text-sm font-bold text-slate-950">
-                {categoryLabels[option.category]}
-              </Text>
-              {inspectionFees(option).map((fee) => (
-                <Text key={fee} className="text-sm text-slate-700">
-                  {fee}
+          options.data
+            .filter((option) =>
+              (RESALE_INSPECTED_CATEGORIES as readonly string[]).includes(option.category),
+            )
+            .map((option) => (
+              <View key={option.category} className="gap-1">
+                <Text className="text-sm font-bold text-slate-950">
+                  {categoryLabels[option.category]}
                 </Text>
-              ))}
-            </View>
-          ))
+                {inspectionFees(option).map((fee) => (
+                  <Text key={fee} className="text-sm text-slate-700">
+                    {fee}
+                  </Text>
+                ))}
+              </View>
+            ))
         ) : options.error ? (
           <>
             <BookingNotice message={options.error} error />

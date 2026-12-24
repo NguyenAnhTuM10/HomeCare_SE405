@@ -2,7 +2,7 @@
  * Tab Hồ sơ của khách (HC-32), nhóm lối vào tài khoản, tiện ích và hỗ trợ.
  * Điều hướng khách mở màn chỉnh sửa và các chức năng HomeCare đang có.
  */
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import {
   CalendarDays,
   ChevronRight,
@@ -10,7 +10,11 @@ import {
   CreditCard,
   Headset,
   MapPin,
+  Package,
+  Store,
   User,
+  Users,
+  Wallet,
   Wrench,
 } from 'lucide-react-native';
 import { type ReactNode } from 'react';
@@ -23,6 +27,7 @@ import { BiometricCard } from '@/features/auth/biometric-card';
 import { ChangePasswordCard } from '@/features/auth/change-password';
 import { BookingButton, BookingNotice } from '@/features/customer/booking/booking-controls';
 import { NotificationPreferencesCard } from '@/features/notifications/preferences-card';
+import { getMe } from '@/features/social/social-api';
 import { profileInitial } from './profile-form';
 import { useProfile } from './use-profile';
 
@@ -61,6 +66,7 @@ export default function CustomerProfileScreen() {
               <BookingButton label="Thử lại" onPress={reload} />
             </View>
           )}
+          <SocialLinks />
           <ProfileGroup title="Tài khoản">
             <View className={rowsClass}>
               <ProfileRow
@@ -123,6 +129,41 @@ export default function CustomerProfileScreen() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** Lối vào Trang cá nhân, Ví, Đơn mua và Tôi bán (route Đơn mua, Tôi bán thuộc phần Chợ). */
+function SocialLinks() {
+  async function openPage() {
+    const href = await getMe()
+      .then((me) => `/customer/community/u/${me.publicId}`)
+      // Chưa tải được thì mở tab Cộng đồng, ở đó có nút Trang cá nhân.
+      .catch(() => '/customer/community');
+    router.push(href as Href);
+  }
+  return (
+    <ProfileGroup title="Cộng đồng và mua bán">
+      <View className={rowsClass}>
+        <ProfileRow icon={Users} title="Trang cá nhân" divider onPress={() => void openPage()} />
+        <ProfileRow
+          icon={Wallet}
+          title="Ví"
+          divider
+          onPress={() => router.push('/customer/community/wallet' as Href)}
+        />
+        <ProfileRow
+          icon={Package}
+          title="Đơn mua"
+          divider
+          onPress={() => router.push('/customer/market/orders' as Href)}
+        />
+        <ProfileRow
+          icon={Store}
+          title="Tôi bán"
+          onPress={() => router.push('/customer/market/selling' as Href)}
+        />
+      </View>
+    </ProfileGroup>
   );
 }
 

@@ -1,0 +1,125 @@
+/**
+ * Chọn một món để gắn vào bài: từ chợ (chỉ món cho giới thiệu), từ Trưng bày, hoặc đồ mình đang bán.
+ * Món của chính mình không có hoa hồng (spec market mục 5.2).
+ */
+import type { MarketItemCard } from '@homecare/shared';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AuthImage } from '@/components/AuthImage';
+import { Chip, Field, Radius, Sheet, Spacing, T, useTheme } from '@/ui';
+import { mediaSource } from '@/features/social/media';
+import {
+  getMe,
+  listAffiliateItems,
+  listMyShowcase,
+  listSelling,
+  socialError,
+} from '@/features/social/social-api';
+import { commissionLine, money } from '@/features/social/social-logic';
+import { useLoad } from '@/features/social/use-load';
+
+export type PickedItem = {
+  ref: MarketItemCard['ref'];
+  title: string;
+  price: number | null;
+  note: string;
+  source?: { uri: string; headers?: Record<string, string> };
+};
+
+export function pickedFromCard(card: MarketItemCard): PickedItem {
+  return {
+    ref: card.ref,
+    title: card.title ?? 'Món đồ',
+    price: card.price,
+    note: card.isMine
+      ? 'Món của bạn, tiền bán về Ví'
+      : (commissionLine(card) ?? 'Món này không có hoa hồng'),
+    source: mediaSource(card.photoPath),
+  };
+}
+
+type Tab = 'MARKET' | 'SHOWCASE' | 'MINE';
+
+export function ItemPicker({
+  onPick,
+  onClose,
+}: {
+  onPick: (item: PickedItem) => void;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>('MARKET');
+  const [q, setQ] = useState('');
+  const search = q.trim();
+  const list = useLoad(`pick:${tab}:${tab === 'MARKET' ? search : ''}`, async (signal) => {
+    if (tab === 'MARKET') {
+      const page = await listAffiliateItems(search || undefined, undefined, signal);
+      return page.items.filter((item) => !item.isMine).map(pickedFromCard);
+    }
+    if (tab === 'SHOWCASE') {
+      const page = await listMyShowcase(undefined, signal);
+      return page.items
+        .filter((entry) => entry.item.availability !== 'UNAVAILABLE')
+        .map((entry) => pickedFromCard(entry.item));
+    }
+    // Cả hàng mới của gian hàng lẫn tin đồ cũ.
+    const { publicId } = await getMe(signal);
+    return (await listSelling(publicId, undefined, signal)).items.map(pickedFromCard);
+  });
+
+  return (
+    <Sheet open title="Gắn món đồ" onClose={onClose}>
+      <View style={styles.tabs}>
+        <Chip label="Trên chợ" active={tab === 'MARKET'} onPress={() => setTab('MARKET')} />
+        <Chip label="Trưng bày" active={tab === 'SHOWCASE'} onPress={() => setTab('SHOWCASE')} />
+        <Chip label="Đang bán" active={tab === 'MINE'} onPress={() => setTab('MINE')} />
+      </View>
+      {tab === 'MARKET' && <Field label="Tìm món" value={q} onChangeText={setQ} maxLength={80} />}
+      {list.data?.map((item) => (
+        <PickedRow
+          key={`${item.ref.kind}:${item.ref.id}`}
+          item={item}
+          onPress={() => onPick(item)}
+        />
+      ))}
+      {!!list.error && <T color="warning">{socialError(list.error)}</T>}
+      {!list.data && !list.error && <T color="textSecondary">Đang tải…</T>}
+      {list.data?.length === 0 && (
+        <T color="textSecondary">
+          {tab === 'MARKET' ? 'Không có món nào khớp.' : 'Chưa có món nào ở mục này.'}
+        </T>
+      )}
+    </Sheet>
+  );
+}
+
+export function PickedRow({ item, onPress }: { item: PickedItem; onPress?: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={[styles.row, { backgroundColor: theme.primarySoft }]}
+    >
+      <AuthImage source={item.source} style={[styles.photo, { backgroundColor: theme.card }]} />
+      <View style={styles.text}>
+        <T kind="bodyBold" color="questionText" numberOfLines={1}>
+          {item.title}
+        </T>
+        <T kind="bodyBold" color="questionText">
+          {item.price === null ? '' : money(item.price)}
+        </T>
+        <T kind="small" color="primary">
+          {item.note}
+        </T>
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  row: { flexDirection: 'row', gap: Spacing.three, borderRadius: Radius.md, padding: Spacing.two },
+  photo: { width: 64, height: 64, borderRadius: Radius.sm },
+  text: { flex: 1 },
+});

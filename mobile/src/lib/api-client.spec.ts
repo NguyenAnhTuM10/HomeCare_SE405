@@ -41,6 +41,7 @@ function respond(status: number, body?: unknown): Response {
     ok: status >= 200 && status < 300,
     status,
     json: async () => body,
+    text: async () => (body === undefined ? '' : JSON.stringify(body)),
   } as Response;
 }
 
@@ -176,6 +177,11 @@ it('keeps the payment idempotency key when refreshing after a 401', async () => 
     expect(req.headers['Idempotency-Key']).toBe('checkout-key');
     expect(req.body).toBe('{"bookingId":"booking-id","returnTo":"MOBILE"}');
   }
+});
+
+it('thao tác thành công với thân rỗng không bị báo lỗi', async () => {
+  globalThis.fetch = jest.fn().mockResolvedValueOnce(respond(201)) as unknown as typeof fetch;
+  await expect(api('/orders/purchases/id/confirm', { method: 'POST' })).resolves.toBeUndefined();
 });
 
 // HC-88: đăng ký khách lưu phiên như đăng nhập.

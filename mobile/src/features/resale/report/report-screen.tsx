@@ -50,7 +50,7 @@ export function ReportScreen({
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const uploaded = useRef(new Map<string, string>());
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/customer/resale'));
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/customer/market'));
 
   async function send() {
     if (sending.current) return;

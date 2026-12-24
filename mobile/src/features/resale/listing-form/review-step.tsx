@@ -4,7 +4,7 @@
 import type { ResaleListing } from '@homecare/shared';
 import { Text } from 'react-native';
 import { ListingFacts } from '../inspection-report';
-import { resaleAmount } from '../listing-state';
+import { resaleAmount, selfDeclared } from '../listing-state';
 import { MarketCardView } from '../market/market-card';
 import { toFields } from './form-logic';
 import type { ListingFormState } from './use-listing-form';
@@ -17,8 +17,8 @@ export function ReviewStep({ form, listing }: { form: ListingFormState; listing?
     !!listing &&
     listing.category === fields.category &&
     listing.photoKeys.join() === form.photos.map((photo) => photo.key).join() &&
-    listing.brand === fields.brand.trim() &&
-    listing.model === fields.model.trim() &&
+    listing.brand === fields.brand?.trim() &&
+    listing.model === fields.model?.trim() &&
     listing.purchaseYear === (fields.purchaseYear ?? null) &&
     listing.warrantyUntil === (fields.warrantyUntil ?? null) &&
     listing.hasInvoice === fields.hasInvoice;
@@ -31,9 +31,11 @@ export function ReviewStep({ form, listing }: { form: ListingFormState; listing?
         price={
           listing?.askingPrice
             ? resaleAmount(listing.askingPrice)
-            : 'Đặt giá sau khi máy đạt kiểm định'
+            : selfDeclared(fields)
+              ? 'Đặt giá khi đăng'
+              : 'Đặt giá sau khi máy đạt kiểm định'
         }
-        name={fields.brand.trim() + ' ' + fields.model.trim()}
+        name={fields.title ?? `${fields.brand ?? ''} ${fields.model ?? ''}`.trim()}
       />
       <ListingFacts
         listing={{

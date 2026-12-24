@@ -1,131 +1,216 @@
 /**
- * Thẻ bài Cộng đồng (spec §1–2): thông tin tác giả, ảnh, lượt thích và bình luận.
- * Cập nhật lượt thích ngay, khôi phục khi lỗi và giữ chung thẻ giữa danh sách và chi tiết.
+ * Thẻ bài trong bảng tin và chi tiết (ảnh `bang-tin`): tác giả, theo dõi, ảnh hoặc bìa video, tim, bình luận,
+ * chia sẻ, nội dung và món gắn kèm kèm dòng hoa hồng.
  */
 import type { CommunityLike, CommunityPost } from '@homecare/shared';
-import { Heart, MessageCircle } from 'lucide-react-native';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Heart, MessageCircle, Play, Share2 } from 'lucide-react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
-import { BookingButton, BookingNotice } from '@/features/customer/booking/booking-controls';
-import { communityError, communityPhotoSource, likeCommunityPost } from './community-api';
-import { CommunityAuthor, serviceLabels, topicLabels } from './community-ui';
+import { Card, Icon, Radius, Spacing, T, useTheme } from '@/ui';
+import { Avatar } from '@/features/social/avatar';
+import { mediaSource } from '@/features/social/media';
+import { openItem } from '@/features/social/open-item';
+import { compactCount, isFollowing, relationLabel } from '@/features/social/social-logic';
+import { useFollow } from '@/features/social/use-follow';
+import { communityHref, useCommunityBase } from './base';
+import { communityPhotoSource } from './community-api';
+import { relativeTime, topicLabels } from './community-ui';
+import { ItemChip } from './item-chip';
+import { ShareSheet } from './share-sheet';
+import { useLike } from './use-like';
 
 type Props = { post: CommunityPost; open?: () => void; onLike: (like: CommunityLike) => void };
 
 export function CommunityPostCard({ post, open, onLike }: Props) {
-  const [pending, setPending] = useState<CommunityLike>();
-  const [error, setError] = useState('');
-  const busy = useRef(false);
-  const shown = pending ?? { liked: post.likedByMe, likeCount: post.likeCount };
-
-  async function like() {
-    if (busy.current || post.hidden) return;
-    busy.current = true;
-    const liked = !post.likedByMe;
-    setPending({ liked, likeCount: Math.max(0, post.likeCount + (liked ? 1 : -1)) });
-    setError('');
-    try {
-      onLike(await likeCommunityPost(post.id, liked));
-    } catch (cause) {
-      setError(communityError(cause));
-    } finally {
-      busy.current = false;
-      setPending(undefined);
-    }
-  }
-
-  const content = (
-    <View className="gap-3">
-      <View className="flex-row">
-        <CommunityAuthor {...post.author} createdAt={post.createdAt} />
-      </View>
-      <View className="flex-row flex-wrap gap-2">
-        <Text className="rounded-lg bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-800">
-          {topicLabels[post.topic]}
-        </Text>
-        {post.serviceDomain && (
-          <Text className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
-            {serviceLabels[post.serviceDomain]}
-          </Text>
-        )}
-      </View>
-      {post.hidden && (
-        <BookingNotice message="Bài này đã bị ẩn, chỉ mình bạn còn thấy. Bạn có thể xóa bài." />
-      )}
-      <Text className="text-base leading-6 text-slate-900" numberOfLines={open ? 4 : undefined}>
-        {post.body}
-      </Text>
-      {post.photos.length > 0 && (
-        <View
-          className={
-            post.photos.length === 1 ? 'gap-2' : 'flex-row flex-wrap justify-between gap-y-2'
-          }
-        >
-          {post.photos.map((photoId, index) => (
-            <AuthImage
-              key={photoId}
-              accessibilityLabel={`Ảnh ${index + 1} của bài viết`}
-              source={communityPhotoSource(post.id, photoId)}
-              className={`aspect-video rounded-xl bg-slate-100 ${post.photos.length === 1 ? 'w-full' : 'w-[49%]'}`}
-              resizeMode={open ? 'cover' : 'contain'}
-            />
-          ))}
-        </View>
-      )}
-    </View>
-  );
+  const theme = useTheme();
+  const base = useCommunityBase();
+  const like = useLike(post, onLike);
+  const follow = useFollow(post.author.publicId, post.author.name, post.relation);
+  const [sharing, setSharing] = useState(false);
+  const item = post.item;
 
   return (
-    <View className="gap-3 rounded-3xl border border-slate-200 bg-white p-4">
-      {open ? (
-        <Pressable accessibilityRole="button" onPress={open} className="min-h-12 active:opacity-80">
-          {content}
-        </Pressable>
-      ) : (
-        content
-      )}
-      <View className="flex-row flex-wrap items-center gap-2 border-t border-slate-100 pt-2">
+    <Card>
+      <View style={styles.who}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={shown.liked ? 'Bỏ thích' : 'Thích'}
-          accessibilityState={{
-            selected: shown.liked,
-            disabled: post.hidden || !!pending,
-            busy: !!pending,
-          }}
-          disabled={post.hidden || !!pending}
-          onPress={() => void like()}
-          className="min-h-12 flex-row items-center gap-2 rounded-xl px-3 active:bg-indigo-50"
+          accessibilityLabel={`Xem trang của ${post.author.name}`}
+          onPress={() => router.push(communityHref(base, `u/${post.author.publicId}`))}
+          style={styles.author}
         >
-          {pending ? (
-            <ActivityIndicator color="#4338ca" size="small" />
-          ) : (
-            <Heart
-              size={18}
-              color={shown.liked ? '#be123c' : '#475569'}
-              fill={shown.liked ? '#be123c' : 'none'}
-            />
-          )}
-          <Text className="text-sm font-semibold text-slate-700">{shown.likeCount} lượt thích</Text>
+          <Avatar name={post.author.name} path={post.author.avatarPath} />
+          <View style={styles.flex}>
+            <T kind="bodyBold" numberOfLines={1}>
+              {post.author.name}
+            </T>
+            <T kind="small" color="textSecondary">
+              {relativeTime(post.createdAt)} · {topicLabels[post.topic]}
+            </T>
+          </View>
         </Pressable>
-        <View className="min-h-12 flex-row items-center gap-2 px-3">
-          <MessageCircle size={18} color="#475569" />
-          <Text className="text-sm font-semibold text-slate-700">
-            {post.commentCount} bình luận
-          </Text>
-        </View>
+        {!post.isMine && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={follow.toggle}
+            style={[
+              styles.follow,
+              isFollowing(follow.relation)
+                ? { backgroundColor: theme.successSoft, borderColor: 'transparent' }
+                : { borderColor: theme.primary },
+            ]}
+          >
+            <T kind="bodyBold" color={isFollowing(follow.relation) ? 'success' : 'primary'}>
+              {relationLabel(follow.relation)}
+            </T>
+          </Pressable>
+        )}
       </View>
-      {!!error && (
-        <View className="gap-2">
-          <BookingNotice message={error} error />
-          <BookingButton
-            variant="secondary"
-            label="Thử lại lượt thích"
-            onPress={() => void like()}
+      {post.hidden && <T color="warning">Bài này đã bị ẩn, chỉ mình bạn còn thấy.</T>}
+      <Pressable accessibilityRole={open ? 'button' : undefined} disabled={!open} onPress={open}>
+        <T numberOfLines={open ? 4 : undefined}>{post.body}</T>
+        {post.photos.length > 0 && (
+          <View style={styles.photos}>
+            {post.photos.map((photoId, index) => (
+              <AuthImage
+                key={photoId}
+                accessibilityLabel={`Ảnh ${index + 1} của bài viết`}
+                source={communityPhotoSource(post.id, photoId)}
+                style={[
+                  styles.photo,
+                  { backgroundColor: theme.backgroundElement },
+                  post.photos.length === 1 ? styles.wide : styles.half,
+                ]}
+              />
+            ))}
+          </View>
+        )}
+        {post.video && (
+          <View
+            style={[
+              styles.photo,
+              styles.wide,
+              styles.poster,
+              { backgroundColor: theme.backgroundElement },
+            ]}
+          >
+            {post.video.posterPath && (
+              <AuthImage
+                source={mediaSource(post.video.posterPath)}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+            {post.video.status === 'READY' ? (
+              <View style={[styles.play, { backgroundColor: theme.card }]}>
+                <Icon icon={Play} color="primary" label="Video" />
+              </View>
+            ) : (
+              <T color="textSecondary">
+                {post.video.status === 'FAILED'
+                  ? 'Video xử lý không được'
+                  : 'Video đang được xử lý'}
+              </T>
+            )}
+          </View>
+        )}
+      </Pressable>
+      <View style={styles.actions}>
+        <Action
+          label={like.liked ? 'Bỏ thích' : 'Thích'}
+          text={compactCount(like.likeCount)}
+          onPress={() => like.setLiked(!like.liked)}
+        >
+          <Icon
+            icon={Heart}
+            color={like.liked ? 'warning' : 'textSecondary'}
+            fill={like.liked ? 'warning' : undefined}
           />
-        </View>
+        </Action>
+        <Action label="Bình luận" text={compactCount(post.commentCount)} onPress={open}>
+          <Icon icon={MessageCircle} color="textSecondary" />
+        </Action>
+        <Action label="Chia sẻ" text="Chia sẻ" onPress={() => setSharing(true)}>
+          <Icon icon={Share2} color="textSecondary" />
+        </Action>
+      </View>
+      {item && (
+        <ItemChip
+          item={item}
+          onPress={
+            base === '/customer/community'
+              ? () => void openItem(item.ref, { type: 'POST', postId: post.id })
+              : undefined
+          }
+        />
       )}
-    </View>
+      {post.affiliate && (
+        <T kind="small" color="textSecondary">
+          Tác giả có thể nhận hoa hồng
+        </T>
+      )}
+      {follow.banner}
+      {sharing && <ShareSheet post={post} onClose={() => setSharing(false)} />}
+    </Card>
   );
 }
+
+function Action({
+  label,
+  text,
+  onPress,
+  children,
+}: {
+  label: string;
+  text: string;
+  onPress?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${text}`}
+      disabled={!onPress}
+      onPress={onPress}
+      style={styles.action}
+    >
+      {children}
+      <T kind="bodyBold" color="textSecondary">
+        {text}
+      </T>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  who: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  author: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
+  flex: { flex: 1 },
+  follow: {
+    minHeight: 48,
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.three,
+  },
+  photos: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
+  photo: { borderRadius: Radius.md, overflow: 'hidden' },
+  wide: { width: '100%', aspectRatio: 16 / 10 },
+  half: { width: '48%', aspectRatio: 1 },
+  poster: { alignItems: 'center', justifyContent: 'center', marginTop: Spacing.two },
+  play: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  actions: { flexDirection: 'row', gap: Spacing.one },
+  action: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingRight: Spacing.three,
+  },
+});

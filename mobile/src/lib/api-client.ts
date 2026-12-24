@@ -312,8 +312,9 @@ export async function api<T>(
   }
 
   if (!res.ok) throw await toApiError(res);
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  // Thao tác không có gì để trả (xác nhận, hủy...) cho thân rỗng: đọc JSON sẽ báo lỗi dù server đã làm xong.
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 /** Current access token, sent in the realtime handshake (lib/realtime). Null when signed out. */

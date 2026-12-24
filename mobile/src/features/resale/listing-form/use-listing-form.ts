@@ -21,6 +21,7 @@ import {
   uploadListingPhoto,
 } from '../resale-api';
 import {
+  declaredOf,
   emptyValues,
   fieldPanel,
   fieldStep,
@@ -37,6 +38,8 @@ function valuesOf(listing?: ResaleListing): FormValues {
   if (!listing) return emptyValues;
   return {
     category: listing.category,
+    title: declaredOf(listing).title ?? '',
+    condition: declaredOf(listing).condition ?? undefined,
     brand: listing.brand,
     model: listing.model,
     year: listing.purchaseYear?.toString() ?? '',

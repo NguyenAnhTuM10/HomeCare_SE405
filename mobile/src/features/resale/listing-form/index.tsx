@@ -6,6 +6,7 @@ import { RESALE_PHOTOS_MIN, type ResaleListing } from '@homecare/shared';
 import type { ComponentType } from 'react';
 import { Text } from 'react-native';
 import { BookingButton, BookingNotice } from '@/features/customer/booking/booking-controls';
+import { selfDeclared } from '../listing-state';
 import { ListingProgress } from '../progress-bar';
 import { ResaleScreen } from '../resale-screen';
 import { InfoStep } from './info-step';
@@ -70,7 +71,15 @@ export function ListingForm({
       <>
         {!!form.error && <BookingNotice message={form.error} error />}
         <BookingButton
-          label={form.error ? 'Thử lại' : listing ? 'Lưu hồ sơ' : 'Lưu và chọn lịch kiểm định'}
+          label={
+            form.error
+              ? 'Thử lại'
+              : listing
+                ? 'Lưu hồ sơ'
+                : selfDeclared(form.values)
+                  ? 'Lưu rồi đặt giá'
+                  : 'Lưu và chọn lịch kiểm định'
+          }
           busy={form.busy}
           onPress={() => void form.save()}
         />

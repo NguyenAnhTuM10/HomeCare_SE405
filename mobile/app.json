@@ -73,7 +73,16 @@
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#0284c7"
         }
-      ]
+      ],
+      "expo-video",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "HomeCare cần micro để bạn nói với trợ lý thay vì gõ phím.",
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-font"
     ],
     "scheme": "homecare",
     "experiments": {

@@ -13,7 +13,8 @@ import { InspectionBooking } from './inspection-booking';
 import { InspectionReport, ListingFacts } from './inspection-report';
 import { DescriptionForm, HideForm, PriceForm, PublishForm } from './listing-detail-forms';
 import { ListingForm } from './listing-form';
-import { listingActions, progressStage, resaleAmount } from './listing-state';
+import { declaredOf } from './listing-form/form-logic';
+import { listingActions, progressStage, resaleAmount, selfDeclared } from './listing-state';
 import { ListingStatus } from './my-listings';
 import { ListingProgress } from './progress-bar';
 import { getListing, listingPhotoSource } from './resale-api';
@@ -102,7 +103,7 @@ export function ListingDetail({ id, inspect }: { id: string; inspect: boolean })
         ) : undefined
       }
     >
-      <ListingProgress current={progressStage(listing)} />
+      {!selfDeclared(listing) && <ListingProgress current={progressStage(listing)} />}
       <ListingOverview listing={listing} />
       {listing.suspended && (
         <BookingNotice message="HomeCare đang tạm treo tin này để xem xét. Người mua chưa thấy tin. Bạn có thể liên hệ hỗ trợ để biết thêm." />
@@ -110,10 +111,14 @@ export function ListingDetail({ id, inspect }: { id: string; inspect: boolean })
       {listing.inspection?.underDispute && (
         <BookingNotice message="Khiếu nại về phiếu kiểm định đang được xử lý. Tin tạm treo cho tới khi có kết quả." />
       )}
-      <InspectionReport
-        inspection={listing.inspection}
-        repaired={listing.inspection?.repair ?? null}
-      />
+      {selfDeclared(listing) ? (
+        <BookingNotice message="Nhóm hàng này bạn tự khai tình trạng, không cần kiểm định." />
+      ) : (
+        <InspectionReport
+          inspection={listing.inspection}
+          repaired={listing.inspection?.repair ?? null}
+        />
+      )}
       <ListingFacts listing={listing} />
       {secondary.map((action) => (
         <BookingButton
@@ -131,8 +136,7 @@ export function ListingDetail({ id, inspect }: { id: string; inspect: boolean })
       )}
       {listing.status === 'PUBLISHED' && (
         <Text className="text-sm text-slate-500">
-          HomeCare kiểm định máy và kết nối hai bên. Hai bên tự hẹn và tự trả tiền. Hãy chạy thử máy
-          trước khi trả tiền.
+          Người mua đặt trong app, sàn giữ tiền tới khi họ nhận đúng món.
         </Text>
       )}
     </ResaleScreen>
@@ -159,7 +163,7 @@ function ListingOverview({ listing }: { listing: ResaleListing }) {
         ))}
       </ScrollView>
       <Text className="text-xl font-bold text-slate-950">
-        {listing.brand} {listing.model}
+        {declaredOf(listing).title ?? `${listing.brand} ${listing.model}`}
       </Text>
       <Text className="text-lg font-bold text-slate-950">
         {listing.askingPrice === null ? 'Chưa đặt giá' : resaleAmount(listing.askingPrice)}

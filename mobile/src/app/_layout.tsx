@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { SplashScreen } from '@/components/SplashScreen';
 import { usePushNotifications } from '@/features/notifications/use-push-notifications';
 import { useRealtimeConnection } from '@/lib/realtime';
+import { useAppFonts } from '@/ui/fonts';
 
 export default function RootLayout() {
   return (
@@ -25,6 +26,7 @@ export default function RootLayout() {
  */
 function RootNavigator() {
   const { status, user } = useAuth();
+  const fontsReady = useAppFonts();
   useRealtimeConnection(status === 'authenticated');
   usePushNotifications(status === 'authenticated' ? user : null);
   useEffect(() => {
@@ -37,7 +39,8 @@ function RootNavigator() {
     return () => subscription.remove();
   }, [status, user?.role, user?.id]);
 
-  if (status === 'loading') return <SplashScreen />;
+  // Chưa nạp xong font thì giữ màn chờ để chữ không nháy.
+  if (status === 'loading' || !fontsReady) return <SplashScreen />;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

@@ -17,6 +17,7 @@ export function useCommunityPage<T extends { id: string }>(
     key: string;
     page: Page<T>;
     error: string;
+    cause?: unknown;
     loading: boolean;
     appending: boolean;
   }>();
@@ -57,6 +58,7 @@ export function useCommunityPage<T extends { id: string }>(
           key,
           page: old?.key === key ? old.page : empty,
           error: communityError(cause),
+          cause,
           loading: false,
           appending: !!previous,
         }));
@@ -88,6 +90,7 @@ export function useCommunityPage<T extends { id: string }>(
   return {
     items: current?.page.items ?? [],
     error: current?.error ?? '',
+    cause: current?.cause,
     loading: enabled && (current?.loading ?? true),
     hasMore: Boolean(current?.page.nextCursor),
     refreshing: !!current?.loading && !current.appending && current.page.items.length > 0,
