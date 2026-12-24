@@ -18,13 +18,21 @@ import { OrderAdminController } from './controller/order-admin.controller';
 import { OrderController } from './controller/order.controller';
 import { ReturnController } from './controller/return.controller';
 import { ShippingController } from './controller/shipping.controller';
+import { OrderEventsListener } from './listener/order-events.listener';
+import { FulfilmentWorker } from './processor/fulfilment-worker';
+import { OrderWorkerService } from './processor/order-worker.service';
+import { CartRepository } from './repository/cart.repository';
+import { CommissionRepository } from './repository/commission.repository';
+import { FulfilmentRepository } from './repository/fulfilment.repository';
+import { OrderLedgerRepository } from './repository/order-ledger.repository';
+import { OrderPaymentRepository } from './repository/order-payment.repository';
 import { OrderRepository } from './repository/order.repository';
+import { AffiliateService } from './service/affiliate.service';
+import { CartService } from './service/cart.service';
 import { DemoService } from './service/demo.service';
 import { FulfilmentService } from './service/fulfilment.service';
-import { FulfilmentWorker } from './service/fulfilment-worker';
 import { OrderAdminService } from './service/order-admin.service';
 import { OrderCheckoutService } from './service/order-checkout.service';
-import { OrderEventsListener } from './service/order-events.listener';
 import { HoldExpiryService, ReportExpiryService } from './service/order-expiry.service';
 import { OrderHistoryService } from './service/order-history.service';
 import { OrderMoneyService } from './service/order-money.service';
@@ -32,9 +40,7 @@ import { OrderPaymentService } from './service/order-payment.service';
 import { OrderRefundService } from './service/order-refund.service';
 import { OrderService } from './service/order.service';
 import { OrderStockService } from './service/order-stock.service';
-import { AffiliateService } from './service/affiliate.service';
 import { OrderWalletService } from './service/order-wallet.service';
-import { OrderWorkerService } from './service/order-worker.service';
 import { ReturnService } from './service/return.service';
 import { ShippingService } from './service/shipping.service';
 
@@ -50,8 +56,14 @@ const imports = [
   UserDirectoryModule,
 ];
 const providers = [
+  CartRepository,
+  CommissionRepository,
+  FulfilmentRepository,
+  OrderLedgerRepository,
+  OrderPaymentRepository,
   OrderRepository,
   // Đặt hàng và tiền
+  CartService,
   OrderCheckoutService,
   OrderHistoryService,
   OrderMoneyService,

@@ -1,25 +1,24 @@
-/** Layer service: dựng lại thẻ theo lô và gộp hai nguồn bằng một con trỏ. */
+/** Service chợ: dựng lại thẻ theo lô và gộp hai nguồn bằng một con trỏ. */
 import { Injectable } from '@nestjs/common';
 import {
   itemRefKey,
-  itemRefSchema,
   type ItemRef,
   type MarketAlternatives,
   type MarketItemCard,
   type MarketPage,
   type MarketQuery,
 } from '@homecare/shared';
-import { AppException } from '../../common/http/app.exception';
+import { AppException } from '../../../common/http/app.exception';
 import {
   compareEntries,
   unavailableCard,
   type MarketEntry,
-  type MarketKey,
   type MarketSource,
-} from '../../common/market/market-page';
-import { PeopleDirectoryService } from '../people';
-import { ResaleCatalogService } from '../resale';
-import { ShopCatalogService } from '../shop';
+} from '../../../common/market/market-page';
+import { PeopleDirectoryService } from '../../people';
+import { ResaleCatalogService } from '../../resale';
+import { ShopCatalogService } from '../../shop';
+import { decodeCursor, encodeCursor } from '../domain/market-cursor';
 
 /** Đồ mới là sản phẩm của shop, đồ cũ là tin của người dùng. */
 const conditionKinds: Record<MarketQuery['condition'], readonly ItemRef['kind'][]> = {
@@ -143,24 +142,5 @@ export class MarketService implements MarketItemService {
       };
     }
     return entries;
-  }
-}
-
-export function encodeCursor({ ref, value }: MarketKey, sort: MarketQuery['sort']) {
-  return Buffer.from(JSON.stringify([sort, value, ref.kind, ref.id])).toString('base64url');
-}
-
-export function decodeCursor(token: string, sort: MarketQuery['sort']): MarketKey {
-  try {
-    if (!/^[A-Za-z0-9_-]+$/.test(token)) throw new Error();
-    const data = JSON.parse(Buffer.from(token, 'base64url').toString());
-    if (!Array.isArray(data) || data.length !== 4) throw new Error();
-    const [encodedSort, value, kind, id] = data;
-    const max = sort === 'NEWEST' ? 8.64e15 : sort === 'COMMISSION_DESC' ? 20 : 100_000_000;
-    if (encodedSort !== sort || !Number.isSafeInteger(value) || value < 0 || value > max)
-      throw new Error();
-    return { value, ref: itemRefSchema.parse({ kind, id }) };
-  } catch {
-    throw new AppException('VALIDATION_FAILED', 'Con trỏ phân trang không hợp lệ', 400);
   }
 }

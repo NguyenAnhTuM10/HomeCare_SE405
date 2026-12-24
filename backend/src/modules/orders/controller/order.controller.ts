@@ -24,7 +24,11 @@ import {
 } from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
 import { AffiliateService } from '../service/affiliate.service';
+import { CartService } from '../service/cart.service';
+import { OrderCheckoutService } from '../service/order-checkout.service';
+import { OrderWalletService } from '../service/order-wallet.service';
 import { OrderService } from '../service/order.service';
+import { ShippingService } from '../service/shipping.service';
 class CartLineDto extends createZodDto(cartLineSchema) {}
 class ItemRefDto extends createZodDto(itemRefSchema) {}
 class OrderCheckoutDto extends createZodDto(orderCheckoutSchema) {}
@@ -34,28 +38,32 @@ class OrderReviewInputDto extends createZodDto(orderReviewInputSchema) {}
 @Controller('orders')
 export class OrderController {
   constructor(
+    private readonly carts: CartService,
+    private readonly checkouts: OrderCheckoutService,
     private readonly service: OrderService,
+    private readonly shipping: ShippingService,
+    private readonly wallets: OrderWalletService,
     private readonly affiliates: AffiliateService,
   ) {}
   // GET /orders/cart
   @Get('cart')
   cart(@CurrentUser() user: AuthenticatedUser) {
-    return this.service.cart(user.id);
+    return this.carts.list(user.id);
   }
   // PUT /orders/cart
   @Put('cart')
   put(@CurrentUser() user: AuthenticatedUser, @Body() input: CartLineDto) {
-    return this.service.put(user.id, input);
+    return this.carts.put(user.id, input);
   }
   // DELETE /orders/cart/:id
   @Delete('cart/:id')
   remove(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.service.remove(user.id, id);
+    return this.carts.remove(user.id, id);
   }
   // POST /orders/preview
   @Post('preview')
   preview(@CurrentUser() user: AuthenticatedUser, @Body() input: OrderCheckoutDto) {
-    return this.service.preview(user.id, input);
+    return this.checkouts.preview(user.id, input);
   }
   // POST /orders/
   @Post('')
@@ -66,7 +74,7 @@ export class OrderController {
     @Headers('idempotency-key') key: string,
     @Ip() ip: string,
   ) {
-    return this.service.checkout(user.id, input, key, ip);
+    return this.checkouts.checkout(user.id, input, key, ip);
   }
   // GET /orders/purchases
   @Get('purchases')
@@ -98,7 +106,7 @@ export class OrderController {
   @Post('purchases/:id/confirm')
   @Idempotent('orders:confirm')
   confirm(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.service.confirm(user.id, id);
+    return this.shipping.confirm(user.id, id);
   }
   // POST /orders/purchases/:id/review
   @Post('purchases/:id/review')
@@ -108,7 +116,7 @@ export class OrderController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() input: OrderReviewInputDto,
   ) {
-    return this.service.review(user.id, id, input);
+    return this.shipping.review(user.id, id, input);
   }
   // GET /orders/items/:itemId/photo
   @Get('items/:itemId/photo')
@@ -124,7 +132,7 @@ export class OrderController {
   @Get('wallet')
   @Roles('CUSTOMER', 'TECHNICIAN')
   myWallet(@CurrentUser() user: AuthenticatedUser) {
-    return this.service.myWallet(user.id);
+    return this.wallets.read(user.id);
   }
   // GET /orders/affiliate: trang quản lý tiếp thị liên kết của chính người gọi.
   @Get('affiliate')

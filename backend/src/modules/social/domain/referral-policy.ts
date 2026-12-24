@@ -1,9 +1,8 @@
 /** Luật tính công giới thiệu (docs/specs/market.md): lượt bấm cuối trong 7 ngày, tỷ lệ chốt lúc bấm. */
 import { isCreator, type MarketItemCard } from '@homecare/shared';
+import { USED_COMMISSION_PERCENT } from '../../../common/market/commission';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/** Đồ cũ luôn 1%, trích từ phí sàn; đồ mới theo tỷ lệ shop đặt cho từng sản phẩm. */
-const USED_RATE_PERCENT = 1;
 
 export const attributionWindow = (now: Date) => ({
   from: new Date(now.getTime() - WEEK_MS),
@@ -28,5 +27,5 @@ export function commissionRate(click: ReferralClickFacts): number | null {
   if (!isCreator(click.followers) || click.referrerLocked) return null;
   if (referrerId === buyerId || referrerId === ownerId || ownerId === buyerId) return null;
   if (card.availability === 'UNAVAILABLE' || !card.commissionPercent) return null;
-  return card.ref.kind === 'LISTING' ? USED_RATE_PERCENT : card.commissionPercent;
+  return card.ref.kind === 'LISTING' ? USED_COMMISSION_PERCENT : card.commissionPercent;
 }

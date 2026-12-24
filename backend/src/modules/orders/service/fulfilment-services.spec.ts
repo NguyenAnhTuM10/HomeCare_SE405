@@ -4,7 +4,10 @@ import { ShippingService } from './shipping.service';
 import { ReturnService } from './return.service';
 import { OrderAdminService } from './order-admin.service';
 import { DemoService } from './demo.service';
+import { FulfilmentRepository } from '../repository/fulfilment.repository';
+import { OrderRepository } from '../repository/order.repository';
 import { FulfilmentService } from './fulfilment.service';
+import { OrderHistoryService } from './order-history.service';
 import type { OrderMoneyService } from './order-money.service';
 
 const now = new Date('2026-12-01T00:00:00Z');
@@ -44,7 +47,12 @@ function fixture(status = 'DELIVERED', returnStatus?: string, reason = 'DAMAGED_
     },
   };
   const db = { ...tx, $transaction: (run: (client: typeof tx) => unknown) => run(tx) };
-  const repo = { lock: jest.fn().mockResolvedValue(row), now: jest.fn().mockResolvedValue(now) };
+  // Repository thật trên client giả: chỉ thay khóa và đồng hồ, câu lệnh ghi vẫn được kiểm ở `tx`.
+  const orders = Object.assign(new OrderRepository(db as never), {
+    lock: jest.fn().mockResolvedValue(row),
+    now: jest.fn().mockResolvedValue(now),
+  });
+  const fulfilment = new FulfilmentRepository(db as never);
   const money = {
     release: jest.fn(),
     refund: jest.fn(),
@@ -54,23 +62,46 @@ function fixture(status = 'DELIVERED', returnStatus?: string, reason = 'DAMAGED_
   const audit = { record: jest.fn() },
     outbox = { enqueue: jest.fn() },
     ratings = { addRating: jest.fn() };
-  const flow = new FulfilmentService(
-    db as never,
-    repo as never,
-    audit as never,
-    outbox as never,
-    {} as never,
-  );
+  const history = new OrderHistoryService(orders, audit as never, outbox as never);
+  const flow = new FulfilmentService(db as never, orders, history, audit as never);
   const shipping = new ShippingService(
     flow,
+    orders,
+    fulfilment,
+    history,
+    audit as never,
     money as unknown as OrderMoneyService,
     ratings as never,
   );
-  const returns = new ReturnService(flow, money as unknown as OrderMoneyService, {} as never);
+  const returns = new ReturnService(
+    flow,
+    orders,
+    fulfilment,
+    history,
+    money as unknown as OrderMoneyService,
+    {} as never,
+  );
   const config = { get: jest.fn().mockReturnValue(true) };
-  const admin = new OrderAdminService(flow, returns, config as never);
-  const payments = { expirePayment: jest.fn() };
-  const demo = new DemoService(config as never, flow, shipping, returns, payments as never);
+  const admin = new OrderAdminService(
+    db as never,
+    orders,
+    {} as never,
+    {} as never,
+    returns,
+    config as never,
+  );
+  const payments = { expireIfDue: jest.fn() };
+  const demo = new DemoService(
+    config as never,
+    db as never,
+    orders,
+    fulfilment,
+    audit as never,
+    flow,
+    shipping,
+    returns,
+    payments as never,
+  );
   return {
     shipping,
     returns,
@@ -169,13 +200,13 @@ describe('DemoService', () => {
       holdUntil: new Date(+now + hour),
       orderPayment: { status: 'PENDING' },
     });
-    payments.expirePayment.mockResolvedValue(true);
+    payments.expireIfDue.mockResolvedValue(true);
     await demo.accelerate('admin', id, { deadline: 'PAYMENT' });
     expect(tx.order.update).toHaveBeenCalledWith({
       where: { id: orderId },
       data: { holdUntil: now },
     });
-    expect(payments.expirePayment).toHaveBeenCalledWith(orderId, now, tx);
+    expect(payments.expireIfDue).toHaveBeenCalledWith(orderId, now, tx);
     expect(tx.sellerOrder.update).not.toHaveBeenCalled();
   });
   it('tắt thì cả hai lệnh trả 404', async () => {

@@ -48,6 +48,7 @@ import { ResalePhotoService } from './service/resale-photo.service';
 import { ResaleRepairService } from './service/resale-repair.service';
 import { ResaleReportService } from './service/resale-report.service';
 
+import { ResaleCatalogRepository } from './repository/resale-catalog.repository';
 import { ResaleCatalogService } from './service/resale-catalog.service';
 import { PrismaResaleSaleService, ResaleSaleService } from './service/resale-sale.service';
 
@@ -83,6 +84,7 @@ const coreProviders = [
   providers: [
     ...coreProviders,
     { provide: ResaleSaleService, useClass: PrismaResaleSaleService },
+    ResaleCatalogRepository,
     ResaleCatalogService,
   ],
   exports: [...coreProviders, ResaleSaleService, ResaleCatalogService],

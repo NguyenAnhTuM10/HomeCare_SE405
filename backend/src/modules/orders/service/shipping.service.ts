@@ -1,11 +1,18 @@
-// Service giao hàng, xác nhận và đánh giá sau khi nhận.
+/** Service giao hàng: bàn giao, đẩy chặng, xác nhận đã nhận và đánh giá. */
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { OrderReviewInput, ShipmentEventView } from '@homecare/shared';
+import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
-import type { ShipmentStage, ShipmentEvent } from '../../../generated/prisma/client';
 import type { DbClient } from '../../../common/prisma/prisma.service';
+import type { ShipmentStage } from '../../../generated/prisma/client';
+import { isHeld, isPayoutDue, reportDeadline } from '../domain/report-window';
 import { assertSellerOrderTransition } from '../domain/seller-order.state';
+import { eventView } from '../mapper/fulfilment.mapper';
+import { itemTitles, sellerOrderView } from '../mapper/order.mapper';
+import { ShopStatsService } from '../ports';
+import { FulfilmentRepository } from '../repository/fulfilment.repository';
+import { OrderRepository } from '../repository/order.repository';
 import {
   FulfilmentService,
   HOUR,
@@ -13,10 +20,8 @@ import {
   requireBuyer,
   requireSeller,
 } from './fulfilment.service';
-import { eventView } from './fulfilment-view';
-import { itemTitles, saleInclude, sellerOrderView } from './order-view';
+import { OrderHistoryService } from './order-history.service';
 import { OrderMoneyService } from './order-money.service';
-import { ShopStatsService } from '../ports';
 
 const nextStage: Record<ShipmentStage, ShipmentStage | null> = {
   DELIVERED: null,
@@ -33,6 +38,10 @@ const invalid = () =>
 export class ShippingService {
   constructor(
     private readonly flow: FulfilmentService,
+    private readonly orders: OrderRepository,
+    private readonly fulfilment: FulfilmentRepository,
+    private readonly history: OrderHistoryService,
+    private readonly audit: AuditService,
     private readonly money: OrderMoneyService,
     private readonly stats: ShopStatsService,
   ) {}
@@ -42,53 +51,41 @@ export class ShippingService {
       const { tx, row } = ctx;
       requireSeller(row, userId);
       assertSellerOrderTransition(row.status, 'SHIPPING');
-      await tx.sellerOrder.update({
-        where: { id },
-        data: {
-          status: 'SHIPPING',
-          trackingNo: 'HC' + randomUUID().replaceAll('-', '').toUpperCase(),
-        },
-      });
+      const trackingNo = 'HC' + randomUUID().replaceAll('-', '').toUpperCase();
+      await this.orders.updateGroup(id, { status: 'SHIPPING', trackingNo }, tx);
       await this.flow.record(ctx, userId, 'HANDOVER', 'SHIPPING');
       return this.view(id, 'SELLER', tx);
     });
   }
 
   async track(userId: string, id: string): Promise<ShipmentEventView[]> {
-    const order = await this.flow.db.sellerOrder.findFirst({
-      where: { id, OR: [{ sellerId: userId }, { order: { buyerId: userId } }] },
-      select: { shipmentEvents: { orderBy: { stage: 'asc' } } },
-    });
-    if (!order) throw AppException.notFound();
-    return order.shipmentEvents.map(eventView);
+    const events = await this.orders.findShipmentEvents(id, userId);
+    if (!events) throw AppException.notFound();
+    return events.map(eventView);
   }
 
   private async view(id: string, role: 'SELLER' | 'ADMIN', tx: DbClient) {
-    const row = await tx.sellerOrder.findUniqueOrThrow({ where: { id }, include: saleInclude });
-    return sellerOrderView(row, role);
+    return sellerOrderView(await this.orders.getSale(id, tx), role);
   }
 
   // Worker kiểm lại mốc dưới khóa để hai tiến trình không đẩy liền hai chặng.
   advance(id: string, now: Date, adminId?: string) {
     return this.flow.locked(id, async (ctx) => {
       const { tx, row } = ctx;
-      const last = await tx.shipmentEvent.findFirst({
-        where: { sellerOrderId: id },
-        orderBy: { stage: 'desc' },
-      });
+      const last = await this.fulfilment.findLastEvent(id, tx);
       const stage = last ? nextStage[last.stage] : 'PICKED_UP';
       if (!stage || !this.canAdvance(row, stage)) {
         if (adminId) throw invalid();
         return null;
       }
-      if (!adminId && !(await this.due(tx, id, last, now))) return null;
+      if (!adminId && !(await this.isStageDue(id, last?.createdAt, now, tx))) return null;
       const at = adminId ? ctx.now : now;
-      await tx.shipmentEvent.create({ data: { sellerOrderId: id, stage, createdAt: at } });
+      await this.fulfilment.addEvent(id, stage, at, tx);
       if (stage === 'DELIVERED') await this.deliver({ ...ctx, now: at });
       const status = stage === 'DELIVERED' ? 'DELIVERED' : row.status;
       await this.flow.record({ ...ctx, now: at }, adminId ?? null, stage, status);
       if (!adminId) return null;
-      await this.flow.audit.record(
+      await this.audit.record(
         {
           actorId: adminId,
           actorRole: 'ADMIN',
@@ -109,29 +106,22 @@ export class ShippingService {
     return row.status === 'SHIPPING';
   }
 
-  private async due(tx: DbClient, id: string, last: ShipmentEvent | null, now: Date) {
-    const previous =
-      last ??
-      (await tx.orderStatusHistory.findFirst({
-        where: { sellerOrderId: id, action: 'HANDOVER' },
-        orderBy: { createdAt: 'desc' },
-      }));
-    return !!previous && +now - +previous.createdAt >= LEG_MS;
+  /** Mỗi chặng cách nhau LEG_MS; chặng đầu tính từ lúc người bán bàn giao. */
+  private async isStageDue(id: string, last: Date | undefined, now: Date, tx: DbClient) {
+    const previous = last ?? (await this.fulfilment.handedOverAt(id, tx));
+    return !!previous && +now - +previous >= LEG_MS;
   }
 
   private async deliver({ tx, row, now }: OrderContext) {
     assertSellerOrderTransition(row.status, 'DELIVERED');
-    // Giờ Việt Nam không đổi giờ mùa hè, mỗi ngày đủ 24 giờ.
-    const days = row.channel === 'RESALE' ? 3 : 7;
-    const reportUntil = new Date(+now + days * 24 * HOUR);
-    await tx.sellerOrder.update({
-      where: { id: row.id },
-      data: { status: 'DELIVERED', deliveredAt: now, reportUntil },
-    });
-    await this.flow.notify(tx, row.order.buyerId, 'order.delivered', row.id, {
-      orderId: row.orderId,
-      title: itemTitles(row.orderItems),
-    });
+    const reportUntil = reportDeadline(row.channel, now);
+    await this.orders.updateGroup(
+      row.id,
+      { status: 'DELIVERED', deliveredAt: now, reportUntil },
+      tx,
+    );
+    const delivered = { orderId: row.orderId, title: itemTitles(row.orderItems) };
+    await this.history.notify(tx, row.order.buyerId, 'order.delivered', delivered, row.id);
   }
 
   confirm(userId: string, id: string) {
@@ -140,19 +130,13 @@ export class ShippingService {
       // Bấm lại hoặc app thử lại sau khi mất mạng: đơn đã xong thì coi như thành công.
       if (row.status === 'COMPLETED') return;
       assertSellerOrderTransition(row.status, 'COMPLETED');
-      if (this.held(row)) throw AppException.conflict('ORDER_HELD', 'Đơn đang xử lý trả hàng');
+      if (isHeld(row)) throw AppException.conflict('ORDER_HELD', 'Đơn đang xử lý trả hàng');
       await this.money.release(id, tx);
     });
   }
 
-  private held(row: OrderContext['row']) {
-    return row.heldForReturn || (row.returnRequest && row.returnRequest.status !== 'REJECTED');
-  }
-
   async releaseDue({ row, tx, now }: OrderContext) {
-    if (row.status !== 'DELIVERED' || this.held(row) || !row.reportUntil || row.reportUntil > now)
-      return false;
-    assertSellerOrderTransition(row.status, 'COMPLETED');
+    if (!isPayoutDue(row, now)) return false;
     await this.money.release(row.id, tx);
     return true;
   }
@@ -162,12 +146,10 @@ export class ShippingService {
       const { row, tx } = ctx;
       requireBuyer(row, userId);
       if (row.status !== 'COMPLETED') throw invalid();
-      if (await tx.orderReview.findUnique({ where: { sellerOrderId: id } })) {
+      if (await this.fulfilment.findReview(id, tx))
         throw AppException.conflict('ORDER_REVIEW_EXISTS', 'Đơn đã được đánh giá');
-      }
-      await tx.orderReview.create({
-        data: { sellerOrderId: id, rating: input.rating, comment: input.comment },
-      });
+      const { rating, comment } = input;
+      await this.fulfilment.createReview({ sellerOrderId: id, rating, comment }, tx);
       if (row.channel === 'SHOP') {
         const products = row.orderItems.flatMap((i) => (i.productId ? [i.productId] : []));
         await this.stats.addRating(row.sellerId, products, input.rating, tx);

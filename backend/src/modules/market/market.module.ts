@@ -3,8 +3,8 @@ import { Module } from '@nestjs/common';
 import { PeopleModule } from '../people';
 import { ResaleSaleModule } from '../resale';
 import { ShopCoreModule } from '../shop';
-import { MarketController } from './market.controller';
-import { MarketItemService, MarketService } from './market-item.service';
+import { MarketController } from './controller/market.controller';
+import { MarketItemService, MarketService } from './service/market-item.service';
 
 /** Phần không có controller: thẻ món đồ cho cộng đồng, trưng bày và đơn hàng, ở cả API lẫn worker. */
 @Module({

@@ -1,4 +1,4 @@
-// Dịch vụ giữ và trả kho. Mọi thao tác thay đổi tồn dùng chung tx của đơn.
+/** Service kho của đơn hàng: gộp hai nguồn hàng (tin đồ cũ và tồn của shop) sau một mặt tiền, dùng chung tx của đơn. */
 import { Injectable } from '@nestjs/common';
 import { itemRefKey, type CartLine, type MarketItemCard, type ItemRef } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
@@ -10,6 +10,7 @@ import {
   ShopStockService,
   type SaleLine,
 } from '../ports';
+import { FulfilmentRepository } from '../repository/fulfilment.repository';
 
 function priceChanged() {
   return AppException.conflict('ITEM_PRICE_CHANGED', 'Giá đã thay đổi, vui lòng kiểm tra lại');
@@ -26,6 +27,7 @@ export class OrderStockService {
     private readonly resale: ResaleSaleService,
     private readonly shop: ShopStockService,
     private readonly stats: ShopStatsService,
+    private readonly fulfilment: FulfilmentRepository,
   ) {}
 
   recordSold(sellerId: string, items: { productId: string | null; qty: number }[], tx: DbClient) {
@@ -107,9 +109,7 @@ export class OrderStockService {
   }
 
   async finish(orderId: string, sold: boolean, tx: DbClient) {
-    const where = { status: 'HELD' as const, orderItem: { sellerOrder: { orderId } } };
-    const rows = await tx.reservation.findMany({ where });
-    await tx.reservation.updateMany({ where, data: { status: sold ? 'CONSUMED' : 'RELEASED' } });
+    const rows = await this.fulfilment.closeHolds(orderId, sold ? 'CONSUMED' : 'RELEASED', tx);
     if (!sold) return this.giveBack(rows, 'RELEASED', tx);
     for (const id of this.listings(rows)) await this.resale.markSold(id, tx);
   }

@@ -80,8 +80,12 @@ export default tseslint.config(
   },
 
   {
-    files: ['backend/src/modules/{booking,catalog,resale}/service/**/*.ts'],
-    ignores: ['**/*.spec.ts', '**/*.test.ts'],
+    // Lớp repository là nơi duy nhất viết truy vấn; service, worker và listener chỉ được mở giao dịch.
+    files: [
+      'backend/src/modules/{booking,catalog,resale}/service/**/*.ts',
+      'backend/src/modules/{community,market,orders,people,shop,social}/**/*.ts',
+    ],
+    ignores: ['**/repository/**', '**/*.spec.ts', '**/*.test.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -91,10 +95,13 @@ export default tseslint.config(
             '[callee.object.type="MemberExpression"]' +
             '[callee.object.property.name=/^[a-zA-Z_]/]' +
             ':matches(' +
-            '[callee.object.object.name=/^(prisma|tx)$/], ' +
-            '[callee.object.object.object.type="ThisExpression"]' +
-            '[callee.object.object.property.name="prisma"])',
+            '[callee.object.object.name=/^(prisma|db|tx)$/], ' +
+            '[callee.object.object.property.name=/^(prisma|db|tx)$/])',
           message: 'Move Prisma model queries to repository/. Keep transactions in service/.',
+        },
+        {
+          selector: 'TaggedTemplateExpression[tag.property.name=/^\\$(queryRaw|executeRaw)$/]',
+          message: 'Move raw SQL to repository/. Keep transactions in service/.',
         },
       ],
     },

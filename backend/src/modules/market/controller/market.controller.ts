@@ -2,8 +2,8 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { createZodDto } from 'nestjs-zod';
 import { itemRefSchema, marketQuerySchema } from '@homecare/shared';
-import { Authenticated, CurrentUser, type AuthenticatedUser } from '../identity';
-import { MarketService } from './market-item.service';
+import { Authenticated, CurrentUser, type AuthenticatedUser } from '../../identity';
+import { MarketService } from '../service/market-item.service';
 
 class MarketQueryDto extends createZodDto(marketQuerySchema) {}
 class ItemRefDto extends createZodDto(itemRefSchema) {}

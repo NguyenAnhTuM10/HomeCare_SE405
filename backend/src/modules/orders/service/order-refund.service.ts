@@ -1,132 +1,101 @@
-// Worker hoàn: giữ lượt bằng nextAttemptAt, gọi mạng ngoài transaction, thử lại cùng UUID.
+/** Worker hoàn tiền: giữ lượt bằng nextAttemptAt, gọi cổng ngoài giao dịch, thử lại cùng mã yêu cầu. */
 import { Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
-import { PAYMENT_PROVIDER, GatewayRefundRejectedError, type PaymentProvider } from '../../payments';
-import { OrderHistoryService } from './order-history.service';
-import { OrderLedger } from './order-ledger';
-import { OrderRepository } from '../repository/order.repository';
+import { GatewayRefundRejectedError, PAYMENT_PROVIDER, type PaymentProvider } from '../../payments';
+import { OrderLedger } from '../domain/ledger';
 import { assertReturnTransition } from '../domain/return.state';
+import { FulfilmentRepository } from '../repository/fulfilment.repository';
+import { OrderLedgerRepository } from '../repository/order-ledger.repository';
+import { OrderPaymentRepository } from '../repository/order-payment.repository';
+import { OrderRepository } from '../repository/order.repository';
+import { OrderHistoryService } from './order-history.service';
+
+const LEASE_MS = 5 * 60_000;
+type ClaimedRefund = NonNullable<Awaited<ReturnType<OrderPaymentRepository['claimRefund']>>>;
 
 @Injectable()
 export class OrderRefundService {
   constructor(
     private readonly db: PrismaService,
-    private readonly repo: OrderRepository,
+    private readonly orders: OrderRepository,
+    private readonly payments: OrderPaymentRepository,
+    private readonly ledgers: OrderLedgerRepository,
+    private readonly fulfilment: FulfilmentRepository,
     private readonly history: OrderHistoryService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
+
   /** Admin thử lại khoản hoàn bị cổng từ chối; giữ nguyên mã yêu cầu nên cổng không chi hai lần. */
   async retry(sellerOrderId: string, adminId: string) {
     await this.db.$transaction(async (tx) => {
-      const { orderId } = await this.repo.lock(sellerOrderId, tx);
-      const failed = await tx.orderRefund.findMany({
-        where: {
-          status: 'FAILED',
-          payment: { orderId },
-          OR: [{ sellerOrderId }, { sellerOrderId: null }],
-        },
-      });
+      const group = await this.orders.lock(sellerOrderId, tx);
+      if (!group) throw AppException.notFound();
+      const failed = await this.payments.findFailedRefunds(group.orderId, sellerOrderId, tx);
       if (!failed.length)
         throw AppException.conflict('ORDER_INVALID_TRANSITION', 'Đơn không có khoản hoàn bị lỗi');
       for (const { id, amount } of failed) {
-        await tx.orderRefund.update({
-          where: { id },
-          data: { status: 'PENDING', nextAttemptAt: new Date() },
-        });
-        await this.history.event(
-          tx,
-          id,
-          'orders.refund_retried',
-          { sellerOrderId, amount },
-          adminId,
-          'order_refund',
-        );
+        await this.payments.requeueRefund(id, tx);
+        const retried = { sellerOrderId, amount };
+        await this.history.event(tx, id, 'orders.refund_retried', retried, adminId, 'order_refund');
       }
     });
   }
 
   async process(id: string, now: Date) {
-    const lease = new Date(now.getTime() + 300000);
-    const claimed = await this.db.orderRefund.updateMany({
-      where: {
-        id,
-        status: 'PENDING',
-        nextAttemptAt: { lte: now },
-        payment: { provider: this.provider.name, status: 'SUCCEEDED' },
-      },
-      data: { nextAttemptAt: lease },
-    });
-    if (!claimed.count) return;
-    const r = await this.db.orderRefund.findUniqueOrThrow({
-      where: { id },
-      include: { payment: true },
-    });
-    const p = r.payment;
-    if (!p.providerTxnNo) return;
-    let reference: string | null;
+    const lease = new Date(now.getTime() + LEASE_MS);
+    const refund = await this.payments.claimRefund(id, this.provider.name, now, lease);
+    if (!refund?.payment.providerTxnNo) return;
+    const answer = await this.askGateway(refund, refund.payment.providerTxnNo);
+    if (answer) await this.settle(refund, lease, answer.reference);
+  }
+
+  /** `null`: cổng chưa trả lời rõ, khoản hoàn vẫn chờ vì cổng có thể đã chi. `reference` null: cổng từ chối. */
+  private async askGateway({ id, amount, payment }: ClaimedRefund, providerTxnNo: string) {
     try {
-      reference = await this.provider.refund({
+      const reference = await this.provider.refund({
         refundId: id,
-        txnRef: p.txnRef,
-        providerTxnNo: p.providerTxnNo,
-        amount: r.amount,
-        paidAmount: p.amount,
-        transactionDate: p.createdAt,
+        txnRef: payment.txnRef,
+        providerTxnNo,
+        amount,
+        paidAmount: payment.amount,
+        transactionDate: payment.createdAt,
         createBy: 'HomeCare',
       });
+      return { reference };
     } catch (error) {
-      // Không có lời từ chối đã ký thì khoản hoàn vẫn PENDING vì cổng có thể đã chi.
-      if (!(error instanceof GatewayRefundRejectedError)) return;
-      reference = null;
+      return error instanceof GatewayRefundRejectedError ? { reference: null } : null;
     }
+  }
+
+  private async settle(refund: ClaimedRefund, lease: Date, reference: string | null) {
+    const { id, amount, sellerOrderId, paymentId, payment } = refund;
     await this.db.$transaction(async (tx) => {
-      const paymentId = p.id;
-      await tx.$queryRaw`SELECT id FROM order_payments WHERE id=${paymentId}::uuid FOR UPDATE`;
-      const status = reference === null ? 'FAILED' : 'SUCCEEDED';
-      const changed = await tx.orderRefund.updateMany({
-        where: { id, status: 'PENDING', nextAttemptAt: lease },
-        data: {
-          status,
-          providerRefundRef: reference,
-          succeededAt: reference === null ? null : new Date(),
-        },
-      });
-      if (!changed.count) return;
-      await this.history.event(
-        tx,
-        id,
-        reference === null ? 'orders.refund_failed' : 'orders.refunded',
-        { paymentId, amount: r.amount },
-        undefined,
-        'order_refund',
-      );
+      await this.payments.lock(paymentId, tx);
+      if (!(await this.payments.finishRefund(id, lease, reference, tx))) return;
+      const action = reference === null ? 'orders.refund_failed' : 'orders.refunded';
+      const metadata = { paymentId, amount };
+      await this.history.event(tx, id, action, metadata, undefined, 'order_refund');
       if (reference === null) return;
-      const ledger = new OrderLedger(paymentId, r.sellerOrderId, 'payout');
-      ledger.post('REFUND_PAYABLE', 'GATEWAY', r.amount);
-      await ledger.save(tx);
-      const paidBack = await tx.orderRefund.aggregate({
-        where: { paymentId, status: 'SUCCEEDED' },
-        _sum: { amount: true },
-      });
-      if (paidBack._sum.amount === p.amount)
-        await tx.orderPayment.update({ where: { id: paymentId }, data: { status: 'REFUNDED' } });
-      const { buyerId } = await tx.order.findUniqueOrThrow({ where: { id: p.orderId } });
-      await this.history.notify(
-        tx,
-        buyerId,
-        'order.refunded',
-        { orderId: p.orderId, amount: r.amount },
-        r.sellerOrderId ?? p.orderId,
-      );
-      if (r.sellerOrderId) await this.completeReturn(r.sellerOrderId, tx);
+      const ledger = new OrderLedger(paymentId, sellerOrderId, 'payout');
+      ledger.post('REFUND_PAYABLE', 'GATEWAY', amount);
+      await this.ledgers.save(ledger.rows, tx);
+      const paidBack = await this.payments.refundTotal(paymentId, tx, 'SUCCEEDED');
+      if (paidBack === payment.amount)
+        await this.payments.update(paymentId, { status: 'REFUNDED' }, tx);
+      const { orderId, order } = payment;
+      const notice = { orderId, amount };
+      const about = sellerOrderId ?? orderId;
+      await this.history.notify(tx, order.buyerId, 'order.refunded', notice, about);
+      if (sellerOrderId) await this.completeReturn(sellerOrderId, tx);
     });
   }
+
   private async completeReturn(id: string, tx: DbClient) {
-    const group = await this.repo.lock(id, tx);
-    if (!group.returnRequest) return;
+    const group = await this.orders.lock(id, tx);
+    if (!group?.returnRequest) return;
     assertReturnTransition(group.returnRequest.status, 'REFUNDED');
-    await tx.returnRequest.update({ where: { sellerOrderId: id }, data: { status: 'REFUNDED' } });
+    await this.fulfilment.updateReturn(id, { status: 'REFUNDED' }, tx);
     await this.history.record(tx, group, 'orders.return_refunded', undefined, 'REFUNDED');
   }
 }
