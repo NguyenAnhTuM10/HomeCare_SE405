@@ -59,8 +59,7 @@ export class SocialService {
   }
 
   async me(userId: string) {
-    const [row] = await this.people.profiles([userId]);
-    return this.profile(userId, row.publicId);
+    return this.profile(userId, await this.people.publicId(userId));
   }
 
   async profile(viewerId: string, publicId: string): Promise<SocialProfile> {
@@ -104,6 +103,7 @@ export class SocialService {
     const data = { ...input, displayName };
     const [profile] = await this.people.profiles([userId]);
     await this.db.socialProfile.update({ where: { userId }, data });
+    await this.people.forget([userId]);
     return this.profile(userId, profile.publicId);
   }
 
@@ -233,9 +233,8 @@ export class SocialService {
       referrerId = owner.userId;
     }
     if (referrerId === buyerId) return;
-    const [[card], [referrerCard], locked, followers] = await Promise.all([
-      this.market.cards([item], buyerId),
-      this.market.cards([item], referrerId),
+    const [[{ card, ownerId }], locked, followers] = await Promise.all([
+      this.market.owned([item], buyerId),
       this.users.isAccountLocked(referrerId),
       this.people.followerCount(referrerId),
     ]);
@@ -243,12 +242,10 @@ export class SocialService {
     if (
       !isCreator(followers) ||
       locked ||
-      !card ||
-      card.isMine ||
+      ownerId === buyerId ||
+      ownerId === referrerId ||
       card.availability === 'UNAVAILABLE' ||
-      !card.commissionPercent ||
-      !referrerCard ||
-      referrerCard.isMine
+      !card.commissionPercent
     )
       return;
     const ratePercent = item.kind === 'LISTING' ? 1 : card.commissionPercent;

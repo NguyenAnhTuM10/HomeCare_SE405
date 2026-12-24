@@ -12,6 +12,7 @@ import { AssistantWorkerModule } from './modules/assistant';
 import { CommunityVideoWorkerModule } from './modules/community';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
+import { PeopleWorkerModule } from './modules/people';
 import { ProfileWorkerModule } from './modules/profile';
 import { QueueDemoModule } from './modules/queue-demo';
 import { SupportWorkerModule } from './modules/support';
@@ -73,6 +74,8 @@ class WorkerMetrics implements OnApplicationBootstrap, OnApplicationShutdown {
     // Chợ: hết hạn giữ hàng, hết hạn báo lỗi, vận đơn giả lập, hoàn tiền, báo socket.
     OrdersWorkerModule,
     CommunityVideoWorkerModule,
+    // Đổi họ tên thì bỏ tên đã nhớ ở Redis.
+    PeopleWorkerModule,
     // HC-48: gợi ý chủ động (push + in-app) mỗi ngày
     RecommendationWorkerModule,
   ],

@@ -57,6 +57,7 @@ Lưu ý: thẻ `[GoF: ...]` hiện gắn trong code gói 1 (catalog/booking/paym
 | State machine dạng bảng           | [`seller-order.state.ts`](../../backend/src/modules/orders/domain/seller-order.state.ts), [`return.state.ts`](../../backend/src/modules/orders/domain/return.state.ts)                                                                    |
 | Double-entry ledger (sổ kép)      | [`order-ledger.ts`](../../backend/src/modules/orders/service/order-ledger.ts): mỗi khoản có bên nợ, bên có và khóa theo sự kiện                                                                                                           |
 | Dependency Inversion qua token    | [`seller-balance.ts`](../../backend/src/common/market/seller-balance.ts), [`order-payment.target.ts`](../../backend/src/modules/payments/order-payment.target.ts): module dưới hỏi qua giao diện, module trên cung cấp, tránh import vòng |
+| Cache-Aside (Redis)               | [`json-cache.ts`](../../backend/src/infra/redis/json-cache.ts), dùng ở [`people-directory.service.ts`](../../backend/src/modules/people/people-directory.service.ts): tên và ảnh người dùng; Redis lỗi thì đọc thẳng database             |
 
 ## 3. 16 pattern GoF chưa dùng
 

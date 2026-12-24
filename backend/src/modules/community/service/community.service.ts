@@ -290,11 +290,8 @@ export class CommunityService {
     });
   }
 
-  private names(rows: readonly { authorId: string; authorRole: string }[]) {
-    return this.people.people(
-      [...new Set(rows.map((row) => row.authorId))],
-      new Set(rows.filter((row) => row.authorRole === 'TECHNICIAN').map((row) => row.authorId)),
-    );
+  private names(rows: readonly { authorId: string }[]) {
+    return this.people.people(rows.map((row) => row.authorId));
   }
 
   private videoFields(row: PostRow & { video?: VideoRow | null }) {
@@ -306,45 +303,24 @@ export class CommunityService {
       if (row.productId) return { kind: 'PRODUCT', id: row.productId };
       if (row.listingId) return { kind: 'LISTING', id: row.listingId };
     };
-    const groups = new Map<string, Map<string, ItemRef>>();
     const unique = new Map<string, ItemRef>();
     for (const row of rows) {
       const item = ref(row);
-      if (!item) continue;
-      const group = groups.get(row.authorId) ?? new Map<string, ItemRef>();
-      group.set(itemRefKey(item), item);
-      groups.set(row.authorId, group);
-      unique.set(itemRefKey(item), item);
+      if (item) unique.set(itemRefKey(item), item);
     }
     if (!unique.size) return (_row: PostRow): [null, false] => [null, false];
-    // Chỉ bài của người làm nội dung mới là liên kết có hoa hồng, nên chỉ hỏi thêm cho các tác giả đó.
-    const creators = await this.people.creators([...groups.keys()]);
-    const [cards, authors] = await Promise.all([
-      this.market.cards([...unique.values()], viewerId),
-      Promise.all(
-        [...groups]
-          .filter(([id]) => creators.has(id))
-          .map(
-            async ([id, refs]) =>
-              [
-                id,
-                new Map(
-                  (await this.market.cards([...refs.values()], id)).map((card) => [
-                    itemRefKey(card.ref),
-                    card.isMine,
-                  ]),
-                ),
-              ] as const,
-          ),
-      ),
+    const [found, creators] = await Promise.all([
+      this.market.owned([...unique.values()], viewerId),
+      this.people.creators(rows.filter((row) => ref(row)).map((row) => row.authorId)),
     ]);
-    const byRef = new Map(cards.map((card) => [itemRefKey(card.ref), card]));
-    const byAuthor = new Map(authors);
+    const byRef = new Map(found.map((entry) => [itemRefKey(entry.card.ref), entry]));
     return (row: PostRow): [MarketItemCard | null, boolean] => {
       const item = ref(row);
-      if (!item) return [null, false];
-      const key = itemRefKey(item);
-      return [byRef.get(key) ?? null, byAuthor.get(row.authorId)?.get(key) === false];
+      const entry = item && byRef.get(itemRefKey(item));
+      if (!entry) return [null, false];
+      const { card, ownerId } = entry;
+      // Liên kết có hoa hồng: người đăng là người làm nội dung và món là của người khác.
+      return [card, creators.has(row.authorId) && !!ownerId && ownerId !== row.authorId];
     };
   }
 

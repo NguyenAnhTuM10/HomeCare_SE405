@@ -2,9 +2,10 @@ import { Global, Inject, Injectable, Module, OnApplicationShutdown } from '@nest
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import type { Env } from '../../common/config/env.schema';
+import { JsonCache } from './json-cache';
+import { REDIS } from './redis.token';
 
-/** Injection token for the shared ioredis client: `@Inject(REDIS) private readonly redis: Redis` */
-export const REDIS = Symbol('REDIS');
+export { REDIS };
 
 @Injectable()
 class RedisLifecycle implements OnApplicationShutdown {
@@ -29,7 +30,8 @@ class RedisLifecycle implements OnApplicationShutdown {
         }),
     },
     RedisLifecycle,
+    JsonCache,
   ],
-  exports: [REDIS],
+  exports: [REDIS, JsonCache],
 })
 export class RedisModule {}

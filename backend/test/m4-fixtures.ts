@@ -52,6 +52,11 @@ export async function startM4Api(objects: Map<string, Buffer>, catalog: Catalog 
           commissionPercent: available ? (item.rate ?? 8) : null,
         };
       }),
+    owned: async (refs, viewerId) =>
+      (await market.cards(refs, viewerId)).map((card) => ({
+        card,
+        ownerId: catalog.get(card.ref.id)?.owner ?? null,
+      })),
   };
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(StorageService)

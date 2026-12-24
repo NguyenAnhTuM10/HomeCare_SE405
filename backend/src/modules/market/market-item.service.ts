@@ -29,6 +29,14 @@ const conditionKinds: Record<MarketQuery['condition'], readonly ItemRef['kind'][
 };
 
 export abstract class MarketItemService {
+  /**
+   * Thẻ kèm id chủ món, chỉ dùng trong server để biết món có phải của người đăng bài hay không.
+   * `ownerId` null khi món không còn hiện. Không bao giờ trả id này ra ngoài.
+   */
+  abstract owned(
+    refs: ItemRef[],
+    viewerId: string | null,
+  ): Promise<{ card: MarketItemCard; ownerId: string | null }[]>;
   abstract cards(refs: ItemRef[], viewerId: string | null): Promise<MarketItemCard[]>;
 }
 
@@ -46,11 +54,15 @@ export class MarketService implements MarketItemService {
   }
 
   async cards(refs: ItemRef[], viewerId: string | null) {
+    return (await this.owned(refs, viewerId)).map(({ card }) => card);
+  }
+
+  async owned(refs: ItemRef[], viewerId: string | null) {
     const entries = await this.entries(refs, viewerId);
-    return refs.map(
-      (ref) =>
-        entries.get(itemRefKey({ ...ref, id: ref.id.toLowerCase() }))?.card ?? unavailableCard(ref),
-    );
+    return refs.map((ref) => {
+      const entry = entries.get(itemRefKey({ ...ref, id: ref.id.toLowerCase() }));
+      return { card: entry?.card ?? unavailableCard(ref), ownerId: entry?.ownerId ?? null };
+    });
   }
 
   async list(query: MarketQuery, viewerId: string): Promise<MarketPage> {
