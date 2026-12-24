@@ -48,6 +48,7 @@ interface UserRegisteredPayload {
 }
 
 /**
+ * [GoF: Observer] Module khác phát sự kiện, không gọi thẳng thông báo; thêm loại tin mới chỉ thêm một hàm nghe ở đây.
  * Outbox consumers (worker). Delivery is at-least-once, so every `send` carries a key made of the
  * event and the recipient. `suppressErrors: false` keeps a failed event unpublished for a retry.
  */

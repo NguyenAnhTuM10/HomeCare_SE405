@@ -5,7 +5,7 @@
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 export function VideoPlayer({
   uri,
@@ -18,10 +18,13 @@ export function VideoPlayer({
   muted: boolean;
   onProgress: (seconds: number, duration: number) => void;
 }) {
-  const player = useVideoPlayer(uri, (instance) => {
+  // Điện thoại nhớ video đã tải: lướt ngược lại hay mở lại bảng tin là phát ngay.
+  const player = useVideoPlayer({ uri, useCaching: Platform.OS !== 'web' }, (instance) => {
     instance.loop = true;
     instance.muted = muted;
     instance.timeUpdateEventInterval = 0.25;
+    // Có 1 giây dữ liệu là phát, tải trước tối đa 12 giây để không giành mạng của video đang xem.
+    instance.bufferOptions = { minBufferForPlayback: 1, preferredForwardBufferDuration: 12 };
   });
 
   useEffect(() => {
@@ -36,7 +39,14 @@ export function VideoPlayer({
   });
 
   return (
-    <VideoView player={player} style={styles.video} contentFit="cover" nativeControls={false} />
+    <VideoView
+      player={player}
+      style={styles.video}
+      contentFit="cover"
+      // Android: lớp vẽ này cuộn theo danh sách và không che đen ảnh bìa lúc chưa có khung hình đầu.
+      surfaceType="textureView"
+      nativeControls={false}
+    />
   );
 }
 

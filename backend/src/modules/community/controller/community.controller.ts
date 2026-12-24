@@ -8,7 +8,6 @@ import {
   Controller,
   Delete,
   Get,
-  Header,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -26,6 +25,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { CachedMedia } from '../../../common/http/cached-media.decorator';
 import { AllExceptionsFilter } from '../../../common/http/all-exceptions.filter';
 import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
 import {
@@ -164,7 +164,7 @@ export class CommunityController {
 
   @Get('media/:postId/:photoId')
   @Roles('CUSTOMER', 'TECHNICIAN', 'ADMIN')
-  @Header('Cache-Control', 'private, no-store')
+  @CachedMedia()
   async media(
     @CurrentUser() user: AuthenticatedUser,
     @Param('postId', uuid) postId: string,

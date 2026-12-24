@@ -15,10 +15,18 @@ import {
   unavailableCard,
   type MarketEntry,
   type MarketKey,
+  type MarketSource,
 } from '../../common/market/market-page';
 import { PeopleDirectoryService } from '../people';
 import { ResaleCatalogService } from '../resale';
 import { ShopCatalogService } from '../shop';
+
+/** Đồ mới là sản phẩm của shop, đồ cũ là tin của người dùng. */
+const conditionKinds: Record<MarketQuery['condition'], readonly ItemRef['kind'][]> = {
+  ALL: ['PRODUCT', 'LISTING'],
+  NEW: ['PRODUCT'],
+  USED: ['LISTING'],
+};
 
 export abstract class MarketItemService {
   abstract cards(refs: ItemRef[], viewerId: string | null): Promise<MarketItemCard[]>;
@@ -26,11 +34,16 @@ export abstract class MarketItemService {
 
 @Injectable()
 export class MarketService implements MarketItemService {
+  /** Thêm một nguồn hàng nữa thì chỉ thêm vào đây. */
+  private readonly sources: readonly MarketSource[];
+
   constructor(
-    private readonly shop: ShopCatalogService,
-    private readonly resale: ResaleCatalogService,
+    shop: ShopCatalogService,
+    resale: ResaleCatalogService,
     private readonly people: PeopleDirectoryService,
-  ) {}
+  ) {
+    this.sources = [shop, resale];
+  }
 
   async cards(refs: ItemRef[], viewerId: string | null) {
     const entries = await this.entries(refs, viewerId);
@@ -51,11 +64,12 @@ export class MarketService implements MarketItemService {
     // Lọc theo trang cá nhân: app gửi publicId, không bao giờ là id tài khoản.
     const owner = query.seller ? await this.people.find(query.seller) : null;
     if (query.seller && !owner) return { items: [], nextCursor: null };
-    const [products, listings] = await Promise.all([
-      query.condition === 'USED' ? [] : this.shop.search(query, cursor, viewerId, owner?.userId),
-      query.condition === 'NEW' ? [] : this.resale.search(query, cursor, viewerId, owner?.userId),
-    ]);
-    const rows = [...products, ...listings].sort((a, b) => compareEntries(query.sort, a, b));
+    const found = await Promise.all(
+      this.sources
+        .filter(({ kind }) => conditionKinds[query.condition].includes(kind))
+        .map((source) => source.search(query, cursor, viewerId, owner?.userId)),
+    );
+    const rows = found.flat().sort((a, b) => compareEntries(query.sort, a, b));
     const page = await this.withSellers(rows.slice(0, query.limit));
     const last = page.at(-1);
     return {
@@ -70,37 +84,38 @@ export class MarketService implements MarketItemService {
     );
     if (!row?.modelKey || !row.card.category) return { buyNew: null, buyUsed: null, similar: [] };
     const match = { category: row.card.category, modelKey: row.modelKey };
-    const [products, listings] = await Promise.all([
-      this.shop.sameModel(
-        { ...match, exclude: ref.kind === 'PRODUCT' ? ref.id : undefined },
-        viewerId,
+    const found = await Promise.all(
+      this.sources.map((source) =>
+        source.sameModel(
+          { ...match, exclude: source.kind === ref.kind ? ref.id : undefined },
+          viewerId,
+        ),
       ),
-      this.resale.sameModel(
-        { ...match, exclude: ref.kind === 'LISTING' ? ref.id : undefined },
-        viewerId,
-      ),
-    ]);
-    await this.withSellers([...products, ...listings]);
-    const buyNew = ref.kind === 'LISTING' ? (products[0]?.card ?? null) : null;
-    const buyUsed = ref.kind === 'PRODUCT' ? (listings[0]?.card ?? null) : null;
-    const similar = [...products, ...listings]
-      .filter((entry) => entry.card !== buyNew && entry.card !== buyUsed)
-      .sort((a, b) => compareEntries('PRICE_ASC', a, b))
-      .slice(0, 10)
-      .map((entry) => entry.card);
-    return { buyNew, buyUsed, similar };
+    );
+    const all = await this.withSellers(found.flat());
+    // Đang xem đồ mới thì gợi ý đồ cũ cùng mẫu, và ngược lại; món gợi ý không lặp ở "cùng loại".
+    const other = all.find((entry) => entry.ref.kind !== ref.kind)?.card ?? null;
+    return {
+      buyNew: ref.kind === 'LISTING' ? other : null,
+      buyUsed: ref.kind === 'PRODUCT' ? other : null,
+      similar: all
+        .filter((entry) => entry.card !== other)
+        .sort((a, b) => compareEntries('PRICE_ASC', a, b))
+        .slice(0, 10)
+        .map((entry) => entry.card),
+    };
   }
 
   private async entries(refs: ItemRef[], viewerId: string | null) {
-    const products = new Set<string>();
-    const listings = new Set<string>();
-    for (const ref of refs)
-      (ref.kind === 'PRODUCT' ? products : listings).add(ref.id.toLowerCase());
-    const [newRows, usedRows] = await Promise.all([
-      this.shop.cards([...products], viewerId),
-      this.resale.cards([...listings], viewerId),
-    ]);
-    const rows = await this.withSellers([...newRows, ...usedRows]);
+    const found = await Promise.all(
+      this.sources.map((source) => {
+        const ids = refs
+          .filter(({ kind }) => kind === source.kind)
+          .map(({ id }) => id.toLowerCase());
+        return source.cards([...new Set(ids)], viewerId);
+      }),
+    );
+    const rows = await this.withSellers(found.flat());
     return new Map(rows.map((entry) => [itemRefKey(entry.ref), entry]));
   }
 

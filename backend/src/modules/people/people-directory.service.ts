@@ -9,7 +9,10 @@ import { UserDirectoryModule, UserDirectoryService } from '../identity';
 import { publicName, relationOf } from './people-policy';
 
 export function socialImagePath(publicId: string, kind: 'avatar' | 'cover', key: string | null) {
-  return key ? `/social/media/${publicId}/${kind}` : null;
+  if (!key) return null;
+  // `v` đổi theo ảnh để máy người xem nhớ ảnh lâu mà vẫn thấy ngay ảnh mới.
+  const version = key.split('/').at(-1)!.slice(0, 8);
+  return `/social/media/${publicId}/${kind}?v=${version}`;
 }
 
 @Injectable()

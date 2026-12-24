@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Get,
-  Header,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -15,6 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { CachedMedia } from '../../common/http/cached-media.decorator';
 import { createZodDto, ZodValidationPipe } from 'nestjs-zod';
 import {
   createShopApplicationSchema,
@@ -66,7 +66,7 @@ export class ShopController {
 
   @Get('media/:shopId/:photoId')
   @Authenticated()
-  @Header('Cache-Control', 'private, no-store')
+  @CachedMedia()
   async media(
     @CurrentUser() user: AuthenticatedUser,
     @Param('shopId', uuid) shopId: string,

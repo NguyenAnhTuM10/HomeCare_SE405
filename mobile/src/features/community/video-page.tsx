@@ -60,7 +60,9 @@ export function VideoPage({
   const follow = useFollow(post.author.publicId, post.author.name, post.relation);
   // null: theo mặc định (tự phát khi hiện, trừ khi máy bật Giảm chuyển động).
   const [choice, setChoice] = useState<boolean | null>(null);
-  const [progress, setProgress] = useState(0);
+  // Tiến độ đổi 4 lần mỗi giây: để ngoài state cho cả trang khỏi vẽ lại, máy yếu mới lướt mượt.
+  const progress = useSharedValue(0);
+  const fillStyle = useAnimatedStyle(() => ({ width: `${progress.get() * 100}%` }));
   const [burst, setBurst] = useState(0);
   const lastTap = useRef(0);
   const tapTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -118,7 +120,9 @@ export function VideoPage({
           uri={source.uri}
           playing={playing}
           muted={muted}
-          onProgress={(at, total) => total > 0 && setProgress(at / total)}
+          onProgress={(at, total) => {
+            if (total > 0) progress.set(at / total);
+          }}
         />
       )}
       <Pressable
@@ -210,14 +214,8 @@ export function VideoPage({
           )}
         </View>
       </View>
-      <View
-        style={[styles.track, { backgroundColor: theme.card }]}
-        accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
-      >
-        <View
-          style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: theme.primary }]}
-        />
+      <View style={[styles.track, { backgroundColor: theme.card }]} aria-hidden>
+        <Animated.View style={[styles.fill, fillStyle, { backgroundColor: theme.primary }]} />
       </View>
       {follow.banner}
     </View>

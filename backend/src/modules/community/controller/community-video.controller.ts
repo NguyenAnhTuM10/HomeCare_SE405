@@ -4,7 +4,6 @@ import {
   Controller,
   Get,
   Post,
-  Header,
   Headers,
   Param,
   ParseUUIDPipe,
@@ -17,6 +16,7 @@ import {
 import { HttpAdapterHost } from '@nestjs/core';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
+import { MEDIA_LIMIT } from '../../../common/http/cached-media.decorator';
 import type { Response } from 'express';
 import { COMMUNITY_VIDEO_MAX_BYTES } from '@homecare/shared';
 import { AuthenticatedUser, CurrentUser, Public, Roles } from '../../identity';
@@ -55,7 +55,7 @@ export class CommunityVideoController {
 
   @Public()
   @Get('video-media/:id/:asset')
-  @Header('Cache-Control', 'private, no-store')
+  @Throttle(MEDIA_LIMIT)
   async media(
     @Param('id', uuid) id: string,
     @Param('asset') asset: string,
@@ -65,14 +65,18 @@ export class CommunityVideoController {
     @Res() res: Response,
   ) {
     const result = await this.videos.media(id, asset, Number(expires), signature, range);
-    // Đường dẫn đã ký và hết hạn sau một giờ; mặc định của helmet chặn thẻ <video> ở bản web khác cổng.
+    // Đường dẫn đã ký, sống một tới hai giờ; mặc định của helmet chặn thẻ <video> ở bản web khác cổng.
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     if (asset === 'play') res.setHeader('Accept-Ranges', 'bytes');
     if (result.invalidRange) {
+      res.setHeader('Cache-Control', 'no-store');
       res.status(416).setHeader('Content-Range', `bytes */${result.size}`);
       res.end();
       return;
     }
+    // Nhớ tới khi chữ ký hết hạn. ETag để trình duyệt chịu ghép các đoạn 206 đã nhớ.
+    res.setHeader('Cache-Control', `private, max-age=${result.maxAge}, immutable`);
+    res.setHeader('ETag', `"${id}-${asset}-${result.size}"`);
     const part = result.range;
     if (part)
       res.status(206).setHeader('Content-Range', `bytes ${part.start}-${part.end}/${result.size}`);
