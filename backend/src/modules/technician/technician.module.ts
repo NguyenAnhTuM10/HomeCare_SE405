@@ -23,6 +23,14 @@ import { TechnicianService } from './technician.service';
 import { TechnicianDispatchEventsHandler } from './technician-dispatch-events.handler';
 import { TechnicianWorkflowService } from './technician-workflow.service';
 import { StorageModule } from '../../infra/storage';
+import { MailModule } from '../../infra/mail';
+import {
+  AdminTechnicianApplicationsController,
+  TechnicianApplicationsController,
+} from './controller/technician-applications.controller';
+import { TechnicianApplicationListener } from './listener/technician-application.listener';
+import { TechnicianApplicationRepository } from './repository/technician-application.repository';
+import { TechnicianApplicationService } from './service/technician-application.service';
 
 @Module({
   imports: [
@@ -31,6 +39,7 @@ import { StorageModule } from '../../infra/storage';
     CatalogModule,
     ChatContactModule,
     StorageModule,
+    MailModule,
     UserDirectoryModule,
     // Spec resale §6.1: workflow báo xong dùng dịch vụ đọc phiếu đã nộp.
     ResaleModule,
@@ -42,9 +51,14 @@ import { StorageModule } from '../../infra/storage';
     TechniciansController,
     TechnicianAvailabilityController,
     AdminTechniciansController,
+    TechnicianApplicationsController,
+    AdminTechnicianApplicationsController,
   ],
   providers: [
     AdminTechnicianService,
+    TechnicianApplicationService,
+    TechnicianApplicationRepository,
+    TechnicianApplicationListener,
     TrackingService,
     LocationGateway,
     TechnicianService,
