@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { CustomerHomeOverview } from '@homecare/shared';
+import type {
+  BookingListResponse,
+  CustomerHomeOverview,
+  HomeOverviewBooking,
+} from '@homecare/shared';
 import { BookingQueryService } from '../../booking';
 import { RecentPaymentService } from '../../payments';
 import { buildHomeAlerts } from '../domain/home-alerts';
@@ -8,6 +12,20 @@ import { ProfileService } from './profile.service';
 const LOW_HEALTH = 70;
 const MAX_ALERTS = 5;
 const MAX_DEVICES = 3;
+/** Thứ tự ưu tiên của thẻ "Theo dõi kỹ thuật viên" ở trang chủ. */
+const TRACKED_STATUSES = ['EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'ASSIGNED'] as const;
+
+function toOverviewBooking(item: BookingListResponse['items'][number]): HomeOverviewBooking {
+  return {
+    id: item.id,
+    code: item.code,
+    serviceTitle: item.service.title,
+    domain: item.service.domain,
+    scheduledStart: item.scheduledStart,
+    status: item.status,
+    addressLabel: item.address.label ?? null,
+  };
+}
 
 /**
  * HC-98: tổng quan trang chủ khách hàng — gom dữ liệu tài khoản của chính khách qua cổng công khai
@@ -22,13 +40,18 @@ export class HomeOverviewService {
   ) {}
 
   async getOverview(userId: string): Promise<CustomerHomeOverview> {
-    const [devices, reminders, upcoming, payments] = await Promise.all([
+    const [devices, reminders, upcoming, active, payments] = await Promise.all([
       this.profile.listDevices(userId),
       this.profile.listReminders(userId),
       this.bookings.getCustomerUpcomingOverview(userId, 4),
+      this.bookings.listOwned(userId, { tab: 'active', limit: 10 }),
       this.recentPayments.getRecentForCustomer(userId, 3),
     ]);
     const now = new Date();
+    const candidates = [...active.items, ...upcoming.items];
+    const tracked = TRACKED_STATUSES.map((status) =>
+      candidates.find((item) => item.status === status),
+    ).find((item) => item !== undefined);
     const alerts = buildHomeAlerts(devices, reminders, now);
     const devicesNeedingAttention = devices.filter((device) => device.health < LOW_HEALTH).length;
 
@@ -54,15 +77,8 @@ export class HomeOverviewService {
           nextService: device.nextService,
         })),
       alerts: alerts.slice(0, MAX_ALERTS),
-      upcomingBookings: upcoming.items.map((item) => ({
-        id: item.id,
-        code: item.code,
-        serviceTitle: item.service.title,
-        domain: item.service.domain,
-        scheduledStart: item.scheduledStart,
-        status: item.status,
-        addressLabel: item.address.label,
-      })),
+      upcomingBookings: upcoming.items.map(toOverviewBooking),
+      trackedBooking: tracked ? toOverviewBooking(tracked) : null,
       recentPayments: payments.items,
     };
   }

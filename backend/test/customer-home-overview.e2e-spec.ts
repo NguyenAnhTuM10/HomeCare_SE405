@@ -277,5 +277,18 @@ describe('Customer home overview API (e2e, HC-98)', () => {
     const overview = after.body as CustomerHomeOverview;
     expect(overview.stats.upcomingBookings).toBe(2);
     expect(overview.upcomingBookings).toHaveLength(2);
+    expect(overview.trackedBooking).toBeNull();
+
+    // Thợ đang tới không còn nằm trong nhóm "sắp tới" nhưng vẫn phải hiện ở thẻ theo dõi.
+    const moving = overview.upcomingBookings[0]!;
+    await prisma.booking.update({ where: { id: moving.id }, data: { status: 'EN_ROUTE' } });
+    const tracked = await request(http)
+      .get(`${API}/home/overview`)
+      .set(auth(customerToken))
+      .expect(200);
+    expect((tracked.body as CustomerHomeOverview).trackedBooking).toMatchObject({
+      id: moving.id,
+      status: 'EN_ROUTE',
+    });
   });
 });

@@ -270,19 +270,8 @@ function BookingCard({ booking, onPress }: { booking: HomeOverviewBooking; onPre
   );
 }
 
-// Lịch cần theo dõi nhất đứng trước: thợ đang tới, đã đến, đang làm, rồi mới tới lịch vừa có thợ.
-const trackedStatuses: HomeOverviewBooking['status'][] = [
-  'EN_ROUTE',
-  'ARRIVED',
-  'IN_PROGRESS',
-  'ASSIGNED',
-];
-
 /** Lịch đang có thợ. Thợ đang di chuyển thì mở thẳng bản đồ, còn lại mở chi tiết lịch. */
-function TrackingCard({ bookings }: { bookings: HomeOverviewBooking[] }) {
-  const booking = trackedStatuses
-    .map((status) => bookings.find((item) => item.status === status))
-    .find((item) => item !== undefined);
+function TrackingCard({ booking }: { booking: HomeOverviewBooking | null }) {
   const moving = booking?.status === 'EN_ROUTE';
   return (
     <Pressable
@@ -729,7 +718,7 @@ export default function CustomerHomeScreen() {
               actionLabel="Chi tiết"
               onAction={() => router.push('/customer/schedule')}
             >
-              <TrackingCard bookings={overview.upcomingBookings} />
+              <TrackingCard booking={overview.trackedBooking} />
             </Panel>
 
             <Panel title="Cảnh báo thiết bị" description="Việc nên làm sớm">
