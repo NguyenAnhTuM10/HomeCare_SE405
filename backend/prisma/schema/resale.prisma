@@ -45,6 +45,8 @@ model ResaleListing {
   purchaseYear        Int?                 @map("purchase_year")
   warrantyUntil       DateTime?            @map("warranty_until") @db.Date
   hasInvoice          Boolean              @map("has_invoice")
+  // Người bán tự mô tả; người mua chỉ thấy bản đã che số điện thoại (spec §6.5).
+  description         String?
   warrantyVerified    Boolean              @default(false) @map("warranty_verified")
   invoiceVerified     Boolean              @default(false) @map("invoice_verified")
   photoKeys           String[]             @map("photo_keys")

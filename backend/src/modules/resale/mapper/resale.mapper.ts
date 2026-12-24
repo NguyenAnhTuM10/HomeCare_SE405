@@ -119,6 +119,7 @@ export function toListing(
     hasInvoice: row.hasInvoice,
     warrantyVerified: row.warrantyVerified,
     invoiceVerified: row.invoiceVerified,
+    description: row.description,
     photoKeys,
     photos: photoKeys.map(photoIdOf),
     status: row.status,

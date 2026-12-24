@@ -21,6 +21,7 @@ const item = {
   brand: 'LG',
   model: 'M1',
   purchaseYear: null,
+  description: null,
   warrantyUntil: null,
   hasInvoice: false,
   photoKeys: [`resale/listings/${id}/${photo}.jpg`],
