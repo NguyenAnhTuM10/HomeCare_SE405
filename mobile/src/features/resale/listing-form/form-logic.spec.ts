@@ -4,6 +4,7 @@ import {
   emptyValues,
   firstErrorStep,
   formErrors,
+  toFields,
   initialWarranty,
   listingChange,
   todayInVietnam,
@@ -117,5 +118,15 @@ describe('listingChange: chỉ gửi trường thực sự đổi', () => {
     expect(
       listingChange(listing, { ...same, photoKeys: ['b', 'a'], warrantyUntil: undefined }),
     ).toEqual({ photoKeys: ['b', 'a'], warrantyUntil: null });
+  });
+});
+
+describe('self declared form', () => {
+  const sofa = { ...emptyValues, category: 'FURNITURE' as const };
+  it('asks for a name, a condition and three photos instead of brand and model', () => {
+    expect(Object.keys(formErrors(sofa, 1)).sort()).toEqual(['condition', 'photos', 'title']);
+    const filled = { ...sofa, title: 'Sofa nỉ', condition: 'GOOD' as const };
+    expect(formErrors(filled, 3)).toEqual({});
+    expect(toFields(filled)).toMatchObject({ title: 'Sofa nỉ', brand: undefined });
   });
 });

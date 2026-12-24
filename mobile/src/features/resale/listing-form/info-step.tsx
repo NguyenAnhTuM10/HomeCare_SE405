@@ -2,7 +2,13 @@
  * Bước 2 của form đăng đồ cũ: loại máy, hãng, model, giấy tờ và mô tả (spec mục 4.1, 6.3).
  * Có thể điền sẵn từ thiết bị đã lưu của khách.
  */
-import { RESALE_CATEGORIES, RESALE_DESCRIPTION_MAX, type DeviceView } from '@homecare/shared';
+import {
+  isInspectedCategory,
+  RESALE_CATEGORIES,
+  RESALE_CONDITIONS,
+  RESALE_DESCRIPTION_MAX,
+  type DeviceView,
+} from '@homecare/shared';
 import { ClipboardList, FileText, MessageSquareText } from 'lucide-react-native';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -19,6 +25,7 @@ import { listDevices } from '@/features/customer/devices/device-api';
 import { categoryLabels } from '../listing-state';
 import { resaleError } from '../resale-api';
 import { FieldError } from './field-error';
+import { conditionLabels } from './form-logic';
 import type { ListingFormState } from './use-listing-form';
 import { WarrantyField } from './warranty-field';
 
@@ -29,9 +36,9 @@ export function InfoStep({ form, isNew }: { form: ListingFormState; isNew: boole
   return (
     <>
       <View onLayout={form.anchor('machine')}>
-        <BookingPanel title="Thông tin máy" icon={ClipboardList}>
+        <BookingPanel title="Thông tin món đồ" icon={ClipboardList}>
           {isNew && <DevicePicker form={form} />}
-          <Text className="text-sm font-semibold text-slate-700">Loại máy</Text>
+          <Text className="text-sm font-semibold text-slate-700">Nhóm đồ</Text>
           <View className="flex-row flex-wrap gap-2">
             {RESALE_CATEGORIES.map((item) => (
               <BookingChip
@@ -44,6 +51,32 @@ export function InfoStep({ form, isNew }: { form: ListingFormState; isNew: boole
             ))}
           </View>
           <FieldError message={errors.category} />
+          {values.category && !isInspectedCategory(values.category) && (
+            <>
+              <BookingField
+                label="Tên món đồ"
+                placeholder="Ví dụ Sofa nỉ 2 chỗ"
+                value={values.title ?? ''}
+                onChangeText={(title) => update({ title })}
+                maxLength={120}
+                editable={!busy}
+              />
+              <FieldError message={errors.title} />
+              <Text className="text-sm font-semibold text-slate-700">Tình trạng</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {RESALE_CONDITIONS.map((condition) => (
+                  <BookingChip
+                    key={condition}
+                    title={conditionLabels[condition]}
+                    selected={values.condition === condition}
+                    disabled={busy}
+                    onPress={() => update({ condition })}
+                  />
+                ))}
+              </View>
+              <FieldError message={errors.condition} />
+            </>
+          )}
           <Text className="text-sm font-semibold text-slate-700">Hãng thường gặp</Text>
           <View className="flex-row flex-wrap gap-2">
             {brands.map((brand) => (

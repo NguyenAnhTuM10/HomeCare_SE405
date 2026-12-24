@@ -148,3 +148,14 @@ it.each([
     }),
   ).toBe(stage);
 });
+
+describe('self declared listings', () => {
+  const sofa = { category: 'FURNITURE' as const, suspended: false, inspection: null };
+  it('publishes a draft without inspection', () => {
+    expect(listingActions({ ...sofa, status: 'DRAFT' })).toEqual(['publish', 'edit']);
+    expect(listingStatusLabel({ ...sofa, status: 'DRAFT', hiddenReason: null })).toBe('Chưa đăng');
+  });
+  it('keeps a suspended one from publishing', () => {
+    expect(listingActions({ ...sofa, status: 'HIDDEN', suspended: true })).toEqual(['edit']);
+  });
+});

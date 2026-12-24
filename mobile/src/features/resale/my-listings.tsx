@@ -8,6 +8,7 @@ import { PackageOpen } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
 import { BookingButton, BookingPanel } from '@/features/customer/booking/booking-controls';
+import { declaredOf } from './listing-form/form-logic';
 import { canPublishGrade, categoryLabels, listingStatusLabel, resaleAmount } from './listing-state';
 import { listListings, listingPhotoSource } from './resale-api';
 import { ResaleLoading, ResaleScreen, useResaleResource } from './resale-screen';
@@ -50,7 +51,7 @@ export default function MyListings() {
   return (
     <ResaleScreen
       title="Đồ cũ của tôi"
-      back={() => router.dismissTo('/customer/resale')}
+      back={() => router.dismissTo('/customer/market/selling')}
       footer={!!data?.length && <BookingButton label="Tạo hồ sơ máy" onPress={openNew} />}
     >
       {!data ? (
@@ -62,7 +63,7 @@ export default function MyListings() {
         </BookingPanel>
       ) : (
         data.map((listing) => {
-          const name = listing.brand + ' ' + listing.model;
+          const name = declaredOf(listing).title ?? listing.brand + ' ' + listing.model;
           const cover = listing.photos[0];
           return (
             <Pressable

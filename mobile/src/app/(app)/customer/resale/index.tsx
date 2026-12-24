@@ -1,4 +1,8 @@
 /**
- * Lối vào Đồ cũ từ Tổng quan: trang mua (spec mục 4.2 và 11).
+ * Đường dẫn đồ cũ cũ (Tổng quan, liên kết đã lưu): nay là tab Chợ lọc "Đồ cũ".
  */
-export { default } from '@/features/resale/market/market-screen';
+import { Redirect } from 'expo-router';
+
+export default function ResaleRoute() {
+  return <Redirect href={{ pathname: '/customer/market', params: { condition: 'USED' } }} />;
+}

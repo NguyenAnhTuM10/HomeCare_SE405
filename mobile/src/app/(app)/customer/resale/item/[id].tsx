@@ -1,10 +1,9 @@
-/**
- * Chi tiết tin cho người mua (spec mục 4.2). Tin của người bán vẫn ở route `[id]` để hai vai không lẫn nhau.
- */
+/** Đường dẫn chi tiết đồ cũ cũ (khung chat dùng): mở trang chi tiết của Chợ. */
 import { useLocalSearchParams } from 'expo-router';
-import { MarketDetail } from '@/features/resale/market/market-detail';
+
+import UsedScreen from '@/features/market/used-screen';
 
 export default function ResaleItemRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <MarketDetail key={id} id={id} />;
+  return <UsedScreen key={id} id={id} />;
 }

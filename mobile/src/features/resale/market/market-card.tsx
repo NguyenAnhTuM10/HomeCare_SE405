@@ -1,39 +1,9 @@
 /**
- * Thẻ một tin trong trang mua (spec mục 4.2, 11): ảnh là thứ nổi nhất, rồi tới giá, tên, xếp loại, nơi bán.
+ * Thẻ xem trước tin đăng bán ở bước cuối của form (spec mục 11): ảnh là thứ nổi nhất, rồi tới giá, tên, xếp loại, nơi bán.
  */
-import type { ResaleMarketCard } from '@homecare/shared';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
-import { resaleAmount } from '../listing-state';
-import { listingPhotoSource } from '../resale-api';
-import { marketGradeLabels, placeLabel, postedLabel } from './market-state';
 
-export function MarketCard({ item, onPress }: { item: ResaleMarketCard; onPress: () => void }) {
-  const name = item.title ?? item.brand + ' ' + item.model;
-  const grade = item.grade ? marketGradeLabels[item.grade] : 'Người bán tự khai';
-  const place = placeLabel({ ward: null, district: item.district, city: item.city });
-  const posted = postedLabel(item.publishedAt);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[name, resaleAmount(item.askingPrice), grade, place, posted]
-        .filter(Boolean)
-        .join(', ')}
-      onPress={onPress}
-      className="active:opacity-80"
-    >
-      <MarketCardView
-        source={listingPhotoSource(item.id, item.photo)}
-        price={resaleAmount(item.askingPrice)}
-        name={name}
-        grade={grade}
-        meta={[place, posted].filter(Boolean).join(' · ')}
-      />
-    </Pressable>
-  );
-}
-
-// Phần hiển thị của thẻ, nhận cả ảnh còn nằm trên máy để form đăng tin xem trước.
 export function MarketCardView({
   source,
   price,
