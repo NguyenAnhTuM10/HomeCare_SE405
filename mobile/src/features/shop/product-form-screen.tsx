@@ -2,6 +2,8 @@
 import {
   HOME_CATEGORIES,
   HOME_CATEGORY_LABELS,
+  PLATFORM_FEE_PERCENT,
+  SHOP_COMMISSION_SUGGESTED,
   SHOP_PRODUCT_PHOTOS_MAX,
   SHOP_VARIANTS_MAX,
   type MyShopProduct,
@@ -28,15 +30,17 @@ import {
   T,
   useGoBack,
 } from '@/ui';
-import { commissionAmount, vnd } from '../market/market-logic';
+import { vnd } from '../market/market-logic';
 import { mediaSource } from '@/lib/media';
 import { useLoad } from '@/lib/query';
 import { useAction } from '../orders/use-action';
 import {
   checkProduct,
   clampPercent,
+  cutNotice,
   emptyDraft,
   productBody,
+  sellerShare,
   variantError,
   variantInput,
   type ProductDraft,
@@ -125,6 +129,8 @@ function Form({
   const examplePrice = product
     ? Math.min(...product.variants.map((v) => v.price))
     : Number(draft.variants[0]?.price) || 500_000;
+  const share = sellerShare(examplePrice, draft.commissionPercent);
+  const notice = cutNotice(product?.commissionPercent, draft.commissionPercent);
 
   const save = () => {
     const found = checkProduct(draft, photos.length, !!product).errors;
@@ -259,11 +265,23 @@ function Form({
             onPress={() => set({ commissionPercent: clampPercent(draft.commissionPercent + 1) })}
           />
         </Row>
+        {draft.commissionPercent !== SHOP_COMMISSION_SUGGESTED ? (
+          <Button
+            label={`Gợi ý ${SHOP_COMMISSION_SUGGESTED}%`}
+            variant="secondary"
+            onPress={() => set({ commissionPercent: SHOP_COMMISSION_SUGGESTED })}
+          />
+        ) : null}
         <T kind="small" color="textSecondary">
           {draft.commissionPercent
-            ? `Bán món ${vnd(examplePrice)} thì người giới thiệu nhận ${vnd(commissionAmount(examplePrice, draft.commissionPercent))}, trích từ tiền của shop.`
+            ? `Bán món ${vnd(examplePrice)} qua người giới thiệu: họ nhận ${vnd(share.reward)}, phí HomeCare ${PLATFORM_FEE_PERCENT}% là ${vnd(share.fee)}, shop còn ${vnd(share.left)}.`
             : '0% là không cho giới thiệu sản phẩm này.'}
         </T>
+        {notice ? (
+          <T kind="small" color="warning">
+            {notice}
+          </T>
+        ) : null}
       </Card>
 
       {product ? (

@@ -1,5 +1,10 @@
 // Domain: phí theo mục 6, tính bằng đồng.
-import type { HomeCategory, OrderChannel, OrderLineView } from '@homecare/shared';
+import {
+  PLATFORM_FEE_PERCENT,
+  type HomeCategory,
+  type OrderChannel,
+  type OrderLineView,
+} from '@homecare/shared';
 const rates: Record<HomeCategory, number> = {
   WASHER: 120000,
   FRIDGE: 140000,
@@ -33,6 +38,6 @@ export function fees(
     shipping,
     protection,
     total: subtotal + shipping + protection,
-    platformFee: Math.floor((subtotal * 3) / 100),
+    platformFee: Math.floor((subtotal * PLATFORM_FEE_PERCENT) / 100),
   };
 }
