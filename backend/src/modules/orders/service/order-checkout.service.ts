@@ -182,7 +182,12 @@ export class OrderCheckoutService {
           expiresAt: holdUntil,
         };
         const paymentUrl = this.provider.createPaymentUrl(
-          { ...pay, bookingCode: order.id, orderInfo: 'Thanh toan don hang ' + order.id },
+          {
+            ...pay,
+            bookingCode: order.id,
+            // Người mua đọc dòng này ở cổng thanh toán: mã ngắn dễ đối chiếu hơn cả chuỗi id.
+            orderInfo: 'Thanh toan don hang ' + order.id.slice(-8).toUpperCase(),
+          },
           this.config.get('VNPAY_RETURN_URL'),
           ip,
         );

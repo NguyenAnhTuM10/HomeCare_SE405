@@ -1086,29 +1086,33 @@ async function seedPosts(
   for (const [i, post] of posts.entries()) {
     const id = uuid(7, i + 1);
     const item = post.item ? items.get(post.item) : undefined;
+    const authorId = ids[post.who];
+    // Tải ảnh, video trước khi xét bài đã có, để thay file mẫu rồi chạy lại là thấy bản mới.
+    const videoId = post.clip ? uuid(8, i + 1) : undefined;
+    const clip = (kind: 'mp4' | 'jpg') =>
+      upload(`${post.clip}.${kind}`, `community-video/ready/${videoId}.${kind}`);
+    const video = videoId && { playKey: await clip('mp4'), posterKey: await clip('jpg') };
+    const photoKeys = post.art
+      ? [await upload(`${post.art}-main.jpg`, `community/${authorId}/${uuid(9, i + 1)}.jpg`)]
+      : [];
     if (await prisma.communityPost.findUnique({ where: { id } })) {
       // Tin đồ cũ vừa đăng lại có id mới: trỏ bài mẫu sang tin đang bán.
       if (item) await prisma.communityPost.update({ where: { id }, data: item });
       continue;
     }
-    const authorId = ids[post.who];
     const createdAt = new Date(Date.now() - post.hoursAgo * HOUR);
-    let videoId: string | undefined;
-    if (post.clip) {
-      videoId = uuid(8, i + 1);
+    if (video)
       await prisma.communityVideo.create({
         data: {
           id: videoId,
           ownerId: authorId,
           status: 'READY',
-          playKey: await upload(`${post.clip}.mp4`, `community-video/ready/${videoId}.mp4`),
-          posterKey: await upload(`${post.clip}.jpg`, `community-video/ready/${videoId}.jpg`),
+          ...video,
           durationSeconds: 9,
           width: 540,
           height: 960,
         },
       });
-    }
     await prisma.communityPost.create({
       data: {
         id,
@@ -1117,9 +1121,7 @@ async function seedPosts(
         topic: 'TIP',
         body: post.body,
         videoId,
-        photoKeys: post.art
-          ? [await upload(`${post.art}-main.jpg`, `community/${authorId}/${uuid(9, i + 1)}.jpg`)]
-          : [],
+        photoKeys,
         viewCount: post.likes * 173 + 91,
         createdAt,
         ...item,
