@@ -9,25 +9,36 @@ import {
   type ItemRef,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
+import { bestLiveCut, cutKeptUntil } from '../../../common/market/commission';
 import { refOf } from '../../../common/market/item-ref';
 import { commissionStats, groupBy } from '../domain/affiliate-stats';
-import { MarketItemService, ReferralService } from '../ports';
+import { MarketItemService, ReferralService, type OwnedCard } from '../ports';
 import { CommissionRepository } from '../repository/commission.repository';
-import { OrderStockService } from './order-stock.service';
 
 const DAY_MS = 86_400_000;
 const MAX_ITEMS = 50;
 const MAX_PROMOTERS = 20;
 const windowStart = () => new Date(Date.now() - AFFILIATE_DAYS * DAY_MS);
 
-type Line = Omit<AffiliateDashboard['items'][number], 'item'> & { ref: ItemRef };
+type Line = Omit<AffiliateDashboard['items'][number], 'item' | 'kept'> & { ref: ItemRef };
+
+/** Shop vừa hạ hoa hồng thì cho người giới thiệu biết nội dung cũ còn hưởng bao nhiêu, tới khi nào. */
+function keptRate({ card, commissionCuts }: OwnedCard, now: Date) {
+  const cut = bestLiveCut(card.commissionPercent ?? 0, commissionCuts, now);
+  return (
+    cut && {
+      percent: cut.oldPercent,
+      cutAt: cut.cutAt.toISOString(),
+      until: cutKeptUntil(cut).toISOString(),
+    }
+  );
+}
 
 @Injectable()
 export class AffiliateService {
   constructor(
     private readonly commissions: CommissionRepository,
     private readonly referrals: ReferralService,
-    private readonly stock: OrderStockService,
     private readonly market: MarketItemService,
   ) {}
 
@@ -49,6 +60,7 @@ export class AffiliateService {
   }
 
   async dashboard(userId: string): Promise<AffiliateDashboard> {
+    const now = new Date();
     const since = windowStart();
     const [social, totals, recent] = await Promise.all([
       this.referrals.summary(userId, since),
@@ -72,7 +84,7 @@ export class AffiliateService {
     const top = [...lines.values()]
       .sort((a, b) => b.earned - a.earned || b.clicks - a.clicks)
       .slice(0, MAX_ITEMS);
-    const cards = await this.stock.cards(
+    const owned = await this.market.owned(
       top.map(({ ref }) => ref),
       userId,
     );
@@ -86,7 +98,8 @@ export class AffiliateService {
         pending: totals.get('PENDING') ?? 0,
       },
       items: top.map(({ showcaseId, clicks, orders, earned }, index) => ({
-        item: cards[index],
+        item: owned[index].card,
+        kept: keptRate(owned[index], now),
         showcaseId,
         clicks,
         orders,

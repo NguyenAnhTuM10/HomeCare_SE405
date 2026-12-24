@@ -14,9 +14,11 @@ import {
   sellerNetOf,
   type Attribution,
   type QuotedGroup,
+  type QuotedLine,
 } from '../domain/checkout-quote';
 import { ReferralService } from '../ports';
 import { CartRepository } from '../repository/cart.repository';
+import { CommissionRepository } from '../repository/commission.repository';
 import { OrderPaymentRepository } from '../repository/order-payment.repository';
 import { OrderRepository } from '../repository/order.repository';
 import { OrderHistoryService } from './order-history.service';
@@ -48,6 +50,7 @@ export class OrderCheckoutService {
     private readonly orders: OrderRepository,
     private readonly payments: OrderPaymentRepository,
     private readonly carts: CartRepository,
+    private readonly commissions: CommissionRepository,
     private readonly queries: OrderService,
     private readonly stock: OrderStockService,
     private readonly profile: ProfileService,
@@ -102,8 +105,7 @@ export class OrderCheckoutService {
         const now = await this.orders.now(tx);
         const holdUntil = new Date(now.getTime() + HOLD_MS);
         await this.stock.hold(input.items, holdUntil, tx);
-        const sold = lines.map(({ ref, sellerId }) => ({ ref, sellerId }));
-        const clicks = await this.referrals.attribute(buyerId, sold, now, tx);
+        const clicks = await this.freshClicks(buyerId, lines, now, tx);
         const addressText = [address.line1, address.ward, address.district, address.city]
           .filter(Boolean)
           .join(', ');
@@ -136,6 +138,20 @@ export class OrderCheckoutService {
       buyerId,
     );
     return { address, cards };
+  }
+
+  /**
+   * Lượt bấm sau cùng của từng món, bỏ lượt đã tính cho một đơn trả tiền trước đó: mua lại mà không bấm lại thì không
+   * có hoa hồng. Không cần khóa: đặt hai đơn cùng lúc cũng chỉ bằng bấm lại một lần, không ai được lợi hơn.
+   */
+  private async freshClicks(buyerId: string, lines: QuotedLine[], now: Date, tx: DbClient) {
+    const items = lines.map(({ ref, sellerId }) => ({ ref, sellerId }));
+    const clicks = await this.referrals.attribute(buyerId, items, now, tx);
+    const used = await this.commissions.findUsedClicks(
+      clicks.map(({ clickId }) => clickId),
+      tx,
+    );
+    return clicks.filter(({ clickId }) => !used.has(clickId));
   }
 
   /** Một đơn con kèm dòng hàng, chỗ giữ và hoa hồng, ghi trong một lệnh. */

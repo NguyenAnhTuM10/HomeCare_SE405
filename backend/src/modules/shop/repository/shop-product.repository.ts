@@ -10,6 +10,7 @@ import {
   type MarketKey,
   type ModelMatch,
 } from '../../../common/market/market-page';
+import { oldestLiveCut } from '../../../common/market/commission';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { Prisma } from '../../../generated/prisma/client';
 
@@ -34,7 +35,9 @@ const activeShop = {
 } satisfies Prisma.ShopDefaultArgs;
 
 export type ProductRow = Prisma.ShopProductGetPayload<{ include: typeof withVariants }>;
-export type CatalogRow = Prisma.ShopProductGetPayload<{ include: typeof forCatalog }>;
+export type CatalogRow = Prisma.ShopProductGetPayload<{ include: typeof forCatalog }> & {
+  commissionCuts?: { oldPercent: number; cutAt: Date }[];
+};
 type LockedShop = { id: string; status: string };
 
 @Injectable()
@@ -65,10 +68,11 @@ export class ShopProductRepository {
     });
   }
 
-  findCards(ids: string[]) {
+  /** Kèm các lần hạ hoa hồng còn hiệu lực, vì thẻ đọc theo id là lúc cần tính công giới thiệu. */
+  findCards(ids: string[], now: Date) {
     return this.db.shopProduct.findMany({
       where: { ...onSale, id: { in: ids } },
-      include: forCatalog,
+      include: { ...forCatalog, commissionCuts: { where: { cutAt: { gt: oldestLiveCut(now) } } } },
     });
   }
 
@@ -145,6 +149,10 @@ export class ShopProductRepository {
 
   update(id: string, data: Prisma.ShopProductUncheckedUpdateInput, tx: DbClient) {
     return tx.shopProduct.update({ where: { id }, data, include: withVariants });
+  }
+
+  async addCommissionCut(productId: string, oldPercent: number, cutAt: Date, tx: DbClient) {
+    await tx.shopCommissionCut.create({ data: { productId, oldPercent, cutAt } });
   }
 
   createVariant(data: Prisma.ShopVariantUncheckedCreateInput, tx: DbClient) {

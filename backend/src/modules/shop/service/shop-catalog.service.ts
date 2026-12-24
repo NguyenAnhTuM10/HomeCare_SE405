@@ -26,7 +26,7 @@ export class ShopCatalogService implements MarketSource {
 
   async cards(ids: string[], viewerId: string | null) {
     if (!ids.length) return [];
-    const rows = await this.products.findCards(ids);
+    const rows = await this.products.findCards(ids, new Date());
     return rows.map((row) => marketEntry(row, viewerId, 'NEWEST'));
   }
 

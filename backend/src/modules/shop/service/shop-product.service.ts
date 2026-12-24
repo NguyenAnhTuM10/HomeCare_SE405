@@ -103,6 +103,7 @@ export class ShopProductService {
       const brand = data.brand ?? current.brand;
       const model = data.model === undefined ? current.model : data.model;
       const changes = { ...data, modelKey: modelKey(brand, model) };
+      await this.recordCommission(tx, ownerId, current, data.commissionPercent);
       return ownedProductDto(await this.products.update(id, changes, tx));
     });
   }
@@ -168,6 +169,28 @@ export class ShopProductService {
     if (!locked) throw missing();
     assertOpen(locked.shop);
     return locked.product;
+  }
+
+  /** Hạ tỷ lệ thì nhớ mức cũ: bài và Trưng bày có từ trước còn được hưởng 30 ngày. */
+  private async recordCommission(
+    tx: DbClient,
+    ownerId: string,
+    { id, commissionPercent: from }: ShopProduct,
+    to = from,
+  ) {
+    if (to === from) return;
+    if (to < from) await this.products.addCommissionCut(id, from, new Date(), tx);
+    await this.audit.record(
+      {
+        action: 'shop.product_commission_changed',
+        entityType: 'shop_product',
+        entityId: id,
+        actorId: ownerId,
+        actorRole: 'CUSTOMER',
+        metadata: { from, to },
+      },
+      tx,
+    );
   }
 
   private async recordStatus(

@@ -280,7 +280,8 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
     expect(inbox).toMatchObject({ id: thread.id, unread: 1, shop: { isMine: false } });
     for (const who of [creator, buyer, stranger]) await openThread(who).expect(404);
 
-    // Đơn thứ hai cũng qua bài đó nhưng hàng lỗi: hoàn đủ, hoa hồng hủy, shop chịu phí giao hai chiều.
+    // Bấm lại từ bài rồi mua lần nữa nhưng hàng lỗi: hoàn đủ, hoa hồng hủy, shop chịu phí giao hai chiều.
+    await call(buyer, 'post', '/social/clicks').send({ item: robot.ref, source }).expect(204);
     const second = await buy(robot);
     const returned = second.groups[0].id;
     // Đơn đã trả tiền tính là đơn ngay, nhưng hoa hồng chỉ tính là đã trả khi đơn hoàn tất.
@@ -305,6 +306,80 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
     expect(refund).toMatchObject({ amount: 2_540_000, status: 'PENDING' });
     expect((await walletOf(creator)).commission).toEqual({ available: 199_200, pending: 0 });
     expect((await walletOf(shopOwner)).sales.available).toBe(2_216_100 - 100_000);
+  });
+
+  it('shop hạ hoa hồng thì bài cũ giữ mức cũ 30 ngày; một lượt bấm tính cho một đơn', async () => {
+    const reviewer = await actor('Vũ An Nhiên');
+    await addFollowers(db, reviewer.id);
+    const robot = await sellRobot(10);
+    const productId = robot.ref.id;
+    const share = async () =>
+      (
+        await call(reviewer, 'post', '/community/posts')
+          .send({ body: 'Dùng một tháng vẫn chạy êm.', item: robot.ref })
+          .expect(201)
+      ).body.id as string;
+    const click = (postId: string) =>
+      call(buyer, 'post', '/social/clicks')
+        .send({ item: robot.ref, source: { type: 'POST', postId } })
+        .expect(204);
+    const isAd = async (postId: string) =>
+      (await call(buyer, 'get', `/community/posts/${postId}`).expect(200)).body.affiliate;
+    const rewardOf = ({ groups: [group] }: PurchaseOrder) =>
+      db.commission.findFirst({ where: { orderItem: { sellerOrderId: group.id } } });
+
+    const older = await share();
+    await call(shopOwner, 'patch', `/shops/my/products/${productId}`)
+      .send({ commissionPercent: 0 })
+      .expect(200);
+    const newer = await share();
+    expect([await isAd(older), await isAd(newer)]).toEqual([true, false]);
+    const kept = affiliateDashboardSchema.parse(
+      (await call(reviewer, 'get', '/orders/affiliate').expect(200)).body,
+    );
+    expect(kept.items).toEqual([]);
+
+    // Bài đăng sau khi shop tắt hoa hồng: khách vẫn mua được, không ai nhận gì.
+    await click(newer);
+    expect(await rewardOf(await buy(robot))).toBeNull();
+
+    // Bài đăng trước: vẫn 8% dù shop đã hạ về 0.
+    await click(older);
+    const first = await buy(robot);
+    expect(await rewardOf(first)).toMatchObject({ ratePercent: 8, amount: 199_200 });
+    const sale = await call(shopOwner, 'get', `/orders/sales/${first.groups[0].id}`).expect(200);
+    expect(sale.body.sellerNet).toBe(2_216_100);
+    const dashboard = affiliateDashboardSchema.parse(
+      (await call(reviewer, 'get', '/orders/affiliate').expect(200)).body,
+    );
+    expect(dashboard.items[0]).toMatchObject({ clicks: 1, orders: 1, kept: { percent: 8 } });
+
+    // Mua lại mà không bấm lại thì không có hoa hồng, tiền hàng về đủ cho shop.
+    const repeat = await buy(robot);
+    expect(await rewardOf(repeat)).toBeNull();
+    const plain = await call(shopOwner, 'get', `/orders/sales/${repeat.groups[0].id}`).expect(200);
+    expect(plain.body.sellerNet).toBe(2_415_300);
+
+    // Bấm lại thì tính tiếp. Đơn đó bị hủy thì lượt bấm chưa coi là đã dùng.
+    await click(older);
+    const cancelled = await buy(robot);
+    expect(await rewardOf(cancelled)).toMatchObject({ ratePercent: 8, status: 'PENDING' });
+    await call(buyer, 'post', `/orders/purchases/${cancelled.groups[0].id}/cancel`).expect(201);
+    expect(await rewardOf(await buy(robot))).toMatchObject({ ratePercent: 8, status: 'PENDING' });
+
+    // Quá 30 ngày kể từ lúc hạ: bài cũ cũng theo mức mới, hết là quảng cáo và lượt bấm không được ghi.
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    await db.communityPost.update({ where: { id: older }, data: { createdAt: daysAgo(40) } });
+    await db.shopCommissionCut.updateMany({ where: { productId }, data: { cutAt: daysAgo(31) } });
+    expect(await isAd(older)).toBe(false);
+    const clicks = () => db.referralClick.count({ where: { referrerId: reviewer.id } });
+    const counted = await clicks();
+    await click(older);
+    expect(await clicks()).toBe(counted);
+
+    await call(shopOwner, 'patch', `/shops/my/products/${productId}/status`)
+      .send({ status: 'HIDDEN' })
+      .expect(200);
   });
 
   it('trưng bày, trang cá nhân, đồ cũ tự khai và món cùng mẫu', async () => {

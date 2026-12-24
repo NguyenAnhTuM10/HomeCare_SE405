@@ -229,6 +229,14 @@ export const affiliateDashboardSchema = z.strictObject({
         clicks: count,
         orders: count,
         earned: z.number().int().nonnegative(),
+        /** Shop vừa hạ hoa hồng: nội dung có trước `cutAt` còn hưởng `percent` tới `until`. */
+        kept: z
+          .strictObject({
+            percent: z.number().int().positive(),
+            cutAt: z.iso.datetime(),
+            until: z.iso.datetime(),
+          })
+          .nullable(),
       }),
     )
     .max(50),

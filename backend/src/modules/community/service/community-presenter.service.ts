@@ -8,6 +8,7 @@ import {
   type ItemRef,
   type MarketItemCard,
 } from '@homecare/shared';
+import { promotedPercent } from '../../../common/market/commission';
 import { refOf } from '../../../common/market/item-ref';
 import { MarketItemService } from '../../market';
 import { PeopleDirectoryService } from '../../people';
@@ -98,14 +99,17 @@ export class CommunityPresenter {
       this.people.creators(rows.filter((row) => refOf(row)).map((row) => row.authorId)),
     ]);
     const byRef = new Map(found.map((entry) => [itemRefKey(entry.card.ref), entry]));
+    const now = new Date();
     return (row: PostRow): [MarketItemCard | null, boolean] => {
       const ref = refOf(row);
       const entry = ref && byRef.get(itemRefKey(ref));
       if (!entry) return [null, false];
-      const { card, ownerId } = entry;
-      // Liên kết có hoa hồng: người đăng là người làm nội dung, món của người khác và đang trả hoa hồng.
-      const earns = creators.has(row.authorId) && !!card.commissionPercent;
-      return [card, earns && !!ownerId && ownerId !== row.authorId];
+      const { card, ownerId, commissionCuts } = entry;
+      // Liên kết có hoa hồng: người đăng là người làm nội dung, món của người khác và bài này còn được trả.
+      const promotes = creators.has(row.authorId) && !!ownerId && ownerId !== row.authorId;
+      const current = card.commissionPercent ?? 0;
+      const percent = promotedPercent(current, commissionCuts, row.createdAt, now);
+      return [card, promotes && percent > 0];
     };
   }
 }

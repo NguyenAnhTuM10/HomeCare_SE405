@@ -12,6 +12,10 @@ export const shopProductStatusSchema = z.enum(SHOP_PRODUCT_STATUSES);
 export type ShopProductStatus = z.infer<typeof shopProductStatusSchema>;
 
 export const SHOP_COMMISSION_MAX = 20;
+/** Mức gợi ý trên form đăng sản phẩm; shop vẫn tự quyết. */
+export const SHOP_COMMISSION_SUGGESTED = 10;
+/** Shop hạ tỷ lệ thì bài và Trưng bày có từ trước còn hưởng mức cũ chừng này ngày. */
+export const SHOP_COMMISSION_GRACE_DAYS = 30;
 export const SHOP_PRODUCT_PHOTOS_MAX = 8;
 export const SHOP_VARIANTS_MAX = 12;
 export const SHOP_PRICE_MIN = 1_000;

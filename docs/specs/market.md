@@ -23,7 +23,7 @@ Người dùng đăng bài hoặc video về nhà cửa, gắn món đồ, ngư�
 
 1. Khách nộp hồ sơ (tên, mô tả, địa chỉ lấy hàng, ngành hàng). Admin duyệt hoặc từ chối kèm lý do. Mỗi người một shop, một hồ sơ chờ. Tài khoản vẫn là `CUSTOMER`.
 2. Sản phẩm luôn có ít nhất một phân loại. Mỗi phân loại có giá và tồn. Tồn chỉ đổi bằng cộng hoặc trừ, không ghi đè; không bao giờ âm (CHECK ở database).
-3. Hoa hồng 0 đến 20% do shop đặt cho từng sản phẩm, trích từ tiền của shop. 0 là không cho giới thiệu.
+3. Hoa hồng 0 đến 20% do shop đặt cho từng sản phẩm, trích từ tiền của shop. 0 là không cho giới thiệu. Form đăng sản phẩm mặc định 0% và có nút "Gợi ý 10%"; TikTok Shop cũng để người bán tự đặt và chỉ gợi ý.
 4. Admin treo shop: mọi sản phẩm biến khỏi chợ, bài viết và trưng bày; đơn đã trả tiền vẫn xử lý tiếp.
 
 ## 4. Mạng xã hội
@@ -41,16 +41,29 @@ Lead chốt 24/12/2026: **chỉ người làm nội dung, tức trên 50 ngườ
 - Server kiểm ở mọi chỗ: thêm vào Trưng bày (`CREATOR_REQUIRED`), ghi lượt bấm, cờ `affiliate` của bài. App chỉ ẩn hiện theo `isCreator` của trang cá nhân.
 - Khách thường vẫn gắn được món vào bài để mọi người mua, nhưng bài đó không phải liên kết có hoa hồng: lượt bấm không được ghi và không đè lên lượt bấm hợp lệ trước đó.
 - Xét điều kiện lúc người mua **bấm**. Người giới thiệu tụt xuống dưới 50 sau đó vẫn nhận hoa hồng của lượt đã bấm.
-- Bài có hoa hồng ghi nhãn nhỏ "Quảng cáo", vì quảng cáo phải công khai với người xem.
+- Bài có hoa hồng ghi nhãn nhỏ "Quảng cáo", vì quảng cáo phải công khai với người xem. Bài còn hưởng mức cũ sau khi shop hạ về 0% vẫn là quảng cáo.
 - Trang quản lý riêng "Tiếp thị liên kết" (`GET /orders/affiliate`): lượt bấm và đơn trong 30 ngày, hoa hồng đã nhận và đang chờ, từng món đang giới thiệu, bỏ món. Người chưa đủ thấy còn thiếu bao nhiêu người theo dõi.
 - Chưa chống tài khoản ảo theo dõi chéo nhau; bản thật cần xét thêm tuổi tài khoản và hoạt động.
 
 1. Khi người mua bấm món đồ từ bài viết hoặc Trưng bày, server ghi lượt bấm kèm tỷ lệ lúc đó. Lúc đặt hàng, lượt bấm sau cùng trong 7 ngày của đúng người mua và đúng món được hưởng.
+   - **Shop hạ tỷ lệ thì nội dung cũ giữ mức cũ 30 ngày.** Bài viết hoặc mục Trưng bày có trước lúc hạ vẫn được tính mức cũ cho mọi lượt bấm trong 30 ngày kể từ lúc hạ, kể cả khi shop hạ về 0%. Nội dung đăng sau lúc hạ theo mức mới. Tăng tỷ lệ có hiệu lực ngay cho tất cả. Hạ nhiều lần thì mỗi lần có hạn 30 ngày riêng, lấy mức cao nhất còn hạn.
+   - **Một lượt bấm tính cho một đơn đã trả tiền.** Khách mua lại mà không bấm lại từ bài thì đơn sau không có hoa hồng, và không lùi về lượt bấm trước đó. Đơn hủy, hết hạn hoặc trả hàng thì chưa tính là đã dùng.
 2. Không tính khi người giới thiệu là người mua hoặc người bán, hoặc đang bị khóa.
 3. Đồ mới: tỷ lệ shop đặt, trích từ tiền shop. Đồ cũ: 1% giá hàng, trích từ phí sàn 3%. Tính trên tiền hàng thực trả của từng dòng, làm tròn xuống. Số tiền chốt lúc đặt hàng.
 4. Đơn trả tiền xong: hoa hồng `PENDING`. Đơn con hoàn tất: `AVAILABLE`. Hủy hoặc hoàn: `CANCELLED`. Mỗi dòng hàng tối đa một khoản hoa hồng.
 
 **Chủ món nhìn thấy gì.** Bài của người khác có gắn món của tôi hiện nhãn "Bài này có món của bạn". Bấm vào thì trang món giống hệt người mua thấy, không có nút mua, thêm phần "Người đang giới thiệu món này": `GET /orders/affiliate/promoters?kind=&id=` trả từng người với bài mới nhất, lượt bấm, số đơn và hoa hồng đã trả trong 30 ngày, tối đa 20 người. Không phải chủ món thì nhận 404. Chủ gian hàng nhắn được người đăng bài (`POST /social/threads` với `postId`) dù chưa kết bạn; cuộc này đi qua gian hàng, nằm ở mục Mua bán.
+
+**So với TikTok Shop Việt Nam** (tra 25/12/2026, trang chính thức `seller-vn.tiktok.com`):
+
+| Luật           | TikTok Shop                                                        | HomeCare                                                    |
+| -------------- | ------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Tỷ lệ hoa hồng | Người bán tự đặt, hệ thống gợi ý; không có mức cố định             | Giống; nút gợi ý 10%                                        |
+| Hạ tỷ lệ       | Món đã ở Trưng bày hoặc đã gắn vào video giữ mức cũ 30 ngày        | Giống; TikTok không nói rõ khi hạ về 0, mình vẫn giữ mức cũ |
+| Tính công      | 7 ngày, lượt bấm cuối; mua lại mà không bấm lại thì không có       | Giống                                                       |
+| Điều kiện      | Từ 1.000 người theo dõi, đủ 18 tuổi                                | Trên 50 người theo dõi, cho vừa quy mô đồ án                |
+| Nhận tiền      | Sau khi đơn quyết toán; hoàn hàng thì không có                     | Giống: sau khi hết hạn báo lỗi hoặc khách xác nhận          |
+| Phí sàn        | Khoảng 14% tùy ngành hàng, thêm 6% phí giao dịch và 3.000đ mỗi đơn | 3%, một mức cho dễ hiểu                                     |
 
 ## 6. Đơn hàng và tiền
 
