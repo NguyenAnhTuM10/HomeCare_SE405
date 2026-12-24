@@ -1,4 +1,6 @@
 /** Lưu video gốc bằng stream, ký và kiểm quyền đọc bản đã chuyển mã. */
+import { tmpdir } from 'node:os';
+import { resolve, sep } from 'node:path';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import { Injectable } from '@nestjs/common';
@@ -21,6 +23,13 @@ export const invalidVideo = () =>
 const missing = () => AppException.notFound('Không tìm thấy video');
 const hour = 3_600_000;
 
+/** Multer tự đặt tên file trong thư mục tạm; kiểm lại để không bao giờ đọc hay xóa file ở nơi khác. */
+function insideTemp(path: string) {
+  const full = resolve(path);
+  if (!full.startsWith(resolve(tmpdir()) + sep)) throw invalidVideo();
+  return full;
+}
+
 @Injectable()
 export class CommunityVideoService {
   constructor(
@@ -32,10 +41,11 @@ export class CommunityVideoService {
 
   async upload(ownerId: string, file?: { path: string; size: number }) {
     if (!file) throw invalidVideo();
+    const path = insideTemp(file.path);
     const sourceKey = `community-video/source/${randomUUID()}`;
     try {
       if (!file.size || file.size > COMMUNITY_VIDEO_MAX_BYTES) throw invalidVideo();
-      await this.storage.putFile(sourceKey, 'application/octet-stream', file.path);
+      await this.storage.putFile(sourceKey, 'application/octet-stream', path);
       const row = await this.db
         .$transaction(async (tx) => {
           const video = await tx.communityVideo.create({ data: { ownerId, sourceKey } });
@@ -53,7 +63,7 @@ export class CommunityVideoService {
         });
       return { videoId: row.id, status: row.status };
     } finally {
-      await unlink(file.path);
+      await unlink(path);
     }
   }
 
