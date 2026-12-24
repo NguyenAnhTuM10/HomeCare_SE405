@@ -5,7 +5,8 @@
 import type { ResaleListing } from '@homecare/shared';
 import { router } from 'expo-router';
 import { PackageOpen } from 'lucide-react-native';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { AuthImage } from '@/components/AuthImage';
 import { BookingButton, BookingPanel } from '@/features/customer/booking/booking-controls';
 import { canPublishGrade, categoryLabels, listingStatusLabel, resaleAmount } from './listing-state';
 import { listListings, listingPhotoSource } from './resale-api';
@@ -74,7 +75,7 @@ export default function MyListings() {
               className="overflow-hidden rounded-3xl border border-slate-200 bg-white active:opacity-80"
             >
               {cover && (
-                <Image
+                <AuthImage
                   source={listingPhotoSource(listing.id, cover)}
                   accessibilityLabel={'Ảnh ' + name}
                   className="aspect-video w-full bg-slate-100"
