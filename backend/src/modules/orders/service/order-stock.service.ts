@@ -1,4 +1,7 @@
-/** Service kho của đơn hàng: gộp hai nguồn hàng (tin đồ cũ và tồn của shop) sau một mặt tiền, dùng chung tx của đơn. */
+/**
+ * Service kho của đơn hàng. [GoF: Facade] Đơn chỉ gọi giữ, bán, trả hàng ở đây; tin đồ cũ (`resale`) và tồn kho của shop
+ * nằm phía sau, nên luồng tiền không phải biết hàng đến từ đâu. Mọi thao tác dùng chung `tx` của đơn.
+ */
 import { Injectable } from '@nestjs/common';
 import { itemRefKey, type CartLine, type MarketItemCard, type ItemRef } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
