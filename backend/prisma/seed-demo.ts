@@ -1,0 +1,179 @@
+/**
+ * Dữ liệu trình bày: mỗi chặng của một lịch có sẵn một đơn, để demo thẳng chặng cần xem mà không phải chờ
+ * tới giờ hẹn. Chạy sau `pnpm db:seed` bằng `pnpm db:demo`; chỉ dùng ở máy phát triển hoặc staging.
+ *
+ * Chạy lại nhiều lần được: chặng nào còn đơn mẫu đúng trạng thái thì chỉ dời giờ về hiện tại, chặng nào đã
+ * dùng hết (đơn đi tiếp sang trạng thái khác) thì tạo đơn mới. Không đụng tới đơn thật.
+ * Chỉ dựng trạng thái ban đầu; từ đó trở đi mọi bước đi qua API và luật thật.
+ */
+import 'dotenv/config';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient, type BookingStatus } from '../src/generated/prisma/client';
+
+if (process.env.NODE_ENV === 'production' || process.env.DEPLOY_ENV === 'production') {
+  throw new Error('Refusing to add demo bookings to a production database');
+}
+
+const CUSTOMER_EMAIL = (process.env.SEED_CUSTOMER_EMAIL || 'khang.nguyen@example.com')
+  .trim()
+  .toLowerCase();
+const MINUTE = 60_000;
+
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
+
+const path: BookingStatus[] = [
+  'PENDING_DISPATCH',
+  'ASSIGNED',
+  'EN_ROUTE',
+  'ARRIVED',
+  'IN_PROGRESS',
+  'WORK_DONE',
+];
+
+interface Stage {
+  status: BookingStatus;
+  label: string;
+  /** Mỗi chặng một KTV riêng, vì một KTV không nhận hai lịch trùng giờ. */
+  technicianCode: string;
+  serviceCode: string;
+  /** Giờ hẹn so với hiện tại, tính bằng phút. */
+  startsIn: number;
+  deviceName?: string;
+}
+
+const stages: Stage[] = [
+  {
+    status: 'ASSIGNED',
+    label: 'Thợ đã nhận, bấm "Đang di chuyển" được ngay',
+    technicianCode: 'TECH-088',
+    serviceCode: 'cleaning-deep-home',
+    startsIn: 90,
+  },
+  {
+    status: 'EN_ROUTE',
+    label: 'Thợ đang trên đường',
+    technicianCode: 'TECH-018',
+    serviceCode: 'cleaning-aircon',
+    startsIn: 30,
+  },
+  {
+    status: 'IN_PROGRESS',
+    label: 'Thợ đang làm, còn chụp ảnh và báo xong',
+    technicianCode: 'TECH-027',
+    serviceCode: 'cleaning-sofa',
+    startsIn: -30,
+  },
+  {
+    status: 'WORK_DONE',
+    label: 'Làm xong, khách chọn cách trả tiền',
+    technicianCode: 'TECH-041',
+    serviceCode: 'cleaning-kitchen',
+    startsIn: -240,
+    // Trả tiền xong thì máy này được ghi một lần bảo trì và điểm sức khỏe tăng.
+    deviceName: 'Máy hút mùi bếp',
+  },
+];
+
+async function main() {
+  const customer = await prisma.user.findUnique({
+    where: { email: CUSTOMER_EMAIL },
+    select: { id: true, customerProfile: { select: { defaultAddressId: true } } },
+  });
+  const address = await prisma.address.findFirst({
+    where: customer?.customerProfile?.defaultAddressId
+      ? { id: customer.customerProfile.defaultAddressId }
+      : { userId: customer?.id ?? '' },
+  });
+  if (!customer || !address) throw new Error('Chưa có khách mẫu. Hãy chạy `pnpm db:seed` trước.');
+
+  const fee = await prisma.catalogSetting.findUnique({ where: { key: 'PLATFORM_FEE' } });
+  const platformFee = fee?.value ?? 15_000;
+  const stamp = Date.now().toString(36).toUpperCase();
+
+  for (const [index, stage] of stages.entries()) {
+    const service = await prisma.service.findUniqueOrThrow({ where: { code: stage.serviceCode } });
+    const technician = await prisma.user.findFirstOrThrow({
+      where: { technicianCode: stage.technicianCode },
+      select: { id: true },
+    });
+    const scheduledStart = new Date(Date.now() + stage.startsIn * MINUTE);
+    const schedule = {
+      scheduledStart,
+      scheduledEnd: new Date(scheduledStart.getTime() + service.durationMin * MINUTE),
+    };
+    const existing = await prisma.booking.findFirst({
+      where: {
+        code: { startsWith: 'HC-DEMO-' },
+        status: stage.status,
+        customerId: customer.id,
+        technicianId: technician.id,
+      },
+      select: { id: true, code: true },
+    });
+    if (existing) {
+      await prisma.booking.update({ where: { id: existing.id }, data: schedule });
+      console.warn(`${existing.code} · ${stage.technicianCode} · ${stage.label} (dời giờ)`);
+      continue;
+    }
+
+    const template = await prisma.checklistTemplate.findFirst({
+      where: { serviceId: service.id },
+      orderBy: { version: 'desc' },
+      select: { id: true },
+    });
+    const device = stage.deviceName
+      ? await prisma.device.findFirst({
+          where: { userId: customer.id, name: stage.deviceName },
+          select: { id: true },
+        })
+      : null;
+    const passed = path.slice(0, path.indexOf(stage.status) + 1);
+    const booking = await prisma.booking.create({
+      data: {
+        code: `HC-DEMO-${index + 1}${stamp}`,
+        customerId: customer.id,
+        technicianId: technician.id,
+        serviceId: service.id,
+        checklistTemplateId: template?.id,
+        deviceId: device?.id,
+        addressSnapshot: {
+          label: address.label,
+          line1: address.line1,
+          ward: address.ward,
+          district: address.district,
+          city: address.city,
+        },
+        lat: address.lat,
+        lng: address.lng,
+        ...schedule,
+        status: stage.status,
+        subtotal: service.basePrice,
+        platformFee,
+        total: service.basePrice + platformFee,
+        note: 'Đơn mẫu để trình bày',
+        version: passed.length - 1,
+        statusHistory: {
+          create: passed.map((to, step) => ({
+            from: step ? passed[step - 1] : null,
+            to,
+            actorId: step === 0 ? customer.id : technician.id,
+            actorRole: step === 0 ? ('CUSTOMER' as const) : ('TECHNICIAN' as const),
+            // Các bước cách nhau 10 phút và đều nằm trong quá khứ, để dòng thời gian đọc được.
+            createdAt: new Date(Date.now() - (passed.length - step) * 10 * MINUTE),
+          })),
+        },
+      },
+      select: { code: true },
+    });
+    console.warn(`${booking.code} · ${stage.technicianCode} · ${stage.label}`);
+  }
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());
