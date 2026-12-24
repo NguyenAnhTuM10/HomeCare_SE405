@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
+  CREATOR_MIN_FOLLOWERS,
+  isCreator,
   itemRefKey,
   SHOWCASE_MAX,
   type ItemRef,
@@ -67,7 +69,7 @@ export class SocialService {
     const [people, relations, followerCount, followingCount, stats, shopId] = await Promise.all([
       this.people.people([userId]),
       this.people.relations(viewerId, [userId]),
-      this.db.socialFollow.count({ where: { followingId: userId } }),
+      this.people.followerCount(userId),
       this.db.socialFollow.count({ where: { followerId: userId } }),
       this.community.stats(userId, viewerId),
       this.shops.activeShopId(userId),
@@ -80,6 +82,7 @@ export class SocialService {
       coverPath: socialImagePath(publicId, 'cover', row.coverKey),
       followerCount,
       followingCount,
+      isCreator: isCreator(followerCount),
       ...stats,
     };
   }
@@ -184,6 +187,12 @@ export class SocialService {
   }
 
   async add(ownerId: string, ref: ItemRef) {
+    if (!isCreator(await this.people.followerCount(ownerId)))
+      throw new AppException(
+        'CREATOR_REQUIRED',
+        `Bạn cần trên ${CREATOR_MIN_FOLLOWERS} người theo dõi để giới thiệu món và nhận hoa hồng`,
+        403,
+      );
     const [item] = await this.market.cards([ref], ownerId);
     if (!item || item.isMine || item.availability === 'UNAVAILABLE' || !item.commissionPercent)
       throw unavailable();
@@ -224,12 +233,15 @@ export class SocialService {
       referrerId = owner.userId;
     }
     if (referrerId === buyerId) return;
-    const [[card], [referrerCard], locked] = await Promise.all([
+    const [[card], [referrerCard], locked, followers] = await Promise.all([
       this.market.cards([item], buyerId),
       this.market.cards([item], referrerId),
       this.users.isAccountLocked(referrerId),
+      this.people.followerCount(referrerId),
     ]);
+    // Bài của người chưa đủ theo dõi vẫn gắn món được, chỉ không phải liên kết có hoa hồng nên không ghi lượt bấm.
     if (
+      !isCreator(followers) ||
       locked ||
       !card ||
       card.isMine ||

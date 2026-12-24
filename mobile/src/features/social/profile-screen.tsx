@@ -29,6 +29,7 @@ import { communityHref, useCommunityBase } from '@/features/community/base';
 import { communityPhotoSource, listCommunity } from '@/features/community/community-api';
 import { useCommunityPage } from '@/features/community/use-community-page';
 import { Avatar } from './avatar';
+import { CreatorProgress } from './creator-progress';
 import { mediaSource } from './media';
 import { openItem } from './open-item';
 import {
@@ -91,8 +92,8 @@ function Loaded({ profile, back }: { profile: SocialProfile; back: () => void })
   }
 
   const footer = mine ? (
-    tab === 'SHOWCASE' ? (
-      <Button label="Thêm món vào Trưng bày" icon={Plus} onPress={() => go('affiliate')} />
+    tab === 'SHOWCASE' && profile.isCreator ? (
+      <Button label="Quản lý tiếp thị liên kết" onPress={() => go('affiliate')} />
     ) : (
       <Button label="Đăng bài" icon={Plus} onPress={() => go('new')} />
     )
@@ -156,6 +157,7 @@ function Loaded({ profile, back }: { profile: SocialProfile; back: () => void })
         <T kind="title">{profile.name}</T>
         <T color="textSecondary">
           {profile.isTechnician ? 'Kỹ thuật viên HomeCare · ' : ''}
+          {profile.isCreator ? 'Người làm nội dung · ' : ''}
           {compactCount(profile.likeCount)} lượt tim
         </T>
         {!!profile.bio && <T>{profile.bio}</T>}
@@ -168,22 +170,30 @@ function Loaded({ profile, back }: { profile: SocialProfile; back: () => void })
             ['SHOWCASE', 'Trưng bày'],
             ['SELLING', 'Đang bán'],
           ] as const
-        ).map(([value, label]) => (
-          <Pressable
-            key={value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === value }}
-            onPress={() => setTab(value)}
-            style={[styles.segmentItem, tab === value && { backgroundColor: theme.card }]}
-          >
-            <T kind="bodyBold" color={tab === value ? 'primary' : 'textSecondary'}>
-              {label}
-            </T>
-          </Pressable>
-        ))}
+        )
+          // Trang của khách thường không có Trưng bày; chủ trang vẫn thấy để biết còn thiếu bao nhiêu người theo dõi.
+          .filter(([value]) => value !== 'SHOWCASE' || mine || profile.isCreator)
+          .map(([value, label]) => (
+            <Pressable
+              key={value}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === value }}
+              onPress={() => setTab(value)}
+              style={[styles.segmentItem, tab === value && { backgroundColor: theme.card }]}
+            >
+              <T kind="bodyBold" color={tab === value ? 'primary' : 'textSecondary'}>
+                {label}
+              </T>
+            </Pressable>
+          ))}
       </View>
       {tab === 'POSTS' && <Posts publicId={profile.publicId} />}
-      {tab === 'SHOWCASE' && <Showcase publicId={profile.publicId} mine={mine} />}
+      {tab === 'SHOWCASE' &&
+        (profile.isCreator ? (
+          <Showcase publicId={profile.publicId} mine={mine} />
+        ) : (
+          <CreatorProgress followerCount={followers ?? profile.followerCount} />
+        ))}
       {tab === 'SELLING' && (
         <Selling
           publicId={profile.publicId}

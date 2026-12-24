@@ -3,6 +3,7 @@ import { MARKET_SORTS } from '@homecare/shared';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { useIsCreator } from '@/features/social/use-creator';
 import { Button, ChoiceChips, Field, Sheet, T } from '@/ui';
 import { priceRangeError, sortLabels, type MarketFilters } from './market-logic';
 
@@ -32,6 +33,7 @@ function Draft({
   filters: MarketFilters;
   onApply: (next: MarketFilters) => void;
 }) {
+  const creator = useIsCreator();
   const [draft, setDraft] = useState(filters);
   const error = priceRangeError(draft.minPrice, draft.maxPrice);
   return (
@@ -51,7 +53,8 @@ function Draft({
       />
       <T kind="bodyBold">Sắp xếp</T>
       <ChoiceChips
-        options={MARKET_SORTS}
+        // "Hoa hồng cao" chỉ có nghĩa với người làm nội dung.
+        options={creator ? MARKET_SORTS : MARKET_SORTS.filter((sort) => sort !== 'COMMISSION_DESC')}
         value={draft.sort}
         onChange={(sort) => setDraft({ ...draft, sort })}
         format={(sort) => sortLabels[sort]}

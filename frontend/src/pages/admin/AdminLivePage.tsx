@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { liveTechniciansSchema, type LiveTechnician } from '@homecare/shared';
 import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import { api } from '../../lib/api-client';
+import { mountBaseMap } from '../../lib/base-map';
 
 const labels = { EN_ROUTE: 'Đang đến', IN_PROGRESS: 'Đang làm' };
 const colors = { EN_ROUTE: '#0369a1', IN_PROGRESS: '#047857' };
@@ -35,18 +35,10 @@ export function AdminLivePage() {
   const fitted = useRef(false);
   useEffect(() => {
     if (!host.current) return;
-    const view = L.map(host.current).setView([10.77, 106.7], 12);
+    const { view, dispose } = mountBaseMap(host.current);
     map.current = view;
-    L.tileLayer('https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    }).addTo(view);
-    const observer = new ResizeObserver(() => view.invalidateSize());
-    observer.observe(host.current);
     return () => {
-      observer.disconnect();
-      view.remove();
+      dispose();
       map.current = null;
       fitted.current = false;
     };

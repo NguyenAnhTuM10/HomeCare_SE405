@@ -1,9 +1,10 @@
 /** Cổng chốt lượt giới thiệu cho đơn hàng. */
 import { Injectable } from '@nestjs/common';
 import type { ItemRef } from '@homecare/shared';
-import type { DbClient } from '../../common/prisma/prisma.service';
+import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
 import { UserDirectoryService } from '../identity';
-import { itemColumns } from './social-policy';
+import { PeopleDirectoryService } from '../people';
+import { itemColumns, refOf } from './social-policy';
 
 const weekMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -14,12 +15,43 @@ export abstract class ReferralService {
     now: Date,
     tx: DbClient,
   ): Promise<{ ref: ItemRef; clickId: string; referrerId: string; ratePercent: number }[]>;
+
+  /** Phần của mạng xã hội trong trang quản lý tiếp thị: người theo dõi, Trưng bày, lượt bấm theo món. */
+  abstract summary(
+    referrerId: string,
+    since: Date,
+  ): Promise<{
+    followerCount: number;
+    clicks: { ref: ItemRef; count: number }[];
+    showcase: { ref: ItemRef; id: string }[];
+  }>;
 }
 
 @Injectable()
 export class StoredReferralService extends ReferralService {
-  constructor(private readonly users: UserDirectoryService) {
+  constructor(
+    private readonly users: UserDirectoryService,
+    private readonly people: PeopleDirectoryService,
+    private readonly db: PrismaService,
+  ) {
     super();
+  }
+
+  async summary(referrerId: string, since: Date) {
+    const [followerCount, clicks, showcase] = await Promise.all([
+      this.people.followerCount(referrerId),
+      this.db.referralClick.groupBy({
+        by: ['productId', 'listingId'],
+        where: { referrerId, createdAt: { gte: since } },
+        _count: { id: true },
+      }),
+      this.db.showcaseItem.findMany({ where: { ownerId: referrerId }, orderBy: { id: 'desc' } }),
+    ]);
+    return {
+      followerCount,
+      clicks: clicks.map((row) => ({ ref: refOf(row)!, count: row._count.id })),
+      showcase: showcase.map((row) => ({ ref: refOf(row)!, id: row.id })),
+    };
   }
 
   async attribute(

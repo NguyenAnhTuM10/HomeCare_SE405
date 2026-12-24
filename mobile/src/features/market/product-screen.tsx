@@ -26,6 +26,7 @@ import {
   Tag,
   useGoBack,
 } from '@/ui';
+import { useIsCreator } from '@/features/social/use-creator';
 import { addToCart } from '../orders/orders-api';
 import { useAction } from '../orders/use-action';
 import { CartButton, Gallery, GoneItem, Similar } from './detail-parts';
@@ -59,6 +60,7 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
     [product.id],
   );
   const alternatives = useResource(loadAlternatives);
+  const creator = useIsCreator();
   const [open, setOpen] = useState(false);
   const [variantId, setVariantId] = useState<string>();
   const [qty, setQty] = useState(1);
@@ -103,7 +105,7 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
           />
         ) : (
           <Row>
-            {product.commissionPercent > 0 ? (
+            {creator && product.commissionPercent > 0 ? (
               <View style={{ flex: 1 }}>
                 <Button
                   label="Giới thiệu"
@@ -176,7 +178,7 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
           />
         </Card>
       ) : null}
-      {!product.isMine && product.commissionPercent > 0 ? (
+      {creator && !product.isMine && product.commissionPercent > 0 ? (
         <Card>
           <Row>
             <Mascot mood="happy" size={46} />

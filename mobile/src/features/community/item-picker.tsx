@@ -1,6 +1,6 @@
 /**
  * Chọn một món để gắn vào bài: từ chợ (chỉ món cho giới thiệu), từ Trưng bày, hoặc đồ mình đang bán.
- * Món của chính mình không có hoa hồng (spec market mục 5.2).
+ * Món của chính mình không có hoa hồng (spec market mục 5.2). Khách thường chọn món nào trên chợ cũng được, không có hoa hồng.
  */
 import type { MarketItemCard } from '@homecare/shared';
 import { useState } from 'react';
@@ -11,11 +11,13 @@ import { mediaSource } from '@/features/social/media';
 import {
   getMe,
   listAffiliateItems,
+  listMarketItems,
   listMyShowcase,
   listSelling,
   socialError,
 } from '@/features/social/social-api';
 import { commissionLine, money } from '@/features/social/social-logic';
+import { useIsCreator } from '@/features/social/use-creator';
 import { useLoad } from '@/features/social/use-load';
 
 export type PickedItem = {
@@ -26,14 +28,17 @@ export type PickedItem = {
   source?: { uri: string; headers?: Record<string, string> };
 };
 
-export function pickedFromCard(card: MarketItemCard): PickedItem {
+/** `creator`: chỉ người làm nội dung mới thấy tiền hoa hồng, người khác thấy tên người bán. */
+export function pickedFromCard(card: MarketItemCard, creator: boolean): PickedItem {
   return {
     ref: card.ref,
     title: card.title ?? 'Món đồ',
     price: card.price,
     note: card.isMine
       ? 'Món của bạn, tiền bán về Ví'
-      : (commissionLine(card) ?? 'Món này không có hoa hồng'),
+      : creator
+        ? (commissionLine(card) ?? 'Món này không có hoa hồng')
+        : (card.seller?.name ?? 'Trên Chợ'),
     source: mediaSource(card.photoPath),
   };
 }
@@ -47,30 +52,42 @@ export function ItemPicker({
   onPick: (item: PickedItem) => void;
   onClose: () => void;
 }) {
+  const creator = useIsCreator();
   const [tab, setTab] = useState<Tab>('MARKET');
   const [q, setQ] = useState('');
   const search = q.trim();
-  const list = useLoad(`pick:${tab}:${tab === 'MARKET' ? search : ''}`, async (signal) => {
-    if (tab === 'MARKET') {
-      const page = await listAffiliateItems(search || undefined, undefined, signal);
-      return page.items.filter((item) => !item.isMine).map(pickedFromCard);
-    }
-    if (tab === 'SHOWCASE') {
-      const page = await listMyShowcase(undefined, signal);
-      return page.items
-        .filter((entry) => entry.item.availability !== 'UNAVAILABLE')
-        .map((entry) => pickedFromCard(entry.item));
-    }
-    // Cả hàng mới của gian hàng lẫn tin đồ cũ.
-    const { publicId } = await getMe(signal);
-    return (await listSelling(publicId, undefined, signal)).items.map(pickedFromCard);
-  });
+  const list = useLoad(
+    `pick:${creator}:${tab}:${tab === 'MARKET' ? search : ''}`,
+    async (signal) => {
+      if (tab === 'MARKET') {
+        const page = creator
+          ? await listAffiliateItems(search || undefined, undefined, signal)
+          : await listMarketItems(search || undefined, signal);
+        return page.items
+          .filter((item) => !item.isMine)
+          .map((card) => pickedFromCard(card, creator));
+      }
+      if (tab === 'SHOWCASE') {
+        const page = await listMyShowcase(undefined, signal);
+        return page.items
+          .filter((entry) => entry.item.availability !== 'UNAVAILABLE')
+          .map((entry) => pickedFromCard(entry.item, creator));
+      }
+      // Cả hàng mới của gian hàng lẫn tin đồ cũ.
+      const { publicId } = await getMe(signal);
+      return (await listSelling(publicId, undefined, signal)).items.map((card) =>
+        pickedFromCard(card, creator),
+      );
+    },
+  );
 
   return (
     <Sheet open title="Gắn món đồ" onClose={onClose}>
       <View style={styles.tabs}>
         <Chip label="Trên chợ" active={tab === 'MARKET'} onPress={() => setTab('MARKET')} />
-        <Chip label="Trưng bày" active={tab === 'SHOWCASE'} onPress={() => setTab('SHOWCASE')} />
+        {creator ? (
+          <Chip label="Trưng bày" active={tab === 'SHOWCASE'} onPress={() => setTab('SHOWCASE')} />
+        ) : null}
         <Chip label="Đang bán" active={tab === 'MINE'} onPress={() => setTab('MINE')} />
       </View>
       {tab === 'MARKET' && <Field label="Tìm món" value={q} onChangeText={setQ} maxLength={80} />}

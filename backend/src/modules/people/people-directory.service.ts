@@ -3,7 +3,7 @@
  * cộng đồng cùng dùng mà không import vòng.
  */
 import { Injectable, Module } from '@nestjs/common';
-import type { PublicPerson } from '@homecare/shared';
+import { isCreator, type PublicPerson } from '@homecare/shared';
 import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
 import { UserDirectoryModule, UserDirectoryService } from '../identity';
 import { publicName, relationOf } from './people-policy';
@@ -86,6 +86,23 @@ export class PeopleDirectoryService {
       select: { followingId: true },
     });
     return rows.map((row) => row.followingId);
+  }
+
+  async followerCount(userId: string, db: DbClient = this.db): Promise<number> {
+    return db.socialFollow.count({ where: { followingId: userId } });
+  }
+
+  /** Những ai trong danh sách là người làm nội dung, đọc theo lô để dựng bảng tin. */
+  async creators(ids: string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const rows = await this.db.socialFollow.groupBy({
+      by: ['followingId'],
+      where: { followingId: { in: [...new Set(ids)] } },
+      _count: { followerId: true },
+    });
+    return new Set(
+      rows.filter((row) => isCreator(row._count.followerId)).map((row) => row.followingId),
+    );
   }
 
   async publicId(userId: string): Promise<string> {

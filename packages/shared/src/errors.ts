@@ -113,6 +113,8 @@ export const ErrorCode = {
   SHOP_PHOTO_INVALID: 'SHOP_PHOTO_INVALID',
   // Người bán còn nợ phí trả hàng nên chưa đăng thêm món được.
   SELLER_IN_DEBT: 'SELLER_IN_DEBT',
+  // Chưa đủ người theo dõi để giới thiệu món và nhận hoa hồng.
+  CREATOR_REQUIRED: 'CREATOR_REQUIRED',
   // Mạng xã hội: Trưng bày đầy, chưa là bạn bè nên chưa nhắn được.
   SHOWCASE_FULL: 'SHOWCASE_FULL',
   SOCIAL_NOT_FRIENDS: 'SOCIAL_NOT_FRIENDS',

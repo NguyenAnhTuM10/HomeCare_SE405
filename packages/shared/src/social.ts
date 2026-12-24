@@ -29,6 +29,13 @@ export const RELATIONS = ['SELF', 'NONE', 'FOLLOWING', 'FOLLOWS_ME', 'FRIENDS'] 
 export const relationSchema = z.enum(RELATIONS);
 export type Relation = z.infer<typeof relationSchema>;
 
+/**
+ * Người làm nội dung: trên 50 người theo dõi (market.md mục 5). Chỉ họ có Trưng bày và nhận hoa hồng giới thiệu;
+ * khách thường không thấy phần này. Server kiểm ở mọi chỗ, app chỉ ẩn hiện.
+ */
+export const CREATOR_MIN_FOLLOWERS = 50;
+export const isCreator = (followerCount: number): boolean => followerCount > CREATOR_MIN_FOLLOWERS;
+
 export const socialProfileSchema = publicPersonSchema
   .extend({
     bio: z.string(),
@@ -39,6 +46,7 @@ export const socialProfileSchema = publicPersonSchema
     followerCount: z.number().int().nonnegative(),
     followingCount: z.number().int().nonnegative(),
     likeCount: z.number().int().nonnegative(),
+    isCreator: z.boolean(),
   })
   .strict();
 export type SocialProfile = z.infer<typeof socialProfileSchema>;

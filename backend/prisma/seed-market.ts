@@ -679,6 +679,10 @@ const follows: [Person, Person][] = [
   ['khang', 'minh'],
 ];
 
+// Người làm nội dung cần trên 50 người theo dõi. Tuấn dừng ở đúng 50: khi trình bày chỉ cần một người bấm theo dõi
+// là trang của Tuấn mở tiếp thị liên kết ngay trước mắt.
+const followerTargets: Partial<Record<Person, number>> = { linh: 64, han: 57, tuan: 50 };
+
 const normalize = (value: string) =>
   value
     .toLowerCase()
@@ -687,6 +691,72 @@ const normalize = (value: string) =>
     .replace(/[^a-z0-9]/g, '');
 const modelKey = (brand: string, model?: string) =>
   normalize(brand) && normalize(model ?? '') ? `${normalize(brand)}:${normalize(model!)}` : null;
+
+/** Tài khoản theo dõi mẫu, tạo lùi ngày để không chiếm đầu danh sách người dùng ở trang admin. */
+async function seedFans(prisma: PrismaClient, ids: Record<Person, string>) {
+  const families = ['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Huỳnh', 'Phan', 'Vũ', 'Đặng'];
+  const names = [
+    'Bảo An',
+    'Thu Hà',
+    'Quốc Huy',
+    'Ngọc Lan',
+    'Minh Nhật',
+    'Thảo Vy',
+    'Gia Phúc',
+    'Hải Yến',
+  ];
+  const passwordHash = await argon2.hash(process.env.SEED_PASSWORD ?? '', {
+    type: argon2.argon2id,
+  });
+  const joined = Date.now() - 90 * DAY;
+  await prisma.user.createMany({
+    data: families.flatMap((family, i) =>
+      names.map((name, j) => ({
+        id: uuid(20, i * names.length + j + 1),
+        email: `khach.${i * names.length + j + 1}@homecare.test`,
+        fullName: `${family} ${name}`,
+        passwordHash,
+        createdAt: new Date(joined - (i * names.length + j) * HOUR),
+      })),
+    ),
+    skipDuplicates: true,
+  });
+  for (const [key, target] of Object.entries(followerTargets) as [Person, number][]) {
+    const followingId = ids[key];
+    const missing = target - (await prisma.socialFollow.count({ where: { followingId } }));
+    if (missing > 0)
+      await prisma.socialFollow.createMany({
+        data: Array.from({ length: missing }, (_, n) => ({
+          followerId: uuid(20, n + 1),
+          followingId,
+        })),
+        skipDuplicates: true,
+      });
+  }
+}
+
+/** Lượt bấm mẫu trong 30 ngày cho trang quản lý của Linh. Đơn và hoa hồng để trống, có thật khi mua lúc trình bày. */
+async function seedClicks(prisma: PrismaClient, ids: Record<Person, string>, items: ItemIds) {
+  const referrerId = ids.linh;
+  if (await prisma.referralClick.count({ where: { referrerId, buyerId: uuid(20, 1) } })) return;
+  const counts: [string, number, number][] = [
+    ['robot', 58, 8],
+    ['spray', 34, 15],
+    ['cleaner', 21, 12],
+    ['lamp', 12, 15],
+  ];
+  await prisma.referralClick.createMany({
+    data: counts.flatMap(([art, total, ratePercent]) =>
+      Array.from({ length: total }, (_, n) => ({
+        buyerId: uuid(20, (n % 64) + 1),
+        referrerId,
+        ...items.get(art)!,
+        ratePercent,
+        createdAt: new Date(Date.now() - ((n * 11) % 29) * DAY - n * 60_000),
+      })),
+    ),
+  });
+}
 
 export async function seedMarket(prisma: PrismaClient, khangEmail: string, linhEmail: string) {
   const upload = uploader();
@@ -717,6 +787,8 @@ export async function seedMarket(prisma: PrismaClient, khangEmail: string, linhE
       create: { followerId: ids[follower], followingId: ids[following] },
       update: {},
     });
+  await seedFans(prisma, ids);
+  await seedClicks(prisma, ids, items);
   for (const [owner, list] of Object.entries(showcases) as [Person, string[]][])
     for (const [i, art] of list.entries()) {
       const item = items.get(art)!;

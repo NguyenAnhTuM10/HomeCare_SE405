@@ -4,6 +4,7 @@
  */
 import { router, type Href } from 'expo-router';
 import {
+  Megaphone,
   CalendarDays,
   ChevronRight,
   ClipboardList,
@@ -150,6 +151,13 @@ function SocialLinks() {
           title="Ví"
           divider
           onPress={() => router.push('/customer/community/wallet' as Href)}
+        />
+        <ProfileRow
+          icon={Megaphone}
+          title="Tiếp thị liên kết"
+          detail="Dành cho người làm nội dung"
+          divider
+          onPress={() => router.push('/customer/community/affiliate' as Href)}
         />
         <ProfileRow
           icon={Package}

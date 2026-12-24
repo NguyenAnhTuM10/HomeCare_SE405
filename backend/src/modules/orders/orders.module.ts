@@ -32,6 +32,7 @@ import { OrderPaymentService } from './service/order-payment.service';
 import { OrderRefundService } from './service/order-refund.service';
 import { OrderService } from './service/order.service';
 import { OrderStockService } from './service/order-stock.service';
+import { AffiliateService } from './service/affiliate.service';
 import { OrderWalletService } from './service/order-wallet.service';
 import { OrderWorkerService } from './service/order-worker.service';
 import { ReturnService } from './service/return.service';
@@ -59,6 +60,7 @@ const providers = [
   OrderService,
   OrderStockService,
   OrderWalletService,
+  AffiliateService,
   HoldExpiryService,
   ReportExpiryService,
   { provide: ORDER_PAYMENT_TARGET, useExisting: OrderPaymentService },
