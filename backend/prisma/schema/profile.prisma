@@ -89,6 +89,8 @@ model DeviceMaintenance {
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  /// Sự kiện lịch hoàn tất có thể được giao lại: mỗi lịch chỉ ghi một lần cho một thiết bị.
+  @@unique([deviceId, bookingId])
   @@index([deviceId, performedAt(sort: Desc)])
   @@index([userId, performedAt])
   @@map("device_maintenances")
