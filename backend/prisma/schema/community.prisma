@@ -1,0 +1,79 @@
+// Layer dữ liệu Cộng đồng (docs/specs/community.md). Chỉ repository community ghi các bảng này;
+// id người dùng là UUID thường, tên lấy qua UserDirectoryService của identity.
+
+enum CommunityTopic {
+  TIP
+  QUESTION
+  BEFORE_AFTER
+}
+
+model CommunityPost {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  authorId      String         @map("author_id") @db.Uuid
+  // Vai trò lúc đăng, lấy từ token, để hiện huy hiệu KTV.
+  authorRole    UserRole       @map("author_role")
+  topic         CommunityTopic
+  body          String         @db.VarChar(2000)
+  serviceDomain ServiceDomain? @map("service_domain")
+  photoKeys     String[]       @default([]) @map("photo_keys")
+  // Admin ẩn: chủ bài vẫn thấy, người khác nhận 404. Chủ bài xóa: không ai thấy nữa.
+  hiddenAt      DateTime?      @map("hidden_at") @db.Timestamptz(3)
+  hiddenBy      String?        @map("hidden_by") @db.Uuid
+  hiddenReason  String?        @map("hidden_reason") @db.VarChar(300)
+  deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  comments CommunityComment[]
+  likes    CommunityLike[]
+  reports  CommunityReport[]
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([topic, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([authorId, createdAt(sort: Desc)])
+  @@map("community_posts")
+}
+
+model CommunityComment {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  postId     String    @map("post_id") @db.Uuid
+  authorId   String    @map("author_id") @db.Uuid
+  authorRole UserRole  @map("author_role")
+  body       String    @db.VarChar(1000)
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  post CommunityPost @relation(fields: [postId], references: [id])
+
+  @@index([postId, createdAt, id])
+  @@index([authorId, createdAt(sort: Desc)])
+  @@map("community_comments")
+}
+
+/// Khóa chính ghép chặn thích hai lần ở mức database.
+model CommunityLike {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  post CommunityPost @relation(fields: [postId], references: [id])
+
+  @@id([postId, userId])
+  @@map("community_likes")
+}
+
+/// Mỗi người báo một lần cho mỗi bài. `resolvedAt` có giá trị khi admin đã ẩn bài hoặc bác báo cáo.
+model CommunityReport {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  postId     String    @map("post_id") @db.Uuid
+  reporterId String    @map("reporter_id") @db.Uuid
+  reason     String    @db.VarChar(300)
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
+  resolvedBy String?   @map("resolved_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  post CommunityPost @relation(fields: [postId], references: [id])
+
+  @@unique([postId, reporterId])
+  @@index([resolvedAt, createdAt(sort: Desc)])
+  @@map("community_reports")
+}

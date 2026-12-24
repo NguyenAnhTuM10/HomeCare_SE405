@@ -17,6 +17,7 @@ import { REDIS } from './infra/redis/redis.module';
 import { AssistantModule } from './modules/assistant';
 import { AuditLogModule } from './modules/audit-log';
 import { CatalogModule } from './modules/catalog';
+import { CommunityModule } from './modules/community';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { NotificationsModule } from './modules/notifications';
 import { PaymentsModule } from './modules/payments';
@@ -60,6 +61,8 @@ import { ResaleModule } from './modules/resale';
     TechnicianModule,
     SupportModule,
     ResaleModule,
+    // Cộng đồng: bài viết, bình luận, báo cáo của khách và KTV; admin ẩn bài.
+    CommunityModule,
     // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
     ProfileModule,
     HomeOverviewModule,
