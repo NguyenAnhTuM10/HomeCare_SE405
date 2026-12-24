@@ -2,7 +2,8 @@
  * Layer service HC-128: PaymentReconcileProcessor hỏi cổng khi thiếu xác nhận.
  * Chỉ chuyển bằng chứng đã xác minh cho PaymentSettlementService theo ADR-0003.
  */
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ORDER_PAYMENT_TARGET, type OrderPaymentTarget } from '../order-payment.target';
+import { Optional, Inject, Injectable, Logger } from '@nestjs/common';
 import { Counter } from 'prom-client';
 import { metricsRegistry } from '../../../common/metrics/metrics';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-provider';
@@ -23,6 +24,7 @@ export class PaymentReconcileService {
     private readonly attempts: PaymentReconcileRepository,
     private readonly settlement: PaymentSettlementService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    @Optional() @Inject(ORDER_PAYMENT_TARGET) private readonly orders?: OrderPaymentTarget,
   ) {}
 
   async scan(): Promise<void> {
@@ -35,10 +37,16 @@ export class PaymentReconcileService {
       amount: 0,
       double_payment: 0,
     };
-    const rows = await this.attempts.candidates(this.provider.name, new Date());
-    for (const row of rows) {
+    const now = new Date();
+    const rows = await this.attempts.candidates(this.provider.name, now);
+    const orders = (await this.orders?.candidates(this.provider.name, now)) ?? [];
+    for (const row of [...rows, ...orders]) {
       try {
-        if (!(await this.attempts.claim(row, this.provider.name))) continue;
+        const claimed =
+          'order' in row
+            ? await this.orders!.claim(row, this.provider.name)
+            : await this.attempts.claim(row, this.provider.name);
+        if (!claimed) continue;
         // ADR-0003: gọi mạng ngoài transaction. Mã 99 không ký hoặc chưa thu không đổi trạng thái.
         const { txnRef, createdAt, providerTxnNo } = row;
         const result = await this.provider.queryTransaction({ txnRef, createdAt, providerTxnNo });

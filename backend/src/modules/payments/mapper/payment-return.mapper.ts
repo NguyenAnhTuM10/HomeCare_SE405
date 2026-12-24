@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import {
   mobilePaymentReturnUrl,
   mobileDebtPaymentReturnUrl,
+  mobileOrderReturnUrl,
   MOBILE_TOP_UP_RETURN_URL,
 } from '@homecare/shared';
 import type { SettlementResult } from '../service/payment-settlement.service';
@@ -37,9 +38,11 @@ export function paymentReturnPage({ target, status }: SettlementResult): string 
     ? null
     : target === 'top-up'
       ? MOBILE_TOP_UP_RETURN_URL
-      : target.debtId
-        ? mobileDebtPaymentReturnUrl(target.debtId)
-        : mobilePaymentReturnUrl(target.bookingId);
+      : 'orderId' in target
+        ? mobileOrderReturnUrl(target.orderId)
+        : target.debtId
+          ? mobileDebtPaymentReturnUrl(target.debtId)
+          : mobilePaymentReturnUrl(target.bookingId);
   return `<!doctype html>
 <html lang="vi">
 <head>

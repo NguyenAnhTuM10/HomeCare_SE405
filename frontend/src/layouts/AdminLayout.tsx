@@ -7,6 +7,7 @@ import {
   Recycle,
   Route as RouteIcon,
   ScrollText,
+  ShoppingBag,
   Users,
   Wrench,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ const adminNav = [
   { to: '/admin/audit-logs', label: 'Nhật ký kiểm toán', icon: ScrollText, ready: true },
   { to: '/admin/support', label: 'Hỗ trợ', icon: Headset, ready: true },
   { to: '/admin/resale', label: 'Đồ cũ', icon: Recycle, ready: true },
+  { to: '/admin/market', label: 'Chợ', icon: ShoppingBag, ready: true },
   { to: '/admin/community', label: 'Cộng đồng', icon: MessagesSquare, ready: true },
   { to: '/admin/dispatch', label: 'Điều phối', icon: RouteIcon, ready: true, owner: 'TV2' },
   { to: '/admin/demand-heatmap', label: 'Bản đồ nhiệt', icon: Flame, ready: true, owner: 'TV2' },
