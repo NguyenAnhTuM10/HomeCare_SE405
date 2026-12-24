@@ -4,6 +4,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import {
+  COMMUNITY_COMMENTED_EVENT,
   COMMUNITY_COMMENTS_PER_HOUR,
   itemRefKey,
   type ItemRef,
@@ -11,6 +12,8 @@ import {
   COMMUNITY_POSTS_PER_HOUR,
   type AdminCommunityPage,
   type AdminCommunityQuery,
+  type CommunityCommentedEvent,
+  type CommunityComment,
   type CommunityCommentsQuery,
   type CommunityPost,
   type CommunityPostsQuery,
@@ -21,6 +24,7 @@ import {
 } from '@homecare/shared';
 import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
+import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type {
   CommunityPost as PostRow,
@@ -43,6 +47,19 @@ import { CommunityPhotoService } from './community-photo.service';
 
 const missingPost = () => AppException.notFound('Không tìm thấy bài viết');
 const hourMs = 3_600_000;
+
+type CommentRow = Awaited<ReturnType<CommunityRepository['createComment']>>;
+type ItemColumns = Pick<PostRow, 'productId' | 'listingId'>;
+
+function itemRefOf(row: ItemColumns): ItemRef | undefined {
+  if (row.productId) return { kind: 'PRODUCT', id: row.productId };
+  if (row.listingId) return { kind: 'LISTING', id: row.listingId };
+}
+
+const itemColumns = (item?: ItemRef): ItemColumns => ({
+  productId: item?.kind === 'PRODUCT' ? item.id : null,
+  listingId: item?.kind === 'LISTING' ? item.id : null,
+});
 
 function positionOf(cursor: string | undefined) {
   if (!cursor) return null;
@@ -70,6 +87,7 @@ export class CommunityService {
     private readonly audit: AuditService,
     private readonly market: MarketItemService,
     private readonly videos: CommunityVideoService,
+    private readonly outbox: OutboxService,
   ) {}
 
   async list(user: AuthenticatedUser, query: CommunityPostsQuery) {
@@ -98,11 +116,7 @@ export class CommunityService {
     input: CreateCommunityPostInput,
   ): Promise<CommunityPost> {
     const { photoKeys = [], item, videoId, ...data } = input;
-    if (item) {
-      const [card] = await this.market.cards([item], user.id);
-      if (!card || card.availability === 'UNAVAILABLE')
-        throw AppException.conflict('ITEM_UNAVAILABLE', 'Món này không còn hiển thị');
-    }
+    await this.assertItem(user, item);
     await this.photos.assertUploaded(user.id, photoKeys);
     const row = await this.prisma.$transaction(async (tx) => {
       // Đếm cả bài đã xóa, và lấy mốc giờ sau khi lấy khóa để chặn các yêu cầu đồng thời.
@@ -126,8 +140,7 @@ export class CommunityService {
           topic: data.topic ?? 'TIP',
           photoKeys,
           videoId,
-          productId: item?.kind === 'PRODUCT' ? item.id : null,
-          listingId: item?.kind === 'LISTING' ? item.id : null,
+          ...itemColumns(item),
           authorId: user.id,
           authorRole: user.role,
           createdAt: now,
@@ -168,14 +181,19 @@ export class CommunityService {
       { isolationLevel: 'RepeatableRead' },
     );
     const { page, nextCursor } = pageOf(rows, query.limit);
-    const names = await this.names(page);
-    return { items: page.map((row) => commentFields(row, user.id, names)), nextCursor };
+    return { items: await this.presentComments(user.id, page), nextCursor };
   }
 
+  /** Bình luận, trả lời một bình luận, và chỉ cho nhau món đang bán. Báo cho người được trả lời và chủ bài. */
   async createComment(user: AuthenticatedUser, id: string, input: CreateCommunityCommentInput) {
+    await this.assertItem(user, input.item);
     const row = await this.prisma.$transaction(async (tx) => {
       await this.posts.lockUser(user.id, tx);
-      await this.requireVisible(user, id, 'write', tx);
+      // Khóa hàng bài viết nên bình luận gốc không thể bị xóa giữa chừng.
+      const post = await this.requireVisible(user, id, 'write', tx);
+      const target = input.replyTo ? await this.posts.findComment(id, input.replyTo, tx) : null;
+      if (input.replyTo && !target)
+        throw AppException.notFound('Bình luận bạn trả lời không còn nữa');
       const now = new Date();
       const count = await this.posts.countRecentComments(
         user.id,
@@ -188,24 +206,57 @@ export class CommunityService {
           'Bạn đã gửi 30 bình luận trong một giờ. Vui lòng thử lại sau.',
           429,
         );
-      return this.posts.createComment(
+      const created = await this.posts.createComment(
         {
           postId: id,
           authorId: user.id,
           authorRole: user.role,
-          body: input.body,
+          body: input.body ?? '',
+          ...itemColumns(input.item),
+          // Một tầng: trả lời một câu trả lời thì vẫn vào nhánh của bình luận gốc.
+          parentId: target?.parentId ?? target?.id,
+          replyToId: target?.parentId ? target.id : null,
           createdAt: now,
         },
         tx,
       );
+      await this.notifyComment(user.id, post, created.id, target?.authorId ?? null, tx);
+      return created;
     });
-    return commentFields(row, user.id, await this.names([row]));
+    const [comment] = await this.presentComments(user.id, [row]);
+    return comment;
+  }
+
+  /** Mỗi người chỉ nhận một tin cho một bình luận, không báo cho chính người viết. */
+  private async notifyComment(
+    writerId: string,
+    post: PostRow,
+    commentId: string,
+    repliedTo: string | null,
+    tx: DbClient,
+  ) {
+    const repliedUserId = repliedTo === writerId ? null : repliedTo;
+    const postAuthorId =
+      post.authorId === writerId || post.authorId === repliedUserId ? null : post.authorId;
+    if (!repliedUserId && !postAuthorId) return;
+    const people = await this.people.people([writerId]);
+    await this.outbox.enqueue(tx, {
+      type: COMMUNITY_COMMENTED_EVENT,
+      aggregateType: 'community_comment',
+      aggregateId: commentId,
+      payload: {
+        postId: post.id,
+        name: people.get(writerId)!.name,
+        postAuthorId,
+        repliedUserId,
+      } satisfies CommunityCommentedEvent,
+    });
   }
 
   async deleteComment(user: AuthenticatedUser, id: string, commentId: string) {
     await this.prisma.$transaction(async (tx) => {
       await this.requireVisible(user, id, 'write', tx);
-      const { count } = await this.posts.deleteComment(id, commentId, user.id, new Date(), tx);
+      const count = await this.posts.deleteComment(id, commentId, user.id, new Date(), tx);
       if (!count) throw AppException.notFound('Không tìm thấy bình luận');
     });
   }
@@ -298,24 +349,40 @@ export class CommunityService {
     return row.video ? this.videos.present(row.video, row.hiddenAt ? undefined : row.id) : null;
   }
 
+  private async assertItem(user: AuthenticatedUser, item?: ItemRef) {
+    if (!item) return;
+    const [card] = await this.market.cards([item], user.id);
+    if (!card || card.availability === 'UNAVAILABLE')
+      throw AppException.conflict('ITEM_UNAVAILABLE', 'Món này không còn hiển thị');
+  }
+
+  private async presentComments(userId: string, rows: CommentRow[]): Promise<CommunityComment[]> {
+    const refs = rows.flatMap((row) => itemRefOf(row) ?? []);
+    const [names, cards] = await Promise.all([
+      this.names(rows.flatMap((row) => (row.replyTo ? [row, row.replyTo] : [row]))),
+      refs.length ? this.market.cards(refs, userId) : [],
+    ]);
+    const byRef = new Map(cards.map((card) => [itemRefKey(card.ref), card]));
+    return rows.map((row) => {
+      const ref = itemRefOf(row);
+      return commentFields(row, userId, names, ref ? (byRef.get(itemRefKey(ref)) ?? null) : null);
+    });
+  }
+
   private async itemFields(rows: PostRow[], viewerId: string | null) {
-    const ref = (row: PostRow): ItemRef | undefined => {
-      if (row.productId) return { kind: 'PRODUCT', id: row.productId };
-      if (row.listingId) return { kind: 'LISTING', id: row.listingId };
-    };
     const unique = new Map<string, ItemRef>();
     for (const row of rows) {
-      const item = ref(row);
+      const item = itemRefOf(row);
       if (item) unique.set(itemRefKey(item), item);
     }
     if (!unique.size) return (_row: PostRow): [null, false] => [null, false];
     const [found, creators] = await Promise.all([
       this.market.owned([...unique.values()], viewerId),
-      this.people.creators(rows.filter((row) => ref(row)).map((row) => row.authorId)),
+      this.people.creators(rows.filter((row) => itemRefOf(row)).map((row) => row.authorId)),
     ]);
     const byRef = new Map(found.map((entry) => [itemRefKey(entry.card.ref), entry]));
     return (row: PostRow): [MarketItemCard | null, boolean] => {
-      const item = ref(row);
+      const item = itemRefOf(row);
       const entry = item && byRef.get(itemRefKey(item));
       if (!entry) return [null, false];
       const { card, ownerId } = entry;

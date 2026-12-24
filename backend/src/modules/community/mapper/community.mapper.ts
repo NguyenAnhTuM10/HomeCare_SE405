@@ -32,6 +32,7 @@ export function postFields(
   return {
     id: row.id,
     topic: row.topic,
+    title: row.title === null ? null : maskCommunityText(row.title),
     body: maskCommunityText(row.body),
     serviceDomain: row.serviceDomain === 'INSPECTION' ? null : row.serviceDomain,
     photos: row.photoKeys.map(communityPhotoId),
@@ -48,14 +49,18 @@ export function postFields(
 }
 
 export function commentFields(
-  row: CommentRow,
+  row: CommentRow & { replyTo: { authorId: string } | null },
   userId: string,
   names: Map<string, PublicPerson>,
+  item: MarketItemCard | null,
 ): CommunityComment {
   return {
     id: row.id,
     body: maskCommunityText(row.body),
     author: authorOf(row, names),
+    parentId: row.parentId,
+    replyToName: row.replyTo ? (names.get(row.replyTo.authorId)?.name ?? null) : null,
+    item,
     isMine: row.authorId === userId,
     createdAt: row.createdAt.toISOString(),
   };

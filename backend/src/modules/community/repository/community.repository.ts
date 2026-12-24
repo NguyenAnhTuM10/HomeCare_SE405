@@ -20,6 +20,10 @@ const publiclyReady = {
   OR: [{ videoId: null }, { video: { status: 'READY' } }],
 } satisfies Prisma.CommunityPostWhereInput;
 
+const withReplyTo = {
+  replyTo: { select: { authorId: true } },
+} satisfies Prisma.CommunityCommentInclude;
+
 function visibleTo(viewerId: string) {
   return { OR: [{ hiddenAt: null, ...publiclyReady }, { authorId: viewerId }], deletedAt: null };
 }
@@ -149,18 +153,32 @@ export class CommunityRepository {
       where: { postId, deletedAt: null, ...afterPosition(position, 'gt') },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take,
+      include: withReplyTo,
     });
+  }
+
+  /** Bình luận còn hiện của đúng bài này, để người khác trả lời. */
+  findComment(postId: string, id: string, tx: DbClient) {
+    return tx.communityComment.findFirst({ where: { id, postId, deletedAt: null } });
   }
 
   createComment(data: Prisma.CommunityCommentUncheckedCreateInput, tx: DbClient) {
-    return tx.communityComment.create({ data });
+    return tx.communityComment.create({ data, include: withReplyTo });
   }
 
-  deleteComment(postId: string, id: string, authorId: string, now: Date, tx: DbClient) {
-    return tx.communityComment.updateMany({
+  /** Xóa bình luận gốc thì cả nhánh trả lời ẩn theo. Trả về số bình luận vừa ẩn, 0 là không phải của mình. */
+  async deleteComment(postId: string, id: string, authorId: string, now: Date, tx: DbClient) {
+    const data = { deletedAt: now };
+    const own = await tx.communityComment.updateMany({
       where: { postId, id, authorId, deletedAt: null },
-      data: { deletedAt: now },
+      data,
     });
+    if (!own.count) return 0;
+    const replies = await tx.communityComment.updateMany({
+      where: { postId, parentId: id, deletedAt: null },
+      data,
+    });
+    return own.count + replies.count;
   }
 
   async setLike(postId: string, userId: string, liked: boolean, tx: DbClient) {

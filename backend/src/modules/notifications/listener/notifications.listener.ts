@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
+  COMMUNITY_COMMENTED_EVENT,
   ORDER_NOTIFICATION_EVENT,
   deviceMaintenanceDueSchema,
   paymentCashCollectedSchema,
@@ -33,6 +34,13 @@ const orderNotification = z.object({
     'order.refunded',
   ] satisfies OrderNotificationTemplate[]),
   data: z.record(z.string(), z.union([z.string(), z.number()])),
+});
+
+const communityCommented = z.object({
+  postId: z.uuid(),
+  name: z.string(),
+  postAuthorId: z.uuid().nullable(),
+  repliedUserId: z.uuid().nullable(),
 });
 
 const listingExpired = z.object({ listingId: z.uuid(), sellerId: z.uuid().optional() });
@@ -72,6 +80,21 @@ export class NotificationsListener {
       data as NotificationData[OrderNotificationTemplate],
       { dedupeKey: `${eventId}:${userId}` },
     );
+  }
+
+  // Cộng đồng: một bình luận báo cho người được trả lời và chủ bài, mỗi người một tin.
+  @OnEvent(COMMUNITY_COMMENTED_EVENT, { suppressErrors: false })
+  async onCommunityComment(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { postId, name, postAuthorId, repliedUserId } = communityCommented.parse(event);
+    const data = { postId, name };
+    if (repliedUserId)
+      await this.notifications.send(repliedUserId, 'community.replied', data, {
+        dedupeKey: `${eventId}:${repliedUserId}`,
+      });
+    if (postAuthorId)
+      await this.notifications.send(postAuthorId, 'community.commented', data, {
+        dedupeKey: `${eventId}:${postAuthorId}`,
+      });
   }
 
   // PAY-6: khách nhận kết quả khoản đã thu. Cùng eventId chỉ lưu một thông báo khi Outbox phát lại.

@@ -18,6 +18,14 @@ type CatalogRow = Prisma.ShopProductGetPayload<{ include: typeof include }>;
 const visibility = { status: 'ACTIVE', shop: { status: 'ACTIVE' } } as const;
 const kind = 'PRODUCT' as const;
 
+export type ShopContact = {
+  id: string;
+  name: string;
+  logoPath: string | null;
+  ownerId: string;
+  isOpen: boolean;
+};
+
 @Injectable()
 export class ShopCatalogService implements MarketSource {
   readonly kind = 'PRODUCT';
@@ -31,6 +39,24 @@ export class ShopCatalogService implements MarketSource {
       include,
     });
     return rows.map((row) => entry(row, viewerId, 'NEWEST'));
+  }
+
+  /** Tên, logo và chủ của các gian hàng, để khung nhắn tin hiện đúng tên shop. */
+  async contacts(shopIds: string[]) {
+    if (!shopIds.length) return new Map<string, ShopContact>();
+    const rows = await this.db.shop.findMany({ where: { id: { in: shopIds } } });
+    return new Map(
+      rows.map((row): [string, ShopContact] => [
+        row.id,
+        {
+          id: row.id,
+          name: row.name,
+          logoPath: shopPhotoPath(row.id, row.logoKey),
+          ownerId: row.ownerId,
+          isOpen: row.status === 'ACTIVE',
+        },
+      ]),
+    );
   }
 
   /** Gian hàng đang hoạt động của một người, để trang cá nhân dẫn sang. */

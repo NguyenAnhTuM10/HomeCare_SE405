@@ -141,7 +141,7 @@ export class SocialController {
   @Post('threads')
   @HttpCode(200)
   open(@CurrentUser() user: AuthenticatedUser, @Body() input: OpenDto) {
-    return this.direct.open(user.id, input.publicId);
+    return this.direct.open(user.id, input);
   }
 
   @Get('threads')
