@@ -130,8 +130,17 @@ async function toApiError(res: Response): Promise<ApiError> {
   );
 }
 
+/**
+ * Chỉ cho bản web chạy thử trên máy (`EXPO_PUBLIC_KEEP_WEB_SESSION=1`): giữ phiên trong tab đang mở để tải lại trang
+ * không bị đăng xuất, đóng tab là hết. Mặc định tắt; app trên điện thoại luôn dùng kho khóa của máy (ADR-0004).
+ */
+const tabSession = () =>
+  process.env.EXPO_PUBLIC_KEEP_WEB_SESSION === '1' ? globalThis.sessionStorage : undefined;
+
 async function readRefreshToken(): Promise<string | null> {
   if (memoryRefreshToken) return memoryRefreshToken;
+  const kept = tabSession()?.getItem(REFRESH_TOKEN_KEY);
+  if (kept) return kept;
   return SecureStore.getItemAsync(REFRESH_TOKEN_KEY).catch(() => null);
 }
 
@@ -146,6 +155,7 @@ async function storeSession(data: AuthResponse): Promise<void> {
       // Kho khóa không dùng được (Expo web, hoặc keystore của máy lỗi): giữ token trong bộ nhớ để
       // phiên vẫn gia hạn được sau 15 phút, tới khi đóng app. Không ghi ra nơi khác (ADR-0004).
       memoryRefreshToken = token;
+      tabSession()?.setItem(REFRESH_TOKEN_KEY, token);
     });
   } else {
     // "Ghi nhớ đăng nhập" off: the session ends when the app process does.
@@ -158,6 +168,7 @@ async function clearSession(): Promise<void> {
   sessionOwner = null;
   accessToken = null;
   memoryRefreshToken = null;
+  tabSession()?.removeItem(REFRESH_TOKEN_KEY);
   await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY).catch(() => undefined);
 }
 

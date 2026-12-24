@@ -42,6 +42,7 @@ import {
   updateDevice,
   updateReminder,
 } from './device-api';
+import { openTab } from '@/lib/navigation';
 
 const DEVICE_TYPES = [
   'Máy lạnh',
@@ -505,7 +506,7 @@ export default function DevicesScreen() {
   }
 
   function scheduleReminder(reminder: ReminderView) {
-    router.push({
+    openTab({
       pathname: '/customer/booking',
       params: {
         at: String(Date.now()),
@@ -520,7 +521,7 @@ export default function DevicesScreen() {
   }
 
   function scheduleDevice(device: DeviceView) {
-    router.push({
+    openTab({
       pathname: '/customer/booking',
       params: {
         at: String(Date.now()),

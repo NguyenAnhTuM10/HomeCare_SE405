@@ -1,17 +1,19 @@
 /**
  * Khung giao diện HC-99 dùng chung cho /disputes và /support/tickets.
- * Tab ẩn cần trả khách về đúng màn đã mở nó.
+ * Quay lại đưa khách về đúng màn đã mở nó.
  */
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Pressable, Text, View, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useHardwareBack } from '@/lib/use-hardware-back';
+import { goBackOr } from '@/lib/navigation';
 
 export function leaveSupport(bookingId?: string) {
-  if (bookingId) router.navigate({ pathname: '/customer/schedule', params: { bookingId } });
-  else router.navigate('/customer/profile');
+  goBackOr(
+    bookingId ? { pathname: '/customer/schedule', params: { bookingId } } : '/customer/profile',
+  );
 }
 
 // Tab vẫn được giữ khi rời màn. Tháo nội dung để rời phòng và bỏ dữ liệu lịch cũ.

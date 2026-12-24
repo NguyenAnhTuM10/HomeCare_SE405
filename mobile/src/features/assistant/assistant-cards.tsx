@@ -4,7 +4,6 @@ import type {
   BookingListItem,
   QuoteResponse,
 } from '@homecare/shared';
-import { router } from 'expo-router';
 import { CalendarDays, ChevronRight, ClipboardList, ReceiptText } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 import { formatBookingAmount, formatBookingTime } from '../customer/booking/booking-draft';
@@ -13,6 +12,7 @@ import { serviceRequestText } from './assistant-state';
 import { CardFrame, QuoteLines } from './card-parts';
 import { DraftCard } from './draft-card';
 import type { useDraftActions } from './use-draft-actions';
+import { openTab } from '@/lib/navigation';
 
 type DraftActions = ReturnType<typeof useDraftActions>;
 
@@ -126,7 +126,7 @@ function BookingsCard({ items }: { items: BookingListItem[] }) {
           accessibilityRole="button"
           accessibilityHint="Mở chi tiết lịch hẹn"
           onPress={() =>
-            router.navigate({ pathname: '/customer/schedule', params: { bookingId: booking.id } })
+            openTab({ pathname: '/customer/schedule', params: { bookingId: booking.id } })
           }
           className="min-h-12 flex-row items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3"
         >

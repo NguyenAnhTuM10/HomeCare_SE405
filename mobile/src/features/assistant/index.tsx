@@ -1,5 +1,5 @@
 import { ASSISTANT_MESSAGE_MAX_LENGTH, type AssistantMessage } from '@homecare/shared';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { ArrowLeft, Bot, Info, SquarePen } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -27,6 +27,7 @@ import { VoiceInputButton } from './voice-input-button';
 import { VoiceInputSheet } from './voice-input-sheet';
 import { appendTranscript } from './voice-input-state';
 import { useHardwareBack } from '@/lib/use-hardware-back';
+import { goBackOr } from '@/lib/navigation';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -54,9 +55,9 @@ function failureInfo(failure: unknown) {
   return failure instanceof ApiError ? { status: failure.status, code: failure.code } : undefined;
 }
 
-/** Màn trợ lý là tab ẩn, mở từ màn Đặt lịch: "quay lại" về thẳng màn đó. */
+/** Về màn đã mở trợ lý; mở thẳng từ liên kết thì về Đặt lịch. */
 function leaveAssistant() {
-  router.navigate('/customer/booking');
+  goBackOr('/customer/booking');
 }
 
 /**

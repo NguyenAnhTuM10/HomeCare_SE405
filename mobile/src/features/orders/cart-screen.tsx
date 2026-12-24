@@ -37,6 +37,7 @@ import {
   removeCart,
 } from './orders-api';
 import { errorText, useAction } from './use-action';
+import { openTab } from '@/lib/navigation';
 
 export default function CartScreen() {
   const back = useGoBack('/customer/market');
@@ -96,7 +97,7 @@ export default function CartScreen() {
     return (
       <Screen header={header}>
         <EmptyState title="Giỏ đang trống" line="Vào chợ chọn một món cho nhà mình nhé.">
-          <Button label="Mở chợ" onPress={() => router.dismissTo('/customer/market')} />
+          <Button label="Mở chợ" onPress={() => openTab('/customer/market')} />
         </EmptyState>
       </Screen>
     );

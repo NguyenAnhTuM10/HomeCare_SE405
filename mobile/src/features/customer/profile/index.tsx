@@ -31,6 +31,7 @@ import { NotificationPreferencesCard } from '@/features/notifications/preference
 import { getMe } from '@/features/social/social-api';
 import { profileInitial } from './profile-form';
 import { useProfile } from './use-profile';
+import { openTab } from '@/lib/navigation';
 
 const rowsClass = 'rounded-3xl border border-slate-200 bg-white px-4';
 
@@ -136,11 +137,13 @@ export default function CustomerProfileScreen() {
 /** Lối vào Trang cá nhân, Ví, Đơn mua và Tôi bán (route Đơn mua, Tôi bán thuộc phần Chợ). */
 function SocialLinks() {
   async function openPage() {
-    const href = await getMe()
-      .then((me) => `/customer/community/u/${me.publicId}`)
+    try {
+      const { publicId } = await getMe();
+      router.push({ pathname: '/customer/community/u/[publicId]', params: { publicId } });
+    } catch {
       // Chưa tải được thì mở tab Cộng đồng, ở đó có nút Trang cá nhân.
-      .catch(() => '/customer/community');
-    router.push(href as Href);
+      openTab('/customer/community');
+    }
   }
   return (
     <ProfileGroup title="Cộng đồng và mua bán">

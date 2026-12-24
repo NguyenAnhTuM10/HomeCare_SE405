@@ -2,7 +2,7 @@
  * Bố cục chung của màn người bán theo khung đặt lịch HomeCare (spec mục 11).
  * Giữ thanh thao tác cố định và khu vực nhập cuộn được khi mở bàn phím.
  */
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useCallback, useState, type ReactNode, type Ref } from 'react';
 import {
@@ -21,6 +21,7 @@ import {
   BookingNotice,
 } from '@/features/customer/booking/booking-controls';
 import { resaleError } from './resale-api';
+import { goBackOr } from '@/lib/navigation';
 
 export function ResaleScreen({
   title,
@@ -45,10 +46,7 @@ export function ResaleScreen({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Quay lại"
-            onPress={
-              back ??
-              (() => (router.canGoBack() ? router.back() : router.replace('/customer/resale/mine')))
-            }
+            onPress={back ?? (() => goBackOr('/customer/resale/mine'))}
             className="h-11 w-11 items-center justify-center rounded-2xl bg-indigo-100"
           >
             <ArrowLeft size={21} color="#4338ca" />

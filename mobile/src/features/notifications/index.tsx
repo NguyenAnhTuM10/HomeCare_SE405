@@ -25,6 +25,7 @@ import {
 import { goToNotificationTarget } from './open-notification';
 import type { NotificationRole } from './notification-target';
 import { useHardwareBack } from '@/lib/use-hardware-back';
+import { goBackOr } from '@/lib/navigation';
 
 const DOT_CLASS: Record<NotificationTone, string> = {
   rose: 'bg-rose-500',
@@ -105,7 +106,8 @@ export default function NotificationsScreen() {
   }, [items]);
 
   const goBack = useCallback(() => {
-    router.navigate(role === 'TECHNICIAN' ? '/technician/jobs' : '/customer/home');
+    if (role === 'TECHNICIAN') router.navigate('/technician/jobs');
+    else goBackOr('/customer/home');
   }, [role]);
 
   /** Tải lại từ trang đầu: lúc mở màn, kéo xuống, socket nối lại. */

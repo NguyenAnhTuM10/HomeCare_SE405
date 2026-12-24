@@ -1,6 +1,6 @@
 // Chi tiết đơn mua: bản đồ đường giao hàng, món, tiền; xác nhận đã nhận, trả hàng, đánh giá, đặt thợ lắp.
 import { MOBILE_PAYMENT_RETURN_URL, ServerEvent, type SellerOrderView } from '@homecare/shared';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { Home, MessageCircle, PackageCheck, Truck, Wallet } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -43,6 +43,7 @@ import { cancelOrder, confirmReceived, getPurchase, isOrderSettled } from './ord
 import { ReturnSheet } from './return-sheet';
 import { ReviewSheet } from './review-sheet';
 import { useAction } from './use-action';
+import { openTab } from '@/lib/navigation';
 
 export default function PurchaseScreen() {
   const { id, group, paid } = useLocalSearchParams<{ id: string; group?: string; paid?: string }>();
@@ -109,7 +110,7 @@ export default function PurchaseScreen() {
   ) : current.status === 'COMPLETED' && !current.review ? (
     <Button label="Đánh giá đơn" onPress={() => setSheet('review')} />
   ) : needsInstaller(current) ? (
-    <Button label="Đặt thợ lắp" onPress={() => router.push('/customer/booking')} />
+    <Button label="Đặt thợ lắp" onPress={() => openTab('/customer/booking')} />
   ) : null;
   const secondaryInstall =
     needsInstaller(current) &&
@@ -155,7 +156,7 @@ export default function PurchaseScreen() {
             label: 'Tiếp tục mua sắm',
             onPress: () => {
               setReceipt(false);
-              router.dismissTo('/customer/market');
+              openTab('/customer/market');
             },
           }}
           onClose={() => setReceipt(false)}
@@ -271,7 +272,7 @@ export default function PurchaseScreen() {
         <Button
           label="Đặt thợ lắp"
           variant="secondary"
-          onPress={() => router.push('/customer/booking')}
+          onPress={() => openTab('/customer/booking')}
         />
       ) : null}
       {canReturn(current) ? (

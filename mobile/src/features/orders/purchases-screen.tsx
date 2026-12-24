@@ -24,6 +24,7 @@ import { useLoad } from '@/lib/query';
 import { dateTime, inTab, ORDER_TABS, statusLabels, tabLabels, type OrderTab } from './order-logic';
 import { LineRow } from './order-lines';
 import { listPurchases } from './orders-api';
+import { openTab } from '@/lib/navigation';
 
 export default function PurchasesScreen() {
   const back = useGoBack('/customer/market');
@@ -51,7 +52,7 @@ export default function PurchasesScreen() {
         )
       ) : !groups.length ? (
         <EmptyState title="Chưa có đơn nào ở đây" line="Đơn bạn đặt sẽ hiện ở mục này.">
-          <Button label="Mở chợ" onPress={() => router.dismissTo('/customer/market')} />
+          <Button label="Mở chợ" onPress={() => openTab('/customer/market')} />
         </EmptyState>
       ) : (
         groups.map(({ order, group }) => (

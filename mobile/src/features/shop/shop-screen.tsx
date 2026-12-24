@@ -30,6 +30,7 @@ import { useAction } from '../orders/use-action';
 import { ItemPhoto, ItemTile } from '../market/item-tile';
 import { getShop, listShopProducts } from '../market/market-api';
 import { useLoad } from '@/lib/query';
+import { openTab } from '@/lib/navigation';
 
 /** Thẻ món dựng từ sản phẩm của shop để dùng chung ô lưới của chợ. */
 function productCard(p: ShopProduct) {
@@ -65,7 +66,7 @@ export default function ShopScreen() {
       <Screen header={header}>
         {state.error instanceof ApiError && state.error.status === 404 ? (
           <EmptyState mood="think" title="Gian hàng này không còn mở">
-            <Button label="Về chợ" onPress={() => router.dismissTo('/customer/market')} />
+            <Button label="Về chợ" onPress={() => openTab('/customer/market')} />
           </EmptyState>
         ) : state.error ? (
           <ErrorState error={state.error} onRetry={state.reload} />
