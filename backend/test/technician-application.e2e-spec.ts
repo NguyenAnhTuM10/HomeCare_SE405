@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { AuthResponse, TechnicianApplication } from '@homecare/shared';
 import request from 'supertest';
@@ -34,12 +35,9 @@ describe('Technician applications (e2e)', () => {
   let customer: string;
   let technician: string;
   let customerEmail: string;
-  const throttleDisabled = process.env.THROTTLE_DISABLED;
   const mail = { send: jest.fn<Promise<void>, [OutgoingMail]>().mockResolvedValue(undefined) };
 
   beforeAll(async () => {
-    // Bộ e2e mặc định tắt rate limit; bộ này kiểm chính sách theo IP.
-    process.env.THROTTLE_DISABLED = 'false';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(MailService)
       .useValue(mail)
@@ -47,6 +45,9 @@ describe('Technician applications (e2e)', () => {
     app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
     configureApp(app);
     await app.init();
+    // Bộ e2e mặc định tắt giới hạn lượt; bộ này bật lại để kiểm luật 5 đơn mỗi giờ mỗi IP. Phải đặt vào
+    // ConfigService vì biến môi trường đã được đọc từ lúc nạp AppModule.
+    app.get(ConfigService).set('THROTTLE_DISABLED', false);
     http = app.getHttpServer() as Server;
     prisma = app.get(PrismaService);
     const passwordHash = await app.get(PasswordService).hash(PASSWORD);
@@ -73,8 +74,6 @@ describe('Technician applications (e2e)', () => {
 
   afterAll(async () => {
     await app?.close();
-    if (throttleDisabled === undefined) delete process.env.THROTTLE_DISABLED;
-    else process.env.THROTTLE_DISABLED = throttleDisabled;
   });
 
   const submit = (body: object, ip = '192.0.2.31') =>
