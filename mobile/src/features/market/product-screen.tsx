@@ -2,7 +2,7 @@
 import { compactCount, ratingText } from '@/features/social/social-logic';
 import { HOME_CATEGORY_LABELS, type ShopProduct } from '@homecare/shared';
 import { router } from 'expo-router';
-import { MessageCircle, Minus, Plus, Star, Store } from 'lucide-react-native';
+import { Minus, Plus, Star, Store } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -105,7 +105,6 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
             <View style={{ flex: 1 }}>
               <Button
                 label="Nhắn shop"
-                icon={MessageCircle}
                 variant="secondary"
                 loading={chat.busy}
                 onPress={() => void chat.open(product.shop.id, ref)}

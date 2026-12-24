@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Avatar } from '@/features/social/avatar';
 import { openItem } from '@/features/social/open-item';
-import { Button, Icon, IconButton, LoadingState, Radius, Spacing, T, useTheme } from '@/ui';
+import { Button, Fonts, Icon, IconButton, LoadingState, Radius, Spacing, T, useTheme } from '@/ui';
 import { communityHref, useCommunityBase } from './base';
 import { commentThreads } from './comment-logic';
 import { relativeTime } from './community-ui';
@@ -251,6 +251,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     paddingHorizontal: Spacing.three,
     paddingVertical: 11,
+    fontFamily: Fonts.body,
     fontSize: 16,
   },
   send: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },

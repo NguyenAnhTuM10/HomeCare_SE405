@@ -5,13 +5,13 @@
 
 ## 1. Mục tiêu
 
-Khách và KTV chia sẻ mẹo chăm nhà, hỏi đáp và ảnh trước sau. Bài có thể gắn nhóm dịch vụ để người đọc đặt lịch ngay.
+Một mạng xã hội về nhà cửa, nơi người với người nói chuyện: cẩm nang, khoe nhà, chuyện nhà, hỏi đáp, trước và sau. Phần lớn bài chỉ là chia sẻ. Bài gắn món đồ là một phần của bảng tin, không phải mặc định; app không chèn lời mời đặt dịch vụ vào bài.
 
-**Chưa làm:** gợi ý bài, thông báo, trả lời lồng nhau, sửa bài.
+**Chưa làm:** gợi ý bài, sửa bài, thích bình luận, nhắc tên (@).
 
 ## 2. Quy tắc
 
-1. Bài: loại (`TIP`, `QUESTION`, `BEFORE_AFTER`), 10–2000 ký tự, tối đa 4 ảnh. Bình luận tới 1000 ký tự.
+1. Bài: loại (`TIP` cẩm nang, `HOME_TOUR` khoe nhà, `DAILY` chuyện nhà, `QUESTION` hỏi đáp, `BEFORE_AFTER` trước và sau), 10–2000 ký tự, tối đa 4 ảnh, tiêu đề tới 120 ký tự (không bắt buộc, app chỉ hỏi ở cẩm nang). Bình luận tới 1000 ký tự.
 2. Tác giả dùng tên tự đặt, ảnh và `publicId` từ hồ sơ mạng xã hội. Khi chưa đặt tên, khách hiện tên và chữ cái đầu của họ, KTV hiện đủ tên. Huy hiệu phản ánh vai trò lúc đăng. Phản hồi công khai giữ kín id tài khoản, email, số điện thoại và khóa ảnh.
 3. Số điện thoại trong bài, bình luận và tên hiển thị bị che bằng `common/text/phone-spans.ts` (cùng lý do với TEC-3).
 4. Mỗi người thích một lần, báo cáo một lần cho mỗi bài; khóa duy nhất nằm ở database.
@@ -19,6 +19,9 @@ Khách và KTV chia sẻ mẹo chăm nhà, hỏi đáp và ảnh trước sau. B
 6. Admin ẩn hoặc hiện lại bài kèm lý do, có audit. Bài bị ẩn: chủ bài vẫn thấy và biết bị ẩn; người khác nhận 404 ở mọi đường: chi tiết, ảnh, bình luận, thích, báo cáo.
    Admin gửi kèm trạng thái đang nhìn thấy (`wasHidden`); lệch với database thì nhận 409. Admin xem được ảnh của bài đã ẩn.
 7. Giới hạn mỗi người mỗi giờ: 5 bài, 30 bình luận (đếm cả bài đã xóa).
+8. Trả lời bình luận: chỉ một tầng. Trả lời một câu trả lời thì vẫn nằm dưới bình luận gốc và ghi tên người được trả lời (`replyToName`). App gửi `replyTo`, server tự xác định nhánh; bình luận của bài khác hoặc đã xóa trả 404. Xóa bình luận gốc thì cả nhánh ẩn theo.
+9. Bình luận gắn được một món đang bán trên Chợ để chỉ cho nhau chỗ mua; khi đó phần chữ được để trống. Món không còn hiện trả 409 `ITEM_UNAVAILABLE`. **Bình luận không tính hoa hồng**, kể cả của người làm nội dung.
+10. Một bình luận báo cho tối đa hai người: người được trả lời (trong app và push) và chủ bài (chỉ trong app). Không báo cho chính người viết; chủ bài đồng thời là người được trả lời thì chỉ nhận một tin.
 
 ## 3. API (`/api/v1`)
 
@@ -29,8 +32,8 @@ Khách và KTV chia sẻ mẹo chăm nhà, hỏi đáp và ảnh trước sau. B
 | POST   | `/community/posts`                    | Khách, KTV        | `RATE_LIMITED`, `COMMUNITY_PHOTO_INVALID`                                   |
 | GET    | `/community/posts/:id`                | Khách, KTV        | `NOT_FOUND`                                                                 |
 | DELETE | `/community/posts/:id`                | Chủ bài           | người khác 404                                                              |
-| GET    | `/community/posts/:id/comments`       | Khách, KTV        | cũ nhất trước                                                               |
-| POST   | `/community/posts/:id/comments`       | Khách, KTV        | `RATE_LIMITED`                                                              |
+| GET    | `/community/posts/:id/comments`       | Khách, KTV        | cũ nhất trước, danh sách phẳng có `parentId`                                |
+| POST   | `/community/posts/:id/comments`       | Khách, KTV        | `body`, `replyTo`, `item`; `RATE_LIMITED`, `ITEM_UNAVAILABLE`               |
 | DELETE | `/community/posts/:id/comments/:cid`  | Chủ bình luận     | người khác 404                                                              |
 | PUT    | `/community/posts/:id/like`           | Khách, KTV        | gọi lại vẫn một lượt; `DELETE` để bỏ                                        |
 | POST   | `/community/posts/:id/reports`        | Khách, KTV        | `COMMUNITY_REPORT_EXISTS`                                                   |

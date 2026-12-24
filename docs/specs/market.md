@@ -29,7 +29,7 @@ Người dùng đăng bài hoặc video về nhà cửa, gắn món đồ, ngư�
 ## 4. Mạng xã hội
 
 1. Trang cá nhân công khai với người đã đăng nhập: tên hiển thị tự đặt, giới thiệu, ảnh, số theo dõi, bài và video, **Trưng bày**, Đang bán. Định danh là `publicId` ngẫu nhiên. Không trả id tài khoản, email, số điện thoại, địa chỉ, thiết bị.
-2. Chỉ có nút Theo dõi. Theo dõi nhau là bạn bè. Chỉ bạn bè nhắn tin riêng được; bỏ theo dõi thì vẫn đọc được lịch sử, không gửi thêm được.
+2. Chỉ có nút Theo dõi. Theo dõi nhau là bạn bè. Chỉ bạn bè nhắn tin riêng được; bỏ theo dõi thì vẫn đọc được lịch sử, không gửi thêm được. **Khách nhắn gian hàng thì không cần kết bạn**: mở bằng `shopId` từ trang món, trang shop hoặc đơn hàng, tin đầu kèm món đang hỏi. Cuộc này tách khỏi chat bạn bè của cùng hai người và nằm ở mục Mua bán; gian hàng bị treo thì chỉ đọc (409 `SHOP_SUSPENDED`).
 3. **Trưng bày** chứa món của người khác mà mình muốn giới thiệu, tối đa 100 món, gồm cả đồ mới và đồ cũ. Món của chính mình nằm ở Đang bán.
 4. Bài gắn tối đa một món. Bài video dài tối đa 60 giây, 30 MB, MP4 H.264; server bỏ metadata (có thể chứa GPS) và tạo ảnh bìa trước khi cho người khác xem. Bài có hoa hồng ghi nhãn "Quảng cáo" (mục 5).
 5. Lượt xem video tính sau 3 giây, mỗi người một lượt mỗi ngày cho mỗi bài, không tính chủ bài.
@@ -90,4 +90,4 @@ Lead chốt 24/12/2026: **chỉ người làm nội dung, tức trên 50 ngườ
 
 ## 7. Tua nhanh khi demo
 
-Admin kéo hạn của đúng một đơn con về hiện tại rồi chạy chính service xử lý hạn; hoặc đẩy vận đơn giả lập sang chặng kế tiếp. Có audit. Chỉ bật bằng `DEMO_TOOLS=true`; server từ chối khởi động nếu bật cùng `NODE_ENV=production` hoặc `VNPAY_PROVIDER=vnpay`.
+Admin kéo hạn của đúng một đơn con về hiện tại rồi chạy chính service xử lý hạn; hoặc đẩy vận đơn giả lập sang chặng kế tiếp. Có audit. Chỉ bật bằng `DEMO_TOOLS=true`; server từ chối khởi động nếu bật cùng `NODE_ENV=production` hoặc với cổng thu tiền thật (sandbox của VNPay thì được, vì chỉ có thẻ thử).
