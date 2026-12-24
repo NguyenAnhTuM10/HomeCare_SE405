@@ -5,3 +5,4 @@ import { StorageService } from './storage.service';
 export class StorageModule {}
 
 export { StorageService } from './storage.service';
+export { sanitizeJpeg } from './sanitize-jpeg';

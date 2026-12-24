@@ -96,6 +96,8 @@ export function toMarketDetail(
     hasInvoice: row.hasInvoice,
     warrantyVerified: row.warrantyVerified,
     invoiceVerified: row.invoiceVerified,
+    // Khung đợt 1: phần A thay bằng mô tả đã che số điện thoại, không trả nguyên văn.
+    description: null,
     seller: { name: seller.fullName, phoneMasked },
     report: {
       inspectedAt: report.submittedAt.toISOString(),

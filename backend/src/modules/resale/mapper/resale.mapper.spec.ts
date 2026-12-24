@@ -57,6 +57,7 @@ const listing: ResaleListing & { currentInspection: ResaleInspection } = {
   ...item,
   id,
   sellerId: id,
+  description: null,
   warrantyVerified: false,
   invoiceVerified: false,
   askingPrice: 1_200_000,

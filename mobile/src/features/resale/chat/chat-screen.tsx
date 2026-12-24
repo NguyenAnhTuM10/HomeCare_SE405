@@ -8,7 +8,6 @@ import { ArrowLeft, Flag, Send, WashingMachine } from 'lucide-react-native';
 import { useState } from 'react';
 import {
   FlatList,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,6 +17,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AuthImage } from '@/components/AuthImage';
 import {
   BookingButton,
   BookingLoading,
@@ -183,7 +183,7 @@ function PinnedListing({ thread }: { thread: ResaleThread }) {
         className="flex-row items-center gap-3"
       >
         {listing.photo ? (
-          <Image
+          <AuthImage
             source={listingPhotoSource(listing.id, listing.photo)}
             className="h-14 w-14 rounded-2xl bg-slate-100"
           />

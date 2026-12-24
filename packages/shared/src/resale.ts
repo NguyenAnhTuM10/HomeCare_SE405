@@ -41,6 +41,7 @@ export const RESALE_PHOTOS_MAX = 6;
 export const RESALE_PRICE_MIN = 100_000;
 export const RESALE_PRICE_MAX = 50_000_000;
 export const INSPECTION_NOTE_MAX = 500;
+export const RESALE_DESCRIPTION_MAX = 1000;
 
 const money = z.number().int().nonnegative();
 const photoKey = z.string().min(1).max(200);
@@ -71,6 +72,8 @@ const listingFields = {
   purchaseYear: z.number().int().min(1900).max(2100).optional(),
   warrantyUntil: z.iso.date().optional(),
   hasInvoice: z.boolean(),
+  // Tình trạng, lý do bán, phụ kiện. Sửa mô tả không làm mất phiếu kiểm định (mục 5).
+  description: z.string().trim().max(RESALE_DESCRIPTION_MAX).optional(),
   // Ảnh đã tải qua `POST /resale/photos`; server còn kiểm khóa thuộc đúng người bán.
   photoKeys: z
     .array(photoKey)
@@ -89,6 +92,7 @@ export const updateResaleListingSchema = z
     ...listingFields,
     purchaseYear: listingFields.purchaseYear.unwrap().nullable(),
     warrantyUntil: listingFields.warrantyUntil.unwrap().nullable(),
+    description: listingFields.description.unwrap().nullable(),
     askingPrice,
   })
   .partial()
@@ -172,6 +176,8 @@ export const resaleListingSchema = z
     // phát hành phiếu và trả về false khi người bán sửa năm mua, bảo hành hoặc hóa đơn (mục 5).
     warrantyVerified: z.boolean(),
     invoiceVerified: z.boolean(),
+    // Chủ tin thấy nguyên văn mô tả của mình.
+    description: z.string().nullable(),
     photoKeys: z.array(z.string()),
     photos: z.array(z.uuid()),
     status: resaleListingStatusSchema,
@@ -346,6 +352,8 @@ export const resaleMarketDetailSchema = z
     hasInvoice: z.boolean(),
     warrantyVerified: z.boolean(),
     invoiceVerified: z.boolean(),
+    // Mục 6.5: bản đã che số điện thoại.
+    description: z.string().nullable(),
     seller: z.object({ name: z.string(), phoneMasked: z.string() }).strict(),
     report: z
       .object({

@@ -43,3 +43,7 @@ export * from './resale';
 export * from './resale-chat';
 // Sàn đồ cũ: báo cáo tin và quản trị.
 export * from './resale-admin';
+// Cộng đồng: bài viết, bình luận, thích, báo cáo và quản trị.
+export * from './community';
+// Đơn đăng ký làm kỹ thuật viên và duyệt đơn.
+export * from './technician-application';

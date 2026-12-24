@@ -34,6 +34,7 @@
     "db:deploy": "pnpm --filter @homecare/backend db:deploy",
     "db:seed": "pnpm --filter @homecare/backend db:seed",
     "db:bootstrap": "pnpm --filter @homecare/backend db:bootstrap",
+    "db:demo": "pnpm --filter @homecare/backend db:demo",
     "db:reset": "pnpm --filter @homecare/backend db:reset",
     "db:studio": "pnpm --filter @homecare/backend db:studio",
     "assistant:index": "pnpm --filter @homecare/backend assistant:index"

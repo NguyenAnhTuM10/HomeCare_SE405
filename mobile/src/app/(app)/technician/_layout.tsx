@@ -92,6 +92,15 @@ function TechnicianTabs() {
           tabBarStyle: { display: 'none' },
         }}
       />
+      {/* Cộng đồng: KTV mở từ Hồ sơ vì thanh tab đã đủ năm mục; dùng chung màn với khách. */}
+      <Tabs.Screen
+        name="community"
+        options={{
+          tabBarItemStyle: { display: 'none' },
+          tabBarButton: () => null,
+          tabBarStyle: { display: 'none' },
+        }}
+      />
       {/* HC-93: màn Thông báo (Chuông), mở từ nút chuông ở Công việc hoặc khi bấm push. */}
       <Tabs.Screen
         name="notifications"

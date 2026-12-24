@@ -143,11 +143,12 @@ Lúc đặt khách chưa trả gì nên phí hủy muộn được ghi thành **
 
 - **Đặt lại thợ quen:** từ chi tiết lịch cũ, khách chọn đặt lại cùng KTV; offer đi đến KTV đó trước (BKG-11).
 - **Tem QR:** KTV dán tem và nhập model/serial ở lần đến đầu, chỉ khi đang có job với khách đó; khách thấy và sửa được (ACC-4). Quét tem: chủ nhà xem lịch sử và đặt lại; người khác quét không thấy gì.
+- **Tự ghi bảo trì:** lịch có gắn thiết bị chuyển `COMPLETED` thì server ghi một lần bảo trì cho thiết bị đó, trừ lịch kiểm định.
 - **Nhắc bảo trì:** job định kỳ tạo nhắc theo chu kỳ từng loại thiết bị; "sức khỏe" thiết bị do server tính (ACC-5).
 
 ## 6. Hành trình của KTV
 
-1. **Tài khoản:** admin tạo (mã `TECH-xxx`, kỹ năng, khu vực). Email, SĐT không được trùng với một tài khoản khách (ACC-6).
+1. **Tài khoản:** admin tạo, hoặc admin duyệt đơn đăng ký ([technician-application.md](technician-application.md)); mã `TECH-xxx`, kỹ năng, khu vực. Email, SĐT không được trùng với một tài khoản khách (ACC-6).
 2. **Ca làm:** bật "nhận việc". Không nhận được offer khi: tắt nhận việc, **tạm ngưng nhận việc** do nợ vượt hạn mức, hoặc bị admin khóa đăng nhập. Tạm ngưng nhận việc **không** chặn đăng nhập, để KTV vẫn nạp tiền trả nợ được (TEC-5).
 3. **Nhận việc:** offer hiện khu vực (quận/phường), khoảng cách, giờ, dịch vụ, thu nhập dự kiến; **không** hiện tên, số nhà khách. Nhận từ push hoặc trong app.
 4. **Đi và đến:** bấm bắt đầu đi; app gửi vị trí chạy nền; server tính ETA và geofence.
