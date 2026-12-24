@@ -1,5 +1,5 @@
 /** Shop hạ hoa hồng: nội dung cũ giữ mức cũ đủ 30 ngày, nội dung mới theo mức mới. */
-import { bestLiveCut, cutKeptUntil, promotedPercent } from './commission';
+import { cutKeptUntil, keptCut, promotedPercent } from './commission';
 
 const day = (n: number, ms = 0) => new Date(Date.UTC(2026, 11, 1) + n * 86_400_000 + ms);
 const cut = (oldPercent: number, on: number) => ({ oldPercent, cutAt: day(on) });
@@ -37,11 +37,15 @@ describe('promoted commission percent', () => {
     expect(promotedPercent(5, cuts, day(5), day(20))).toBe(10);
   });
 
-  it('báo cho người giới thiệu lần hạ còn giữ mức cao nhất', () => {
+  it('nói đúng lần hạ mà nội dung đó được giữ, không lấy lần có trước khi đăng', () => {
     const cuts = [cut(10, 10), cut(15, 0)];
-    expect(bestLiveCut(5, cuts, day(20))).toEqual(cut(15, 0));
-    expect(bestLiveCut(5, cuts, day(35))).toEqual(cut(10, 10));
-    expect(bestLiveCut(5, cuts, day(41))).toBeNull();
-    expect(bestLiveCut(15, cuts, day(20))).toBeNull();
+    expect(keptCut(5, cuts, day(-1), day(20))).toEqual(cut(15, 0));
+    expect(keptCut(5, cuts, day(5), day(20))).toEqual(cut(10, 10));
+    expect(keptCut(5, cuts, day(11), day(20))).toBeNull();
+    expect(keptCut(15, cuts, day(-1), day(20))).toBeNull();
+  });
+
+  it('hạ cùng một mức hai lần thì tính hạn của lần sau', () => {
+    expect(keptCut(5, [cut(15, 0), cut(15, 10)], day(-1), day(20))).toEqual(cut(15, 10));
   });
 });

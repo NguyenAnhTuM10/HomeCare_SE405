@@ -159,6 +159,22 @@ export class CommunityRepository {
     });
   }
 
+  /** Mỗi món người này đang gắn trong bài: có từ bài nào sớm nhất. */
+  async firstPromotions(authorId: string) {
+    const rows = await this.prisma.communityPost.groupBy({
+      by: ['productId', 'listingId'],
+      where: {
+        authorId,
+        hiddenAt: null,
+        deletedAt: null,
+        NOT: { productId: null, listingId: null },
+        ...publiclyReady,
+      },
+      _min: { createdAt: true },
+    });
+    return rows.map(({ _min, ...item }) => ({ item, since: _min.createdAt! }));
+  }
+
   countRecentComments(authorId: string, since: Date, tx: DbClient) {
     return tx.communityComment.count({ where: { authorId, createdAt: { gte: since } } });
   }

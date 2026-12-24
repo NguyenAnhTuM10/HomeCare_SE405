@@ -29,9 +29,9 @@ describe('mức hoa hồng cũ', () => {
 
   it('nói mức mới, mức còn hưởng và ngày hết', () => {
     expect(line(2)).toBe(
-      'Shop đã giảm hoa hồng còn 2% từ 10/12. Nội dung bạn đăng trước đó vẫn hưởng 15% tới 9/1.',
+      'Nội dung bạn đăng trước 10/12 vẫn hưởng 15% tới 9/1, dù shop nay trả 2%.',
     );
-    expect(line(0)).toContain('tắt hoa hồng');
+    expect(line(0)).toContain('dù shop đã tắt hoa hồng');
   });
 });
 

@@ -24,8 +24,9 @@ export class ShowcaseRepository {
     return tx.showcaseItem.count({ where: { ownerId } });
   }
 
-  create(ownerId: string, item: ItemColumns, tx: DbClient) {
-    return tx.showcaseItem.create({ data: { ownerId, ...item } });
+  /** `createdAt` do service đưa sau khi khóa: nó quyết định món này còn hưởng mức hoa hồng cũ hay không. */
+  create(ownerId: string, item: ItemColumns, createdAt: Date, tx: DbClient) {
+    return tx.showcaseItem.create({ data: { ownerId, ...item, createdAt } });
   }
 
   async remove(ownerId: string, id: string) {

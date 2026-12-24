@@ -118,6 +118,8 @@ function Form({
   const [picking, setPicking] = useState(false);
   const [errors, setErrors] = useState<ProductErrors>({});
   const [saved, setSaved] = useState(false);
+  // Mức đang lưu trên máy chủ, để chỉ gửi khi thật sự đổi và nhắc đúng khi hạ lần nữa.
+  const [savedPercent, setSavedPercent] = useState(product?.commissionPercent);
   const [extra, setExtra] = useState<VariantDraft>({ label: '', price: '', stock: '' });
   const action = useAction();
   const set = (patch: Partial<ProductDraft>) => {
@@ -130,7 +132,7 @@ function Form({
     ? Math.min(...product.variants.map((v) => v.price))
     : Number(draft.variants[0]?.price) || 500_000;
   const share = sellerShare(examplePrice, draft.commissionPercent);
-  const notice = cutNotice(product?.commissionPercent, draft.commissionPercent);
+  const notice = cutNotice(savedPercent, draft.commissionPercent);
 
   const save = () => {
     const found = checkProduct(draft, photos.length, !!product).errors;
@@ -147,7 +149,10 @@ function Form({
         setPhotos([...uploaded, ...photos.slice(uploaded.length)]);
       }
       if (product) {
-        await updateProduct(product.id, productBody(draft, keys));
+        const { commissionPercent, ...body } = productBody(draft, keys);
+        const changed = commissionPercent !== savedPercent;
+        await updateProduct(product.id, changed ? { ...body, commissionPercent } : body);
+        setSavedPercent(commissionPercent);
         setSaved(true);
       } else {
         const created = await createProduct({

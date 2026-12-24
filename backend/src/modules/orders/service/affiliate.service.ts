@@ -9,7 +9,7 @@ import {
   type ItemRef,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
-import { bestLiveCut, cutKeptUntil } from '../../../common/market/commission';
+import { cutKeptUntil, keptCut } from '../../../common/market/commission';
 import { refOf } from '../../../common/market/item-ref';
 import { commissionStats, groupBy } from '../domain/affiliate-stats';
 import { MarketItemService, ReferralService, type OwnedCard } from '../ports';
@@ -22,16 +22,16 @@ const windowStart = () => new Date(Date.now() - AFFILIATE_DAYS * DAY_MS);
 
 type Line = Omit<AffiliateDashboard['items'][number], 'item' | 'kept'> & { ref: ItemRef };
 
-/** Shop vừa hạ hoa hồng thì cho người giới thiệu biết nội dung cũ còn hưởng bao nhiêu, tới khi nào. */
-function keptRate({ card, commissionCuts }: OwnedCard, now: Date) {
-  const cut = bestLiveCut(card.commissionPercent ?? 0, commissionCuts, now);
-  return (
-    cut && {
-      percent: cut.oldPercent,
-      cutAt: cut.cutAt.toISOString(),
-      until: cutKeptUntil(cut).toISOString(),
-    }
-  );
+/** Shop đã hạ hoa hồng mà nội dung của người này có từ trước: còn hưởng bao nhiêu, tới khi nào. */
+function keptRate({ card, commissionCuts }: OwnedCard, promotedSince: Date | undefined, now: Date) {
+  const cut =
+    promotedSince && keptCut(card.commissionPercent ?? 0, commissionCuts, promotedSince, now);
+  if (!cut) return null;
+  return {
+    percent: cut.oldPercent,
+    cutAt: cut.cutAt.toISOString(),
+    until: cutKeptUntil(cut).toISOString(),
+  };
 }
 
 @Injectable()
@@ -84,6 +84,12 @@ export class AffiliateService {
     const top = [...lines.values()]
       .sort((a, b) => b.earned - a.earned || b.clicks - a.clicks)
       .slice(0, MAX_ITEMS);
+    const promotedSince = new Map<string, Date>();
+    for (const { ref, since: at } of social.promoted) {
+      const key = itemRefKey(ref);
+      const known = promotedSince.get(key);
+      if (!known || at < known) promotedSince.set(key, at);
+    }
     const owned = await this.market.owned(
       top.map(({ ref }) => ref),
       userId,
@@ -97,9 +103,9 @@ export class AffiliateService {
         available: totals.get('AVAILABLE') ?? 0,
         pending: totals.get('PENDING') ?? 0,
       },
-      items: top.map(({ showcaseId, clicks, orders, earned }, index) => ({
+      items: top.map(({ ref, showcaseId, clicks, orders, earned }, index) => ({
         item: owned[index].card,
-        kept: keptRate(owned[index], now),
+        kept: keptRate(owned[index], promotedSince.get(itemRefKey(ref)), now),
         showcaseId,
         clicks,
         orders,

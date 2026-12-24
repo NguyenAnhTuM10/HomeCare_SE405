@@ -72,7 +72,7 @@ export class ShowcaseService {
       if (existing) return existing;
       if ((await this.showcase.count(ownerId, tx)) >= SHOWCASE_MAX)
         throw AppException.conflict('SHOWCASE_FULL', 'Trưng bày đã đủ 100 món');
-      return this.showcase.create(ownerId, columns, tx);
+      return this.showcase.create(ownerId, columns, new Date(), tx);
     });
     return { id: row.id, item, addedAt: row.createdAt.toISOString() };
   }

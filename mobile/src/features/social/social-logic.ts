@@ -25,16 +25,16 @@ const dayMonth = (iso: string) => {
   return `${at.getDate()}/${at.getMonth() + 1}`;
 };
 
-/** Shop vừa hạ hoa hồng: nội dung cũ còn hưởng bao nhiêu, tới ngày nào. `null` khi không có lần hạ còn hiệu lực. */
+/** Shop đã hạ hoa hồng: nội dung cũ của tôi còn hưởng bao nhiêu, tới ngày nào. `null` khi theo mức hiện tại. */
 export function keptRateLine({
   item,
   kept,
 }: Pick<AffiliateDashboard['items'][number], 'item' | 'kept'>): string | null {
   if (!kept) return null;
-  const now = item.commissionPercent
-    ? `giảm hoa hồng còn ${item.commissionPercent}%`
-    : 'tắt hoa hồng';
-  return `Shop đã ${now} từ ${dayMonth(kept.cutAt)}. Nội dung bạn đăng trước đó vẫn hưởng ${kept.percent}% tới ${dayMonth(kept.until)}.`;
+  const current = item.commissionPercent
+    ? `shop nay trả ${item.commissionPercent}%`
+    : 'shop đã tắt hoa hồng';
+  return `Nội dung bạn đăng trước ${dayMonth(kept.cutAt)} vẫn hưởng ${kept.percent}% tới ${dayMonth(kept.until)}, dù ${current}.`;
 }
 
 export function relationLabel(relation: Relation): string {

@@ -17,25 +17,29 @@ export const oldestLiveCut = (now: Date) =>
   new Date(now.getTime() - SHOP_COMMISSION_GRACE_DAYS * DAY_MS);
 
 /**
- * Tỷ lệ cho nội dung giới thiệu có từ `promotedSince`. Nội dung có trước lúc hạ còn giữ mức cũ 30 ngày, nên người làm
- * nội dung không bị hạ tiền sau khi đã đăng. Tăng thì có hiệu lực ngay vì luôn lấy mức cao nhất.
+ * Lần hạ mà nội dung có từ `promotedSince` còn được giữ mức cũ, cao hơn mức hiện tại; `null` khi theo mức hiện tại.
+ * Nhiều lần cùng giữ thì lấy mức cao nhất, bằng nhau thì lấy lần hết hạn muộn nhất.
  */
-export function promotedPercent(
+export function keptCut(
   current: number,
   cuts: CommissionCut[],
   promotedSince: Date,
   now: Date,
-): number {
-  const kept = cuts.filter((cut) => promotedSince < cut.cutAt && now < cutKeptUntil(cut));
-  return Math.max(current, ...kept.map(({ oldPercent }) => oldPercent));
+): CommissionCut | null {
+  const live = cuts.filter(
+    (cut) => cut.oldPercent > current && promotedSince < cut.cutAt && now < cutKeptUntil(cut),
+  );
+  const [best] = live.sort((a, b) => b.oldPercent - a.oldPercent || +b.cutAt - +a.cutAt);
+  return best ?? null;
 }
 
-/** Lần hạ còn giữ mức cao nhất, để báo cho người giới thiệu; `null` khi không ai còn hưởng mức cũ. */
-export function bestLiveCut(current: number, cuts: CommissionCut[], now: Date) {
-  return cuts
-    .filter((cut) => cut.oldPercent > current && now < cutKeptUntil(cut))
-    .reduce<CommissionCut | null>(
-      (best, cut) => (best && best.oldPercent >= cut.oldPercent ? best : cut),
-      null,
-    );
-}
+/**
+ * Tỷ lệ cho nội dung giới thiệu có từ `promotedSince`. Nội dung có trước lúc hạ còn giữ mức cũ 30 ngày, nên người làm
+ * nội dung không bị hạ tiền sau khi đã đăng. Tăng thì có hiệu lực ngay cho tất cả.
+ */
+export const promotedPercent = (
+  current: number,
+  cuts: CommissionCut[],
+  promotedSince: Date,
+  now: Date,
+): number => keptCut(current, cuts, promotedSince, now)?.oldPercent ?? current;
