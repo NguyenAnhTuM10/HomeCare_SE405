@@ -271,26 +271,36 @@ function BookingCard({ booking, onPress }: { booking: HomeOverviewBooking; onPre
 }
 
 function AlertItem({ alert, onPress }: { alert: HomeOverviewAlert; onPress: () => void }) {
+  // Đợt 1, B5: "Cao" màu đỏ, "Trung bình" màu vàng (kèm chữ, không chỉ dựa vào màu).
+  const high = alert.level === 'high';
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      className="w-full gap-2 rounded-xl border border-rose-100 bg-rose-50 p-4 active:bg-rose-100"
+      className={`w-full gap-2 rounded-xl border p-4 ${
+        high
+          ? 'border-rose-100 bg-rose-50 active:bg-rose-100'
+          : 'border-amber-100 bg-amber-50 active:bg-amber-100'
+      }`}
     >
       <View className="flex-row items-start gap-3">
         <View className="mt-0.5 h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white">
-          <AlertTriangle size={18} color="#e11d48" />
+          <AlertTriangle size={18} color={high ? '#e11d48' : '#b45309'} />
         </View>
         <View className="min-w-0 flex-1 gap-1">
           <View className="flex-row items-start justify-between gap-3">
-            <Text className="flex-1 font-bold text-rose-900">{alert.title}</Text>
+            <Text className={`flex-1 font-bold ${high ? 'text-rose-900' : 'text-amber-900'}`}>
+              {alert.title}
+            </Text>
             <View className="shrink-0 rounded-full bg-white px-2.5 py-1">
-              <Text className="text-xs font-bold text-rose-700">
-                {alert.level === 'high' ? 'Cao' : 'Trung bình'}
+              <Text className={`text-xs font-bold ${high ? 'text-rose-700' : 'text-amber-700'}`}>
+                {high ? 'Cao' : 'Trung bình'}
               </Text>
             </View>
           </View>
-          <Text className="text-sm text-rose-700">{alert.description}</Text>
+          <Text className={`text-sm ${high ? 'text-rose-700' : 'text-amber-800'}`}>
+            {alert.description}
+          </Text>
         </View>
       </View>
     </Pressable>
@@ -690,7 +700,7 @@ export default function CustomerHomeScreen() {
               </Pressable>
             </Panel>
 
-            <Panel title="Cảnh báo thiết bị" description="Ưu tiên xử lý trong hôm nay">
+            <Panel title="Cảnh báo thiết bị" description="Việc nên làm sớm">
               {overview.alerts.length === 0 ? (
                 <Text className="text-sm text-slate-500">Không có cảnh báo nào.</Text>
               ) : (

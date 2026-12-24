@@ -54,6 +54,7 @@ import {
   canRebookTechnician,
   bookingDetailDisplay,
   paymentButton,
+  paymentLine,
   disputeWindow,
   mergeBookingPage,
   nextScheduleAttempt,
@@ -488,10 +489,8 @@ export default function ScheduleScreen() {
                 )}
                 <View className="flex-row items-center gap-2">
                   <CreditCard size={17} color="#64748b" />
-                  <Text className="text-slate-700">
-                    {detailDisplay?.paymentLabel}
-                    {!detail.warrantyRedo &&
-                      ` · ${payment?.method === 'CASH' ? 'Tiền mặt' : payment?.method === 'GATEWAY' ? 'Qua ứng dụng' : 'Chưa chọn phương thức'}`}
+                  <Text className="flex-1 text-slate-700">
+                    {paymentLine(detail, payment?.method)}
                   </Text>
                 </View>
                 {!!detail.note && <Text className="text-slate-600">Ghi chú: {detail.note}</Text>}

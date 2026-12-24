@@ -73,6 +73,25 @@ describe('Profile (e2e)', () => {
     await app.close();
   });
 
+  it('GET /addresses/reverse: bản đồ lỗi vẫn 200 với ô null, thiếu đăng nhập hay sai tọa độ bị từ chối', async () => {
+    const customer = await registerCustomer();
+    const fetchMock = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('offline'));
+    try {
+      const res = await request(http)
+        .get(`${API}/addresses/reverse?lat=10.7296&lng=106.7215`)
+        .set(auth(customer.token))
+        .expect(200);
+      expect(res.body).toEqual({ line1: null, ward: null, district: null, city: null });
+    } finally {
+      fetchMock.mockRestore();
+    }
+    await request(http).get(`${API}/addresses/reverse?lat=10&lng=106`).expect(401);
+    await request(http)
+      .get(`${API}/addresses/reverse?lat=999&lng=106`)
+      .set(auth(customer.token))
+      .expect(400);
+  });
+
   it('từ chối truy cập ẩn danh', async () => {
     const res = await request(http).get(`${API}/profile`).expect(401);
     expect(res.body.code).toBe('UNAUTHENTICATED');
