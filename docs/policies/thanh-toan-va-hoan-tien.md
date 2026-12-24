@@ -70,7 +70,7 @@ Bấm Trả nợ để trả qua cổng thanh toán trong app. Các khoản này
 
 ## Yêu cầu hoàn tiền
 
-Hoàn tiền do nhân viên HomeCare xem xét và thực hiện. App không có nút tự hoàn tiền: bạn liên hệ hỗ trợ (nhắn trong cuộc trò chuyện hỗ trợ đang mở hoặc gọi hotline ở tab Hồ sơ); trợ lý chuyển yêu cầu cho nhân viên.
+Hoàn tiền do nhân viên HomeCare xem xét và thực hiện. App không có nút tự hoàn tiền: bạn liên hệ hỗ trợ (nhắn trong cuộc trò chuyện hỗ trợ đang mở hoặc gọi hotline ở tab Tài khoản); trợ lý chuyển yêu cầu cho nhân viên.
 
 - Chỉ hoàn cho khoản bạn đã thanh toán; tổng tiền hoàn không vượt số đã trả. Có thể hoàn một phần hoặc toàn bộ.
 - Lịch hủy trước khi làm không có tiền để hoàn, vì bạn chưa trả tiền dịch vụ.

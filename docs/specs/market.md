@@ -50,6 +50,8 @@ Lead chốt 24/12/2026: **chỉ người làm nội dung, tức trên 50 ngườ
 3. Đồ mới: tỷ lệ shop đặt, trích từ tiền shop. Đồ cũ: 1% giá hàng, trích từ phí sàn 3%. Tính trên tiền hàng thực trả của từng dòng, làm tròn xuống. Số tiền chốt lúc đặt hàng.
 4. Đơn trả tiền xong: hoa hồng `PENDING`. Đơn con hoàn tất: `AVAILABLE`. Hủy hoặc hoàn: `CANCELLED`. Mỗi dòng hàng tối đa một khoản hoa hồng.
 
+**Chủ món nhìn thấy gì.** Bài của người khác có gắn món của tôi hiện nhãn "Bài này có món của bạn". Bấm vào thì trang món giống hệt người mua thấy, không có nút mua, thêm phần "Người đang giới thiệu món này": `GET /orders/affiliate/promoters?kind=&id=` trả từng người với bài mới nhất, lượt bấm, số đơn và hoa hồng đã trả trong 30 ngày, tối đa 20 người. Không phải chủ món thì nhận 404. Chủ gian hàng nhắn được người đăng bài (`POST /social/threads` với `postId`) dù chưa kết bạn; cuộc này đi qua gian hàng, nằm ở mục Mua bán.
+
 ## 6. Đơn hàng và tiền
 
 1. Một giỏ có nhiều người bán, trả một lần. Giỏ tách thành đơn con theo (người bán, loại hàng). Hoàn và trả theo cả đơn con.

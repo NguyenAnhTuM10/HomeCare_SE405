@@ -14,7 +14,7 @@ Mật khẩu cần ít nhất 8 ký tự, có cả chữ cái và chữ số. M�
 
 ## Đăng nhập và đăng xuất
 
-Đăng nhập bằng email và mật khẩu. Chọn Ghi nhớ đăng nhập để mở lại app vẫn còn đăng nhập; bỏ chọn thì đóng app là phải đăng nhập lại. Đăng xuất ở tab Hồ sơ, nút Đăng xuất.
+Đăng nhập bằng email và mật khẩu. Chọn Ghi nhớ đăng nhập để mở lại app vẫn còn đăng nhập; bỏ chọn thì đóng app là phải đăng nhập lại. Đăng xuất ở tab Tài khoản, nút Đăng xuất.
 
 Nếu app báo "Phiên đăng nhập đã hết hạn" hoặc "Vui lòng đăng nhập lại", hãy đăng nhập lại; điều này cũng xảy ra sau khi mật khẩu được đổi ở nơi khác.
 
@@ -85,7 +85,7 @@ Mỗi tin tối đa 1000 ký tự, chưa gửi được ảnh. Số điện tho�
 
 App gửi thông báo khi lịch hẹn có kỹ thuật viên, kỹ thuật viên đang đến, đã đến, đã làm xong, khi lịch bị hủy và khi có báo giá sửa chữa mới. Xem tất cả ở nút chuông trên tab Tổng quan.
 
-Ở tab Hồ sơ, thẻ Thông báo, bạn bật hoặc tắt được: nhắc lịch trước khi kỹ thuật viên đến, báo giá sau khi kiểm tra, cảnh báo đến hạn bảo trì vật dụng. Tắt thì không nhận thông báo đẩy loại đó nhưng vẫn thấy trong danh sách thông báo. Thông báo về trạng thái lịch hẹn không tắt được.
+Ở tab Tài khoản, thẻ Thông báo, bạn bật hoặc tắt được: nhắc lịch trước khi kỹ thuật viên đến, báo giá sau khi kiểm tra, cảnh báo đến hạn bảo trì vật dụng. Tắt thì không nhận thông báo đẩy loại đó nhưng vẫn thấy trong danh sách thông báo. Thông báo về trạng thái lịch hẹn không tắt được.
 
 Nếu điện thoại đang chặn thông báo của HomeCare, thẻ Thông báo có nút Mở cài đặt thông báo để bật lại.
 
@@ -104,4 +104,4 @@ App tự tính điểm sức khỏe cho từng thiết bị theo thời gian t�
 ## Liên hệ hỗ trợ
 
 - Chat hỗ trợ: màn chat hỗ trợ trong app đang được hoàn thiện. Khi chat, trợ lý AI trả lời trước, dựa trên tài liệu chính sách của HomeCare và lịch hẹn của bạn. Trợ lý chuyển cho nhân viên khi bạn muốn gặp nhân viên, khi việc liên quan đến tiền hoặc an toàn, hoặc khi trợ lý chưa giải quyết được sau 2 lần trả lời. Mỗi tin tối đa 2000 ký tự. Yêu cầu đã đóng chỉ xem lại được; cần hỏi tiếp thì mở yêu cầu mới.
-- Hotline: ở tab Hồ sơ, thẻ Hỗ trợ khách hàng, bấm Gọi hotline để gọi tổng đài HomeCare.
+- Hotline: ở tab Tài khoản, thẻ Hỗ trợ khách hàng, bấm Gọi hotline để gọi tổng đài HomeCare.

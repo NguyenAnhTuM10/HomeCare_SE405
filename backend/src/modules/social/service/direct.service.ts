@@ -72,10 +72,7 @@ export class DirectService {
 
   /** Người nhận suy ra từ trang cá nhân hoặc gian hàng, app không bao giờ gửi id tài khoản. */
   async open(userId: string, input: OpenDirectThreadInput) {
-    const shopId = input.shopId ?? null;
-    const peer = shopId
-      ? await this.shopOwner(userId, shopId)
-      : (await this.social.target(input.publicId!)).userId;
+    const { peer, shopId } = await this.recipient(userId, input);
     const [userA, userB] = [userId, peer].sort();
     const row = await this.db.$transaction(async (tx) => {
       await lockPair(tx, userA, userB);
@@ -85,6 +82,27 @@ export class DirectService {
       return tx.directThread.create({ data: { userA, userB, shopId } });
     });
     return this.detail(userId, row.id);
+  }
+
+  private async recipient(
+    userId: string,
+    { publicId, shopId, postId }: OpenDirectThreadInput,
+  ): Promise<{ peer: string; shopId: string | null }> {
+    if (shopId) return { peer: await this.shopOwner(userId, shopId), shopId };
+    if (postId) return this.promoter(userId, postId);
+    return { peer: (await this.social.target(publicId!)).userId, shopId: null };
+  }
+
+  /** Chủ gian hàng nhắn người đăng bài có gắn món của mình; bài khác thì coi như không có. */
+  private async promoter(userId: string, postId: string) {
+    const missing = () => AppException.notFound('Không tìm thấy bài đang giới thiệu món của bạn');
+    const post = await this.community.visible(postId, userId);
+    const ref = post && refOf(post);
+    if (!ref || post.authorId === userId) throw missing();
+    const [item] = await this.market.owned([ref], userId);
+    const shopId = item?.ownerId === userId ? await this.shops.activeShopId(userId) : null;
+    if (!shopId) throw missing();
+    return { peer: post.authorId, shopId };
   }
 
   private async shopOwner(userId: string, shopId: string) {

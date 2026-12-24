@@ -141,9 +141,16 @@ function Intro({ shop }: { shop: Shop }) {
       </T>
       {shop.description ? <T color="textSecondary">{shop.description}</T> : null}
       {shop.isMine ? (
+        <T kind="small" color="textSecondary">
+          Đây là gian hàng của bạn, người mua đang thấy như thế này.
+        </T>
+      ) : null}
+      {shop.isMine ? (
         <Button
           label="Sửa gian hàng"
-          onPress={() => router.push('/customer/market/selling/shop')}
+          onPress={() =>
+            router.push({ pathname: '/customer/market/selling', params: { edit: '1' } })
+          }
         />
       ) : relation && relation !== 'SELF' ? (
         <Button

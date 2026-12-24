@@ -21,11 +21,11 @@ import { listMyProducts } from './shop-api';
 const statusLabels = { DRAFT: 'Bản nháp', ACTIVE: 'Đang bán', HIDDEN: 'Đã ẩn' };
 
 export default function ProductsScreen() {
-  const back = useGoBack('/customer/market/selling/shop');
+  const back = useGoBack('/customer/market/selling');
   const products = useLoad('my-products', listMyProducts);
   return (
     <Screen
-      header={<ScreenHeader title="Sản phẩm" onBack={back} />}
+      header={<ScreenHeader title="Đồ mới trong gian hàng" onBack={back} />}
       footer={
         <Button
           label="Thêm sản phẩm"

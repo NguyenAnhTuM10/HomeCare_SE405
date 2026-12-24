@@ -28,7 +28,7 @@ import { useDirectThreads } from './use-threads';
 export function InboxScreen() {
   const base = useCommunityBase();
   const back = useGoBack(base);
-  // `?tab=TRADE`: mở từ "Tôi bán" thì vào thẳng mục Mua bán.
+  // `?tab=TRADE`: mở từ trang Bán hàng thì vào thẳng mục Mua bán.
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<'FRIENDS' | 'TRADE'>(params.tab === 'TRADE' ? 'TRADE' : 'FRIENDS');
   const direct = useDirectThreads();
@@ -91,7 +91,7 @@ export function InboxScreen() {
               // Khách thấy tên gian hàng, chủ shop thấy tên khách đang hỏi.
               name={thread.shop!.isMine ? thread.person.name : thread.shop!.name}
               avatar={thread.shop!.isMine ? thread.person.avatarPath : thread.shop!.logoPath}
-              tag={thread.shop!.isMine ? 'Khách của shop' : 'Gian hàng'}
+              tag={thread.shop!.isMine ? 'Qua gian hàng của bạn' : 'Gian hàng'}
               line={
                 thread.lastMessage || (thread.lastMessageAt ? 'Đã gửi một món' : 'Chưa có tin nhắn')
               }

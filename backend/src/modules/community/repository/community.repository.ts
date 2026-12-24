@@ -3,7 +3,7 @@
  * Service truyền cùng tx cho các thao tác cần tuần tự với ẩn hoặc xóa bài.
  */
 import { Injectable } from '@nestjs/common';
-import type { AdminCommunityQuery, CommunityPostsQuery } from '@homecare/shared';
+import type { AdminCommunityQuery, CommunityPostsQuery, ItemRef } from '@homecare/shared';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
 import type { Position } from '../domain/community-policy';
@@ -126,6 +126,21 @@ export class CommunityRepository {
 
   countRecentPosts(authorId: string, since: Date, tx: DbClient) {
     return tx.communityPost.count({ where: { authorId, createdAt: { gte: since } } });
+  }
+
+  postsWithItem(ref: ItemRef, ownerId: string) {
+    return this.prisma.communityPost.findMany({
+      where: {
+        ...(ref.kind === 'PRODUCT' ? { productId: ref.id } : { listingId: ref.id }),
+        authorId: { not: ownerId },
+        hiddenAt: null,
+        deletedAt: null,
+        ...publiclyReady,
+      },
+      select: { id: true, authorId: true, title: true, body: true, videoId: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 100,
+    });
   }
 
   countRecentComments(authorId: string, since: Date, tx: DbClient) {

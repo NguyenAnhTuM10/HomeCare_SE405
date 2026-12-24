@@ -4,7 +4,7 @@
 
 ## Khiếu nại sau khi làm xong
 
-Nếu không hài lòng với kết quả, hãy liên hệ hỗ trợ (nhắn trong cuộc trò chuyện hỗ trợ đang mở hoặc gọi hotline ở tab Hồ sơ) trong vòng 24 giờ sau khi lịch hẹn Hoàn tất để được xem xét hoàn tiền. Mô tả rõ vấn đề và nêu mã lịch hẹn; trợ lý chuyển yêu cầu cho nhân viên.
+Nếu không hài lòng với kết quả, hãy liên hệ hỗ trợ (nhắn trong cuộc trò chuyện hỗ trợ đang mở hoặc gọi hotline ở tab Tài khoản) trong vòng 24 giờ sau khi lịch hẹn Hoàn tất để được xem xét hoàn tiền. Mô tả rõ vấn đề và nêu mã lịch hẹn; trợ lý chuyển yêu cầu cho nhân viên.
 
 Tùy trường hợp, nhân viên có thể hoàn một phần hoặc toàn bộ tiền, cử kỹ thuật viên làm lại, hoặc tặng mã ưu đãi. Sau 24 giờ, lịch sửa chữa vẫn được bảo hành theo mục "Bảo hành dịch vụ sửa chữa". Việc làm ngoài app (thỏa thuận riêng với kỹ thuật viên) không được HomeCare bảo hành hay giải quyết khiếu nại.
 
@@ -22,7 +22,7 @@ Ngày "Bảo hành đến" trong màn Quản lý vật dụng là thông tin b�
 
 Khi có nguy hiểm tức thời như cháy, chập điện, rò rỉ gas hay có người bị thương, hãy rời khỏi khu vực nguy hiểm và gọi ngay 114 (cứu hỏa), 115 (cấp cứu) hoặc 113 (công an). Sau đó báo cho HomeCare.
 
-Nếu kỹ thuật viên có hành vi đe dọa, quấy rối hoặc làm bạn thấy không an toàn, hãy gọi hotline ở tab Hồ sơ hoặc báo trong cuộc trò chuyện hỗ trợ đang mở. Trợ lý chuyển ngay các báo cáo về an toàn cho nhân viên.
+Nếu kỹ thuật viên có hành vi đe dọa, quấy rối hoặc làm bạn thấy không an toàn, hãy gọi hotline ở tab Tài khoản hoặc báo trong cuộc trò chuyện hỗ trợ đang mở. Trợ lý chuyển ngay các báo cáo về an toàn cho nhân viên.
 
 ## Thông tin kỹ thuật viên bạn thấy
 

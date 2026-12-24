@@ -9,6 +9,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import {
   adminOrderDetailSchema,
   affiliateDashboardSchema,
+  directThreadSchema,
+  itemPromoterListSchema,
   communityPostSchema,
   marketAlternativesSchema,
   marketPageSchema,
@@ -248,6 +250,35 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
       items: [],
     });
     await call(admin, 'get', '/orders/affiliate').expect(403);
+
+    // Chủ shop thấy ai đang giới thiệu món của mình; người khác hỏi món đó thì nhận 404.
+    const promoters = `/orders/affiliate/promoters?kind=PRODUCT&id=${robot.ref.id}`;
+    const { body: list } = await call(shopOwner, 'get', promoters).expect(200);
+    const [promoter] = itemPromoterListSchema.parse(list);
+    expect(list).toHaveLength(1);
+    expect(promoter).toMatchObject({
+      person: { name: 'Linh T.' },
+      post: { id: postId, isVideo: false },
+      postCount: 1,
+      clicks: 1,
+      orders: 1,
+      paid: 199_200,
+    });
+    expect(JSON.stringify(list)).not.toContain(creator.id);
+    for (const who of [creator, buyer, stranger]) await call(who, 'get', promoters).expect(404);
+    await call(shopOwner, 'get', '/orders/affiliate/promoters?kind=PRODUCT&id=x').expect(400);
+
+    // Chủ shop nhắn được người giới thiệu qua bài đó dù chưa kết bạn; người ngoài không mượn đường này được.
+    const openThread = (who: Actor) => call(who, 'post', '/social/threads').send({ postId });
+    const thread = directThreadSchema.parse((await openThread(shopOwner).expect(200)).body);
+    expect(thread).toMatchObject({ canSend: true, shop: { name: 'Nhà Sạch', isMine: true } });
+    const message = { clientMessageId: randomUUID(), body: 'Cảm ơn bạn đã giới thiệu nhé' };
+    await call(shopOwner, 'post', `/social/threads/${thread.id}/messages`)
+      .send(message)
+      .expect(200);
+    const [inbox] = (await call(creator, 'get', '/social/threads').expect(200)).body;
+    expect(inbox).toMatchObject({ id: thread.id, unread: 1, shop: { isMine: false } });
+    for (const who of [creator, buyer, stranger]) await openThread(who).expect(404);
 
     // Đơn thứ hai cũng qua bài đó nhưng hàng lỗi: hoàn đủ, hoa hồng hủy, shop chịu phí giao hai chiều.
     const second = await buy(robot);

@@ -18,7 +18,7 @@ import { listSales } from '../orders/orders-api';
 import { needsAction, SaleCard } from './sale-card';
 
 export default function SalesScreen() {
-  const back = useGoBack('/customer/market/selling/shop');
+  const back = useGoBack('/customer/market/selling');
   const sales = useLoad('my-sales', listSales);
   useRealtime(ServerEvent.ORDER_UPDATED, sales.reload);
   const [all, setAll] = useState(false);

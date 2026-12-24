@@ -32,11 +32,11 @@ mỗi người có sẵn chỗ để làm màn của mình mà không sửa file
    `Stack.Protected` gỡ khỏi cây điều hướng, layout `(app)` chặn thêm nếu URL sai vai trò.
 4. Mọi request sau đó đi qua `api()`; gặp 401 thì refresh **một lần** rồi gửi lại. Refresh thất bại
    (bị thu hồi, tài khoản bị khóa) → xoá phiên, về màn đăng nhập.
-5. Đăng xuất ở tab Hồ sơ: `POST /auth/logout` (best effort) rồi xoá SecureStore.
+5. Đăng xuất ở tab Tài khoản (thợ: tab Hồ sơ): `POST /auth/logout` (best effort) rồi xoá SecureStore.
 
 ### Hồ sơ khách (HC-32)
 
-- Tab Hồ sơ hiển thị họ tên, email và số điện thoại. Nhóm Tài khoản mở Thông tin cá nhân, Sổ địa chỉ và tab Thanh toán. Địa chỉ mặc định được tóm tắt ngay tại tab Hồ sơ nếu có.
+- Tab Tài khoản hiển thị họ tên, email và số điện thoại. Nhóm Tài khoản mở Thông tin cá nhân, Sổ địa chỉ và tab Thanh toán. Địa chỉ mặc định được tóm tắt ngay tại tab Hồ sơ nếu có.
 - Nhóm Tiện ích mở Vật dụng đã đăng ký và tab Lịch của tôi. Nhóm Cài đặt và hỗ trợ gồm tùy chọn thông báo, đổi mật khẩu, hotline, chat hỗ trợ và khiếu nại. Nút Đăng xuất ở cuối màn.
 - Thông tin cá nhân và Sổ địa chỉ không có nút riêng trên thanh tab. Nút quay lại trên màn và Back của Android đưa khách về Hồ sơ, hoặc về danh sách nếu đang thêm/sửa địa chỉ. Xem [luồng cập nhật hồ sơ và địa chỉ](profile.md#hc-32-hồ-sơ-khách-trên-app).
 
@@ -68,7 +68,7 @@ trong `packages/shared`; lỗi trả `{ code, message }` qua `AppException` phí
 | ------ | ------------- | -------------------------------- |
 | POST   | /auth/login   | `identifier` = email hoặc mã KTV |
 | POST   | /auth/refresh | khôi phục phiên, xoay vòng token |
-| POST   | /auth/logout  | tab Hồ sơ → Đăng xuất            |
+| POST   | /auth/logout  | tab Tài khoản → Đăng xuất        |
 
 Màn đăng nhập hiển thị `details[0].message` (lỗi theo trường) hoặc `message` tiếng Việt từ API; không
 tự đoán lỗi. `ADMIN` đăng nhập trên app bị từ chối (`403`, câu "Tài khoản quản trị chỉ dùng trên trang

@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { CalendarDays, Home, Store, UserRound, UsersRound } from 'lucide-react-native';
+import { CalendarDays, Home, Settings, Store, UsersRound } from 'lucide-react-native';
 import { Platform } from 'react-native';
 import { paletteOf } from '@/ui/theme';
 
@@ -74,9 +74,10 @@ export default function CustomerTabs() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Tôi',
+          // Hình người dành cho trang cá nhân ở Cộng đồng; đây là chỗ quản lý nên dùng bánh răng.
+          title: 'Tài khoản',
           tabBarIcon: ({ color, focused }) => (
-            <UserRound size={24} color={color} fill={focused ? theme.marker : 'none'} />
+            <Settings size={24} color={color} fill={focused ? theme.marker : 'none'} />
           ),
         }}
       />

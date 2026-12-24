@@ -8,6 +8,7 @@ import {
   directMessageSchema,
   directThreadListSchema,
   directThreadSchema,
+  itemPromoterListSchema,
   followResultSchema,
   marketItemCardSchema,
   marketPageSchema,
@@ -120,6 +121,13 @@ export async function getWallet(signal?: AbortSignal) {
   return orderWalletSchema.parse(await api('/orders/wallet', { signal }));
 }
 
+/** Ai đang giới thiệu món của tôi; server từ chối nếu không phải chủ món. */
+export async function listPromoters(item: ItemRef, signal?: AbortSignal) {
+  return itemPromoterListSchema.parse(
+    await api('/orders/affiliate/promoters' + query({ kind: item.kind, id: item.id }), { signal }),
+  );
+}
+
 /** Số liệu tiếp thị liên kết của chính mình. */
 export async function getAffiliate(signal?: AbortSignal) {
   return affiliateDashboardSchema.parse(await api('/orders/affiliate', { signal }));
@@ -131,7 +139,9 @@ export async function listThreads(signal?: AbortSignal) {
 export async function getThread(threadId: string) {
   return directThreadSchema.parse(await api('/social/threads/' + id(threadId)));
 }
-export async function openThread(target: { publicId: string } | { shopId: string }) {
+export async function openThread(
+  target: { publicId: string } | { shopId: string } | { postId: string },
+) {
   return directThreadSchema.parse(await api('/social/threads', { method: 'POST', body: target }));
 }
 export async function listMessages(threadId: string, cursor?: string | null) {
