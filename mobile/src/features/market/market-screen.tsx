@@ -117,7 +117,7 @@ export default function MarketScreen() {
           />
           <IconButton
             icon={Store}
-            label="Tôi bán"
+            label="Bán hàng"
             onPress={() => router.push('/customer/market/selling')}
           />
           <IconButton

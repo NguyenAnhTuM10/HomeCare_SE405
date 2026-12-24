@@ -28,7 +28,7 @@ import { useDirectThreads } from './use-threads';
 export function InboxScreen() {
   const base = useCommunityBase();
   const back = useGoBack(base);
-  // `?tab=TRADE`: mở từ "Tôi bán" thì vào thẳng mục Mua bán.
+  // `?tab=TRADE`: mở từ trang Bán hàng thì vào thẳng mục Mua bán.
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<'FRIENDS' | 'TRADE'>(params.tab === 'TRADE' ? 'TRADE' : 'FRIENDS');
   const direct = useDirectThreads();

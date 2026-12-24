@@ -39,8 +39,7 @@ export function PromotersCard({ item, commission }: { item: ItemRef; commission:
           <Promoter
             key={promoter.person.publicId}
             promoter={promoter}
-            // Nhắn qua gian hàng nên chỉ có ở đồ mới; đồ cũ thì theo dõi nhau rồi nhắn như bạn bè.
-            canMessage={item.kind === 'PRODUCT'}
+            ownShop={item.kind === 'PRODUCT'}
           />
         ))
       )}
@@ -48,7 +47,11 @@ export function PromotersCard({ item, commission }: { item: ItemRef; commission:
   );
 }
 
-function Promoter({ promoter, canMessage }: { promoter: ItemPromoter; canMessage: boolean }) {
+/**
+ * `ownShop`: đồ mới của gian hàng tôi. Khi đó tôi trả hoa hồng và nhắn được qua gian hàng; đồ cũ thì HomeCare trả từ phí
+ * sàn (spec market mục 5) và hai người theo dõi nhau rồi nhắn như bạn bè.
+ */
+function Promoter({ promoter, ownShop }: { promoter: ItemPromoter; ownShop: boolean }) {
   const { person, post, postCount, clicks, orders, paid } = promoter;
   const action = useAction();
   const message = (postId: string) =>
@@ -67,7 +70,9 @@ function Promoter({ promoter, canMessage }: { promoter: ItemPromoter; canMessage
             {compactCount(clicks)} lượt bấm · {orders} đơn
           </T>
           <T kind="small" color={paid ? 'success' : 'textSecondary'}>
-            {paid ? `Bạn trả họ ${money(paid)} hoa hồng` : 'Chưa có đơn nên chưa tốn hoa hồng'}
+            {paid
+              ? `${ownShop ? 'Bạn' : 'HomeCare'} trả họ ${money(paid)} hoa hồng`
+              : 'Chưa có đơn qua người này'}
           </T>
         </View>
       </Row>
@@ -86,7 +91,7 @@ function Promoter({ promoter, canMessage }: { promoter: ItemPromoter; canMessage
             }
           />
         </View>
-        {canMessage && post ? (
+        {ownShop && post ? (
           <View style={{ flex: 1 }}>
             <Button
               label="Nhắn tin"
