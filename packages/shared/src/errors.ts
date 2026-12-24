@@ -95,6 +95,11 @@ export const ErrorCode = {
   RESALE_OFFER_INVALID: 'RESALE_OFFER_INVALID',
   // Mục 6.6: người dùng bị khóa mục đồ cũ.
   RESALE_BLOCKED_USER: 'RESALE_BLOCKED_USER',
+  // Cộng đồng: ảnh không hợp lệ hoặc không do người này tải lên; đã báo cáo bài này rồi.
+  COMMUNITY_PHOTO_INVALID: 'COMMUNITY_PHOTO_INVALID',
+  COMMUNITY_REPORT_EXISTS: 'COMMUNITY_REPORT_EXISTS',
+  // Đơn đăng ký KTV đã được duyệt hoặc từ chối trước đó.
+  TECHNICIAN_APPLICATION_DECIDED: 'TECHNICIAN_APPLICATION_DECIDED',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

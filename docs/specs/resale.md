@@ -61,7 +61,7 @@ Thành công khi:
 
 ### 4.1 Kiểm định và đăng bán
 
-1. Người bán tạo hồ sơ máy: loại, hãng, model, năm mua (không bắt buộc), thông tin bảo hành và hóa đơn, 1–6 ảnh. Có thể lấy sẵn tên, hãng, model từ danh sách thiết bị của mình.
+1. Người bán tạo hồ sơ máy: loại, hãng, model, năm mua (không bắt buộc), thông tin bảo hành và hóa đơn, mô tả tùy chọn tới 1000 ký tự, 1–6 ảnh chụp mới hoặc chọn sẵn. Có thể lấy sẵn tên, hãng, model từ danh sách thiết bị của mình.
 2. Người bán chọn địa chỉ đang để máy và giờ, đặt kiểm định. Hệ thống tạo một booking `INSPECTION`: điều phối, theo dõi, thanh toán như hiện nay. Chuyển máy đi nơi khác trước khi bán thì phải kiểm định lại.
 3. KTV đến, bấm bắt đầu, điền phiếu (mục 6.2), chụp ảnh trước và sau như mọi job, rồi báo xong.
 4. Người bán trả phí kiểm định; máy đạt thì hóa đơn có thêm phí đăng tin. Booking `COMPLETED` thì phiếu được phát hành.
@@ -364,7 +364,7 @@ Chat thêm hai sự kiện vào hợp đồng realtime: `resale.message_created`
 
 ## 11. Màn hình
 
-- **App khách:** lối vào "Đồ cũ" ở Tổng quan (không thêm tab); danh sách và bộ lọc; chi tiết kèm phiếu, ô nhắn nhanh, mục trả giá, thanh Gọi và Chat cố định ở dưới; danh sách chat; khung chat ghim thẻ máy; tin của tôi; tạo hồ sơ và đặt kiểm định.
+- **App khách:** tab "Đồ cũ" riêng trên thanh tab (lead chốt 24/12/2026) và lối tắt ở Tổng quan; danh sách và bộ lọc; chi tiết kèm phiếu, ô nhắn nhanh, mục trả giá, thanh Gọi và Chat cố định ở dưới; danh sách chat; khung chat ghim thẻ máy; tin của tôi; tạo hồ sơ và đặt kiểm định.
 - **App KTV:** phiếu kiểm định trong chi tiết job `INSPECTION`; khi không đạt có nút báo giá sửa (dùng lại màn báo giá) và phiếu kiểm tra lại.
 - **Web admin:** một trang gồm hai bảng, tin đăng (treo, bỏ treo) và báo cáo cần xử lý (bác, treo tin, vô hiệu phiếu, khóa hoặc mở khóa người dùng).
 

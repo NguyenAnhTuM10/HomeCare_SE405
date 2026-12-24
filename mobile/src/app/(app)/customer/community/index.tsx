@@ -1,12 +1,6 @@
-/** Trang đầu của tab Cộng đồng. Khung đợt 1: phần C thay bằng danh sách bài. */
-import { ScreenPlaceholder } from '@/components/ScreenPlaceholder';
+/** Danh sách bài Cộng đồng. */
+import { CommunityFeed } from '@/features/community/feed-screen';
 
 export default function CommunityRoute() {
-  return (
-    <ScreenPlaceholder
-      eyebrow="Cộng đồng HomeCare"
-      title="Cộng đồng"
-      description="Mẹo chăm nhà, hỏi đáp và ảnh trước sau từ khách hàng và kỹ thuật viên."
-    />
-  );
+  return <CommunityFeed base="/customer/community" />;
 }

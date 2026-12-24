@@ -5,7 +5,8 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, ImagePlus, Star, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { AuthImage } from '@/components/AuthImage';
 import { Capture } from '@/features/technician/reports/capture';
 import { shrinkPhoto } from '@/lib/photo-file';
 
@@ -15,6 +16,7 @@ export type LocalPhoto = { uri: string; headers?: Record<string, string>; key?: 
 export function PhotoInput({
   photos,
   onChange,
+  onBusy,
   max,
   disabled = false,
   cover = false,
@@ -22,6 +24,8 @@ export function PhotoInput({
 }: {
   photos: LocalPhoto[];
   onChange: (photos: LocalPhoto[]) => void;
+  /** Báo cho màn cha đang xử lý ảnh vừa chọn, để khóa nút gửi và không gửi thiếu ảnh. */
+  onBusy?: (busy: boolean) => void;
   max: number;
   disabled?: boolean;
   /** Bật khi ảnh đầu tiên là ảnh bìa và người dùng được đổi bìa. */
@@ -41,6 +45,7 @@ export function PhotoInput({
 
   async function pick() {
     setPicking(true);
+    onBusy?.(true);
     setError('');
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -59,6 +64,7 @@ export function PhotoInput({
       setError('Không mở được ảnh này. Hãy chọn ảnh khác hoặc chụp mới.');
     } finally {
       setPicking(false);
+      onBusy?.(false);
     }
   }
 
@@ -68,7 +74,7 @@ export function PhotoInput({
         {photos.map((photo, index) => (
           <View key={photo.uri} className="w-24 gap-1">
             <View>
-              <Image className="h-24 w-24 rounded-xl bg-slate-200" source={photo} />
+              <AuthImage className="h-24 w-24 rounded-xl bg-slate-200" source={photo} />
               {!locked && (
                 <Pressable
                   accessibilityRole="button"
