@@ -105,6 +105,23 @@ export function inspectionTotals({ inspectionFee, platformFee, listingFee }: Res
   return { passed: resaleAmount(failed + listingFee), failed: resaleAmount(failed) };
 }
 
+export const progressStages = ['Hồ sơ', 'Kiểm định', 'Đặt giá', 'Đang bán'];
+
+// Chặng hiện tại của tin trên thanh 4 chặng (vị trí trong `progressStages`).
+export function progressStage(
+  {
+    status,
+    hiddenReason,
+    inspection,
+  }: Pick<ResaleListing, 'status' | 'hiddenReason' | 'inspection'>,
+  now = Date.now(),
+) {
+  if (status === 'HIDDEN' && hiddenReason === 'SOLD') return 3;
+  const passed = canPublishGrade(inspection?.grade) && !isReportExpired(inspection, now);
+  if (status === 'PUBLISHED') return passed ? 3 : 1;
+  return (status === 'READY' || status === 'HIDDEN') && passed ? 2 : 1;
+}
+
 // Ngày bảo hành từ API dạng YYYY-MM-DD; đổi chuỗi trực tiếp để không lệch ngày theo múi giờ.
 export function dayLabel(date: string) {
   return date.split('-').reverse().join('/');

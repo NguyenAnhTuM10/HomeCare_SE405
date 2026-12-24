@@ -1,5 +1,5 @@
 // Test unit lớp mapper: kiểm ghi chú công khai để tránh lộ dữ liệu cá nhân (§6.5).
-import { publicNote } from './resale-market.mapper';
+import { publicDescription, publicNote } from './resale-market.mapper';
 
 // §6.5: mỗi ký tự vô hình một ca riêng, để chỉ bỏ vài ký tự là đỏ.
 const INVISIBLE = [
@@ -128,5 +128,18 @@ describe('publicNote', () => {
     const result = publicNote({ code: 'condition.door', answer: 'DEFECT', note }, serial);
     expect(result).not.toMatch(/\d/);
     expect(result).toContain('Gọi •••••');
+  });
+});
+
+// §6.5: mô tả người bán gõ tự do, người mua chỉ nhận bản đã che số điện thoại và serial trên phiếu.
+describe('publicDescription', () => {
+  it('che số điện thoại và serial, giữ nguyên phần còn lại và xuống dòng', () => {
+    expect(
+      publicDescription('Bán vì chuyển nhà.\nGọi 0912 345 678, tem 301-KW, tặng chân đế', '301KW'),
+    ).toBe('Bán vì chuyển nhà.\nGọi •••••, tem •••••, tặng chân đế');
+  });
+
+  it.each([null, ''])('không có mô tả (%j) thì trả null', (value) => {
+    expect(publicDescription(value, '301KW')).toBeNull();
   });
 });

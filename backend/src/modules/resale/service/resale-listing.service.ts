@@ -80,6 +80,7 @@ export class ResaleListingService {
       const row = await this.resale.createListing(
         {
           ...input,
+          description: input.description || null,
           sellerId,
           warrantyUntil: input.warrantyUntil ? new Date(input.warrantyUntil) : null,
         },
@@ -108,7 +109,12 @@ export class ResaleListingService {
       await this.access.assertAllowed(sellerId, tx);
       const current = await this.lockOwnedListing(id, sellerId, tx);
       const plan = planListingEdit(
-        { ...itemSnapshot(current), status: current.status, askingPrice: current.askingPrice },
+        {
+          ...itemSnapshot(current),
+          status: current.status,
+          askingPrice: current.askingPrice,
+          description: current.description,
+        },
         input,
       );
       if (!plan) throw invalidEdit();
@@ -149,8 +155,8 @@ export class ResaleListingService {
     plan: ListingEditPlan,
     tx: DbClient,
   ) {
-    const { identityChanged, papersChanged, priceChanged } = plan;
-    if (!identityChanged && !papersChanged && !priceChanged) return current;
+    const { identityChanged, papersChanged, priceChanged, descriptionChanged } = plan;
+    if (!identityChanged && !papersChanged && !priceChanged && !descriptionChanged) return current;
     const { id, sellerId } = current;
     const data = await this.prepareUpdateAndInvalidateReport(current, input, plan, tx);
     const updated = await this.resale.updateListing(id, data, tx);
@@ -176,9 +182,11 @@ export class ResaleListingService {
     { identityChanged, papersChanged }: ListingEditPlan,
     tx: DbClient,
   ) {
-    const { warrantyUntil } = input;
+    const { warrantyUntil, description } = input;
     const data: Prisma.ResaleListingUncheckedUpdateInput = {
       ...input,
+      // Mô tả bỏ trống thì lưu null để người xem không thấy khối rỗng.
+      description: description === undefined ? undefined : description || null,
       warrantyUntil:
         warrantyUntil === undefined
           ? undefined
