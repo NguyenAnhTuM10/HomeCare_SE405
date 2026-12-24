@@ -430,7 +430,7 @@ describe('Resale repair during inspection (e2e)', () => {
       });
       expect((await publish(v).expect(200)).body).toMatchObject({ status: 'PUBLISHED' });
       const buyer = await actor('CUSTOMER');
-      expect((await buyerView(v, buyer)).report.repaired).toEqual({
+      expect((await buyerView(v, buyer)).report!.repaired).toEqual({
         items: [PUMP_TITLE],
         at: (await getReport(v.bookingId)).recheckedAt!.toISOString(),
       });
@@ -911,7 +911,7 @@ describe('Resale repair during inspection (e2e)', () => {
     await publish(v).expect(200);
     const view = await buyerView(v, await actor('CUSTOMER'));
     expect(view.grade).toBe('FAIR');
-    const answers = new Map(view.report.items.map((item) => [item.code, item.answer]));
+    const answers = new Map(view.report!.items.map((item) => [item.code, item.answer]));
     expect(answers.get('condition.body')).toBe('DEFECT');
     expect(answers.get('operation.spin')).toBe('OK');
   });
@@ -1057,7 +1057,7 @@ describe('Resale repair during inspection (e2e)', () => {
 
     await refund(165_000);
     expect((await getReport(v.bookingId)).invalidatedAt).toBeNull();
-    expect((await buyerView(v, buyer)).report.repaired).toMatchObject({ items: [PUMP_TITLE] });
+    expect((await buyerView(v, buyer)).report!.repaired).toMatchObject({ items: [PUMP_TITLE] });
 
     await refund(310_000);
     expect((await getReport(v.bookingId)).invalidatedAt).toEqual(expect.any(Date));

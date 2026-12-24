@@ -57,6 +57,11 @@ const listing: ResaleListing & { currentInspection: ResaleInspection } = {
   ...item,
   id,
   sellerId: id,
+  title: null,
+  condition: null,
+  modelKey: null,
+  heldUntil: null,
+  soldAt: null,
   description: null,
   warrantyVerified: false,
   invoiceVerified: false,
@@ -124,8 +129,8 @@ describe('mapper phiếu kiểm định resale', () => {
     >[2];
     const result = resaleMarketDetailSchema.parse(toMarketDetail(row, photo, seller, labels));
     expect(result.grade).toBe('FAIR');
-    expect(result.report.items).toEqual(toListing(listing, labels).inspection?.items);
-    expect(result.report.repaired).toEqual({
+    expect(result.report!.items).toEqual(toListing(listing, labels).inspection?.items);
+    expect(result.report!.repaired).toEqual({
       items: ['Thay dây nguồn'],
       at: recheckedAt.toISOString(),
     });

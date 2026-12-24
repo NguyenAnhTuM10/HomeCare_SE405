@@ -4,15 +4,23 @@
  */
 import { Module } from '@nestjs/common';
 import { StorageModule } from '../../infra/storage';
-import { UserDirectoryModule } from '../identity';
+import { MarketItemModule } from '../market';
+import { PeopleModule } from '../people';
+import { CommunityVideoModule } from './community-video.module';
+import { CommunityDirectoryModule } from './community-directory.module';
 import { AdminCommunityController, CommunityController } from './controller/community.controller';
-import { CommunityRepository } from './repository/community.repository';
 import { CommunityPhotoService } from './service/community-photo.service';
 import { CommunityService } from './service/community.service';
 
 @Module({
-  imports: [StorageModule, UserDirectoryModule],
+  imports: [
+    StorageModule,
+    PeopleModule,
+    MarketItemModule,
+    CommunityVideoModule,
+    CommunityDirectoryModule,
+  ],
   controllers: [CommunityController, AdminCommunityController],
-  providers: [CommunityRepository, CommunityPhotoService, CommunityService],
+  providers: [CommunityPhotoService, CommunityService],
 })
 export class CommunityModule {}

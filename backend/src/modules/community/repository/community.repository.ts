@@ -16,8 +16,12 @@ const counts = {
   select: { likes: true, comments: { where: { deletedAt: null } } },
 } satisfies Prisma.CommunityPostCountOutputTypeDefaultArgs;
 
+const publiclyReady = {
+  OR: [{ videoId: null }, { video: { status: 'READY' } }],
+} satisfies Prisma.CommunityPostWhereInput;
+
 function visibleTo(viewerId: string) {
-  return { OR: [{ hiddenAt: null }, { authorId: viewerId }], deletedAt: null };
+  return { OR: [{ hiddenAt: null, ...publiclyReady }, { authorId: viewerId }], deletedAt: null };
 }
 
 function afterPosition(position: Position | null, direction: 'lt' | 'gt') {
@@ -52,20 +56,46 @@ export class CommunityRepository {
         id,
         ...(access === 'read'
           ? visibleTo(viewerId)
-          : { deletedAt: null, hiddenAt: access === 'write' ? null : undefined }),
+          : access === 'write'
+            ? { deletedAt: null, hiddenAt: null, ...publiclyReady }
+            : { deletedAt: null, ...publiclyReady }),
       },
+      include: { video: true },
     });
+  }
+
+  visiblePosts(ids: string[], viewerId: string) {
+    return this.prisma.communityPost.findMany({
+      where: { id: { in: ids }, ...visibleTo(viewerId) },
+    });
+  }
+
+  async authorStats(authorId: string, viewerId: string) {
+    const where = { authorId, ...visibleTo(viewerId) };
+    const [postCount, likeCount] = await Promise.all([
+      this.prisma.communityPost.count({ where }),
+      this.prisma.communityLike.count({ where: { post: where } }),
+    ]);
+    return { postCount, likeCount };
   }
 
   listPosts(
     userId: string,
     query: CommunityPostsQuery,
     position: Position | null,
+    authorIds: string[] | undefined,
     tx: DbClient = this.prisma,
   ) {
     return tx.communityPost.findMany({
-      where: { ...visibleTo(userId), topic: query.topic, AND: [afterPosition(position, 'lt')] },
+      where: {
+        ...visibleTo(userId),
+        topic: query.topic,
+        authorId: authorIds ? { in: authorIds } : undefined,
+        videoId: query.kind === 'VIDEO' ? { not: null } : query.kind === 'POST' ? null : undefined,
+        AND: [afterPosition(position, 'lt')],
+      },
       orderBy: postOrder,
+      include: { video: true },
       take: query.limit + 1,
     });
   }
@@ -99,7 +129,7 @@ export class CommunityRepository {
   }
 
   createPost(data: Prisma.CommunityPostUncheckedCreateInput, tx: DbClient) {
-    return tx.communityPost.create({ data });
+    return tx.communityPost.create({ data, include: { video: true } });
   }
 
   deletePost(id: string, authorId: string, now: Date, tx: DbClient) {
@@ -150,6 +180,7 @@ export class CommunityRepository {
   async listAdmin(query: AdminCommunityQuery, tx: DbClient = this.prisma) {
     const where: Prisma.CommunityPostWhereInput = {
       deletedAt: null,
+      ...publiclyReady,
       ...(query.filter === 'HIDDEN' && { hiddenAt: { not: null } }),
       ...(query.filter === 'REPORTED' && { reports: { some: { resolvedAt: null } } }),
     };
@@ -160,6 +191,7 @@ export class CommunityRepository {
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
         include: {
+          video: true,
           _count: counts,
           reports: {
             where: { resolvedAt: null },

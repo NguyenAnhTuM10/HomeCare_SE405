@@ -3,7 +3,7 @@
  * Các use case truyền transaction để khóa và lưu một lượt thay đổi cùng nhau.
  * Spring: @Repository, Prisma thay cho JPA. Các hàm `lock…` tương đương PESSIMISTIC_WRITE (SELECT … FOR UPDATE).
  */
-import type { ResaleMarketQuery } from '@homecare/shared';
+import { RESALE_INSPECTED_CATEGORIES, type ResaleMarketQuery } from '@homecare/shared';
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { Prisma, type ResaleCategory } from '../../../generated/prisma/client';
@@ -11,22 +11,45 @@ import { Prisma, type ResaleCategory } from '../../../generated/prisma/client';
 const include = { currentInspection: true } as const;
 
 // §5: mọi lần đọc của người mua lọc ở đây, cả khi job hết hạn chưa chạy.
-function marketVisibility(
+export const SELF_DECLARED_TTL_MS = 60 * 86_400_000;
+
+export function marketVisibility(
   now: Date,
   grade?: ResaleMarketQuery['grade'],
+  includeSold = false,
 ): Prisma.ResaleListingWhereInput {
+  const base = { suspended: false, askingPrice: { not: null }, publishedAt: { not: null } };
   return {
-    status: 'PUBLISHED',
-    suspended: false,
-    askingPrice: { not: null },
-    publishedAt: { not: null },
-    currentInspection: {
-      issuedAt: { not: null },
-      invalidatedAt: null,
-      expiresAt: { gt: now },
-      disputeOpen: false,
-      grade: grade ?? { in: ['GOOD', 'FAIR'] },
-    },
+    ...base,
+    ...(includeSold ? {} : { status: 'PUBLISHED', soldAt: null }),
+    OR: [
+      // Bán xong thì tin ẩn nhưng thẻ gắn ở bài viết và Trưng bày vẫn hiện "Đã bán" (market.md mục 2.2).
+      ...(includeSold ? [{ status: 'HIDDEN' as const, soldAt: { not: null } }] : []),
+      {
+        status: 'PUBLISHED',
+        soldAt: null,
+        category: { in: [...RESALE_INSPECTED_CATEGORIES] },
+        currentInspection: {
+          issuedAt: { not: null },
+          invalidatedAt: null,
+          expiresAt: { gt: now },
+          disputeOpen: false,
+          grade: grade ?? { in: ['GOOD', 'FAIR'] },
+        },
+      },
+      ...(grade
+        ? []
+        : [
+            {
+              status: 'PUBLISHED' as const,
+              soldAt: null,
+              category: { notIn: [...RESALE_INSPECTED_CATEGORIES] },
+              publishedAt: { gt: new Date(now.getTime() - SELF_DECLARED_TTL_MS) },
+              title: { not: null },
+              condition: { not: null },
+            },
+          ]),
+    ],
   };
 }
 
@@ -64,6 +87,13 @@ export class ResaleRepository {
 
   findMarketListing(id: string, now: Date, tx: DbClient = this.prisma) {
     return tx.resaleListing.findFirst({ where: { ...marketVisibility(now), id }, include });
+  }
+
+  /** Tin còn trên chợ hoặc đã bán qua sàn: đủ để xem ảnh của thẻ, không đủ để mua hay nhắn. */
+  findShownListing(id: string, now: Date) {
+    return this.prisma.resaleListing.findFirst({
+      where: { ...marketVisibility(now, undefined, true), id },
+    });
   }
 
   // §5: dùng đúng bộ lọc của chợ khi dựng nhiều cuộc trò chuyện.

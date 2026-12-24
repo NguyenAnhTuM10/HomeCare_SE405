@@ -1,18 +1,18 @@
 # Spec: Cộng đồng HomeCare
 
 - Module: `community` · App: `mobile/src/features/community` · Web admin: `/admin/community`
-- Hợp đồng: `packages/shared/src/community.ts` · Trạng thái: đợt 1, 24/12/2026
+- Hợp đồng: `packages/shared/src/community.ts` · Trạng thái: đợt 2, 24/12/2026
 
 ## 1. Mục tiêu
 
 Khách và KTV chia sẻ mẹo chăm nhà, hỏi đáp và ảnh trước sau. Bài có thể gắn nhóm dịch vụ để người đọc đặt lịch ngay.
 
-**Chưa làm:** theo dõi người, gợi ý bài, thông báo, trả lời lồng nhau, sửa bài.
+**Chưa làm:** gợi ý bài, thông báo, trả lời lồng nhau, sửa bài.
 
 ## 2. Quy tắc
 
 1. Bài: loại (`TIP`, `QUESTION`, `BEFORE_AFTER`), 10–2000 ký tự, tối đa 4 ảnh. Bình luận tới 1000 ký tự.
-2. Tên hiển thị: khách chỉ hiện tên và chữ cái đầu của họ; KTV hiện đủ tên kèm huy hiệu. Vai trò lấy từ token lúc đăng. Không trả id tài khoản, email, số điện thoại hay khóa ảnh.
+2. Tác giả dùng tên tự đặt, ảnh và `publicId` từ hồ sơ mạng xã hội. Khi chưa đặt tên, khách hiện tên và chữ cái đầu của họ, KTV hiện đủ tên. Huy hiệu phản ánh vai trò lúc đăng. Phản hồi công khai giữ kín id tài khoản, email, số điện thoại và khóa ảnh.
 3. Số điện thoại trong bài, bình luận và tên hiển thị bị che bằng `common/text/phone-spans.ts` (cùng lý do với TEC-3).
 4. Mỗi người thích một lần, báo cáo một lần cho mỗi bài; khóa duy nhất nằm ở database.
 5. Chủ bài xóa được bài và bình luận của mình. Bài đã xóa: mọi người nhận 404.
@@ -22,18 +22,26 @@ Khách và KTV chia sẻ mẹo chăm nhà, hỏi đáp và ảnh trước sau. B
 
 ## 3. API (`/api/v1`)
 
-| Method | Path                                  | Vai trò           | Ghi chú                                                       |
-| ------ | ------------------------------------- | ----------------- | ------------------------------------------------------------- |
-| POST   | `/community/photos`                   | Khách, KTV        | multipart `photo`; `COMMUNITY_PHOTO_INVALID`                  |
-| GET    | `/community/posts`                    | Khách, KTV        | mới nhất trước, lọc `topic`, phân trang con trỏ               |
-| POST   | `/community/posts`                    | Khách, KTV        | `RATE_LIMITED`, `COMMUNITY_PHOTO_INVALID`                     |
-| GET    | `/community/posts/:id`                | Khách, KTV        | `NOT_FOUND`                                                   |
-| DELETE | `/community/posts/:id`                | Chủ bài           | người khác 404                                                |
-| GET    | `/community/posts/:id/comments`       | Khách, KTV        | cũ nhất trước                                                 |
-| POST   | `/community/posts/:id/comments`       | Khách, KTV        | `RATE_LIMITED`                                                |
-| DELETE | `/community/posts/:id/comments/:cid`  | Chủ bình luận     | người khác 404                                                |
-| PUT    | `/community/posts/:id/like`           | Khách, KTV        | gọi lại vẫn một lượt; `DELETE` để bỏ                          |
-| POST   | `/community/posts/:id/reports`        | Khách, KTV        | `COMMUNITY_REPORT_EXISTS`                                     |
-| GET    | `/community/media/:postId/:photoId`   | Khách, KTV, admin | `private, no-store`                                           |
-| GET    | `/admin/community/posts`              | Admin             | lọc bị báo cáo, đã ẩn, tất cả                                 |
-| POST   | `/admin/community/posts/:id/moderate` | Admin             | ẩn, hiện lại hoặc bác báo cáo; xử lý xong mọi báo cáo đang mở |
+| Method | Path                                  | Vai trò           | Ghi chú                                                                     |
+| ------ | ------------------------------------- | ----------------- | --------------------------------------------------------------------------- |
+| POST   | `/community/photos`                   | Khách, KTV        | multipart `photo`; `COMMUNITY_PHOTO_INVALID`                                |
+| GET    | `/community/posts`                    | Khách, KTV        | mới nhất trước, lọc `topic`, `kind`, `author` và `feed`, phân trang con trỏ |
+| POST   | `/community/posts`                    | Khách, KTV        | `RATE_LIMITED`, `COMMUNITY_PHOTO_INVALID`                                   |
+| GET    | `/community/posts/:id`                | Khách, KTV        | `NOT_FOUND`                                                                 |
+| DELETE | `/community/posts/:id`                | Chủ bài           | người khác 404                                                              |
+| GET    | `/community/posts/:id/comments`       | Khách, KTV        | cũ nhất trước                                                               |
+| POST   | `/community/posts/:id/comments`       | Khách, KTV        | `RATE_LIMITED`                                                              |
+| DELETE | `/community/posts/:id/comments/:cid`  | Chủ bình luận     | người khác 404                                                              |
+| PUT    | `/community/posts/:id/like`           | Khách, KTV        | gọi lại vẫn một lượt; `DELETE` để bỏ                                        |
+| POST   | `/community/posts/:id/reports`        | Khách, KTV        | `COMMUNITY_REPORT_EXISTS`                                                   |
+| GET    | `/community/media/:postId/:photoId`   | Khách, KTV, admin | `private, no-store`                                                         |
+| GET    | `/admin/community/posts`              | Admin             | lọc bị báo cáo, đã ẩn, tất cả                                               |
+| POST   | `/admin/community/posts/:id/moderate` | Admin             | ẩn, hiện lại hoặc bác báo cáo; xử lý xong mọi báo cáo đang mở               |
+
+## 4. Video và món đồ
+
+- Bài nhận một `item` và chọn ảnh hoặc video. Thẻ món dựng lại theo người đọc. `affiliate` đúng khi tác giả gắn món của người khác. `relation` cho biết quan hệ của người đọc với tác giả. `feed=FOLLOWING` lấy bài của những người tài khoản đang theo dõi, kết hợp được với `author` và `kind`.
+- `POST /community/videos` nhận multipart trường `video`, tối đa 30 MiB, trả `videoId` và trạng thái. File được ghi ra đĩa tạm trước khi chuyển vào kho. Chủ video hỏi `GET /community/videos/:id` để biết trạng thái và lý do lỗi.
+- Worker kiểm tra video tối đa 60 giây, chuyển sang MP4 H.264/AAC tối đa 720p, bỏ metadata, bật faststart, tạo ảnh bìa JPEG và xóa bản gốc. Máy chạy worker cần có `ffprobe` và `ffmpeg` trong PATH.
+- Chủ bài có thể đăng khi video đang xử lý. Người khác chỉ thấy bài video ở trạng thái `READY`. Link phát và ảnh bìa ký trong một giờ. API kiểm lại bài chưa ẩn hoặc xóa trong mỗi lần đọc. API phát hỗ trợ HTTP byte range.
+- App gọi `POST /community/posts/:id/views` sau ba giây xem video. Máy chủ đếm mỗi người mỗi bài tối đa một lượt trong ngày theo giờ Việt Nam và bỏ qua lượt của chủ bài.

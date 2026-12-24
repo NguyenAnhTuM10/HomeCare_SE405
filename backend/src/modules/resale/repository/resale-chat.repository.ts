@@ -243,6 +243,14 @@ export class ResaleChatRepository {
       .then((rows) => rows.map(({ id }) => id));
   }
 
+  /** Giá người bán đã đồng ý cho đúng người mua này, đọc trong giao dịch đặt hàng. */
+  acceptedOffers(listingIds: string[], buyerId: string, tx: DbClient) {
+    return tx.resaleOffer.findMany({
+      where: { listingId: { in: listingIds }, buyerId, status: 'ACCEPTED' },
+      select: { listingId: true, amount: true, listingPrice: true },
+    });
+  }
+
   // Cho listener ở worker: đề nghị kèm hai người trong cuộc.
   findOffersWithPeople(
     ids: readonly string[],

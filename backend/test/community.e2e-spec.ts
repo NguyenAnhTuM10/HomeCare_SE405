@@ -13,7 +13,8 @@ import {
 } from '@homecare/shared';
 import sharp from 'sharp';
 import request from 'supertest';
-import { createActor, memoryStorage, startApi, type Actor } from './resale-fixtures';
+import { createActor, type Actor } from './resale-fixtures';
+import { startM4Api } from './m4-fixtures';
 
 const base = '/api/v1/community';
 const posts = base + '/posts';
@@ -22,11 +23,11 @@ const valid = { topic: 'TIP', body: 'Đây là mẹo lau dọn trong nhà.', ser
 
 describe('Community (e2e)', () => {
   const objects = new Map<string, Buffer>();
-  let api: Awaited<ReturnType<typeof startApi>>;
+  let api: Awaited<ReturnType<typeof startM4Api>>;
   let users: string[];
 
   beforeAll(async () => {
-    api = await startApi(memoryStorage(objects));
+    api = await startM4Api(objects);
   });
   beforeEach(() => {
     users = [];
@@ -40,6 +41,7 @@ describe('Community (e2e)', () => {
       select: { id: true },
     });
     const inPosts = { in: rows.map(({ id }) => id) };
+    await prisma.communityView.deleteMany({ where: { postId: inPosts } });
     await prisma.communityReport.deleteMany({ where: { postId: inPosts } });
     await prisma.communityLike.deleteMany({ where: { postId: inPosts } });
     await prisma.communityComment.deleteMany({ where: { postId: inPosts } });
@@ -47,6 +49,16 @@ describe('Community (e2e)', () => {
       where: { entityType: 'community_post', entityId: inPosts },
     });
     await prisma.communityPost.deleteMany({ where: { id: inPosts } });
+    const videos = await prisma.communityVideo.findMany({
+      where: { ownerId: { in: users } },
+      select: { id: true },
+    });
+    await prisma.outboxEvent.deleteMany({
+      where: { aggregateType: 'community_video', aggregateId: { in: videos.map((row) => row.id) } },
+    });
+    await prisma.communityVideo.deleteMany({ where: { ownerId: { in: users } } });
+    await prisma.socialFollow.deleteMany({ where: { followerId: { in: users } } });
+    await prisma.socialProfile.deleteMany({ where: { userId: { in: users } } });
     await prisma.user.deleteMany({ where: { id: { in: users } } });
     objects.clear();
   });
@@ -92,7 +104,7 @@ describe('Community (e2e)', () => {
     );
     const url = posts + '/' + post.id;
     const image = `${base}/media/${post.id}/${post.photos[0]}`;
-    expect(post.author).toEqual({ name: 'Khang N.', isTechnician: false });
+    expect(post.author).toMatchObject({ name: 'Khang N.', isTechnician: false, avatarPath: null });
     expect(post.body).not.toContain('0912');
     expect(JSON.stringify(post)).not.toContain(owner.id);
     expect(JSON.stringify(post)).not.toContain(photoKey);
@@ -114,7 +126,11 @@ describe('Community (e2e)', () => {
       (await call(owner, 'get', url + '/comments').expect(200)).body,
     );
     const [comment] = commentPage.items;
-    expect(comment.author).toEqual({ name: 'Trần Thu Hà', isTechnician: true });
+    expect(comment.author).toMatchObject({
+      name: 'Trần Thu Hà',
+      isTechnician: true,
+      avatarPath: null,
+    });
     expect(comment.body).not.toContain('0912');
     await call(owner, 'delete', `${url}/comments/${comment.id}`).expect(404);
     await call(tech, 'delete', `${url}/comments/${comment.id}`).expect(204);
@@ -182,6 +198,62 @@ describe('Community (e2e)', () => {
       'community.post_hidden',
       'community.post_restored',
     ]);
+  });
+
+  it('giấu bài chưa xử lý, lọc bảng tin và kiểm chữ ký, Range, lượt xem', async () => {
+    const owner = await actor('CUSTOMER');
+    const viewer = await actor('TECHNICIAN');
+    const status = await call(owner, 'post', base + '/videos')
+      .attach('video', Buffer.from('fixture'), 'video.mp4')
+      .expect(201);
+    const videoId = status.body.videoId as string;
+    await call(viewer, 'get', base + '/videos/' + videoId).expect(404);
+    const post = communityPostSchema.parse(
+      (
+        await call(owner, 'post', posts)
+          .send({ ...valid, videoId })
+          .expect(201)
+      ).body,
+    );
+    const postUrl = posts + '/' + post.id;
+    expect(post.video?.status).toBe('PROCESSING');
+    await call(viewer, 'get', postUrl).expect(404);
+    await call(viewer, 'post', postUrl + '/views').expect(404);
+    await call(viewer, 'put', '/api/v1/social/follows/' + post.author.publicId).expect(200);
+    const filtered = () =>
+      call(viewer, 'get', posts)
+        .query({ kind: 'VIDEO', author: post.author.publicId, feed: 'FOLLOWING' })
+        .expect(200);
+    expect((await filtered()).body.items).toEqual([]);
+
+    const playKey = 'fixture/play.mp4';
+    const posterKey = 'fixture/poster.jpg';
+    objects.set(playKey, Buffer.from('0123456789'));
+    objects.set(posterKey, Buffer.from('poster'));
+    await api.prisma.communityVideo.update({
+      where: { id: videoId },
+      data: { status: 'READY', playKey, posterKey, width: 640, height: 360, durationSeconds: 1 },
+    });
+    const [visible] = communityPostPageSchema.parse((await filtered()).body).items;
+    expect(visible).toMatchObject({ id: post.id, relation: 'FOLLOWING' });
+    const play = '/api/v1' + visible.video!.path!;
+    await request(api.http)
+      .get(play)
+      .set('Range', 'bytes=2-4')
+      .expect(206)
+      .expect('Content-Range', 'bytes 2-4/10')
+      .expect('Content-Length', '3');
+    await request(api.http).get(play).set('Range', 'bytes=10-').expect(416);
+    await request(api.http)
+      .get(play.replace(/signature=.+/, 'signature=invalid'))
+      .expect(404);
+    await call(owner, 'post', postUrl + '/views').expect(200, { viewCount: 0 });
+    const views = await Promise.all(
+      [1, 2].map(() => call(viewer, 'post', postUrl + '/views').expect(200)),
+    );
+    expect(views.map((result) => result.body.viewCount)).toEqual([1, 1]);
+    await call(owner, 'delete', postUrl).expect(204);
+    await request(api.http).get(play).expect(404);
   });
 
   it('lọc và dùng con trỏ, giữ hạn mức DB với các lần gửi đồng thời', async () => {

@@ -43,7 +43,8 @@ export class ResaleRepairService implements OnModuleInit {
     const inspection = await this.resale.findInspection(bookingId, tx);
     if (!inspection?.submittedAt || inspection.grade !== 'FAILED' || inspection.recheckedAt)
       return null;
-    return { category: readItemSnapshot(inspection).category };
+    const { category } = readItemSnapshot(inspection);
+    return category === 'WASHER' || category === 'FRIDGE' ? { category } : null;
   }
 
   /**

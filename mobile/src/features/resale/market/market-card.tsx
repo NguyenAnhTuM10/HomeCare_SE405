@@ -9,19 +9,14 @@ import { listingPhotoSource } from '../resale-api';
 import { marketGradeLabels, placeLabel, postedLabel } from './market-state';
 
 export function MarketCard({ item, onPress }: { item: ResaleMarketCard; onPress: () => void }) {
-  const name = item.brand + ' ' + item.model;
+  const name = item.title ?? item.brand + ' ' + item.model;
+  const grade = item.grade ? marketGradeLabels[item.grade] : 'Người bán tự khai';
   const place = placeLabel({ ward: null, district: item.district, city: item.city });
   const posted = postedLabel(item.publishedAt);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[
-        name,
-        resaleAmount(item.askingPrice),
-        marketGradeLabels[item.grade],
-        place,
-        posted,
-      ]
+      accessibilityLabel={[name, resaleAmount(item.askingPrice), grade, place, posted]
         .filter(Boolean)
         .join(', ')}
       onPress={onPress}
@@ -31,7 +26,7 @@ export function MarketCard({ item, onPress }: { item: ResaleMarketCard; onPress:
         source={listingPhotoSource(item.id, item.photo)}
         price={resaleAmount(item.askingPrice)}
         name={name}
-        grade={marketGradeLabels[item.grade]}
+        grade={grade}
         meta={[place, posted].filter(Boolean).join(' · ')}
       />
     </Pressable>

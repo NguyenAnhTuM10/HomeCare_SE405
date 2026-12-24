@@ -1,16 +1,39 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
+  ORDER_NOTIFICATION_EVENT,
   deviceMaintenanceDueSchema,
   paymentCashCollectedSchema,
   type BookingStatusChanged,
   type DispatchOfferCreated,
   type NotificationAudience,
+  type NotificationData,
+  type OrderNotificationTemplate,
 } from '@homecare/shared';
 import { z } from 'zod';
 import type { OutboxDeliveryMeta } from '../../../common/outbox/outbox.relay';
 import { notifiesOnStatus } from '../domain/notification.templates';
 import { NotificationsService } from '../service/notifications.service';
+
+const shopDecision = z.object({
+  applicationId: z.uuid(),
+  ownerId: z.uuid(),
+  shopId: z.uuid().nullable(),
+  status: z.enum(['APPROVED', 'REJECTED']),
+});
+
+const orderNotification = z.object({
+  userId: z.uuid(),
+  template: z.enum([
+    'order.sold',
+    'order.delivered',
+    'order.paid_out',
+    'order.commission_earned',
+    'order.return_opened',
+    'order.refunded',
+  ] satisfies OrderNotificationTemplate[]),
+  data: z.record(z.string(), z.union([z.string(), z.number()])),
+});
 
 const listingExpired = z.object({ listingId: z.uuid(), sellerId: z.uuid().optional() });
 
@@ -31,6 +54,24 @@ interface UserRegisteredPayload {
 @Injectable()
 export class NotificationsListener {
   constructor(private readonly notifications: NotificationsService) {}
+
+  @OnEvent('shop.application_decided', { suppressErrors: false })
+  async onShopDecision(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { ownerId, ...data } = shopDecision.parse(event);
+    await this.notifications.sendShopDecision(ownerId, data, `${eventId}:${ownerId}`);
+  }
+
+  // Chợ: orders đã chọn người nhận và mẫu tin; ở đây chỉ gửi, giao lại cùng sự kiện không tạo tin thứ hai.
+  @OnEvent(ORDER_NOTIFICATION_EVENT, { suppressErrors: false })
+  async onOrder(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { userId, template, data } = orderNotification.parse(event);
+    await this.notifications.send(
+      userId,
+      template,
+      data as NotificationData[OrderNotificationTemplate],
+      { dedupeKey: `${eventId}:${userId}` },
+    );
+  }
 
   // PAY-6: khách nhận kết quả khoản đã thu. Cùng eventId chỉ lưu một thông báo khi Outbox phát lại.
   @OnEvent('payment.cash_collected', { suppressErrors: false })

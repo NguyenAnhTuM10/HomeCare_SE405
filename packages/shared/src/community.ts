@@ -2,8 +2,11 @@
  * Hợp đồng Cộng đồng (docs/specs/community.md): khách và KTV đăng bài, bình luận, thích, báo cáo;
  * admin ẩn hoặc hiện lại. Mọi schema `.strict()`. Tác giả, vai trò, số lượt và trạng thái do server quyết.
  * Không trường nào ở đây chứa id tài khoản, email, số điện thoại hay khóa ảnh của người khác.
+ * Đợt 2 (docs/specs/market.md mục 4): bài video, gắn một món đồ, bảng tin người đang theo dõi.
  */
 import { z } from 'zod';
+import { itemRefSchema, marketItemCardSchema } from './market';
+import { publicPersonSchema, relationSchema } from './social';
 
 export const COMMUNITY_TOPICS = ['TIP', 'QUESTION', 'BEFORE_AFTER'] as const;
 export const communityTopicSchema = z.enum(COMMUNITY_TOPICS);
@@ -18,6 +21,8 @@ export const COMMUNITY_BODY_MIN = 10;
 export const COMMUNITY_BODY_MAX = 2000;
 export const COMMUNITY_COMMENT_MAX = 1000;
 export const COMMUNITY_PHOTOS_MAX = 4;
+export const COMMUNITY_VIDEO_MAX_SECONDS = 60;
+export const COMMUNITY_VIDEO_MAX_BYTES = 30 * 1024 * 1024;
 export const COMMUNITY_POSTS_PER_HOUR = 5;
 export const COMMUNITY_COMMENTS_PER_HOUR = 30;
 
@@ -25,9 +30,19 @@ export const COMMUNITY_COMMENTS_PER_HOUR = 30;
 export const communityPhotoUploadSchema = z.object({ photoKey: z.string() }).strict();
 export type CommunityPhotoUpload = z.infer<typeof communityPhotoUploadSchema>;
 
+/**
+ * `POST /community/videos` (multipart, trường `video`): server lưu bản gốc rồi xử lý ở worker (bỏ metadata, tạo ảnh bìa).
+ * App hỏi lại `GET /community/videos/:id` tới khi `READY`; đăng bài được ngay khi `PROCESSING`, người khác chỉ thấy khi `READY`.
+ */
+export const COMMUNITY_VIDEO_STATUSES = ['PROCESSING', 'READY', 'FAILED'] as const;
+export const communityVideoUploadSchema = z
+  .object({ videoId: z.uuid(), status: z.enum(COMMUNITY_VIDEO_STATUSES) })
+  .strict();
+export type CommunityVideoUpload = z.infer<typeof communityVideoUploadSchema>;
+
 export const createCommunityPostSchema = z
   .object({
-    topic: communityTopicSchema,
+    topic: communityTopicSchema.default('TIP'),
     body: z
       .string()
       .trim()
@@ -39,8 +54,15 @@ export const createCommunityPostSchema = z
       .max(COMMUNITY_PHOTOS_MAX)
       .refine((keys) => new Set(keys).size === keys.length, 'Khóa ảnh bị trùng')
       .default([]),
+    videoId: z.uuid().optional(),
+    // Món đồ gắn vào bài: hàng của mình hoặc của người khác; server kiểm còn hiện trên chợ.
+    item: itemRefSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((post) => !(post.videoId && post.photoKeys.length > 0), {
+    message: 'Chọn video hoặc ảnh, không chọn cả hai',
+    path: ['videoId'],
+  });
 export type CreateCommunityPostInput = z.input<typeof createCommunityPostSchema>;
 
 // Chuỗi `cursor` do server trả về, app không tự dựng.
@@ -49,14 +71,35 @@ const cursorQuery = {
   limit: z.coerce.number().int().min(1).max(50).default(20),
 };
 export const communityPostsQuerySchema = z
-  .object({ topic: communityTopicSchema.optional(), ...cursorQuery })
+  .object({
+    topic: communityTopicSchema.optional(),
+    // VIDEO dùng cho màn lướt dọc; bỏ trống là cả hai loại.
+    kind: z.enum(['POST', 'VIDEO']).optional(),
+    feed: z.enum(['ALL', 'FOLLOWING']).default('ALL'),
+    // Bài của một người, dùng ở trang cá nhân.
+    author: z.uuid().optional(),
+    ...cursorQuery,
+  })
   .strict();
 export type CommunityPostsQuery = z.infer<typeof communityPostsQuerySchema>;
 export const communityCommentsQuerySchema = z.object(cursorQuery).strict();
 export type CommunityCommentsQuery = z.infer<typeof communityCommentsQuerySchema>;
 
-/** Khách chỉ hiện tên và chữ cái đầu của họ ("Khang N."), KTV hiện đủ tên kèm huy hiệu. */
-const authorSchema = z.object({ name: z.string(), isTechnician: z.boolean() }).strict();
+/** Tên tự đặt ở trang cá nhân; chưa đặt thì khách hiện "Khang N.", KTV hiện đủ tên. */
+const authorSchema = publicPersonSchema;
+
+/** `path` đã ký, dùng thẳng làm nguồn phát (trình phát web không gửi được token) và hết hạn sau 1 giờ. */
+export const communityVideoSchema = z
+  .object({
+    status: z.enum(COMMUNITY_VIDEO_STATUSES),
+    path: z.string().nullable(),
+    posterPath: z.string().nullable(),
+    durationSeconds: z.number().nonnegative().nullable(),
+    width: z.number().int().positive().nullable(),
+    height: z.number().int().positive().nullable(),
+  })
+  .strict();
+export type CommunityVideo = z.infer<typeof communityVideoSchema>;
 
 const postFields = {
   id: z.uuid(),
@@ -67,6 +110,11 @@ const postFields = {
   // photoId, đọc ở `/community/media/:postId/:photoId`.
   photos: z.array(z.uuid()),
   author: authorSchema,
+  video: communityVideoSchema.nullable(),
+  item: marketItemCardSchema.nullable(),
+  // Bài gắn món của người khác: luôn hiện dòng "Tác giả có thể nhận hoa hồng".
+  affiliate: z.boolean(),
+  viewCount: z.number().int().nonnegative(),
   likeCount: z.number().int().nonnegative(),
   commentCount: z.number().int().nonnegative(),
   createdAt: z.iso.datetime(),
@@ -77,6 +125,8 @@ export const communityPostSchema = z
     ...postFields,
     isMine: z.boolean(),
     likedByMe: z.boolean(),
+    // Quan hệ của người đọc với tác giả, để hiện nút Theo dõi ngay trên bài.
+    relation: relationSchema,
     // Chỉ chủ bài mới nhận được bài có `hidden: true`; người khác nhận 404.
     hidden: z.boolean(),
   })

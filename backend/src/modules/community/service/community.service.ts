@@ -5,6 +5,9 @@
 import { Injectable } from '@nestjs/common';
 import {
   COMMUNITY_COMMENTS_PER_HOUR,
+  itemRefKey,
+  type ItemRef,
+  type MarketItemCard,
   COMMUNITY_POSTS_PER_HOUR,
   type AdminCommunityPage,
   type AdminCommunityQuery,
@@ -19,8 +22,15 @@ import {
 import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
-import type { CommunityPost as PostRow } from '../../../generated/prisma/client';
-import { UserDirectoryService, type AuthenticatedUser } from '../../identity';
+import type {
+  CommunityPost as PostRow,
+  CommunityVideo as VideoRow,
+} from '../../../generated/prisma/client';
+import type { AuthenticatedUser } from '../../identity';
+import { MarketItemService } from '../../market';
+import { PeopleDirectoryService } from '../../people';
+import { CommunityVideoService } from './community-video.service';
+import { vietnamDay } from '../domain/video-policy';
 import {
   decodeCursor,
   encodeCursor,
@@ -55,13 +65,24 @@ export class CommunityService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly posts: CommunityRepository,
-    private readonly people: UserDirectoryService,
+    private readonly people: PeopleDirectoryService,
     private readonly photos: CommunityPhotoService,
     private readonly audit: AuditService,
+    private readonly market: MarketItemService,
+    private readonly videos: CommunityVideoService,
   ) {}
 
   async list(user: AuthenticatedUser, query: CommunityPostsQuery) {
-    const rows = await this.posts.listPosts(user.id, query, positionOf(query.cursor));
+    const [author, following] = await Promise.all([
+      query.author ? this.people.find(query.author) : undefined,
+      query.feed === 'FOLLOWING' ? this.people.followingIds(user.id) : undefined,
+    ]);
+    const authorIds = query.author
+      ? author && (!following || following.includes(author.userId))
+        ? [author.userId]
+        : []
+      : following;
+    const rows = await this.posts.listPosts(user.id, query, positionOf(query.cursor), authorIds);
     const { page, nextCursor } = pageOf(rows, query.limit);
     return { items: await this.presentPosts(user.id, page), nextCursor };
   }
@@ -76,11 +97,17 @@ export class CommunityService {
     user: AuthenticatedUser,
     input: CreateCommunityPostInput,
   ): Promise<CommunityPost> {
-    const { photoKeys = [], ...data } = input;
+    const { photoKeys = [], item, videoId, ...data } = input;
+    if (item) {
+      const [card] = await this.market.cards([item], user.id);
+      if (!card || card.availability === 'UNAVAILABLE')
+        throw AppException.conflict('ITEM_UNAVAILABLE', 'Món này không còn hiển thị');
+    }
     await this.photos.assertUploaded(user.id, photoKeys);
     const row = await this.prisma.$transaction(async (tx) => {
       // Đếm cả bài đã xóa, và lấy mốc giờ sau khi lấy khóa để chặn các yêu cầu đồng thời.
       await this.posts.lockUser(user.id, tx);
+      if (videoId) await this.videos.assertAttachable(user.id, videoId, tx);
       const now = new Date();
       const count = await this.posts.countRecentPosts(
         user.id,
@@ -96,7 +123,11 @@ export class CommunityService {
       const created = await this.posts.createPost(
         {
           ...data,
+          topic: data.topic ?? 'TIP',
           photoKeys,
+          videoId,
+          productId: item?.kind === 'PRODUCT' ? item.id : null,
+          listingId: item?.kind === 'LISTING' ? item.id : null,
           authorId: user.id,
           authorRole: user.role,
           createdAt: now,
@@ -106,8 +137,8 @@ export class CommunityService {
       await this.record(user, created.id, 'created', tx);
       return created;
     });
-    const names = await this.names([row]);
-    return { ...postFields(row, names), isMine: true, likedByMe: false };
+    const [post] = await this.presentPosts(user.id, [row]);
+    return post;
   }
 
   async deletePost(user: AuthenticatedUser, id: string) {
@@ -197,10 +228,10 @@ export class CommunityService {
 
   async listAdmin(query: AdminCommunityQuery): Promise<AdminCommunityPage> {
     const { rows, total } = await this.posts.listAdmin(query);
-    const names = await this.names(rows);
+    const [names, items] = await Promise.all([this.names(rows), this.itemFields(rows, null)]);
     return {
       items: rows.map((row) => ({
-        ...postFields(row, names, row._count),
+        ...postFields(row, names, row._count, ...items(row), this.videoFields(row)),
         hiddenReason: row.hiddenReason === null ? null : maskCommunityText(row.hiddenReason),
         openReports: row.reports.map(({ reason, createdAt }) => ({
           reason: maskCommunityText(reason),
@@ -241,23 +272,97 @@ export class CommunityService {
     return row;
   }
 
-  private names(rows: readonly { authorId: string }[]) {
-    return this.people.usersByIds([...new Set(rows.map(({ authorId }) => authorId))]);
+  async view(user: AuthenticatedUser, id: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.posts.lockPost(id, tx);
+      const post = await this.requireVisible(user, id, 'read', tx);
+      if (post.authorId === user.id || !post.videoId) return { viewCount: post.viewCount };
+      const { count } = await tx.communityView.createMany({
+        data: { postId: id, viewerId: user.id, day: vietnamDay(new Date()) },
+        skipDuplicates: true,
+      });
+      if (!count) return { viewCount: post.viewCount };
+      const updated = await tx.communityPost.update({
+        where: { id },
+        data: { viewCount: { increment: 1 } },
+      });
+      return { viewCount: updated.viewCount };
+    });
   }
 
-  private async presentPosts(userId: string, rows: PostRow[]): Promise<CommunityPost[]> {
+  private names(rows: readonly { authorId: string; authorRole: string }[]) {
+    return this.people.people(
+      [...new Set(rows.map((row) => row.authorId))],
+      new Set(rows.filter((row) => row.authorRole === 'TECHNICIAN').map((row) => row.authorId)),
+    );
+  }
+
+  private videoFields(row: PostRow & { video?: VideoRow | null }) {
+    return row.video ? this.videos.present(row.video, row.hiddenAt ? undefined : row.id) : null;
+  }
+
+  private async itemFields(rows: PostRow[], viewerId: string | null) {
+    const ref = (row: PostRow): ItemRef | undefined => {
+      if (row.productId) return { kind: 'PRODUCT', id: row.productId };
+      if (row.listingId) return { kind: 'LISTING', id: row.listingId };
+    };
+    const groups = new Map<string, Map<string, ItemRef>>();
+    const unique = new Map<string, ItemRef>();
+    for (const row of rows) {
+      const item = ref(row);
+      if (!item) continue;
+      const group = groups.get(row.authorId) ?? new Map<string, ItemRef>();
+      group.set(itemRefKey(item), item);
+      groups.set(row.authorId, group);
+      unique.set(itemRefKey(item), item);
+    }
+    if (!unique.size) return (_row: PostRow): [null, false] => [null, false];
+    const [cards, authors] = await Promise.all([
+      this.market.cards([...unique.values()], viewerId),
+      Promise.all(
+        [...groups].map(
+          async ([id, refs]) =>
+            [
+              id,
+              new Map(
+                (await this.market.cards([...refs.values()], id)).map((card) => [
+                  itemRefKey(card.ref),
+                  card.isMine,
+                ]),
+              ),
+            ] as const,
+        ),
+      ),
+    ]);
+    const byRef = new Map(cards.map((card) => [itemRefKey(card.ref), card]));
+    const byAuthor = new Map(authors);
+    return (row: PostRow): [MarketItemCard | null, boolean] => {
+      const item = ref(row);
+      if (!item) return [null, false];
+      const key = itemRefKey(item);
+      return [byRef.get(key) ?? null, byAuthor.get(row.authorId)?.get(key) === false];
+    };
+  }
+
+  private async presentPosts(
+    userId: string,
+    rows: (PostRow & { video?: VideoRow | null })[],
+  ): Promise<CommunityPost[]> {
     if (!rows.length) return [];
-    const [names, stats] = await Promise.all([
+    const [names, stats, relations, items] = await Promise.all([
       this.names(rows),
       this.posts.postStats(
         rows.map(({ id }) => id),
         userId,
       ),
+      this.people.relations(userId, [...new Set(rows.map((row) => row.authorId))]),
+      this.itemFields(rows, userId),
     ]);
     return rows.map((row) => ({
-      ...postFields(row, names, stats.counts.get(row.id)),
+      ...postFields(row, names, stats.counts.get(row.id), ...items(row), this.videoFields(row)),
       likedByMe: stats.liked.has(row.id),
       isMine: row.authorId === userId,
+      relation: relations.get(row.authorId)!,
     }));
   }
 

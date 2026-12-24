@@ -2,7 +2,12 @@
 // Hiện mẫu tại lúc đặt và chỉ hiển thị kết luận từ server theo spec resale §6.2 và §11.
 import { useAuth } from '@/auth/auth-context';
 import { API_BASE_URL, ApiError, getAccessToken, onSessionChange } from '@/lib/api-client';
-import { type InspectionGrade, type Onsite, type TechnicianInspection } from '@homecare/shared';
+import {
+  HOME_CATEGORY_LABELS,
+  type InspectionGrade,
+  type Onsite,
+  type TechnicianInspection,
+} from '@homecare/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { ArrowLeft, Camera } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
@@ -267,8 +272,8 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
           {inspection ? (
             <View className="gap-2 rounded-3xl border border-slate-200 bg-white p-4">
               <Text className="text-lg font-bold text-slate-950">
-                {inspection.item.category === 'WASHER' ? 'Máy giặt' : 'Tủ lạnh'} ·{' '}
-                {inspection.item.brand} {inspection.item.model}
+                {HOME_CATEGORY_LABELS[inspection.item.category]} · {inspection.item.brand}{' '}
+                {inspection.item.model}
               </Text>
               {inspection.item.purchaseYear ? (
                 <Text className="text-sm text-slate-500">
@@ -321,7 +326,8 @@ function InspectionForm({ bookingId, ownerId }: { bookingId: string; ownerId: st
           {inspection && step ? (
             <RepairPanel
               bookingId={bookingId}
-              category={inspection.item.category}
+              // Chỉ máy cần kiểm định mới tới màn này.
+              category={inspection.item.category as 'WASHER' | 'FRIDGE'}
               step={step}
               quote={quote}
               disabled={reconnecting}

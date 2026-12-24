@@ -308,6 +308,19 @@ export const services: Array<{
     demandLabel: null,
     sortOrder: 200,
   },
+  {
+    code: 'inspection-aircon',
+    domain: 'INSPECTION',
+    title: 'Kiểm định máy lạnh',
+    subtitle: '',
+    description: 'Kiểm định tình trạng máy lạnh trước khi đăng bán.',
+    includedAreas: [],
+    basePrice: 150_000,
+    durationMin: 120,
+    responseLabel: null,
+    demandLabel: null,
+    sortOrder: 210,
+  },
 ];
 
 // Spec resale §6.1: hai mẫu cùng kiểm nhận dạng, an toàn điện, ngoại quan và giấy tờ.
@@ -404,6 +417,21 @@ export const checklistTemplates = [
       ['operation.compressor', 'Máy nén chạy êm, đóng ngắt bình thường'],
       ['operation.door-seal', 'Ron cửa kín'],
     ]),
+  },
+  {
+    serviceCode: 'inspection-aircon',
+    items: (
+      [
+        ...commonInspectionChecks,
+        ...closingInspectionChecks.slice(0, 2),
+        ['safety.refrigerant-leak', 'Không có dấu hiệu rò môi chất lạnh'],
+        ['operation.cooling', 'Đo được độ lạnh và máy làm lạnh đạt yêu cầu'],
+        ['operation.compressor', 'Máy nén chạy êm, đóng ngắt bình thường'],
+        ['operation.fans', 'Quạt dàn nóng và dàn lạnh chạy ổn định'],
+        ['operation.drain', 'Nước ngưng thoát hết, không chảy ngược'],
+        ['operation.controls', 'Điều khiển và cảm biến nhiệt độ hoạt động'],
+      ] as [string, string][]
+    ).map(([code, label], index) => ({ code, label, required: true, sortOrder: (index + 1) * 10 })),
   },
 ];
 

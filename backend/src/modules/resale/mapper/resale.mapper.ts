@@ -112,6 +112,8 @@ export function toListing(
   return {
     id: row.id,
     category: row.category,
+    ...(row.title ? { title: row.title } : {}),
+    ...(row.condition ? { condition: row.condition } : {}),
     brand: row.brand,
     model: row.model,
     purchaseYear: row.purchaseYear,
@@ -156,7 +158,11 @@ export function toTechnicianInspection(
     item: { ...item, photos: photoKeys.map(photoIdOf) },
     checklist,
     report,
-    canQuote: report?.grade === 'FAILED' && !row.recheckedAt && !row.repairQuoteId,
+    canQuote:
+      item.category !== 'AIRCON' &&
+      report?.grade === 'FAILED' &&
+      !row.recheckedAt &&
+      !row.repairQuoteId,
     recheck:
       grade && row.recheckedAt
         ? {
