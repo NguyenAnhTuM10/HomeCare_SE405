@@ -1,23 +1,19 @@
-/** Layer service: làm sạch ảnh và chỉ đọc ảnh đã gắn vào gian hàng hoặc sản phẩm. */
+/** Service ảnh gian hàng: làm sạch ảnh và chỉ đọc ảnh đã gắn vào gian hàng hoặc sản phẩm. */
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppException } from '../../../common/http/app.exception';
-import { PrismaService } from '../../../common/prisma/prisma.service';
 import { sanitizeJpeg, StorageService } from '../../../infra/storage';
+import { ShopRepository } from '../repository/shop.repository';
 
 export const SHOP_PHOTO_BYTES = 10 * 1024 * 1024;
 const invalid = () =>
   new AppException('SHOP_PHOTO_INVALID', 'Ảnh không hợp lệ hoặc chưa được tải lên', 400);
 
-export function shopPhotoPath(shopId: string, key: string | null) {
-  return key ? `/shops/media/${shopId}/${key.split('/').at(-1)?.slice(0, -4)}` : null;
-}
-
 @Injectable()
 export class ShopPhotoService {
   constructor(
     private readonly storage: StorageService,
-    private readonly db: PrismaService,
+    private readonly shops: ShopRepository,
   ) {}
 
   async upload(ownerId: string, bytes?: Buffer) {
@@ -45,24 +41,12 @@ export class ShopPhotoService {
   }
 
   async read(shopId: string, photoId: string, viewerId: string) {
-    const shop = await this.db.shop.findUnique({ where: { id: shopId } });
-    if (!shop) throw AppException.notFound('Không tìm thấy ảnh');
+    const missing = () => AppException.notFound('Không tìm thấy ảnh');
+    const shop = await this.shops.findOwner(shopId);
+    if (!shop) throw missing();
     const key = `shops/${shop.ownerId}/${photoId}.jpg`;
-    if (shop.ownerId !== viewerId) {
-      const publicUse = await this.db.shop.findFirst({
-        where: {
-          id: shopId,
-          status: 'ACTIVE',
-          OR: [
-            { logoKey: key },
-            { coverKey: key },
-            { products: { some: { status: 'ACTIVE', photoKeys: { has: key } } } },
-          ],
-        },
-        select: { id: true },
-      });
-      if (!publicUse) throw AppException.notFound('Không tìm thấy ảnh');
-    }
+    // Chủ shop xem được cả ảnh chưa dùng; người khác chỉ xem ảnh đang hiện công khai.
+    if (shop.ownerId !== viewerId && !(await this.shops.usesPhoto(shopId, key))) throw missing();
     return this.storage.read(key);
   }
 }

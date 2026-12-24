@@ -14,7 +14,9 @@ import { AppConfig } from '../src/common/config/app-config';
 import { PrismaService, type DbClient } from '../src/common/prisma/prisma.service';
 import { StorageService } from '../src/infra/storage';
 import { OrderMoneyService } from '../src/modules/orders';
-import { FulfilmentWorker } from '../src/modules/orders/service/fulfilment-worker';
+import { FulfilmentWorker } from '../src/modules/orders/processor/fulfilment-worker';
+import { FulfilmentRepository } from '../src/modules/orders/repository/fulfilment.repository';
+import { OrderRepository } from '../src/modules/orders/repository/order.repository';
 import { ShippingService } from '../src/modules/orders/service/shipping.service';
 import { ReturnService } from '../src/modules/orders/service/return.service';
 import { ShopStatsService } from '../src/modules/shop';
@@ -231,7 +233,12 @@ describe('Đơn sau thanh toán', () => {
       where: { sellerOrderId: id },
       data: { createdAt: new Date(Date.now() - 7300000) },
     });
-    const worker = new FulfilmentWorker(db, app.get(ShippingService), app.get(ReturnService));
+    const worker = new FulfilmentWorker(
+      app.get(OrderRepository),
+      app.get(FulfilmentRepository),
+      app.get(ShippingService),
+      app.get(ReturnService),
+    );
     await Promise.all([worker.runOnce(), worker.runOnce()]);
     await advance(id).expect(201);
     await advance(id).expect(201);

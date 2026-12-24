@@ -9,6 +9,8 @@ import {
   ShopController,
   ShopProductController,
 } from './controller/shop.controller';
+import { ShopProductRepository } from './repository/shop-product.repository';
+import { ShopRepository } from './repository/shop.repository';
 import { ShopCatalogService } from './service/shop-catalog.service';
 import { ShopPhotoService } from './service/shop-photo.service';
 import { ShopProductService } from './service/shop-product.service';
@@ -19,11 +21,20 @@ import { ShopStatsService } from './service/shop-stats.service';
 /** Phần không có controller: danh mục, tồn kho và số liệu bán, dùng chung cho API và worker. */
 @Module({
   providers: [
+    ShopRepository,
+    ShopProductRepository,
     ShopCatalogService,
     ShopStatsService,
     { provide: ShopStockService, useClass: PrismaShopStockService },
   ],
-  exports: [ShopStockService, ShopCatalogService, ShopStatsService],
+  // Repository chỉ để ShopModule dùng lại; index.ts không công bố ra ngoài module.
+  exports: [
+    ShopRepository,
+    ShopProductRepository,
+    ShopStockService,
+    ShopCatalogService,
+    ShopStatsService,
+  ],
 })
 export class ShopCoreModule {}
 

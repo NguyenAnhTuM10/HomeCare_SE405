@@ -16,7 +16,8 @@ import { PrismaService, type DbClient } from '../../../common/prisma/prisma.serv
 import type { CommunityVideo } from '../../../generated/prisma/client';
 import { StorageService } from '../../../infra/storage';
 import { byteRange } from '../domain/video-policy';
-import { VIDEO_UPLOADED } from '../video-job';
+import { VIDEO_UPLOADED } from '../processor/video.job';
+import { CommunityVideoRepository } from '../repository/community-video.repository';
 
 export const invalidVideo = () =>
   new AppException('COMMUNITY_VIDEO_INVALID', 'Video không hợp lệ hoặc chưa sẵn sàng để đăng', 400);
@@ -38,6 +39,7 @@ export class CommunityVideoService {
 
   constructor(
     private readonly db: PrismaService,
+    private readonly videos: CommunityVideoRepository,
     private readonly storage: StorageService,
     private readonly config: AppConfig,
     private readonly outbox: OutboxService,
@@ -52,7 +54,7 @@ export class CommunityVideoService {
       await this.storage.putFile(sourceKey, 'application/octet-stream', path);
       const row = await this.db
         .$transaction(async (tx) => {
-          const video = await tx.communityVideo.create({ data: { ownerId, sourceKey } });
+          const video = await this.videos.create(ownerId, sourceKey, tx);
           await this.outbox.enqueue(tx, {
             type: VIDEO_UPLOADED,
             aggregateType: 'community_video',
@@ -72,7 +74,7 @@ export class CommunityVideoService {
   }
 
   async status(ownerId: string, id: string) {
-    const row = await this.db.communityVideo.findFirst({ where: { id, ownerId } });
+    const row = await this.videos.findOwned(id, ownerId);
     if (!row) throw missing();
     return {
       videoId: row.id,
@@ -82,11 +84,7 @@ export class CommunityVideoService {
   }
 
   async assertAttachable(ownerId: string, id: string, tx: DbClient) {
-    const video = await tx.communityVideo.findFirst({
-      where: { id, ownerId, status: { in: ['PROCESSING', 'READY'] }, post: null },
-      select: { id: true },
-    });
-    if (!video) throw invalidVideo();
+    if (!(await this.videos.isAttachable(id, ownerId, tx))) throw invalidVideo();
   }
 
   present(row: CommunityVideo, postId?: string): VideoDto {
@@ -137,11 +135,8 @@ export class CommunityVideoService {
       )
     )
       throw missing();
-    const post = await this.db.communityPost.findFirst({
-      where: { id, deletedAt: null, hiddenAt: null, video: { status: 'READY' } },
-      include: { video: true },
-    });
-    const key = asset === 'play' ? post?.video?.playKey : post?.video?.posterKey;
+    const video = await this.videos.findPublic(id);
+    const key = asset === 'play' ? video?.playKey : video?.posterKey;
     if (!key) throw missing();
     const size = await this.sizeOf(key);
     const range = header && asset === 'play' ? byteRange(header, size) : undefined;

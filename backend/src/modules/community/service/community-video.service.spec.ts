@@ -11,7 +11,13 @@ const row = {
 
 describe('đường dẫn video đã ký', () => {
   const config = { get: () => 'khóa-ký-dùng-cho-test-đủ-dài-32-ký-tự' };
-  const videos = new CommunityVideoService({} as never, {} as never, config as never, {} as never);
+  const videos = new CommunityVideoService(
+    {} as never,
+    {} as never,
+    {} as never,
+    config as never,
+    {} as never,
+  );
   const pathAt = (iso: string) => {
     jest.useFakeTimers().setSystemTime(new Date(iso));
     return videos.present(row, 'post').path!;

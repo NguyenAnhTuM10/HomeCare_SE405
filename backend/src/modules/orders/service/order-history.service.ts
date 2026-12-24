@@ -1,4 +1,4 @@
-// Lịch sử đơn con, audit và outbox cùng giao dịch với trạng thái và tiền.
+/** Service dấu vết: lịch sử đơn con, audit và outbox đi cùng giao dịch với trạng thái và tiền. */
 import { Injectable } from '@nestjs/common';
 import {
   ORDER_NOTIFICATION_EVENT,
@@ -8,18 +8,29 @@ import {
   type ReturnStatus,
   type SellerOrderStatus,
 } from '@homecare/shared';
-import type { DbClient } from '../../../common/prisma/prisma.service';
 import { AuditService } from '../../../common/audit/audit.service';
 import { OutboxService } from '../../../common/outbox/outbox.service';
+import type { DbClient } from '../../../common/prisma/prisma.service';
 import { assertSellerOrderTransition } from '../domain/seller-order.state';
+import { OrderRepository } from '../repository/order.repository';
 
-type Group = { id: string; status: SellerOrderStatus };
+/** Đơn con kèm người mua, đủ để ghi dấu vết và báo cho cả hai bên. */
+type Group = {
+  id: string;
+  sellerId: string;
+  status: SellerOrderStatus;
+  order: { buyerId: string };
+};
+
 @Injectable()
 export class OrderHistoryService {
   constructor(
+    private readonly orders: OrderRepository,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
   ) {}
+
+  /** Cách duy nhất để luồng tiền đổi trạng thái đơn con: qua bảng trạng thái, kèm dấu vết. */
   async transition(
     tx: DbClient,
     group: Group,
@@ -28,28 +39,23 @@ export class OrderHistoryService {
     actorId?: string,
   ) {
     assertSellerOrderTransition(group.status, status);
-    const updated = await tx.sellerOrder.update({ where: { id: group.id }, data: { status } });
-    await this.record(tx, updated, action, actorId);
+    await this.orders.updateGroup(group.id, { status }, tx);
+    await this.record(tx, { ...group, status }, action, actorId);
   }
+
   async record(
     tx: DbClient,
-    { id: sellerOrderId, status }: Group,
+    { id: sellerOrderId, sellerId, status, order }: Group,
     action: string,
     actorId?: string,
     returnStatus?: ReturnStatus,
   ) {
-    await tx.orderStatusHistory.create({
-      data: { sellerOrderId, status, action, actorId, returnStatus },
-    });
-    await this.event(
-      tx,
-      sellerOrderId,
-      action,
-      { status, returnStatus: returnStatus ?? null },
-      actorId,
-    );
-    await this.refreshBothSides(tx, sellerOrderId);
+    await this.orders.addHistory({ sellerOrderId, status, action, actorId, returnStatus }, tx);
+    const metadata = { status, returnStatus: returnStatus ?? null };
+    await this.event(tx, sellerOrderId, action, metadata, actorId);
+    await this.refresh(tx, sellerOrderId, [order.buyerId, sellerId]);
   }
+
   /** Một tin cho một người; module notifications gửi trong app và push sau khi giao dịch này commit. */
   async notify<T extends OrderNotificationTemplate>(
     tx: DbClient,
@@ -65,13 +71,10 @@ export class OrderHistoryService {
       payload: { userId, template, data },
     });
   }
-  /** Báo hai bên tải lại đơn qua socket; chỉ gửi mã đơn con. */
-  private async refreshBothSides(tx: DbClient, sellerOrderId: string) {
-    const row = await tx.sellerOrder.findUniqueOrThrow({
-      where: { id: sellerOrderId },
-      select: { sellerId: true, order: { select: { buyerId: true } } },
-    });
-    for (const userId of [row.order.buyerId, row.sellerId])
+
+  /** Báo hai bên tải lại đơn qua socket; mỗi sự kiện một người nhận và chỉ gửi mã đơn con. */
+  async refresh(tx: DbClient, sellerOrderId: string, userIds: string[]) {
+    for (const userId of userIds)
       await this.outbox.enqueue(tx, {
         type: ServerEvent.ORDER_UPDATED,
         aggregateType: 'seller_order',
@@ -79,6 +82,7 @@ export class OrderHistoryService {
         payload: { userId, sellerOrderId },
       });
   }
+
   async event(
     tx: DbClient,
     id: string,

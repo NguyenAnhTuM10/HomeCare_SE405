@@ -4,6 +4,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import type { AdminCommunityQuery, CommunityPostsQuery, ItemRef } from '@homecare/shared';
+import { itemColumns } from '../../../common/market/item-ref';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
 import type { Position } from '../domain/community-policy';
@@ -23,6 +24,21 @@ const publiclyReady = {
 const withReplyTo = {
   replyTo: { select: { authorId: true } },
 } satisfies Prisma.CommunityCommentInclude;
+
+const withVideo = { video: true } satisfies Prisma.CommunityPostInclude;
+const forAdmin = {
+  ...withVideo,
+  _count: counts,
+  reports: {
+    where: { resolvedAt: null },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { reason: true, createdAt: true },
+  },
+} satisfies Prisma.CommunityPostInclude;
+
+export type PostRow = Prisma.CommunityPostGetPayload<{ include: typeof withVideo }>;
+export type AdminPostRow = Prisma.CommunityPostGetPayload<{ include: typeof forAdmin }>;
+export type CommentRow = Prisma.CommunityCommentGetPayload<{ include: typeof withReplyTo }>;
 
 function visibleTo(viewerId: string) {
   return { OR: [{ hiddenAt: null, ...publiclyReady }, { authorId: viewerId }], deletedAt: null };
@@ -64,7 +80,7 @@ export class CommunityRepository {
             ? { deletedAt: null, hiddenAt: null, ...publiclyReady }
             : { deletedAt: null, ...publiclyReady }),
       },
-      include: { video: true },
+      include: withVideo,
     });
   }
 
@@ -99,7 +115,7 @@ export class CommunityRepository {
         AND: [afterPosition(position, 'lt')],
       },
       orderBy: postOrder,
-      include: { video: true },
+      include: withVideo,
       take: query.limit + 1,
     });
   }
@@ -131,7 +147,7 @@ export class CommunityRepository {
   postsWithItem(ref: ItemRef, ownerId: string) {
     return this.prisma.communityPost.findMany({
       where: {
-        ...(ref.kind === 'PRODUCT' ? { productId: ref.id } : { listingId: ref.id }),
+        ...itemColumns(ref),
         authorId: { not: ownerId },
         hiddenAt: null,
         deletedAt: null,
@@ -148,7 +164,7 @@ export class CommunityRepository {
   }
 
   createPost(data: Prisma.CommunityPostUncheckedCreateInput, tx: DbClient) {
-    return tx.communityPost.create({ data, include: { video: true } });
+    return tx.communityPost.create({ data, include: withVideo });
   }
 
   deletePost(id: string, authorId: string, now: Date, tx: DbClient) {
@@ -203,6 +219,21 @@ export class CommunityRepository {
     return tx.communityLike.count({ where: { postId } });
   }
 
+  /** Mỗi người một lượt mỗi ngày cho mỗi bài; trả số lượt mới, hoặc `null` khi hôm nay đã tính rồi. */
+  async addView(postId: string, viewerId: string, day: Date, tx: DbClient) {
+    const { count } = await tx.communityView.createMany({
+      data: { postId, viewerId, day },
+      skipDuplicates: true,
+    });
+    if (!count) return null;
+    const post = await tx.communityPost.update({
+      where: { id: postId },
+      data: { viewCount: { increment: 1 } },
+      select: { viewCount: true },
+    });
+    return post.viewCount;
+  }
+
   createReport(postId: string, reporterId: string, reason: string, tx: DbClient) {
     return tx.communityReport.createMany({
       data: { postId, reporterId, reason },
@@ -223,15 +254,7 @@ export class CommunityRepository {
         orderBy: postOrder,
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
-        include: {
-          video: true,
-          _count: counts,
-          reports: {
-            where: { resolvedAt: null },
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            select: { reason: true, createdAt: true },
-          },
-        },
+        include: forAdmin,
       }),
       tx.communityPost.count({ where }),
     ]);

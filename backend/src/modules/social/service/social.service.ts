@@ -1,6 +1,7 @@
-/** Use case trang cá nhân và theo dõi. Trưng bày và lượt bấm giới thiệu ở ShowcaseService. */
+/** Service trang cá nhân và theo dõi. Trưng bày và lượt bấm giới thiệu ở ShowcaseService. */
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { z } from 'zod';
 import {
   isCreator,
   type SocialCursorQuery,
@@ -8,27 +9,15 @@ import {
   type UpdateSocialProfileInput,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
-import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import { PrismaService } from '../../../common/prisma/prisma.service';
 import { sanitizeJpeg, StorageService } from '../../../infra/storage';
 import { CommunityDirectoryService } from '../../community';
 import { PeopleDirectoryService, publicName, socialImagePath } from '../../people';
 import { ShopCatalogService } from '../../shop';
-import { z } from 'zod';
+import { cursorId, pageOf } from '../domain/cursor';
 
 export const socialPhotoLimit = 10 * 1024 * 1024;
 const invalidPhoto = () => new AppException('SOCIAL_PHOTO_INVALID', 'Ảnh không hợp lệ', 400);
-
-export async function lockPair(tx: DbClient, a: string, b: string) {
-  const key = 'social:pair:' + [a, b].sort().join(':');
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
-}
-
-export function beforeId(cursor?: string) {
-  if (!cursor) return undefined;
-  if (!z.uuid().safeParse(cursor).success)
-    throw new AppException('VALIDATION_FAILED', 'Con trỏ phân trang không hợp lệ', 400);
-  return { lt: cursor };
-}
 
 @Injectable()
 export class SocialService {
@@ -57,7 +46,7 @@ export class SocialService {
       this.people.people([userId]),
       this.people.relations(viewerId, [userId]),
       this.people.followerCount(userId),
-      this.db.socialFollow.count({ where: { followerId: userId } }),
+      this.people.followingCount(userId),
       this.community.stats(userId, viewerId),
       this.shops.activeShopId(userId),
     ]);
@@ -89,10 +78,8 @@ export class SocialService {
     const displayName =
       input.displayName === undefined ? undefined : publicName(input.displayName, true);
     const data = { ...input, displayName };
-    const [profile] = await this.people.profiles([userId]);
-    await this.db.socialProfile.update({ where: { userId }, data });
-    await this.people.forget([userId]);
-    return this.profile(userId, profile.publicId);
+    await this.people.updateProfile(userId, data);
+    return this.me(userId);
   }
 
   async upload(userId: string, bytes?: Buffer) {
@@ -116,14 +103,12 @@ export class SocialService {
       throw new AppException('VALIDATION_FAILED', 'Bạn không thể tự theo dõi', 400);
     await this.people.profiles([viewerId]);
     return this.db.$transaction(async (tx) => {
-      await lockPair(tx, viewerId, userId);
-      const edge = { followerId: viewerId, followingId: userId };
-      if (follow) await tx.socialFollow.createMany({ data: edge, skipDuplicates: true });
-      else await tx.socialFollow.deleteMany({ where: edge });
+      await this.people.lockPair(viewerId, userId, tx);
+      await this.people.setFollow(viewerId, userId, follow, tx);
       const relations = await this.people.relations(viewerId, [userId], tx);
       return {
         relation: relations.get(userId)!,
-        followerCount: await tx.socialFollow.count({ where: { followingId: userId } }),
+        followerCount: await this.people.followerCount(userId, tx),
       };
     });
   }
@@ -132,23 +117,21 @@ export class SocialService {
     viewerId: string,
     publicId: string,
     incoming: boolean,
-    query: SocialCursorQuery,
+    { cursor, limit }: SocialCursorQuery,
   ) {
     const { userId } = await this.target(publicId);
-    const field = incoming ? 'followerId' : 'followingId';
-    const rows = await this.db.socialFollow.findMany({
-      where: { [incoming ? 'followingId' : 'followerId']: userId, [field]: beforeId(query.cursor) },
-      orderBy: { [field]: 'desc' },
-      take: query.limit + 1,
+    const rows = await this.people.connectionIds(userId, incoming ? 'FOLLOWERS' : 'FOLLOWING', {
+      before: cursorId(cursor),
+      take: limit + 1,
     });
-    const ids = rows.slice(0, query.limit).map((row) => row[field]);
+    const { page, nextCursor } = pageOf(rows, limit, (id) => id);
     const [people, relations] = await Promise.all([
-      this.people.people(ids),
-      this.people.relations(viewerId, ids),
+      this.people.people(page),
+      this.people.relations(viewerId, page),
     ]);
     return {
-      items: ids.map((id) => ({ ...people.get(id)!, relation: relations.get(id)! })),
-      nextCursor: rows.length > query.limit ? ids.at(-1)! : null,
+      items: page.map((id) => ({ ...people.get(id)!, relation: relations.get(id)! })),
+      nextCursor,
     };
   }
 }

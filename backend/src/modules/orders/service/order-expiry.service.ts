@@ -1,9 +1,10 @@
-// Hai mốc dùng chung cho worker và tua nhanh. Hạn giữ nhận id đơn cha, hạn báo lỗi nhận id đơn con.
+/** Hai hạn dùng chung cho worker và tua nhanh. Hạn giữ hàng nhận id đơn mẹ, hạn báo lỗi nhận id đơn con. */
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
-import { OrderPaymentService } from './order-payment.service';
-import { OrderMoneyService } from './order-money.service';
+import { isPayoutDue } from '../domain/report-window';
 import { OrderRepository } from '../repository/order.repository';
+import { OrderMoneyService } from './order-money.service';
+import { OrderPaymentService } from './order-payment.service';
 
 @Injectable()
 export class HoldExpiryService {
@@ -11,39 +12,27 @@ export class HoldExpiryService {
     private readonly db: PrismaService,
     private readonly payments: OrderPaymentService,
   ) {}
+
   expireIfDue(id: string, now: Date, tx?: DbClient): Promise<boolean> {
-    if (!tx) return this.db.$transaction((client) => this.expireIfDue(id, now, client));
-    return this.closeIfDue(id, now, tx);
-  }
-  // Cổng PaymentDeadline của M2 giữ nguyên giao dịch kéo hạn và ghi audit.
-  expirePayment(id: string, now: Date, tx: DbClient) {
-    return this.expireIfDue(id, now, tx);
-  }
-  private async closeIfDue(id: string, now: Date, tx: DbClient): Promise<boolean> {
-    const payment = await this.payments.lockOrder(id, tx);
-    if (!payment || payment.status !== 'PENDING' || payment.order.holdUntil > now) return false;
-    await this.payments.close(payment, 'EXPIRED', tx);
-    return true;
+    if (tx) return this.payments.expireIfDue(id, now, tx);
+    return this.db.$transaction((client) => this.payments.expireIfDue(id, now, client));
   }
 }
+
 @Injectable()
 export class ReportExpiryService {
   constructor(
     private readonly db: PrismaService,
-    private readonly repo: OrderRepository,
+    private readonly orders: OrderRepository,
     private readonly money: OrderMoneyService,
   ) {}
-  async expireIfDue(id: string, now: Date, tx?: DbClient): Promise<void> {
+
+  /** `true` khi đơn đã hết hạn báo lỗi và tiền vừa được giải ngân. */
+  async expireIfDue(id: string, now: Date, tx?: DbClient): Promise<boolean> {
     if (!tx) return this.db.$transaction((client) => this.expireIfDue(id, now, client));
-    const row = await this.repo.lock(id, tx);
-    if (
-      row.status !== 'DELIVERED' ||
-      !row.reportUntil ||
-      row.reportUntil > now ||
-      row.heldForReturn
-    )
-      return;
-    if (row.returnRequest && row.returnRequest.status !== 'REJECTED') return;
+    const group = await this.orders.lock(id, tx);
+    if (!group || !isPayoutDue(group, now)) return false;
     await this.money.release(id, tx);
+    return true;
   }
 }

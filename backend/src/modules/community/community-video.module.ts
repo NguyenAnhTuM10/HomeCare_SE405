@@ -4,20 +4,21 @@ import { QueueModule } from '../../infra/queue';
 import { StorageModule } from '../../infra/storage';
 import { CommunityVideoController } from './controller/community-video.controller';
 import { CommunityVideoService } from './service/community-video.service';
-import { VIDEO_JOB } from './video-job';
-import { VideoListener } from './video.listener';
-import { VideoProcessor } from './video-processor';
+import { VideoListener } from './listener/video.listener';
+import { VIDEO_JOB } from './processor/video.job';
+import { VideoProcessor } from './processor/video.processor';
+import { CommunityVideoRepository } from './repository/community-video.repository';
 
 @Module({
   imports: [StorageModule],
   controllers: [CommunityVideoController],
-  providers: [CommunityVideoService],
+  providers: [CommunityVideoRepository, CommunityVideoService],
   exports: [CommunityVideoService],
 })
 export class CommunityVideoModule {}
 
 @Module({
   imports: [StorageModule, QueueModule.registerQueue({ name: VIDEO_JOB.queueName })],
-  providers: [VideoListener, VideoProcessor],
+  providers: [CommunityVideoRepository, VideoListener, VideoProcessor],
 })
 export class CommunityVideoWorkerModule {}

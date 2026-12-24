@@ -1,88 +1,38 @@
-// Ví: tiền đã về lấy từ sổ, phần chờ từ đơn và hoa hồng chưa giải ngân.
+/** Service ví: tiền đã về lấy từ sổ, phần chờ lấy từ đơn và hoa hồng chưa giải ngân. */
 import { Injectable } from '@nestjs/common';
 import type { OrderWallet } from '@homecare/shared';
 import type { SellerBalance } from '../../../common/market/seller-balance';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { walletView } from '../mapper/wallet.mapper';
+import { CommissionRepository } from '../repository/commission.repository';
+import { OrderLedgerRepository } from '../repository/order-ledger.repository';
+import { OrderRepository } from '../repository/order.repository';
 
 @Injectable()
 export class OrderWalletService implements SellerBalance {
-  constructor(private readonly db: PrismaService) {}
+  constructor(
+    private readonly db: PrismaService,
+    private readonly ledgers: OrderLedgerRepository,
+    private readonly orders: OrderRepository,
+    private readonly commissions: CommissionRepository,
+  ) {}
+
   /** Tiền bán đã ghi có trừ phí trả hàng; âm khi người bán còn nợ. */
-  async balanceOf(sellerId: string): Promise<number> {
-    const [income, cost] = await Promise.all([
-      this.db.orderLedgerEntry.aggregate({
-        where: { ownerId: sellerId, credit: 'SELLER' },
-        _sum: { amount: true },
-      }),
-      this.db.orderLedgerEntry.aggregate({
-        where: { ownerId: sellerId, debit: 'SELLER' },
-        _sum: { amount: true },
-      }),
-    ]);
-    return (income._sum.amount ?? 0) - (cost._sum.amount ?? 0);
+  balanceOf(sellerId: string): Promise<number> {
+    return this.ledgers.balance('SELLER', sellerId);
   }
+
   async read(userId: string): Promise<OrderWallet> {
+    // Cùng một ảnh chụp, để tiền không vừa nằm ở phần chờ vừa nằm ở phần đã về.
     const [ledger, pending, rewards] = await this.db.$transaction(
-      [
-        this.db.orderLedgerEntry.findMany({
-          where: { ownerId: userId, OR: [{ credit: 'SELLER' }, { debit: 'SELLER' }] },
-          include: { sellerOrder: { include: { orderItems: true } } },
-        }),
-        this.db.sellerOrder.findMany({
-          where: { sellerId: userId, status: { in: ['AWAITING_PICKUP', 'SHIPPING', 'DELIVERED'] } },
-          include: { orderItems: true },
-        }),
-        this.db.commission.findMany({
-          where: { referrerId: userId, status: { not: 'RESERVED' } },
-          include: { orderItem: { select: { title: true } } },
-        }),
-      ],
+      async (tx) =>
+        [
+          await this.ledgers.listOfSeller(userId, tx),
+          await this.orders.listAwaitingPayout(userId, tx),
+          await this.commissions.listOfReferrer(userId, tx),
+        ] as const,
       { isolationLevel: 'RepeatableRead' },
     );
-    const entries: OrderWallet['entries'] = [];
-    const sales = { available: 0, pending: 0 },
-      commission = { available: 0, pending: 0 };
-    for (const e of ledger) {
-      const cost = e.debit === 'SELLER',
-        amount = cost ? -e.amount : e.amount;
-      sales.available += amount;
-      entries.push({
-        kind: cost ? 'RETURN_COST' : 'SALE',
-        amount,
-        status: 'AVAILABLE',
-        sellerOrderId: e.sellerOrderId,
-        title: e.sellerOrder!.orderItems.map((i) => i.title).join(', '),
-        createdAt: e.createdAt.toISOString(),
-      });
-    }
-    for (const g of pending) {
-      sales.pending += g.sellerNet;
-      entries.push({
-        kind: 'SALE',
-        amount: g.sellerNet,
-        status: 'PENDING',
-        sellerOrderId: g.id,
-        title: g.orderItems.map((i) => i.title).join(', '),
-        createdAt: g.createdAt.toISOString(),
-      });
-    }
-    for (const r of rewards) {
-      if (r.status === 'RESERVED') continue;
-      if (r.status === 'AVAILABLE') commission.available += r.amount;
-      if (r.status === 'PENDING') commission.pending += r.amount;
-      entries.push({
-        kind: 'COMMISSION',
-        amount: r.amount,
-        status: r.status,
-        sellerOrderId: null,
-        title: r.orderItem.title,
-        createdAt: r.createdAt.toISOString(),
-      });
-    }
-    return {
-      sales,
-      commission,
-      entries: entries.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    };
+    return walletView(ledger, pending, rewards);
   }
 }

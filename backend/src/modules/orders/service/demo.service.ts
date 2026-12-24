@@ -1,9 +1,12 @@
-// Service demo: chỉ dời một hạn, mọi kiểm tra nghiệp vụ vẫn do hàm xử lý hạn thực hiện.
+/** Service tua nhanh khi demo: chỉ dời một hạn, mọi kiểm tra nghiệp vụ vẫn do hàm xử lý hạn thực hiện. */
 import { Injectable } from '@nestjs/common';
 import type { OrderDeadline, AdvanceShipment } from '@homecare/shared';
+import { AuditService } from '../../../common/audit/audit.service';
 import { AppConfig } from '../../../common/config/app-config';
 import { AppException } from '../../../common/http/app.exception';
-import type { DbClient } from '../../../common/prisma/prisma.service';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import { FulfilmentRepository } from '../repository/fulfilment.repository';
+import { OrderRepository } from '../repository/order.repository';
 import { FulfilmentService } from './fulfilment.service';
 import { ShippingService } from './shipping.service';
 import { HoldExpiryService } from './order-expiry.service';
@@ -15,23 +18,24 @@ const invalid = () => AppException.conflict('ORDER_INVALID_TRANSITION', 'Đơn k
 export class DemoService {
   constructor(
     private readonly config: AppConfig,
+    private readonly db: PrismaService,
+    private readonly orders: OrderRepository,
+    private readonly fulfilment: FulfilmentRepository,
+    private readonly audit: AuditService,
     private readonly flow: FulfilmentService,
     private readonly shipping: ShippingService,
     private readonly returns: ReturnService,
-    private readonly payments: HoldExpiryService,
+    private readonly holds: HoldExpiryService,
   ) {}
 
   async advance(userId: string, id: string, _input: AdvanceShipment) {
     if (!this.config.get('DEMO_TOOLS')) throw AppException.notFound();
     // Chưa bàn giao thì chặng kế tiếp là bàn giao: làm thay người bán để demo không phải đổi máy.
-    const order = await this.flow.db.sellerOrder.findUnique({
-      where: { id },
-      select: { status: true, sellerId: true },
-    });
+    const order = await this.orders.findGroup(id);
     if (!order) throw AppException.notFound();
     if (order.status === 'AWAITING_PICKUP') {
       const view = await this.shipping.handover(order.sellerId, id);
-      await this.flow.db.$transaction((tx) =>
+      await this.db.$transaction((tx) =>
         this.log(tx, userId, id, 'HANDOVER', new Date(), new Date()),
       );
       return { ...view, myRole: 'ADMIN' as const };
@@ -49,12 +53,12 @@ export class DemoService {
       const previous = deadline === 'REPORT' ? row.reportUntil : row.returnRequest?.respondBy;
       if (!previous || previous <= now) throw invalid();
       if (deadline === 'REPORT') {
-        await tx.sellerOrder.update({ where: { id }, data: { reportUntil: now } });
+        await this.orders.updateGroup(id, { reportUntil: now }, tx);
         row.reportUntil = now;
         if (!(await this.shipping.releaseDue(ctx))) throw invalid();
       } else {
         if (!row.returnRequest) throw invalid();
-        await tx.returnRequest.update({ where: { sellerOrderId: id }, data: { respondBy: now } });
+        await this.fulfilment.updateReturn(id, { respondBy: now }, tx);
         row.returnRequest.respondBy = now;
         if (!(await this.returns.escalateDue(ctx))) throw invalid();
       }
@@ -64,19 +68,15 @@ export class DemoService {
 
   private async expireCart(userId: string, id: string) {
     // Trước thanh toán, hạn thuộc cả giỏ. Khóa cha trước như luồng thu tiền.
-    await this.flow.db.$transaction(async (tx) => {
-      const child = await tx.sellerOrder.findUnique({ where: { id }, select: { orderId: true } });
+    await this.db.$transaction(async (tx) => {
+      const child = await this.orders.findGroup(id, tx);
       if (!child) throw AppException.notFound();
       const { orderId } = child;
-      await tx.$queryRaw`SELECT id FROM orders WHERE id=${orderId}::uuid FOR UPDATE`;
-      const order = await tx.order.findUniqueOrThrow({
-        where: { id: orderId },
-        include: { orderPayment: true },
-      });
-      const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+      const order = await this.orders.lockParent(orderId, tx);
+      const now = await this.orders.now(tx);
       if (order.orderPayment?.status !== 'PENDING' || order.holdUntil <= now) throw invalid();
-      await tx.order.update({ where: { id: orderId }, data: { holdUntil: now } });
-      if (!(await this.payments.expirePayment(orderId, now, tx))) throw invalid();
+      await this.orders.setHoldUntil(orderId, now, tx);
+      if (!(await this.holds.expireIfDue(orderId, now, tx))) throw invalid();
       await this.log(tx, userId, orderId, 'PAYMENT', order.holdUntil, now);
     });
   }
@@ -89,7 +89,7 @@ export class DemoService {
     before: Date,
     now: Date,
   ) {
-    return this.flow.audit.record(
+    return this.audit.record(
       {
         actorId,
         actorRole: 'ADMIN',

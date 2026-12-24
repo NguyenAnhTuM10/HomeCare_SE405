@@ -18,8 +18,8 @@ export class OrderAdminController {
   ) {}
   // GET /admin/orders/
   @Get('')
-  list(@CurrentUser() user: AuthenticatedUser, @Query() input: AdminOrderQueryDto) {
-    return this.service.list(user.id, input);
+  list(@Query() input: AdminOrderQueryDto) {
+    return this.service.list(input);
   }
   @Get(':id')
   detail(@Param('id', ParseUUIDPipe) id: string) {

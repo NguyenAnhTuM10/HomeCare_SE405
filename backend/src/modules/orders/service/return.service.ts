@@ -1,4 +1,4 @@
-// Service trả hàng: chứng cứ, phản hồi của người bán và quyết định của admin.
+/** Service trả hàng: chứng cứ, phản hồi của người bán và quyết định của admin. */
 import { createHash, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type {
@@ -11,6 +11,10 @@ import type {
 import { AppException } from '../../../common/http/app.exception';
 import { sanitizeJpeg, StorageService } from '../../../infra/storage';
 import { assertReturnTransition } from '../domain/return.state';
+import { returnView } from '../mapper/fulfilment.mapper';
+import { itemTitles } from '../mapper/order.mapper';
+import { FulfilmentRepository } from '../repository/fulfilment.repository';
+import { OrderRepository, type Viewer } from '../repository/order.repository';
 import {
   FulfilmentService,
   HOUR,
@@ -18,8 +22,7 @@ import {
   requireBuyer,
   requireSeller,
 } from './fulfilment.service';
-import { returnView } from './fulfilment-view';
-import { itemTitles } from './order-view';
+import { OrderHistoryService } from './order-history.service';
 import { OrderMoneyService } from './order-money.service';
 
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
@@ -38,6 +41,9 @@ function prefix(userId: string) {
 export class ReturnService {
   constructor(
     private readonly flow: FulfilmentService,
+    private readonly orders: OrderRepository,
+    private readonly fulfilment: FulfilmentRepository,
+    private readonly history: OrderHistoryService,
     private readonly money: OrderMoneyService,
     private readonly storage: StorageService,
   ) {}
@@ -50,19 +56,9 @@ export class ReturnService {
     return { photoKey };
   }
 
-  async photo(user: { id: string; role: string }, id: string, photoId: string) {
-    const order = await this.flow.db.sellerOrder.findFirst({
-      where: {
-        id,
-        ...(user.role === 'ADMIN'
-          ? {}
-          : { OR: [{ sellerId: user.id }, { order: { buyerId: user.id } }] }),
-      },
-      select: { returnRequest: { select: { photoKeys: true } } },
-    });
-    const key = order?.returnRequest?.photoKeys.find((k) =>
-      k.endsWith('/' + photoId.toLowerCase() + '.jpg'),
-    );
+  async photo(viewer: Viewer, id: string, photoId: string) {
+    const keys = await this.orders.findReturnPhotoKeys(id, viewer);
+    const key = keys.find((k) => k.endsWith('/' + photoId.toLowerCase() + '.jpg'));
     if (!key) throw AppException.notFound();
     return this.storage.read(key);
   }
@@ -85,11 +81,7 @@ export class ReturnService {
 
   async open(userId: string, id: string, input: OpenReturn): Promise<ReturnView> {
     // Không giữ khóa khi gọi kho ảnh. Kiểm lại quyền, hạn và trạng thái sau khi lấy khóa.
-    const owned = await this.flow.db.sellerOrder.findFirst({
-      where: { id, order: { buyerId: userId } },
-      select: { id: true },
-    });
-    if (!owned) throw AppException.notFound();
+    if (!(await this.orders.findBought(id, userId))) throw AppException.notFound();
     await this.checkPhotos(userId, input.photoKeys);
     return this.flow.locked(id, async (ctx) => {
       const { row, tx, now } = ctx;
@@ -102,20 +94,14 @@ export class ReturnService {
       // Hỏng khi giao thì hãng và sàn đền cho người bán. Để người bán tự gật là mở cửa cho hai tài khoản
       // thông đồng rút tiền, nên lý do này lên thẳng admin.
       const status = input.reason === 'DAMAGED_IN_TRANSIT' ? 'REVIEWING' : 'OPEN';
-      const request = await tx.returnRequest.create({
-        data: {
-          ...input,
-          sellerOrderId: id,
-          status,
-          createdAt: now,
-          respondBy: new Date(+now + 48 * HOUR),
-        },
-      });
+      const respondBy = new Date(+now + 48 * HOUR);
+      const request = await this.fulfilment.createReturn(
+        { ...input, sellerOrderId: id, status, createdAt: now, respondBy },
+        tx,
+      );
       await this.flow.record(ctx, userId, 'RETURN_OPEN', row.status, status);
-      await this.flow.notify(tx, row.sellerId, 'order.return_opened', id, {
-        sellerOrderId: id,
-        title: itemTitles(row.orderItems),
-      });
+      const opened = { sellerOrderId: id, title: itemTitles(row.orderItems) };
+      await this.history.notify(tx, row.sellerId, 'order.return_opened', opened, id);
       return returnView(request);
     });
   }
@@ -162,9 +148,7 @@ export class ReturnService {
 
   private async startReturn(ctx: OrderContext, actorId: string, note: string) {
     const view = await this.change(ctx, actorId, 'RETURNING', 'RETURN_ACCEPT', note);
-    await ctx.tx.shipmentEvent.create({
-      data: { sellerOrderId: ctx.row.id, stage: 'RETURNING', createdAt: ctx.now },
-    });
+    await this.fulfilment.addEvent(ctx.row.id, 'RETURNING', ctx.now, ctx.tx);
     return view;
   }
 
@@ -173,10 +157,7 @@ export class ReturnService {
     const request = row.returnRequest;
     if (request?.status !== 'RETURNING') throw invalid();
     // Kể cả hỏng khi giao, cần cả chặng hãng giao về và xác nhận nhận hàng.
-    const arrived = await tx.shipmentEvent.findUnique({
-      where: { sellerOrderId_stage: { sellerOrderId: row.id, stage: 'RETURNED' } },
-    });
-    if (!arrived) throw invalid();
+    if (!(await this.fulfilment.findEvent(row.id, 'RETURNED', tx))) throw invalid();
     const result = await this.change(ctx, actorId, 'REFUNDING', 'RETURN_RECEIVED', note);
     await this.money.refund(
       row.id,
@@ -196,10 +177,7 @@ export class ReturnService {
     const { row, tx } = ctx;
     if (!row.returnRequest || row.status !== 'DELIVERED') throw invalid();
     assertReturnTransition(row.returnRequest.status, status);
-    const request = await tx.returnRequest.update({
-      where: { sellerOrderId: row.id },
-      data: { status, decisionNote },
-    });
+    const request = await this.fulfilment.updateReturn(row.id, { status, decisionNote }, tx);
     await this.flow.record(ctx, actorId, action, row.status, status);
     return returnView(request);
   }
