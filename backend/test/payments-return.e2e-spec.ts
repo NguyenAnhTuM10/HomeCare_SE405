@@ -162,7 +162,7 @@ describe('VNPay browser return (e2e)', () => {
     expect(html).toContain('url=' + link);
     expect(html).toContain('href="' + link + '"');
     expect(html).toContain('Quay lại HomeCare');
-    expect(html).toMatch(/đã thanh toán/i);
+    expect(html).toMatch(/<h1>Thanh toán thành công<\/h1>/);
     expect(html).not.toMatch(/<script|<img|<iframe/i);
   };
 
