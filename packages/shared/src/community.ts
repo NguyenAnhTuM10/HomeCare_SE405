@@ -148,8 +148,16 @@ export const adminCommunityPageSchema = z
   .strict();
 export type AdminCommunityPage = z.infer<typeof adminCommunityPageSchema>;
 
-/** `POST /admin/community/posts/:id/moderate`. `hidden: false` khi bài đang hiện là bác báo cáo. */
+/**
+ * `POST /admin/community/posts/:id/moderate`. `hidden: false` khi bài đang hiện là bác báo cáo.
+ * `wasHidden` là trạng thái admin đang nhìn thấy: lệch với database thì server trả 409, để người bác báo cáo
+ * trên màn hình cũ không vô tình cho hiện lại bài mà admin khác vừa ẩn.
+ */
 export const moderateCommunityPostSchema = z
-  .object({ hidden: z.boolean(), reason: z.string().trim().min(3, 'Vui lòng ghi lý do').max(300) })
+  .object({
+    hidden: z.boolean(),
+    wasHidden: z.boolean(),
+    reason: z.string().trim().min(3, 'Vui lòng ghi lý do').max(300),
+  })
   .strict();
 export type ModerateCommunityPostInput = z.infer<typeof moderateCommunityPostSchema>;

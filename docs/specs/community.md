@@ -17,6 +17,7 @@ Khách và KTV chia sẻ mẹo chăm nhà, hỏi đáp và ảnh trước sau. B
 4. Mỗi người thích một lần, báo cáo một lần cho mỗi bài; khóa duy nhất nằm ở database.
 5. Chủ bài xóa được bài và bình luận của mình. Bài đã xóa: mọi người nhận 404.
 6. Admin ẩn hoặc hiện lại bài kèm lý do, có audit. Bài bị ẩn: chủ bài vẫn thấy và biết bị ẩn; người khác nhận 404 ở mọi đường: chi tiết, ảnh, bình luận, thích, báo cáo.
+   Admin gửi kèm trạng thái đang nhìn thấy (`wasHidden`); lệch với database thì nhận 409. Admin xem được ảnh của bài đã ẩn.
 7. Giới hạn mỗi người mỗi giờ: 5 bài, 30 bình luận (đếm cả bài đã xóa).
 
 ## 3. API (`/api/v1`)
