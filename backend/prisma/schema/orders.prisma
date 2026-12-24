@@ -253,6 +253,8 @@ model Commission {
 
   @@unique([orderItemId])
   @@index([referrerId, status])
+  // Một lượt bấm chỉ tính cho một đơn đã trả tiền: đặt hàng tra theo lượt bấm.
+  @@index([clickId])
   @@map("commissions")
 }
 

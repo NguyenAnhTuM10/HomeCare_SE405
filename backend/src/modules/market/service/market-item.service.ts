@@ -9,6 +9,7 @@ import {
   type MarketQuery,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
+import type { CommissionCut } from '../../../common/market/commission';
 import {
   compareEntries,
   unavailableCard,
@@ -27,15 +28,18 @@ const conditionKinds: Record<MarketQuery['condition'], readonly ItemRef['kind'][
   USED: ['LISTING'],
 };
 
+export type OwnedCard = {
+  card: MarketItemCard;
+  ownerId: string | null;
+  commissionCuts: CommissionCut[];
+};
+
 export abstract class MarketItemService {
   /**
-   * Thẻ kèm id chủ món, chỉ dùng trong server để biết món có phải của người đăng bài hay không.
-   * `ownerId` null khi món không còn hiện. Không bao giờ trả id này ra ngoài.
+   * Thẻ kèm phần chỉ dùng trong server: id chủ món (null khi món không còn hiện) và các lần shop hạ hoa hồng gần đây,
+   * để tính ai được hưởng bao nhiêu. Không bao giờ trả hai phần này ra ngoài.
    */
-  abstract owned(
-    refs: ItemRef[],
-    viewerId: string | null,
-  ): Promise<{ card: MarketItemCard; ownerId: string | null }[]>;
+  abstract owned(refs: ItemRef[], viewerId: string | null): Promise<OwnedCard[]>;
   abstract cards(refs: ItemRef[], viewerId: string | null): Promise<MarketItemCard[]>;
 }
 
@@ -56,11 +60,15 @@ export class MarketService implements MarketItemService {
     return (await this.owned(refs, viewerId)).map(({ card }) => card);
   }
 
-  async owned(refs: ItemRef[], viewerId: string | null) {
+  async owned(refs: ItemRef[], viewerId: string | null): Promise<OwnedCard[]> {
     const entries = await this.entries(refs, viewerId);
     return refs.map((ref) => {
       const entry = entries.get(itemRefKey({ ...ref, id: ref.id.toLowerCase() }));
-      return { card: entry?.card ?? unavailableCard(ref), ownerId: entry?.ownerId ?? null };
+      return {
+        card: entry?.card ?? unavailableCard(ref),
+        ownerId: entry?.ownerId ?? null,
+        commissionCuts: entry?.commissionCuts ?? [],
+      };
     });
   }
 

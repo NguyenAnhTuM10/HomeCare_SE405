@@ -52,6 +52,16 @@ export class CommissionRepository {
     });
   }
 
+  /** Lượt bấm đã được tính cho một đơn trả tiền; đơn chưa trả, hủy hoặc trả hàng thì chưa tính là đã dùng. */
+  async findUsedClicks(clickIds: string[], tx: DbClient) {
+    if (!clickIds.length) return new Set<string>();
+    const rows = await tx.commission.findMany({
+      where: { clickId: { in: clickIds }, status: counted },
+      select: { clickId: true },
+    });
+    return new Set(rows.map((row) => row.clickId));
+  }
+
   // ---- Thống kê ----
   async sumByStatus(referrerId: string) {
     const rows = await this.db.commission.groupBy({

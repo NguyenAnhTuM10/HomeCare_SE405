@@ -28,7 +28,7 @@ import { ItemChip } from '@/features/community/item-chip';
 import { CreatorProgress } from './creator-progress';
 import { openItem } from './open-item';
 import { getAffiliate, removeShowcase, socialError } from './social-api';
-import { compactCount, money } from './social-logic';
+import { compactCount, keptRateLine, money } from './social-logic';
 import { useLoad } from '@/lib/query';
 
 export function AffiliateDashboardScreen() {
@@ -119,6 +119,7 @@ function Loaded({ data, go }: { data: AffiliateDashboard; go: (path: string) => 
               <Number value={compactCount(line.orders)} label="đơn" />
               <Number value={money(line.earned)} label="hoa hồng" strong />
             </Row>
+            {line.kept ? <T kind="small">{keptRateLine(line)}</T> : null}
             {line.showcaseId ? (
               <Button
                 label="Bỏ khỏi Trưng bày"

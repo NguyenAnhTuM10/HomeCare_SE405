@@ -26,6 +26,8 @@ export abstract class ReferralService {
     followerCount: number;
     clicks: { ref: ItemRef; count: number }[];
     showcase: { ref: ItemRef; id: string }[];
+    /** Lúc bắt đầu giới thiệu từng món, tính cả bài viết lẫn Trưng bày. */
+    promoted: { ref: ItemRef; since: Date }[];
   }>;
 
   /** Ai đang giới thiệu món này, tính cả người chỉ còn đơn (`soldBy`) vì bài đã gỡ. */
@@ -52,15 +54,20 @@ export class StoredReferralService extends ReferralService {
   }
 
   async summary(referrerId: string, since: Date) {
-    const [followerCount, clicks, showcase] = await Promise.all([
+    const [followerCount, clicks, showcase, posts] = await Promise.all([
       this.people.followerCount(referrerId),
       this.clicks.countByItem(referrerId, since),
       this.showcase.list(referrerId),
+      this.community.promotedBy(referrerId),
     ]);
     return {
       followerCount,
       clicks: clicks.map(({ item, count }) => ({ ref: refOf(item)!, count })),
       showcase: showcase.map((row) => ({ ref: refOf(row)!, id: row.id })),
+      promoted: [
+        ...showcase.map((row) => ({ ref: refOf(row)!, since: row.createdAt })),
+        ...posts.map(({ item, since: at }) => ({ ref: refOf(item)!, since: at })),
+      ],
     };
   }
 

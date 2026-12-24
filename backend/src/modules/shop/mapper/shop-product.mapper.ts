@@ -68,5 +68,12 @@ export function marketEntry(
       : sort === 'COMMISSION_DESC'
         ? row.commissionPercent
         : row.priceMin;
-  return { ref, card, value, modelKey: row.modelKey, ownerId: row.shop.ownerId };
+  return {
+    ref,
+    card,
+    value,
+    modelKey: row.modelKey,
+    ownerId: row.shop.ownerId,
+    commissionCuts: row.commissionCuts ?? [],
+  };
 }

@@ -56,6 +56,7 @@ export async function startM4Api(objects: Map<string, Buffer>, catalog: Catalog 
       (await market.cards(refs, viewerId)).map((card) => ({
         card,
         ownerId: catalog.get(card.ref.id)?.owner ?? null,
+        commissionCuts: [],
       })),
   };
   const module = await Test.createTestingModule({ imports: [AppModule] })

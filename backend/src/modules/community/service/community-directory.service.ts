@@ -34,6 +34,11 @@ export class CommunityDirectoryService {
     }));
   }
 
+  /** Các món một người đang giới thiệu qua bài viết, kèm lúc bắt đầu. */
+  promotedBy(authorId: string) {
+    return this.posts.firstPromotions(authorId);
+  }
+
   stats(authorId: string, viewerId: string) {
     return this.posts.authorStats(authorId, viewerId);
   }

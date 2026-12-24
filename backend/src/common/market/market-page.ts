@@ -1,13 +1,16 @@
 /** Domain dùng chung: thứ tự và ranh giới phân trang của hai nguồn chợ. */
 import type { HomeCategory, ItemRef, MarketItemCard, MarketQuery } from '@homecare/shared';
+import type { CommissionCut } from './commission';
 
 export type MarketSort = MarketQuery['sort'];
 export type MarketKey = { ref: ItemRef; value: number };
-/** `ownerId` chỉ dùng trong server để tra tên và publicId, không đi ra ngoài. */
+/** `ownerId` và `commissionCuts` chỉ dùng trong server, không đi ra ngoài. */
 export type MarketEntry = MarketKey & {
   card: MarketItemCard;
   modelKey: string | null;
   ownerId: string;
+  /** Các lần shop hạ hoa hồng trong 30 ngày qua; chỉ có khi đọc thẻ theo id. */
+  commissionCuts: CommissionCut[];
 };
 export type ModelMatch = { category: HomeCategory; modelKey: string; exclude?: string };
 

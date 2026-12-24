@@ -29,6 +29,8 @@ export function listingEntry(
     value: sortValue(row, sort),
     ownerId: row.sellerId,
     modelKey: row.modelKey ?? modelKey(row.brand, row.model),
+    // Đồ cũ một mức cố định nên không bao giờ có lần hạ.
+    commissionCuts: [],
     card: {
       ref,
       availability: availabilityOf(row, now),

@@ -1,4 +1,4 @@
-import { commissionAmount, compactCount, relationLabel } from './social-logic';
+import { commissionAmount, compactCount, keptRateLine, relationLabel } from './social-logic';
 import { joinMediaUrl } from '../../lib/media-url';
 import { directTimeline, mergeDirect } from './direct-chat-state';
 
@@ -15,6 +15,23 @@ describe('hoa hồng', () => {
     expect(
       commissionAmount({ ref: { kind: 'PRODUCT', id }, price: 100_000, commissionPercent: 0 }),
     ).toBeNull();
+  });
+});
+
+describe('mức hoa hồng cũ', () => {
+  const kept = {
+    percent: 15,
+    cutAt: '2026-12-10T05:00:00.000Z',
+    until: '2027-01-09T05:00:00.000Z',
+  };
+  const line = (commissionPercent: number) =>
+    keptRateLine({ item: { commissionPercent }, kept } as Parameters<typeof keptRateLine>[0]);
+
+  it('nói mức mới, mức còn hưởng và ngày hết', () => {
+    expect(line(2)).toBe(
+      'Nội dung bạn đăng trước 10/12 vẫn hưởng 15% tới 9/1, dù shop nay trả 2%.',
+    );
+    expect(line(0)).toContain('dù shop đã tắt hoa hồng');
   });
 });
 

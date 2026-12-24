@@ -83,8 +83,9 @@ model ShopProduct {
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  shop     Shop          @relation(fields: [shopId], references: [id])
-  variants ShopVariant[]
+  shop           Shop                @relation(fields: [shopId], references: [id])
+  variants       ShopVariant[]
+  commissionCuts ShopCommissionCut[]
 
   @@index([status, publishedAt(sort: Desc), id(sort: Desc)])
   @@index([shopId, createdAt(sort: Desc)])
@@ -108,4 +109,18 @@ model ShopVariant {
 
   @@unique([productId, label])
   @@map("shop_variants")
+}
+
+/// Mỗi lần shop hạ hoa hồng ghi một dòng, chỉ thêm không sửa: nội dung giới thiệu có trước `cutAt` còn được mức cũ
+/// 30 ngày (docs/specs/market.md mục 5).
+model ShopCommissionCut {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  oldPercent Int      @map("old_percent")
+  cutAt      DateTime @map("cut_at") @db.Timestamptz(3)
+
+  product ShopProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, cutAt(sort: Desc)])
+  @@map("shop_commission_cuts")
 }

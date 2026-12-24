@@ -210,6 +210,9 @@ export const adminOrderDetailSchema = z.strictObject({
 });
 export type AdminOrderDetail = z.infer<typeof adminOrderDetailSchema>;
 
+/** Phí HomeCare thu của người bán khi đơn hoàn tất, tính trên tiền hàng (docs/specs/market.md mục 6). */
+export const PLATFORM_FEE_PERCENT = 3;
+
 /** `GET /orders/affiliate`: trang quản lý tiếp thị liên kết của chính người gọi. Lượt bấm và đơn tính trong 30 ngày. */
 export const AFFILIATE_DAYS = 30;
 const count = z.number().int().nonnegative();
@@ -229,6 +232,14 @@ export const affiliateDashboardSchema = z.strictObject({
         clicks: count,
         orders: count,
         earned: z.number().int().nonnegative(),
+        /** Shop đã hạ hoa hồng: nội dung của tôi có trước `cutAt` còn hưởng `percent` tới `until`. */
+        kept: z
+          .strictObject({
+            percent: z.number().int().positive(),
+            cutAt: z.iso.datetime(),
+            until: z.iso.datetime(),
+          })
+          .nullable(),
       }),
     )
     .max(50),

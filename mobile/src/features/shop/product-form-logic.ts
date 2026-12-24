@@ -1,6 +1,8 @@
 // Luật thuần của form sản phẩm: đổi chữ người dùng gõ thành body và câu báo lỗi từng ô. Test được bằng jest.
 import {
   createShopProductSchema,
+  PLATFORM_FEE_PERCENT,
+  SHOP_COMMISSION_GRACE_DAYS,
   SHOP_COMMISSION_MAX,
   SHOP_PRICE_MAX,
   SHOP_PRICE_MIN,
@@ -41,6 +43,19 @@ export type ProductErrors = Partial<
 const whole = (v: string) => (/^\d{1,9}$/.test(v.trim()) ? Number(v.trim()) : NaN);
 
 export const clampPercent = (n: number) => Math.min(SHOP_COMMISSION_MAX, Math.max(0, n));
+
+/** Bán một món qua người giới thiệu thì tiền hàng chia ra sao; làm tròn xuống như server (spec mục 5, 6). */
+export function sellerShare(price: number, commissionPercent: number) {
+  const fee = Math.floor((price * PLATFORM_FEE_PERCENT) / 100);
+  const reward = Math.floor((price * commissionPercent) / 100);
+  return { fee, reward, left: price - fee - reward };
+}
+
+/** Nhắc trước khi lưu mức thấp hơn: nội dung đã gắn món còn hưởng mức cũ. `null` khi không hạ. */
+export const cutNotice = (saved: number | undefined, next: number) =>
+  saved !== undefined && next < saved
+    ? `Bài và Trưng bày đang có món này vẫn hưởng ${saved}% thêm ${SHOP_COMMISSION_GRACE_DAYS} ngày. Nội dung đăng sau đó theo mức mới.`
+    : null;
 
 /** Câu lỗi cho một phân loại; rỗng là hợp lệ. */
 export function variantError({ label, price, stock }: VariantDraft) {

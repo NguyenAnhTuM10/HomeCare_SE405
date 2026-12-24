@@ -72,7 +72,7 @@ export class ShowcaseService {
       if (existing) return existing;
       if ((await this.showcase.count(ownerId, tx)) >= SHOWCASE_MAX)
         throw AppException.conflict('SHOWCASE_FULL', 'Trưng bày đã đủ 100 món');
-      return this.showcase.create(ownerId, columns, tx);
+      return this.showcase.create(ownerId, columns, new Date(), tx);
     });
     return { id: row.id, item, addedAt: row.createdAt.toISOString() };
   }
@@ -84,9 +84,9 @@ export class ShowcaseService {
   /** Ghi lượt bấm để tính công cho đơn sau này; lượt không đủ điều kiện thì bỏ qua, người mua không cần biết. */
   async click(buyerId: string, { item, source }: RecordReferralInput) {
     const columns = itemColumns(item);
-    const referrerId = await this.referrer(buyerId, item, source);
+    const { referrerId, promotedSince } = await this.referrer(buyerId, item, source);
     if (referrerId === buyerId) return;
-    const [[{ card, ownerId }], referrerLocked, followers] = await Promise.all([
+    const [[{ card, ownerId, commissionCuts }], referrerLocked, followers] = await Promise.all([
       this.market.owned([item], buyerId),
       this.users.isAccountLocked(referrerId),
       this.people.followerCount(referrerId),
@@ -94,6 +94,9 @@ export class ShowcaseService {
     const ratePercent = commissionRate({
       card,
       ownerId,
+      commissionCuts,
+      promotedSince,
+      now: new Date(),
       buyerId,
       referrerId,
       followers,
@@ -104,18 +107,18 @@ export class ShowcaseService {
     await this.referrals.create({ buyerId, referrerId, postId, ratePercent, ...columns });
   }
 
-  /** Người giới thiệu suy ra từ bài viết hoặc Trưng bày, và nơi đó phải thật sự đang gắn món này. */
+  /** Người giới thiệu và lúc bắt đầu giới thiệu, suy ra từ bài hoặc Trưng bày thật sự đang gắn món này. */
   private async referrer(buyerId: string, item: ItemRef, source: RecordReferralInput['source']) {
     const columns = itemColumns(item);
     if (source.type === 'POST') {
       const post = await this.community.visible(source.postId, buyerId);
       if (!post || post.productId !== columns.productId || post.listingId !== columns.listingId)
         throw AppException.notFound('Không tìm thấy món gắn với bài viết');
-      return post.authorId;
+      return { referrerId: post.authorId, promotedSince: post.createdAt };
     }
     const owner = await this.people.find(source.publicId);
-    if (!owner || !(await this.showcase.find(owner.userId, columns)))
-      throw AppException.notFound('Không tìm thấy món trong Trưng bày');
-    return owner.userId;
+    const shown = owner && (await this.showcase.find(owner.userId, columns));
+    if (!shown) throw AppException.notFound('Không tìm thấy món trong Trưng bày');
+    return { referrerId: owner.userId, promotedSince: shown.createdAt };
   }
 }

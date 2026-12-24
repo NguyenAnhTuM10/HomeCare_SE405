@@ -1,5 +1,5 @@
 /** Luật thuần của trang cá nhân, hoa hồng và ví (spec market mục 4, 5). Test được bằng jest. */
-import type { MarketItemCard, OrderWallet, Relation } from '@homecare/shared';
+import type { AffiliateDashboard, MarketItemCard, OrderWallet, Relation } from '@homecare/shared';
 
 export const money = (value: number) => value.toLocaleString('vi-VN') + 'đ';
 
@@ -18,6 +18,23 @@ export function commissionLine(
 ): string | null {
   const amount = commissionAmount(item);
   return amount === null ? null : `Bạn nhận khoảng ${money(amount)} mỗi đơn`;
+}
+
+const dayMonth = (iso: string) => {
+  const at = new Date(iso);
+  return `${at.getDate()}/${at.getMonth() + 1}`;
+};
+
+/** Shop đã hạ hoa hồng: nội dung cũ của tôi còn hưởng bao nhiêu, tới ngày nào. `null` khi theo mức hiện tại. */
+export function keptRateLine({
+  item,
+  kept,
+}: Pick<AffiliateDashboard['items'][number], 'item' | 'kept'>): string | null {
+  if (!kept) return null;
+  const current = item.commissionPercent
+    ? `shop nay trả ${item.commissionPercent}%`
+    : 'shop đã tắt hoa hồng';
+  return `Nội dung bạn đăng trước ${dayMonth(kept.cutAt)} vẫn hưởng ${kept.percent}% tới ${dayMonth(kept.until)}, dù ${current}.`;
 }
 
 export function relationLabel(relation: Relation): string {
