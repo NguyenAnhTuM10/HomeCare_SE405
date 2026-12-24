@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Flame, RefreshCw } from 'lucide-react';
 import type { DemandHeatmapResponse } from '@homecare/shared';
 import { api } from '../../lib/api-client';
+import { DemandMap } from './DemandMap';
 
 const DAY_OPTIONS = [7, 30, 60, 180];
 const SLOTS = ['0–3h', '3–6h', '6–9h', '9–12h', '12–15h', '15–18h', '18–21h', '21–24h'];
@@ -88,6 +89,14 @@ export function AdminDemandHeatmapPage() {
               <p className="text-xs font-semibold text-slate-500">Ô nóng nhất</p>
               <p className="text-2xl font-bold">{data.maxCellCount} lịch</p>
             </div>
+          </div>
+
+          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <h2 className="mb-3 font-bold">Nơi khách đặt nhiều</h2>
+            <DemandMap cells={data.cells} max={data.maxCellCount} />
+            <p className="mt-3 text-xs text-slate-500">
+              Vòng càng to và càng đỏ là càng nhiều lịch hoàn tất. Rê chuột để xem số lịch.
+            </p>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border bg-white p-5 shadow-sm">
