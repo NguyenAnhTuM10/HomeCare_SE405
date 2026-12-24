@@ -97,8 +97,13 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
       footer={
         product.isMine ? (
           <Button
-            label="Quản lý sản phẩm"
-            onPress={() => router.push('/customer/market/selling/products')}
+            label="Sửa món này"
+            onPress={() =>
+              router.push({
+                pathname: '/customer/market/selling/product',
+                params: { id: product.id },
+              })
+            }
           />
         ) : (
           <Row>
@@ -124,6 +129,19 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
         )
       }
     >
+      {/* Chủ shop hay tới đây từ video của người khác: phải nói rõ vì sao thấy nút sửa thay vì nút mua. */}
+      {product.isMine ? (
+        <Card tone="primarySoft">
+          <T kind="bodyBold" color="questionText">
+            Đây là món của gian hàng bạn
+          </T>
+          <T kind="small" color="questionText">
+            {product.commissionPercent > 0
+              ? `Người khác được giới thiệu món này. Bán được qua bài của họ, bạn trả họ ${product.commissionPercent}% hoa hồng.`
+              : 'Người mua thấy trang này cùng nút Thêm vào giỏ.'}
+          </T>
+        </Card>
+      ) : null}
       <Gallery paths={product.photoPaths} title={product.title} />
       <View style={{ gap: 4 }}>
         <T kind="title">{priceText(low, high)}</T>

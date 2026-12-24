@@ -219,6 +219,65 @@ export function SettingRow({
   );
 }
 
+/** Một dòng dẫn sang màn khác trong thẻ: icon, tên, một câu nói đang có gì ở đó, và số việc đang chờ. */
+export function LinkRow({
+  icon,
+  title,
+  line,
+  count = 0,
+  last = false,
+  onPress,
+}: {
+  icon: IconName;
+  title: string;
+  line?: string | null;
+  count?: number;
+  last?: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[title, line, count ? `${count} việc đang chờ` : null]
+        .filter(Boolean)
+        .join('. ')}
+      onPress={() => {
+        feel('select');
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.link,
+        {
+          borderBottomColor: theme.border,
+          borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      <View style={[styles.linkIcon, { backgroundColor: theme.primarySoft }]}>
+        <Icon icon={icon} size="sm" color="primary" />
+      </View>
+      <View style={styles.flex}>
+        <T kind="bodyBold">{title}</T>
+        {line ? (
+          <T kind="small" color="textSecondary" numberOfLines={1}>
+            {line}
+          </T>
+        ) : null}
+      </View>
+      {count ? (
+        <View style={[styles.count, { backgroundColor: theme.primary }]}>
+          <T kind="caption" color="onPrimary">
+            {count > 99 ? '99+' : count}
+          </T>
+        </View>
+      ) : null}
+      <Icon icon={ChevronRight} size="sm" color="textSecondary" />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   row: { borderWidth: 1.5, borderRadius: Radius.md, padding: Spacing.three },
   text: { gap: Spacing.half },
@@ -233,6 +292,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   flex: { flex: 1 },
+  link: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    minHeight: 64,
+    paddingVertical: Spacing.two,
+  },
+  linkIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  count: {
+    minWidth: 26,
+    height: 26,
+    borderRadius: 13,
+    paddingHorizontal: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   big: {
     minHeight: 72,
     borderWidth: 1.5,

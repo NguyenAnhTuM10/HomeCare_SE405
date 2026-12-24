@@ -1,4 +1,4 @@
-/** Thẻ món đồ gắn vào bài, video hoặc tin nhắn: ảnh, tên, giá và nút Xem. */
+/** Thẻ món đồ gắn vào bài, video hoặc tin nhắn: ảnh, tên, giá và nút Xem. Món của người đang xem thì ghi rõ. */
 import type { MarketItemCard } from '@homecare/shared';
 import { Package } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -45,7 +45,7 @@ export function ItemChip({ item, onPress }: { item: MarketItemCard; onPress?: ()
       </View>
       {onPress && !gone && (
         <T kind="bodyBold" color="primary">
-          Xem
+          {item.isMine ? 'Món của bạn' : 'Xem'}
         </T>
       )}
     </Pressable>

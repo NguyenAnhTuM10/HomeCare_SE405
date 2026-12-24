@@ -1,225 +1,182 @@
 /**
- * Tab Hồ sơ của khách (HC-32), nhóm lối vào tài khoản, tiện ích và hỗ trợ.
- * Điều hướng khách mở màn chỉnh sửa và các chức năng HomeCare đang có.
+ * Tab Tôi: tôi là ai (tài khoản, tên trên Cộng đồng, gian hàng), rồi các lối vào gom theo việc:
+ * bán hàng, mua sắm và cộng đồng, dịch vụ tại nhà, tài khoản và hỗ trợ.
  */
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import {
-  Megaphone,
   CalendarDays,
-  ChevronRight,
   ClipboardList,
   CreditCard,
   Headset,
   MapPin,
+  Megaphone,
   Package,
   Store,
   User,
-  Users,
   Wallet,
   Wrench,
 } from 'lucide-react-native';
-import { type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { HotlineCard } from '@/components/HotlineCard';
 import { SignOutCard } from '@/components/SignOutCard';
 import { BiometricCard } from '@/features/auth/biometric-card';
 import { ChangePasswordCard } from '@/features/auth/change-password';
-import { BookingButton, BookingNotice } from '@/features/customer/booking/booking-controls';
 import { NotificationPreferencesCard } from '@/features/notifications/preferences-card';
+import { sellerLine, useSeller } from '@/features/shop/use-seller';
+import { Avatar } from '@/features/social/avatar';
 import { getMe } from '@/features/social/social-api';
-import { profileInitial } from './profile-form';
+import { compactCount } from '@/features/social/social-logic';
+import { useLoad } from '@/lib/query';
+import { Button, Card, LinkRow, Row, Screen, ScreenHeader, T, Tag } from '@/ui';
 import { useProfile } from './use-profile';
-import { openTab } from '@/lib/navigation';
-
-const rowsClass = 'rounded-3xl border border-slate-200 bg-white px-4';
 
 export default function CustomerProfileScreen() {
   const { user } = useAuth();
   const { profile: current, error, reload } = useProfile(user?.id);
-
+  const me = useLoad('me', getMe);
+  const seller = useSeller();
+  const { shop } = seller;
   const name = current?.name ?? user?.fullName ?? 'Khách hàng';
+  const waiting = sellerLine(seller);
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-50">
-      <ScrollView className="flex-1">
-        <View className="mx-auto w-full max-w-2xl gap-5 p-4">
-          <Text accessibilityRole="header" className="text-2xl font-bold text-slate-950">
-            Hồ sơ người dùng
-          </Text>
-          <View className="flex-row items-center gap-4 rounded-3xl border border-slate-200 bg-white p-4">
-            <View className="h-16 w-16 items-center justify-center rounded-full bg-cyan-600">
-              <Text className="text-2xl font-bold text-white">{profileInitial(name)}</Text>
-            </View>
-            <View className="flex-1 gap-1">
-              <Text className="text-lg font-bold text-slate-950">{name}</Text>
-              <Text className="text-sm text-slate-600">
-                {(current ? current.email : user?.email) ?? 'Chưa cập nhật email'}
-              </Text>
-              <Text className="text-sm text-slate-600">
-                {current?.phone ?? 'Chưa cập nhật số điện thoại'}
-              </Text>
-            </View>
+    <Screen header={<ScreenHeader title="Tôi" />}>
+      <Card>
+        <Row>
+          <Avatar name={name} path={me.data?.avatarPath ?? null} size={68} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T kind="heading">{name}</T>
+            <T kind="small" color="textSecondary" numberOfLines={1}>
+              {(current ? current.email : user?.email) ?? 'Chưa cập nhật email'}
+            </T>
+            <T kind="small" color="textSecondary">
+              {current?.phone ?? 'Chưa cập nhật số điện thoại'}
+            </T>
           </View>
-          {!!error && (
-            <View className="gap-2">
-              <BookingNotice message={error} error />
-              <BookingButton label="Thử lại" onPress={reload} />
-            </View>
-          )}
-          <SocialLinks />
-          <ProfileGroup title="Tài khoản">
-            <View className={rowsClass}>
-              <ProfileRow
-                icon={User}
-                title="Thông tin cá nhân"
-                divider
-                onPress={() => router.push('/customer/personal-info')}
-              />
-              <ProfileRow
-                icon={MapPin}
-                title="Địa chỉ sử dụng dịch vụ"
-                divider
-                detail={current?.address}
-                onPress={() => router.push('/customer/address-book')}
-              />
-              <ProfileRow
-                icon={CreditCard}
-                title="Thanh toán"
-                onPress={() => router.navigate('/customer/payment')}
-              />
-            </View>
-          </ProfileGroup>
-          <ProfileGroup title="Tiện ích">
-            <View className={rowsClass}>
-              <ProfileRow
-                icon={Wrench}
-                title="Vật dụng đã đăng ký"
-                divider
-                onPress={() => router.push('/devices')}
-              />
-              <ProfileRow
-                icon={CalendarDays}
-                title="Lịch sử dịch vụ"
-                onPress={() => router.navigate('/customer/schedule')}
-              />
-            </View>
-          </ProfileGroup>
-          <ProfileGroup title="Cài đặt và hỗ trợ">
-            <NotificationPreferencesCard />
-            <BiometricCard />
-            <ChangePasswordCard />
-            <HotlineCard />
-            <View className={rowsClass}>
-              <ProfileRow
-                icon={Headset}
-                title="Chat hỗ trợ"
-                divider
-                onPress={() =>
-                  router.push({ pathname: '/customer/support-chat', params: { bookingId: '' } })
-                }
-              />
-              <ProfileRow
-                icon={ClipboardList}
-                title="Khiếu nại của tôi"
-                onPress={() => router.push('/customer/disputes')}
-              />
-            </View>
-          </ProfileGroup>
-          <SignOutCard />
-        </View>
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
+        </Row>
+        {me.data ? (
+          <T>
+            Trên Cộng đồng bạn là <T kind="bodyBold">{me.data.name}</T>,{' '}
+            {compactCount(me.data.followerCount)} người theo dõi.
+          </T>
+        ) : null}
+        {shop ? (
+          <Row>
+            <Tag label={`Chủ gian hàng ${shop.name}`} tone="success" />
+          </Row>
+        ) : null}
+        {me.data ? (
+          <Button
+            label="Xem trang cá nhân"
+            variant="secondary"
+            onPress={() =>
+              router.push({
+                pathname: '/customer/community/u/[publicId]',
+                params: { publicId: me.data!.publicId },
+              })
+            }
+          />
+        ) : null}
+      </Card>
+      {error ? (
+        <Card tone="warningSoft">
+          <T color="warning">{error}</T>
+          <Button label="Thử lại" variant="secondary" onPress={reload} />
+        </Card>
+      ) : null}
 
-/** Lối vào Trang cá nhân, Ví, Đơn mua và Tôi bán (route Đơn mua, Tôi bán thuộc phần Chợ). */
-function SocialLinks() {
-  async function openPage() {
-    try {
-      const { publicId } = await getMe();
-      router.push({ pathname: '/customer/community/u/[publicId]', params: { publicId } });
-    } catch {
-      // Chưa tải được thì mở tab Cộng đồng, ở đó có nút Trang cá nhân.
-      openTab('/customer/community');
-    }
-  }
-  return (
-    <ProfileGroup title="Cộng đồng và mua bán">
-      <View className={rowsClass}>
-        <ProfileRow icon={Users} title="Trang cá nhân" divider onPress={() => void openPage()} />
-        <ProfileRow
-          icon={Wallet}
-          title="Ví"
-          divider
-          onPress={() => router.push('/customer/community/wallet' as Href)}
+      <Group title="Bán hàng">
+        <LinkRow
+          icon={Store}
+          title={shop ? `Gian hàng ${shop.name}` : 'Bán hàng'}
+          line={waiting ?? (shop ? 'Đơn, sản phẩm, đồ cũ và tiền bán' : 'Bán đồ cũ, mở gian hàng')}
+          count={seller.todo + seller.unread}
+          last
+          onPress={() => router.push('/customer/market/selling')}
         />
-        <ProfileRow
-          icon={Megaphone}
-          title="Tiếp thị liên kết"
-          detail="Dành cho người làm nội dung"
-          divider
-          onPress={() => router.push('/customer/community/affiliate' as Href)}
-        />
-        <ProfileRow
+      </Group>
+      <Group title="Mua sắm và cộng đồng">
+        <LinkRow
           icon={Package}
           title="Đơn mua"
-          divider
-          onPress={() => router.push('/customer/market/orders' as Href)}
+          onPress={() => router.push('/customer/market/orders')}
         />
-        <ProfileRow
-          icon={Store}
-          title="Tôi bán"
-          onPress={() => router.push('/customer/market/selling' as Href)}
+        <LinkRow
+          icon={Wallet}
+          title="Ví"
+          line="Tiền bán hàng và hoa hồng"
+          onPress={() => router.push('/customer/community/wallet')}
         />
-      </View>
-    </ProfileGroup>
+        <LinkRow
+          icon={Megaphone}
+          title="Tiếp thị liên kết"
+          line="Dành cho người làm nội dung"
+          last
+          onPress={() => router.push('/customer/community/affiliate')}
+        />
+      </Group>
+      <Group title="Dịch vụ tại nhà">
+        <LinkRow
+          icon={CalendarDays}
+          title="Lịch sử dịch vụ"
+          onPress={() => router.navigate('/customer/schedule')}
+        />
+        <LinkRow
+          icon={CreditCard}
+          title="Thanh toán"
+          onPress={() => router.navigate('/customer/payment')}
+        />
+        <LinkRow
+          icon={Wrench}
+          title="Vật dụng đã đăng ký"
+          onPress={() => router.push('/devices')}
+        />
+        <LinkRow
+          icon={MapPin}
+          title="Địa chỉ sử dụng dịch vụ"
+          line={current?.address}
+          last
+          onPress={() => router.push('/customer/address-book')}
+        />
+      </Group>
+      <Group title="Tài khoản và hỗ trợ">
+        <LinkRow
+          icon={User}
+          title="Thông tin cá nhân"
+          onPress={() => router.push('/customer/personal-info')}
+        />
+        <LinkRow
+          icon={Headset}
+          title="Chat hỗ trợ"
+          onPress={() =>
+            router.push({ pathname: '/customer/support-chat', params: { bookingId: '' } })
+          }
+        />
+        <LinkRow
+          icon={ClipboardList}
+          title="Khiếu nại của tôi"
+          last
+          onPress={() => router.push('/customer/disputes')}
+        />
+      </Group>
+      <NotificationPreferencesCard />
+      <BiometricCard />
+      <ChangePasswordCard />
+      <HotlineCard />
+      <SignOutCard />
+    </Screen>
   );
 }
 
-function ProfileGroup({ title, children }: { title: string; children: ReactNode }) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View className="gap-2">
-      <Text accessibilityRole="header" className="px-1 text-base font-bold text-slate-950">
+    <View style={{ gap: 8 }}>
+      <T kind="heading" accessibilityRole="header">
         {title}
-      </Text>
-      {children}
+      </T>
+      <Card>{children}</Card>
     </View>
-  );
-}
-
-function ProfileRow({
-  icon: Icon,
-  title,
-  detail,
-  divider,
-  onPress,
-}: {
-  icon: typeof User;
-  title: string;
-  detail?: string | null;
-  divider?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      className={`flex-row items-center gap-3 py-3 ${divider ? 'border-b border-slate-100' : ''}`}
-      onPress={onPress}
-    >
-      <View className="rounded-xl bg-cyan-50 p-2">
-        <Icon size={20} color="#0e7490" />
-      </View>
-      <View className="flex-1">
-        <Text className="font-semibold text-slate-950">{title}</Text>
-        {!!detail && (
-          <Text numberOfLines={1} className="mt-1 text-sm text-slate-600">
-            {detail}
-          </Text>
-        )}
-      </View>
-      <ChevronRight size={18} color="#64748b" />
-    </Pressable>
   );
 }
