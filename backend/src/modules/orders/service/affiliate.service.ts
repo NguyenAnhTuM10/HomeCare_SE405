@@ -10,6 +10,7 @@ import {
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import { refOf } from '../../../common/market/item-ref';
+import { commissionStats, groupBy } from '../domain/affiliate-stats';
 import { MarketItemService, ReferralService } from '../ports';
 import { CommissionRepository } from '../repository/commission.repository';
 import { OrderStockService } from './order-stock.service';
@@ -35,13 +36,14 @@ export class AffiliateService {
     const [entry] = await this.market.owned([ref], userId);
     if (!entry || entry.ownerId !== userId) throw AppException.notFound('Không tìm thấy món này');
     const since = windowStart();
-    const sold = await this.commissions.countByReferrer(ref, since);
+    const rewards = await this.commissions.listCounted({ item: ref }, since);
+    const sold = groupBy(rewards, (reward) => reward.referrerId);
     const people = await this.referrals.promoters(ref, userId, since, [...sold.keys()]);
     return people
-      .map(({ userId: referrerId, ...promoter }) => ({
-        ...promoter,
-        ...(sold.get(referrerId) ?? { orders: 0, paid: 0 }),
-      }))
+      .map(({ userId: referrerId, ...promoter }) => {
+        const { orders, paid } = commissionStats(sold.get(referrerId) ?? []);
+        return { ...promoter, orders, paid };
+      })
       .sort((a, b) => b.orders - a.orders || b.clicks - a.clicks || b.postCount - a.postCount)
       .slice(0, MAX_PROMOTERS);
   }
@@ -51,7 +53,7 @@ export class AffiliateService {
     const [social, totals, recent] = await Promise.all([
       this.referrals.summary(userId, since),
       this.commissions.sumByStatus(userId),
-      this.commissions.listCounted(userId, since),
+      this.commissions.listCounted({ referrerId: userId }, since),
     ]);
     const lines = new Map<string, Line>();
     const lineOf = (ref: ItemRef) => {
@@ -62,10 +64,9 @@ export class AffiliateService {
     };
     for (const { ref, id } of social.showcase) lineOf(ref).showcaseId = id;
     for (const { ref, count } of social.clicks) lineOf(ref).clicks += count;
-    for (const { amount, item } of recent) {
-      const line = lineOf(refOf(item)!);
-      line.orders += 1;
-      line.earned += amount;
+    for (const rewards of groupBy(recent, ({ item }) => itemRefKey(refOf(item)!)).values()) {
+      const { orders, earned } = commissionStats(rewards);
+      Object.assign(lineOf(refOf(rewards[0].item)!), { orders, earned });
     }
     // sort giữ thứ tự Trưng bày mới nhất cho các món chưa có số liệu.
     const top = [...lines.values()]
@@ -79,7 +80,7 @@ export class AffiliateService {
       followerCount: social.followerCount,
       isCreator: isCreator(social.followerCount),
       clicks: social.clicks.reduce((total, { count }) => total + count, 0),
-      orders: recent.length,
+      orders: commissionStats(recent).orders,
       commission: {
         available: totals.get('AVAILABLE') ?? 0,
         pending: totals.get('PENDING') ?? 0,

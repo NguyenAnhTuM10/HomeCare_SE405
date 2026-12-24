@@ -71,8 +71,10 @@ function Promoter({ promoter, ownShop }: { promoter: ItemPromoter; ownShop: bool
           </T>
           <T kind="small" color={paid ? 'success' : 'textSecondary'}>
             {paid
-              ? `${ownShop ? 'Bạn' : 'HomeCare'} trả họ ${money(paid)} hoa hồng`
-              : 'Chưa có đơn qua người này'}
+              ? `${ownShop ? 'Bạn' : 'HomeCare'} đã trả họ ${money(paid)} hoa hồng`
+              : orders
+                ? 'Hoa hồng trả khi đơn hoàn tất'
+                : 'Chưa có đơn qua người này'}
           </T>
         </View>
       </Row>
