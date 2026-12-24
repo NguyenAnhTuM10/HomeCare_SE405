@@ -1,9 +1,9 @@
 /** Layer service: giữ và trả tồn trong giao dịch do đơn hàng mở. */
 import { Injectable } from '@nestjs/common';
 import type { HomeCategory, ItemRef } from '@homecare/shared';
-import { AppException } from '../../common/http/app.exception';
-import type { DbClient } from '../../common/prisma/prisma.service';
-import { Prisma } from '../../generated/prisma/client';
+import { AppException } from '../../../common/http/app.exception';
+import type { DbClient } from '../../../common/prisma/prisma.service';
+import { Prisma } from '../../../generated/prisma/client';
 
 export interface SaleLine {
   ref: ItemRef;

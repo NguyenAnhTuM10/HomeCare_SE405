@@ -13,13 +13,13 @@ import {
   ScreenHeader,
   useGoBack,
 } from '@/ui';
-import { useResource } from '../market/use-resource';
+import { useLoad } from '@/lib/query';
 import { listSales } from '../orders/orders-api';
 import { needsAction, SaleCard } from './sale-card';
 
 export default function SalesScreen() {
   const back = useGoBack('/customer/market/selling/shop');
-  const sales = useResource(listSales);
+  const sales = useLoad('my-sales', listSales);
   useRealtime(ServerEvent.ORDER_UPDATED, sales.reload);
   const [all, setAll] = useState(false);
   // Đơn chưa trả tiền thì người bán chưa cần làm gì.

@@ -1,5 +1,5 @@
 import { commissionAmount, compactCount, relationLabel } from './social-logic';
-import { joinMediaUrl } from './media-url';
+import { joinMediaUrl } from '../../lib/media-url';
 import { directTimeline, mergeDirect } from './direct-chat-state';
 
 const id = '01900000-0000-7000-8000-000000000001';

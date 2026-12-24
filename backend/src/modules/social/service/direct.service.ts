@@ -8,17 +8,17 @@ import {
   type SendDirectMessageInput,
   type SocialCursorQuery,
 } from '@homecare/shared';
-import { AppException } from '../../common/http/app.exception';
-import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
+import { AppException } from '../../../common/http/app.exception';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type {
   DirectMessage as MessageRow,
   DirectThread as ThreadRow,
-} from '../../generated/prisma/client';
-import { CommunityDirectoryService } from '../community';
-import { RealtimeEmitter } from '../realtime';
-import { MarketItemService } from '../market';
-import { PeopleDirectoryService } from '../people';
-import { itemColumns, refOf } from './social-policy';
+} from '../../../generated/prisma/client';
+import { CommunityDirectoryService } from '../../community';
+import { RealtimeEmitter } from '../../realtime';
+import { MarketItemService } from '../../market';
+import { PeopleDirectoryService } from '../../people';
+import { itemColumns, refOf } from '../domain/social-policy';
 import { beforeId, lockPair, SocialService } from './social.service';
 
 const notFriends = () =>

@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
 import { Chip, Field, Radius, Sheet, Spacing, T, useTheme } from '@/ui';
-import { mediaSource } from '@/features/social/media';
+import { mediaSource } from '@/lib/media';
 import {
   getMe,
   listAffiliateItems,
@@ -18,7 +18,7 @@ import {
 } from '@/features/social/social-api';
 import { commissionLine, money } from '@/features/social/social-logic';
 import { useIsCreator } from '@/features/social/use-creator';
-import { useLoad } from '@/features/social/use-load';
+import { useLoad } from '@/lib/query';
 
 export type PickedItem = {
   ref: MarketItemCard['ref'];

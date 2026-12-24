@@ -4,7 +4,7 @@ import { Package } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
 import { Icon, Radius, Spacing, T, useTheme } from '@/ui';
-import { mediaSource } from '@/features/social/media';
+import { mediaSource } from '@/lib/media';
 import { money } from '@/features/social/social-logic';
 
 export function ItemChip({ item, onPress }: { item: MarketItemCard; onPress?: () => void }) {

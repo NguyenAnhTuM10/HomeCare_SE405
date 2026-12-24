@@ -2,7 +2,7 @@
 import { MOBILE_PAYMENT_RETURN_URL, ServerEvent, type SellerOrderView } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Home, PackageCheck, Truck, Wallet } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { openPayment } from '@/lib/open-payment';
@@ -25,7 +25,7 @@ import {
   useGoBack,
 } from '@/ui';
 import { vnd } from '../market/market-logic';
-import { useResource } from '../market/use-resource';
+import { useLoad } from '@/lib/query';
 import {
   canReturn,
   dateTime,
@@ -45,8 +45,7 @@ import { useAction } from './use-action';
 export default function PurchaseScreen() {
   const { id, group, paid } = useLocalSearchParams<{ id: string; group?: string; paid?: string }>();
   const back = useGoBack('/customer/market/orders');
-  const load = useCallback(() => getPurchase(id), [id]);
-  const order = useResource(load);
+  const order = useLoad(`purchase:${id}`, () => getPurchase(id));
   useRealtime(ServerEvent.ORDER_UPDATED, order.reload);
   const [picked, setPicked] = useState<string>();
   const [sheet, setSheet] = useState<'return' | 'review' | 'cancel' | null>(null);

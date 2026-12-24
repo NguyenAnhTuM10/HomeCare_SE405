@@ -7,7 +7,7 @@ import {
   type ShopProduct,
 } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { api, ApiError } from '@/lib/api-client';
@@ -27,7 +27,7 @@ import {
 import { useAction } from '../orders/use-action';
 import { ItemPhoto, ItemTile } from '../market/item-tile';
 import { getShop, listShopProducts } from '../market/market-api';
-import { useResource } from '../market/use-resource';
+import { useLoad } from '@/lib/query';
 
 /** Thẻ món dựng từ sản phẩm của shop để dùng chung ô lưới của chợ. */
 function productCard(p: ShopProduct) {
@@ -53,11 +53,10 @@ function productCard(p: ShopProduct) {
 export default function ShopScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const back = useGoBack('/customer/market');
-  const load = useCallback(async () => {
+  const state = useLoad(`shop:${id}`, async () => {
     const [shop, products] = await Promise.all([getShop(id), listShopProducts(id)]);
     return { shop, products };
-  }, [id]);
-  const state = useResource(load);
+  });
   const header = <ScreenHeader title="Gian hàng" onBack={back} />;
   if (!state.data)
     return (
@@ -97,8 +96,9 @@ export default function ShopScreen() {
 
 function Intro({ shop }: { shop: Shop }) {
   const path = '/social/profiles/' + encodeURIComponent(shop.ownerPublicId);
-  const load = useCallback(async () => socialProfileSchema.parse(await api(path)), [path]);
-  const profile = useResource(load);
+  const profile = useLoad(`profile-path:${path}`, async () =>
+    socialProfileSchema.parse(await api(path)),
+  );
   const action = useAction();
   const [changed, setChanged] = useState<string>();
   const relation = changed ?? profile.data?.relation;

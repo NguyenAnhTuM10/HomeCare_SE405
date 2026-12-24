@@ -3,7 +3,7 @@ import { compactCount, ratingText } from '@/features/social/social-logic';
 import { HOME_CATEGORY_LABELS, type ShopProduct } from '@homecare/shared';
 import { router } from 'expo-router';
 import { Minus, Plus, Star, Store } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { ApiError } from '@/lib/api-client';
@@ -32,12 +32,11 @@ import { useAction } from '../orders/use-action';
 import { CartButton, Gallery, GoneItem, Similar } from './detail-parts';
 import { getAlternatives, getShopProduct } from './market-api';
 import { commissionAmount, composeHref, itemHref, priceText, vnd } from './market-logic';
-import { useResource } from './use-resource';
+import { useLoad } from '@/lib/query';
 
 export default function ProductScreen({ id }: { id: string }) {
   const back = useGoBack('/customer/market');
-  const load = useCallback(() => getShopProduct(id), [id]);
-  const product = useResource(load);
+  const product = useLoad(`product:${id}`, () => getShopProduct(id));
   if (product.error instanceof ApiError && product.error.status === 404)
     return <GoneItem itemRef={{ kind: 'PRODUCT', id }} onBack={back} />;
   if (!product.data)
@@ -55,11 +54,9 @@ export default function ProductScreen({ id }: { id: string }) {
 
 function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
   const ref = { kind: 'PRODUCT' as const, id: product.id };
-  const loadAlternatives = useCallback(
-    () => getAlternatives({ kind: 'PRODUCT', id: product.id }),
-    [product.id],
+  const alternatives = useLoad(`alternatives:PRODUCT:${product.id}`, () =>
+    getAlternatives({ kind: 'PRODUCT', id: product.id }),
   );
-  const alternatives = useResource(loadAlternatives);
   const creator = useIsCreator();
   const [open, setOpen] = useState(false);
   const [variantId, setVariantId] = useState<string>();
@@ -94,9 +91,7 @@ function Detail({ product, back }: { product: ShopProduct; back: () => void }) {
   const buyUsed = alternatives.data?.buyUsed;
   return (
     <Screen
-      header={
-        <ScreenHeader title="Chi tiết" onBack={back} right={<CartButton version={added} />} />
-      }
+      header={<ScreenHeader title="Chi tiết" onBack={back} right={<CartButton />} />}
       footer={
         product.isMine ? (
           <Button

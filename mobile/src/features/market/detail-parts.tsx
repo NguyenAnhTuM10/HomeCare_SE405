@@ -23,16 +23,11 @@ import { getCart } from '../orders/orders-api';
 import { ItemPhoto, ItemTile } from './item-tile';
 import { getAlternatives, getItemCard } from './market-api';
 import { availabilityLabel } from './market-logic';
-import { useResource } from './use-resource';
+import { useLoad } from '@/lib/query';
 
 /** Nút giỏ kèm số ở đầu trang chi tiết. */
-export function CartButton({ version }: { version?: number }) {
-  // `version` đổi sau khi thêm món để đếm lại.
-  const load = useCallback(() => {
-    void version;
-    return getCart();
-  }, [version]);
-  const cart = useResource(load);
+export function CartButton() {
+  const cart = useLoad('cart', getCart);
   return (
     <IconButton
       icon={ShoppingCart}
@@ -109,7 +104,7 @@ export function GoneItem({ itemRef, onBack }: { itemRef: ItemRef; onBack: () => 
     ]);
     return { card, alternatives };
   }, [kind, id]);
-  const state = useResource(load);
+  const state = useLoad(`gone:${kind}:${id}`, load);
   return (
     <Screen header={<ScreenHeader title="Chi tiết" onBack={onBack} />}>
       {!state.data ? (

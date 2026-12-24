@@ -8,14 +8,14 @@ import type {
   SuspendShopInput,
   UpdateShopInput,
 } from '@homecare/shared';
-import { AuditService } from '../../common/audit/audit.service';
-import { AppException } from '../../common/http/app.exception';
-import { OutboxService } from '../../common/outbox/outbox.service';
-import { PrismaService } from '../../common/prisma/prisma.service';
-import { Prisma, type Shop, type ShopApplication } from '../../generated/prisma/client';
-import { UserDirectoryService } from '../identity';
-import { PeopleDirectoryService } from '../people';
-import { ProfileService } from '../profile';
+import { AuditService } from '../../../common/audit/audit.service';
+import { AppException } from '../../../common/http/app.exception';
+import { OutboxService } from '../../../common/outbox/outbox.service';
+import { PrismaService } from '../../../common/prisma/prisma.service';
+import { Prisma, type Shop, type ShopApplication } from '../../../generated/prisma/client';
+import { UserDirectoryService } from '../../identity';
+import { PeopleDirectoryService } from '../../people';
+import { ProfileService } from '../../profile';
 import { shopPhotoPath, ShopPhotoService } from './shop-photo.service';
 
 const activeProducts = { where: { status: 'ACTIVE' } } as const;

@@ -24,9 +24,9 @@ import {
 import { useCommunityBase } from '@/features/community/base';
 import { shrinkPhoto } from '@/lib/photo-file';
 import { Avatar } from './avatar';
-import { mediaSource } from './media';
+import { mediaSource } from '@/lib/media';
 import { getMe, socialError, updateMe, uploadSocialPhoto } from './social-api';
-import { useLoad } from './use-load';
+import { useLoad } from '@/lib/query';
 
 export function EditProfileScreen() {
   const me = useLoad('me', getMe);

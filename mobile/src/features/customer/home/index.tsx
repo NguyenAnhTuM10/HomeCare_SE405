@@ -25,7 +25,7 @@ import { listCommunity } from '@/features/community/community-api';
 import { listMarket } from '@/features/market/market-api';
 import { NotificationBell } from '@/features/notifications/notification-bell';
 import { listPurchases } from '@/features/orders/orders-api';
-import { useLoad } from '@/features/social/use-load';
+import { useLoad } from '@/lib/query';
 import { useDirectThreads } from '@/features/social/use-threads';
 import { api } from '@/lib/api-client';
 import {
@@ -79,7 +79,7 @@ export default function CustomerHomeScreen() {
   const overview = useLoad('home', (signal) =>
     api<CustomerHomeOverview>('/home/overview', { signal }),
   );
-  const purchases = useLoad('home-orders', listPurchases);
+  const purchases = useLoad('purchases', listPurchases);
   const videos = useLoad('home-videos', (signal) =>
     listCommunity({ kind: 'VIDEO', feed: 'ALL' }, undefined, signal),
   );

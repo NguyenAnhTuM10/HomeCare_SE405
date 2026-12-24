@@ -29,7 +29,7 @@ import { CreatorProgress } from './creator-progress';
 import { openItem } from './open-item';
 import { getAffiliate, removeShowcase, socialError } from './social-api';
 import { compactCount, money } from './social-logic';
-import { useLoad } from './use-load';
+import { useLoad } from '@/lib/query';
 
 export function AffiliateDashboardScreen() {
   const base = useCommunityBase();
@@ -47,7 +47,7 @@ export function AffiliateDashboardScreen() {
       }
     >
       {data ? (
-        <Loaded data={data} go={go} reload={page.reload} />
+        <Loaded data={data} go={go} />
       ) : page.error ? (
         <ErrorState error={page.error} onRetry={page.reload} />
       ) : (
@@ -57,15 +57,7 @@ export function AffiliateDashboardScreen() {
   );
 }
 
-function Loaded({
-  data,
-  go,
-  reload,
-}: {
-  data: AffiliateDashboard;
-  go: (path: string) => void;
-  reload: () => void;
-}) {
+function Loaded({ data, go }: { data: AffiliateDashboard; go: (path: string) => void }) {
   const base = useCommunityBase();
   const [error, setError] = useState('');
   const earned = data.commission.available + data.commission.pending;
@@ -74,7 +66,6 @@ function Loaded({
     setError('');
     try {
       await removeShowcase(entryId);
-      reload();
     } catch (cause) {
       setError(socialError(cause));
     }

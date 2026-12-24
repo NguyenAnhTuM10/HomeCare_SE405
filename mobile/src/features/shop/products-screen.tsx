@@ -14,7 +14,7 @@ import {
   useGoBack,
 } from '@/ui';
 import { priceText } from '../market/market-logic';
-import { useResource } from '../market/use-resource';
+import { useLoad } from '@/lib/query';
 import { LineRow } from '../orders/order-lines';
 import { listMyProducts } from './shop-api';
 
@@ -22,7 +22,7 @@ const statusLabels = { DRAFT: 'Bản nháp', ACTIVE: 'Đang bán', HIDDEN: 'Đã
 
 export default function ProductsScreen() {
   const back = useGoBack('/customer/market/selling/shop');
-  const products = useResource(listMyProducts);
+  const products = useLoad('my-products', listMyProducts);
   return (
     <Screen
       header={<ScreenHeader title="Sản phẩm" onBack={back} />}

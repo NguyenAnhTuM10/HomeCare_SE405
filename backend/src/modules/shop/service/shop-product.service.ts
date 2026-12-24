@@ -9,18 +9,18 @@ import {
   type UpdateShopProductInput,
   type UpdateShopVariantInput,
 } from '@homecare/shared';
-import { AuditService } from '../../common/audit/audit.service';
-import { OutboxService } from '../../common/outbox/outbox.service';
-import { AppException } from '../../common/http/app.exception';
-import { modelKey } from '../../common/market/model-key';
+import { AuditService } from '../../../common/audit/audit.service';
+import { OutboxService } from '../../../common/outbox/outbox.service';
+import { AppException } from '../../../common/http/app.exception';
+import { modelKey } from '../../../common/market/model-key';
 import {
   assertNotInDebt,
   SELLER_BALANCE,
   type SellerBalance,
-} from '../../common/market/seller-balance';
-import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
-import type { ShopProduct, ShopVariant } from '../../generated/prisma/client';
-import { PeopleDirectoryService } from '../people';
+} from '../../../common/market/seller-balance';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import type { ShopProduct, ShopVariant } from '../../../generated/prisma/client';
+import { PeopleDirectoryService } from '../../people';
 import { ShopPhotoService, shopPhotoPath } from './shop-photo.service';
 import { publicShop, shopCount } from './shop.service';
 

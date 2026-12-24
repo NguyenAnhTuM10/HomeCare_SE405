@@ -5,6 +5,7 @@
 import { Injectable, Module } from '@nestjs/common';
 import { isCreator, type PublicPerson } from '@homecare/shared';
 import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
+import { JsonCache, type CacheSpace } from '../../infra/redis/json-cache';
 import { UserDirectoryModule, UserDirectoryService } from '../identity';
 import { publicName, relationOf } from './people-policy';
 
@@ -15,33 +16,46 @@ export function socialImagePath(publicId: string, kind: 'avatar' | 'cover', key:
   return `/social/media/${publicId}/${kind}?v=${version}`;
 }
 
+const PEOPLE_CACHE: CacheSpace = { name: 'people:v1', ttlSeconds: 300 };
+
 @Injectable()
 export class PeopleDirectoryService {
   constructor(
     private readonly db: PrismaService,
     private readonly users: UserDirectoryService,
+    private readonly cache: JsonCache,
   ) {}
 
+  /** Hồ sơ cộng đồng theo lô; ai chưa có thì tạo. Hầu như mọi lần đọc đều đã có nên đọc trước, chỉ ghi khi thiếu. */
   async profiles(ids: string[]) {
     const userIds = [...new Set(ids)];
     if (!userIds.length) return [];
+    const read = () => this.db.socialProfile.findMany({ where: { userId: { in: userIds } } });
+    const rows = await read();
+    if (rows.length === userIds.length) return rows;
+    const known = new Set(rows.map((row) => row.userId));
     await this.db.socialProfile.createMany({
-      data: userIds.map((userId) => ({ userId })),
+      data: userIds.filter((userId) => !known.has(userId)).map((userId) => ({ userId })),
       skipDuplicates: true,
     });
-    return this.db.socialProfile.findMany({ where: { userId: { in: userIds } } });
+    return read();
   }
 
-  async people(
-    ids: string[],
-    technicianIds?: ReadonlySet<string>,
-  ): Promise<Map<string, PublicPerson>> {
-    if (!ids.length) return new Map();
+  /** Tên và ảnh như hiện với người khác. Màn nào cũng cần mà hiếm khi đổi nên nhớ ở Redis. */
+  people(ids: string[]): Promise<Map<string, PublicPerson>> {
+    return this.cache.many(PEOPLE_CACHE, ids, (missing) => this.load(missing));
+  }
+
+  /** Gọi sau khi đổi tên, ảnh hoặc họ tên. */
+  forget(ids: string[]): Promise<void> {
+    return this.cache.forget(PEOPLE_CACHE, ids);
+  }
+
+  private async load(ids: string[]): Promise<Map<string, PublicPerson>> {
     const [profiles, names, technicians] = await Promise.all([
       this.profiles(ids),
       this.users.usersByIds(ids),
-      technicianIds ??
-        this.users.techniciansByIds(ids).then((rows) => new Set(rows.map((row) => row.id))),
+      this.users.techniciansByIds(ids).then((rows) => new Set(rows.map((row) => row.id))),
     ]);
     return new Map(
       profiles.map((row) => {

@@ -11,12 +11,12 @@ import { View } from 'react-native';
 
 import { listAddresses } from '@/features/customer/address/address-api';
 import { Button, Chip, ChoiceRow, Field, T } from '@/ui';
-import { useResource } from '../market/use-resource';
+import { useLoad } from '@/lib/query';
 import { useAction } from '../orders/use-action';
 import { applyShop } from './shop-api';
 
 export function ApplicationForm({ onSent }: { onSent: () => void }) {
-  const addresses = useResource(listAddresses);
+  const addresses = useLoad('addresses', listAddresses);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [addressId, setAddressId] = useState<string>();

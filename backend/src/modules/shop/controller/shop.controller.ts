@@ -14,7 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { CachedMedia } from '../../common/http/cached-media.decorator';
+import { CachedMedia } from '../../../common/http/cached-media.decorator';
 import { createZodDto, ZodValidationPipe } from 'nestjs-zod';
 import {
   createShopApplicationSchema,
@@ -29,10 +29,10 @@ import {
   decideShopApplicationSchema,
   suspendShopSchema,
 } from '@homecare/shared';
-import { Authenticated, CurrentUser, Roles, type AuthenticatedUser } from '../identity';
-import { SHOP_PHOTO_BYTES, ShopPhotoService } from './shop-photo.service';
-import { ShopProductService } from './shop-product.service';
-import { ShopService } from './shop.service';
+import { Authenticated, CurrentUser, Roles, type AuthenticatedUser } from '../../identity';
+import { SHOP_PHOTO_BYTES, ShopPhotoService } from '../service/shop-photo.service';
+import { ShopProductService } from '../service/shop-product.service';
+import { ShopService } from '../service/shop.service';
 
 class ApplicationDto extends createZodDto(createShopApplicationSchema) {}
 class ShopDto extends createZodDto(updateShopSchema) {}

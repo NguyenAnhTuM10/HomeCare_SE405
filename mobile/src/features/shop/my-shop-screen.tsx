@@ -16,14 +16,14 @@ import {
   T,
   useGoBack,
 } from '@/ui';
-import { useResource } from '../market/use-resource';
+import { useLoad } from '@/lib/query';
 import { ApplicationForm } from './application-form';
 import { getMyShop } from './shop-api';
 import { ShopEditSheet } from './shop-edit-sheet';
 
 export default function MyShopScreen() {
   const back = useGoBack('/customer/market/selling');
-  const state = useResource(getMyShop);
+  const state = useLoad('my-shop', getMyShop);
   const [editing, setEditing] = useState(false);
   const header = <ScreenHeader title="Cửa hàng của tôi" onBack={back} />;
   if (!state.data)

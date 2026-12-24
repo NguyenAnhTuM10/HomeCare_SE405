@@ -7,10 +7,11 @@ import { MarketItemModule } from '../market';
 import { PeopleModule } from '../people';
 import { RealtimeEmitterModule } from '../realtime';
 import { ShopCoreModule } from '../shop';
-import { DirectService } from './direct.service';
-import { ReferralService, StoredReferralService } from './referral.service';
-import { SocialController } from './social.controller';
-import { SocialService } from './social.service';
+import { DirectService } from './service/direct.service';
+import { ReferralService, StoredReferralService } from './service/referral.service';
+import { SocialController } from './controller/social.controller';
+import { ShowcaseService } from './service/showcase.service';
+import { SocialService } from './service/social.service';
 
 /** Phần không có controller, để module đơn hàng dùng được ở cả API lẫn worker. */
 @Module({
@@ -31,6 +32,6 @@ export class ReferralModule {}
     ReferralModule,
   ],
   controllers: [SocialController],
-  providers: [SocialService, DirectService],
+  providers: [SocialService, ShowcaseService, DirectService],
 })
 export class SocialModule {}

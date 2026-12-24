@@ -46,7 +46,10 @@ function setup() {
     users as unknown as PeopleDirectoryService,
     photos as unknown as CommunityPhotoService,
     audit as unknown as AuditService,
-    { cards: jest.fn().mockResolvedValue([]) } as MarketItemService,
+    {
+      cards: jest.fn().mockResolvedValue([]),
+      owned: jest.fn().mockResolvedValue([]),
+    } as MarketItemService,
     {} as CommunityVideoService,
   );
   return { service, repo, photos, audit, users, tx };

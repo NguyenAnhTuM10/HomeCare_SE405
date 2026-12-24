@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { shouldDiscardPaymentKey } from '@/features/customer/payment/payment-state';
 import { listThreads } from '@/features/resale/chat/chat-api';
 import { api, ApiError } from '@/lib/api-client';
+import { invalidate } from '@/lib/query';
 import { getShopProduct } from '../market/market-api';
 import { toCartLine, type CartEntry } from './order-logic';
 
@@ -77,11 +78,14 @@ export async function loadCart(): Promise<CartEntry[]> {
   });
 }
 
+// Sửa giỏ hay đơn thì báo ngay các khóa liên quan đã cũ, nên màn hình không phải tự nhớ tải lại chỗ nào.
 export async function putCart(line: ReturnType<typeof toCartLine>) {
   await api('/orders/cart', { method: 'PUT', body: line });
+  invalidate('cart', 'cart-detail');
 }
 export async function removeCart(id: string) {
   await api('/orders/cart/' + encode(id), { method: 'DELETE' });
+  invalidate('cart', 'cart-detail');
 }
 
 export function addToCart(input: {
@@ -118,7 +122,9 @@ async function post(path: string, body?: unknown) {
 }
 
 export async function checkout(body: CheckoutBody) {
-  return purchaseOrderSchema.parse(await post('/orders', body));
+  const order = purchaseOrderSchema.parse(await post('/orders', body));
+  invalidate('cart', 'cart-detail', 'purchases');
+  return order;
 }
 export async function listPurchases() {
   return z.array(purchaseOrderSchema).parse(await api('/orders/purchases'));

@@ -30,7 +30,7 @@ import { communityPhotoSource, listCommunity } from '@/features/community/commun
 import { useCommunityPage } from '@/features/community/use-community-page';
 import { Avatar } from './avatar';
 import { CreatorProgress } from './creator-progress';
-import { mediaSource } from './media';
+import { mediaSource } from '@/lib/media';
 import { openItem } from './open-item';
 import {
   getProfile,
@@ -42,7 +42,7 @@ import {
 } from './social-api';
 import { compactCount, isFollowing, money, relationLabel } from './social-logic';
 import { useFollow } from './use-follow';
-import { useLoad } from './use-load';
+import { useLoad } from '@/lib/query';
 
 type Tab = 'POSTS' | 'SHOWCASE' | 'SELLING';
 

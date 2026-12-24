@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'rea
 import { AuthImage } from '@/components/AuthImage';
 import { feel, Icon, Radius, softShadow, Spacing, T, Tag, useTheme } from '@/ui';
 import { availabilityLabel, badgeLabels, itemHref, priceText } from './market-logic';
-import { mediaSource } from './media';
+import { mediaSource } from '@/lib/media';
 
 /** Ảnh món; không có ảnh (đã ẩn) thì ô nền kèm icon. */
 export function ItemPhoto({
