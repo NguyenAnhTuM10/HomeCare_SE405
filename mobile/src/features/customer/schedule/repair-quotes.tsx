@@ -2,11 +2,12 @@
  * Thẻ báo giá trong chi tiết lịch khách. Mục 6.2 dùng cùng luồng duyệt cho lịch kiểm định.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { WalletCards } from 'lucide-react-native';
 import { useFocusEffect } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import type { RepairEstimate } from '@homecare/shared';
+import { AuthImage } from '@/components/AuthImage';
 import { clockLabel, useQuoteCountdown } from '@/features/resale/quote-countdown';
 import { api, quotePhotoSource } from '@/lib/api-client';
 import { formatBookingAmount as money } from '../booking/booking-draft';
@@ -169,7 +170,7 @@ function QuoteCard({
       <Text className="text-slate-200">{quote.note}</Text>
       <View className="flex-row flex-wrap gap-2">
         {quote.photos.map((uri, i) => (
-          <Image
+          <AuthImage
             key={i}
             source={quotePhotoSource(id, quote.id, uri)}
             accessibilityLabel={'Ảnh tình trạng ' + (i + 1)}
