@@ -12,6 +12,7 @@ import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
 import { TechniciansArea } from './pages/admin/technicians/TechniciansArea';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminCommunityPage } from './pages/admin/community/AdminCommunityPage';
+import { AdminMarketPage } from './pages/admin/market/AdminMarketPage';
 import { AdminResalePage } from './pages/admin/resale/AdminResalePage';
 import { AdminSupportPage } from './pages/admin/support/AdminSupportPage';
 import LoginPage from './pages/LoginPage';
@@ -90,6 +91,7 @@ export function App() {
         <Route path="support" element={<AdminSupportPage />} />
         <Route path="resale" element={<AdminResalePage />} />
         <Route path="community" element={<AdminCommunityPage />} />
+        <Route path="market" element={<AdminMarketPage />} />
       </Route>
     </Routes>
   );

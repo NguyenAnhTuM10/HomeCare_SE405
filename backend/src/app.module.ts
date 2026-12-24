@@ -33,6 +33,7 @@ import { ResaleModule } from './modules/resale';
 import { ShopModule } from './modules/shop';
 import { MarketModule } from './modules/market';
 import { SocialModule } from './modules/social';
+import { OrdersModule } from './modules/orders';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
@@ -70,6 +71,7 @@ import { SocialModule } from './modules/social';
     ShopModule,
     MarketModule,
     SocialModule,
+    OrdersModule,
     // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
     ProfileModule,
     HomeOverviewModule,

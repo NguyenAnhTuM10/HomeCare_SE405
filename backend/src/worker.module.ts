@@ -15,6 +15,7 @@ import { PaymentsWorkerModule } from './modules/payments';
 import { ProfileWorkerModule } from './modules/profile';
 import { QueueDemoModule } from './modules/queue-demo';
 import { SupportWorkerModule } from './modules/support';
+import { OrdersWorkerModule } from './modules/orders';
 import { ResaleWorkerModule } from './modules/resale';
 import { RecommendationWorkerModule } from './modules/recommendation';
 import { TechnicianModule } from './modules/technician';
@@ -69,6 +70,8 @@ class WorkerMetrics implements OnApplicationBootstrap, OnApplicationShutdown {
     // HC-119: khiếu nại REDO -> ca làm lại (outbox listener)
     SupportWorkerModule,
     ResaleWorkerModule,
+    // Chợ: hết hạn giữ hàng, hết hạn báo lỗi, vận đơn giả lập, hoàn tiền, báo socket.
+    OrdersWorkerModule,
     CommunityVideoWorkerModule,
     // HC-48: gợi ý chủ động (push + in-app) mỗi ngày
     RecommendationWorkerModule,

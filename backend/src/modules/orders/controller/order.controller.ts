@@ -1,0 +1,118 @@
+// Controller đơn hàng. purchases/:id là đơn cha khi GET, các thao tác dùng id đơn con.
+import {
+  Controller,
+  Get,
+  Put,
+  Body,
+  Delete,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Header,
+  Headers,
+  Ip,
+  StreamableFile,
+} from '@nestjs/common';
+import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
+import { Idempotent } from '../../../common/http/idempotency';
+import { cartLineSchema, orderCheckoutSchema, orderReviewInputSchema } from '@homecare/shared';
+import { createZodDto } from 'nestjs-zod';
+import { OrderService } from '../service/order.service';
+class CartLineDto extends createZodDto(cartLineSchema) {}
+class OrderCheckoutDto extends createZodDto(orderCheckoutSchema) {}
+class OrderReviewInputDto extends createZodDto(orderReviewInputSchema) {}
+
+@Roles('CUSTOMER')
+@Controller('orders')
+export class OrderController {
+  constructor(private readonly service: OrderService) {}
+  // GET /orders/cart
+  @Get('cart')
+  cart(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.cart(user.id);
+  }
+  // PUT /orders/cart
+  @Put('cart')
+  put(@CurrentUser() user: AuthenticatedUser, @Body() input: CartLineDto) {
+    return this.service.put(user.id, input);
+  }
+  // DELETE /orders/cart/:id
+  @Delete('cart/:id')
+  remove(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.remove(user.id, id);
+  }
+  // POST /orders/preview
+  @Post('preview')
+  preview(@CurrentUser() user: AuthenticatedUser, @Body() input: OrderCheckoutDto) {
+    return this.service.preview(user.id, input);
+  }
+  // POST /orders/
+  @Post('')
+  @Idempotent('orders:checkout')
+  checkout(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() input: OrderCheckoutDto,
+    @Headers('idempotency-key') key: string,
+    @Ip() ip: string,
+  ) {
+    return this.service.checkout(user.id, input, key, ip);
+  }
+  // GET /orders/purchases
+  @Get('purchases')
+  purchases(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.purchases(user.id);
+  }
+  // GET /orders/purchases/:id
+  @Get('purchases/:id')
+  purchase(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.purchase(user.id, id);
+  }
+  // GET /orders/sales
+  @Get('sales')
+  sales(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.sales(user.id);
+  }
+  // GET /orders/sales/:id
+  @Get('sales/:id')
+  sale(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.sale(user.id, id);
+  }
+  // POST /orders/purchases/:id/cancel
+  @Post('purchases/:id/cancel')
+  @Idempotent('orders:cancel')
+  cancel(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.cancel(user.id, id);
+  }
+  // POST /orders/purchases/:id/confirm
+  @Post('purchases/:id/confirm')
+  @Idempotent('orders:confirm')
+  confirm(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.confirm(user.id, id);
+  }
+  // POST /orders/purchases/:id/review
+  @Post('purchases/:id/review')
+  @Idempotent('orders:review')
+  review(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: OrderReviewInputDto,
+  ) {
+    return this.service.review(user.id, id, input);
+  }
+  // GET /orders/items/:itemId/photo
+  @Get('items/:itemId/photo')
+  @Roles('CUSTOMER', 'ADMIN')
+  @Header('Cache-Control', 'private, no-store')
+  async itemPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+  ) {
+    return new StreamableFile(await this.service.itemPhoto(user, itemId), { type: 'image/jpeg' });
+  }
+  // GET /orders/wallet: tiền bán và hoa hồng của chính người gọi.
+  @Get('wallet')
+  @Roles('CUSTOMER', 'TECHNICIAN')
+  myWallet(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.myWallet(user.id);
+  }
+}
