@@ -5,7 +5,8 @@
 import type { CommunityLike, CommunityPost } from '@homecare/shared';
 import { Heart, MessageCircle } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { AuthImage } from '@/components/AuthImage';
 import { BookingButton, BookingNotice } from '@/features/customer/booking/booking-controls';
 import { communityError, communityPhotoSource, likeCommunityPost } from './community-api';
 import { CommunityAuthor, serviceLabels, topicLabels } from './community-ui';
@@ -62,7 +63,7 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
           }
         >
           {post.photos.map((photoId, index) => (
-            <Image
+            <AuthImage
               key={photoId}
               accessibilityLabel={`Ảnh ${index + 1} của bài viết`}
               source={communityPhotoSource(post.id, photoId)}

@@ -38,6 +38,7 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
   const [photoError, setPhotoError] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const sending = useRef(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -163,6 +164,7 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
             <PhotoInput
               photos={photos}
               onChange={setPhotos}
+              onBusy={setPicking}
               max={COMMUNITY_PHOTOS_MAX}
               disabled={busy}
             />
@@ -172,8 +174,15 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
         <View className="gap-2 border-t border-slate-200 bg-white p-4">
           {!!submitError && <BookingNotice message={submitError} error />}
           <BookingButton
+            disabled={picking}
             label={
-              busy ? 'Đang đăng bài…' : submitError || photoError ? 'Thử đăng lại' : 'Đăng bài'
+              picking
+                ? 'Đang xử lý ảnh…'
+                : busy
+                  ? 'Đang đăng bài…'
+                  : submitError || photoError
+                    ? 'Thử đăng lại'
+                    : 'Đăng bài'
             }
             busy={busy}
             onPress={() => void submit()}
