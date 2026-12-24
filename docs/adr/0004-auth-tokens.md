@@ -13,7 +13,7 @@ API chạy nhiều replica sau load balancer nên không thể giữ session tro
 - **Refresh token:** chuỗi ngẫu nhiên 48 byte, DB chỉ lưu SHA-256. Mỗi lần dùng thì **xoay vòng**. Nếu token đã dùng bị đưa ra lần nữa, toàn bộ session bị thu hồi (OAuth 2.0 Security BCP). Việc "giành" token là một `UPDATE ... WHERE used_at IS NULL` nguyên tử, nên hai request đồng thời không thể cùng thắng.
 - **Thu hồi tức thì:** khi logout, khóa tài khoản hoặc phát hiện tái sử dụng, ghi `auth:revoked-sid:{sid}` vào Redis với TTL bằng thời hạn access token. Guard kiểm tra key này; nếu Redis không phản hồi thì **từ chối request (fail closed)**.
 - **Web:** refresh token đặt trong cookie `httpOnly; SameSite=Strict; Path=/api/v1/auth`. Access token chỉ giữ trong RAM. Refresh giữa các tab được xếp hàng bằng Web Locks API để không tự kích hoạt cơ chế phát hiện tái sử dụng.
-- **Mobile:** header `x-client-type: mobile` thì refresh token trả trong body, app lưu bằng `expo-secure-store`.
+- **Mobile:** header `x-client-type: mobile` thì refresh token trả trong body, app lưu bằng `expo-secure-store`. Bản web của app chỉ để chạy thử nên giữ token trong bộ nhớ; đặt `EXPO_PUBLIC_KEEP_WEB_SESSION=1` lúc đóng gói thì giữ thêm trong `sessionStorage` của tab đang mở để tải lại trang không bị đăng xuất. Mặc định tắt.
 - **Mật khẩu:** argon2id (m=19 MiB, t=2, p=1). Với tài khoản không tồn tại vẫn verify một hash giả để thời gian phản hồi giống nhau.
 - **Chống dò mật khẩu:** rate limit (Redis, dùng chung giữa các replica) và khóa identifier 15 phút sau 5 lần sai.
 

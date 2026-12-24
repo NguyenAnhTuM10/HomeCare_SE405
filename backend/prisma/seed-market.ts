@@ -3,7 +3,8 @@
  * gắn món đồ, trưng bày, người theo dõi. Gọi từ `pnpm db:demo`, không chạy ở production.
  *
  * Chạy lại được: shop và bài đã có thì giữ, chỉ bù tồn kho và mở lại món đồ cũ đã bán để demo lần sau.
- * Hình món đồ trong `demo-media/` do nhóm tự vẽ; `demo-media/nha/` là ảnh chụp thật CC0 (xem NGUON-ANH.md). Tên người, giá và đánh giá đều là dữ liệu mẫu.
+ * Ảnh món đồ và ảnh bài viết là ảnh chụp thật, nguồn và giấy phép ghi ở `demo-media/NGUON-ANH.md` và
+ * `demo-media/nha/NGUON-ANH.md`; logo shop do nhóm tự vẽ. Tên người, giá và đánh giá đều là dữ liệu mẫu.
  */
 import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import * as argon2 from 'argon2';
@@ -92,21 +93,21 @@ const profiles: { who: Person; name: string; bio: string; avatar: string; cover:
     who: 'minh',
     name: 'Nhà Sạch',
     bio: 'Chủ shop Nhà Sạch, giao trong ngày tại TP.HCM.',
-    avatar: 'cleaner',
+    avatar: 'logo-cleaner',
     cover: 'mop',
   },
   {
     who: 'an',
     name: 'Bếp Xinh',
     bio: 'Đồ bếp và đồ trang trí nhỏ xinh.',
-    avatar: 'pot',
+    avatar: 'logo-pot',
     cover: 'knife',
   },
   {
     who: 'long',
     name: 'Điện Máy Nam Phát',
     bio: 'Điện máy mới, bảo hành chính hãng.',
-    avatar: 'fridge2',
+    avatar: 'logo-fridge2',
     cover: 'aircon',
   },
 ];
@@ -135,7 +136,7 @@ const shops: {
     owner: 'minh',
     name: 'Nhà Sạch',
     about: 'Đồ vệ sinh và máy hút bụi cho căn hộ. Đổi trả trong 7 ngày nếu lỗi.',
-    logo: 'cleaner',
+    logo: 'logo-cleaner',
     cover: 'mop',
     products: [
       {
@@ -171,7 +172,7 @@ const shops: {
       },
       {
         art: 'cleaner',
-        title: 'Nước lau sàn hương trà trắng 3,8 lít',
+        title: 'Nước lau sàn hương trà trắng',
         category: 'CLEANING',
         brand: 'Sala',
         commission: 12,
@@ -181,7 +182,7 @@ const shops: {
         variants: [
           ['Trà trắng', 129_000, 200],
           ['Bạc hà', 129_000, 160],
-          ['Combo 2 can', 239_000, 80],
+          ['Combo 2 chai', 239_000, 80],
         ],
       },
       {
@@ -229,7 +230,7 @@ const shops: {
     owner: 'an',
     name: 'Bếp Xinh',
     about: 'Đồ bếp dễ dùng, dễ rửa. Đóng gói chống vỡ, bể đổi mới.',
-    logo: 'pot',
+    logo: 'logo-pot',
     cover: 'knife',
     products: [
       {
@@ -276,7 +277,7 @@ const shops: {
       },
       {
         art: 'jars',
-        title: 'Bộ 6 hũ đựng gia vị nắp kín',
+        title: 'Bộ hũ đựng gia vị nắp kín',
         category: 'KITCHEN',
         brand: 'Nori',
         commission: 12,
@@ -314,24 +315,24 @@ const shops: {
       },
       {
         art: 'lamp',
-        title: 'Đèn bàn chụp vải ánh sáng ấm',
+        title: 'Đèn bàn đan mây ánh sáng ấm',
         category: 'DECOR',
         brand: 'Nori',
         commission: 15,
         sold: 208,
         rating: 4.8,
-        about: 'Ba mức sáng, chụp vải tháo giặt được.',
-        variants: [['Tím nhạt', 279_000, 33]],
+        about: 'Chụp đan mây tay, ba mức sáng, tháo ra lau được.',
+        variants: [['Màu mây', 279_000, 33]],
       },
       {
         art: 'rug',
-        title: 'Thảm tròn phòng khách 120 cm',
+        title: 'Thảm lông trắng phòng khách',
         category: 'DECOR',
         brand: 'Nori',
         commission: 12,
         sold: 96,
         rating: 4.5,
-        about: 'Mặt lông ngắn dễ hút bụi, đế chống trượt.',
+        about: 'Lông dày êm chân, hút bụi được bằng máy, đế chống trượt.',
         variants: [
           ['120 cm', 420_000, 20],
           ['160 cm', 690_000, 12],
@@ -343,7 +344,7 @@ const shops: {
     owner: 'long',
     name: 'Điện Máy Nam Phát',
     about: 'Điện máy mới nguyên thùng, xuất hóa đơn, bảo hành chính hãng 24 tháng.',
-    logo: 'fridge2',
+    logo: 'logo-fridge2',
     cover: 'aircon',
     products: [
       {
@@ -486,7 +487,7 @@ const used: Used[] = [
     category: 'FURNITURE',
     brand: '',
     model: '',
-    title: 'Bàn làm việc 1,2 m có hộc tủ',
+    title: 'Bàn làm việc gỗ 1,4 m',
     condition: 'LIKE_NEW',
     price: 850_000,
     about: 'Mới dùng ba tháng, còn hộp và ốc dự phòng.',
@@ -508,10 +509,10 @@ const used: Used[] = [
     category: 'FURNITURE',
     brand: '',
     model: '',
-    title: 'Kệ sách ba tầng khung sắt',
+    title: 'Kệ sách gỗ trắng năm tầng',
     condition: 'GOOD',
     price: 390_000,
-    about: 'Cao 1,5 m, tháo lắp được, đã lau sơn lại.',
+    about: 'Cao 1,8 m, tháo lắp được. Sách trong ảnh không bán kèm.',
   },
   {
     owner: 'han',
@@ -530,10 +531,10 @@ const used: Used[] = [
     category: 'DECOR',
     brand: '',
     model: '',
-    title: 'Gương đứng viền xanh',
+    title: 'Gương đèn LED 80 cm',
     condition: 'LIKE_NEW',
     price: 320_000,
-    about: 'Cao 1,4 m, không trầy. Nhận ở Quận 7 hoặc giao tận nơi.',
+    about: 'Đèn sáng đều, không trầy. Nhận ở Quận 7 hoặc giao tận nơi.',
   },
   {
     owner: 'linh',
@@ -552,10 +553,10 @@ const used: Used[] = [
     category: 'CLEANING',
     brand: '',
     model: '',
-    title: 'Bộ ba thùng nhựa có nắp',
+    title: 'Bộ ba thùng nhựa gấp gọn',
     condition: 'GOOD',
     price: 120_000,
-    about: 'Đựng đồ theo mùa, nắp kín. Có vài vết xước ngoài.',
+    about: 'Đựng đồ theo mùa, gấp phẳng khi không dùng. Có vài vết xước ngoài.',
   },
 ];
 
@@ -809,7 +810,7 @@ export async function seedMarket(prisma: PrismaClient, khangEmail: string, linhE
 type Upload = (file: string, key: string) => Promise<string>;
 type ItemIds = Map<string, { productId: string } | { listingId: string }>;
 
-/** Tải ảnh lên kho theo khóa cố định; đã có thì bỏ qua. */
+/** Tải ảnh lên kho theo khóa cố định; đã có đúng ảnh đó thì bỏ qua. */
 function uploader(): Upload {
   const client = new S3Client({
     endpoint: process.env.S3_ENDPOINT ?? 'http://127.0.0.1:9000',
@@ -822,13 +823,15 @@ function uploader(): Upload {
   });
   const Bucket = process.env.S3_BUCKET ?? 'homecare-photos';
   return async (file, key) => {
-    const exists = await client.send(new HeadObjectCommand({ Bucket, Key: key })).catch(() => null);
-    if (!exists)
+    const Body = readFileSync(join(MEDIA, file));
+    const stored = await client.send(new HeadObjectCommand({ Bucket, Key: key })).catch(() => null);
+    // Khác dung lượng là ảnh mẫu vừa được thay: ghi đè để chạy lại `db:demo` thấy ảnh mới.
+    if (stored?.ContentLength !== Body.length)
       await client.send(
         new PutObjectCommand({
           Bucket,
           Key: key,
-          Body: readFileSync(join(MEDIA, file)),
+          Body,
           ContentType: file.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg',
         }),
       );
@@ -929,7 +932,8 @@ async function seedShops(prisma: PrismaClient, ids: Record<Person, string>, uplo
       const count = Math.max(1, Math.round(product.sold / 6));
       await prisma.shopProduct.upsert({
         where: { id },
-        update: {},
+        // Tên và mô tả đi theo ảnh mẫu; giá, tồn kho và số đã bán thì giữ như đang có.
+        update: { title: product.title, description: product.about },
         create: {
           id,
           shopId: row.id,
@@ -1000,6 +1004,11 @@ async function seedUsed(
       },
     });
     if (live) {
+      if (live.title !== item.title || live.description !== item.about)
+        await prisma.resaleListing.update({
+          where: { id: live.id },
+          data: { title: item.title, description: item.about },
+        });
       items.set(`cu:${item.art}`, { listingId: live.id });
       continue;
     }
@@ -1077,29 +1086,33 @@ async function seedPosts(
   for (const [i, post] of posts.entries()) {
     const id = uuid(7, i + 1);
     const item = post.item ? items.get(post.item) : undefined;
+    const authorId = ids[post.who];
+    // Tải ảnh, video trước khi xét bài đã có, để thay file mẫu rồi chạy lại là thấy bản mới.
+    const videoId = post.clip ? uuid(8, i + 1) : undefined;
+    const clip = (kind: 'mp4' | 'jpg') =>
+      upload(`${post.clip}.${kind}`, `community-video/ready/${videoId}.${kind}`);
+    const video = videoId && { playKey: await clip('mp4'), posterKey: await clip('jpg') };
+    const photoKeys = post.art
+      ? [await upload(`${post.art}-main.jpg`, `community/${authorId}/${uuid(9, i + 1)}.jpg`)]
+      : [];
     if (await prisma.communityPost.findUnique({ where: { id } })) {
       // Tin đồ cũ vừa đăng lại có id mới: trỏ bài mẫu sang tin đang bán.
       if (item) await prisma.communityPost.update({ where: { id }, data: item });
       continue;
     }
-    const authorId = ids[post.who];
     const createdAt = new Date(Date.now() - post.hoursAgo * HOUR);
-    let videoId: string | undefined;
-    if (post.clip) {
-      videoId = uuid(8, i + 1);
+    if (video)
       await prisma.communityVideo.create({
         data: {
           id: videoId,
           ownerId: authorId,
           status: 'READY',
-          playKey: await upload(`${post.clip}.mp4`, `community-video/ready/${videoId}.mp4`),
-          posterKey: await upload(`${post.clip}.jpg`, `community-video/ready/${videoId}.jpg`),
-          durationSeconds: 8,
+          ...video,
+          durationSeconds: 9,
           width: 540,
           height: 960,
         },
       });
-    }
     await prisma.communityPost.create({
       data: {
         id,
@@ -1108,9 +1121,7 @@ async function seedPosts(
         topic: 'TIP',
         body: post.body,
         videoId,
-        photoKeys: post.art
-          ? [await upload(`${post.art}-main.jpg`, `community/${authorId}/${uuid(9, i + 1)}.jpg`)]
-          : [],
+        photoKeys,
         viewCount: post.likes * 173 + 91,
         createdAt,
         ...item,

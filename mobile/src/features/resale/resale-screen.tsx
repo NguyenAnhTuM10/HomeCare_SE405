@@ -59,7 +59,7 @@ export function ResaleScreen({
           ref={scrollRef}
           className="flex-1"
           keyboardShouldPersistTaps="handled"
-          contentContainerClassName="gap-4 p-4"
+          contentContainerClassName="mx-auto w-full max-w-2xl gap-4 p-4"
         >
           {children}
         </ScrollView>
