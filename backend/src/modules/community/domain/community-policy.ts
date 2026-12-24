@@ -3,6 +3,7 @@
  * Mapper và repository dùng chung cách tách photoId từ khóa ảnh đã xác thực.
  */
 import { z } from 'zod';
+import { AppException } from '../../../common/http/app.exception';
 import {
   findPhoneSpans,
   normalizeContactText,
@@ -39,6 +40,9 @@ export function ownsCommunityPhoto(userId: string, key: string): boolean {
   return uuidV4.test(id) && key === `community/${userId}/${id}.jpg`;
 }
 
+/** Mốc đếm hạn mức đăng bài và bình luận trong một giờ. */
+export const hourBefore = (now: Date) => new Date(now.getTime() - 3_600_000);
+
 export type Position = { createdAt: Date; id: string };
 
 export function encodeCursor({ createdAt, id }: Position): string {
@@ -56,4 +60,19 @@ export function decodeCursor(cursor: string): Position | null {
   } catch {
     return null;
   }
+}
+
+/** Đổi con trỏ app gửi lên thành vị trí; con trỏ sai thì báo lỗi thay vì lặng lẽ trả trang đầu. */
+export function positionOf(cursor: string | undefined): Position | null {
+  if (!cursor) return null;
+  const position = decodeCursor(cursor);
+  if (!position)
+    throw new AppException('VALIDATION_FAILED', 'Con trỏ phân trang không hợp lệ', 400);
+  return position;
+}
+
+/** Repository đọc dư một dòng để biết còn trang sau hay không. */
+export function pageOf<T extends Position>(rows: T[], limit: number) {
+  const page = rows.slice(0, limit);
+  return { page, nextCursor: rows.length > limit ? encodeCursor(page[page.length - 1]) : null };
 }

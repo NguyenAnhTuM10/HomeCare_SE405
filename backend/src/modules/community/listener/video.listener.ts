@@ -2,8 +2,8 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import type { Queue } from 'bullmq';
-import { enqueue, InjectQueue, jobIdOf } from '../../infra/queue';
-import { VIDEO_JOB, VIDEO_UPLOADED, videoJobSchema } from './video-job';
+import { enqueue, InjectQueue, jobIdOf } from '../../../infra/queue';
+import { VIDEO_JOB, VIDEO_UPLOADED, videoJobSchema } from '../processor/video.job';
 
 @Injectable()
 export class VideoListener {

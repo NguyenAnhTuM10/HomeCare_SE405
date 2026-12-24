@@ -11,6 +11,9 @@ import type { PeopleDirectoryService } from '../../people';
 import type { CommunityVideoService } from './community-video.service';
 import type { CommunityRepository } from '../repository/community.repository';
 import type { CommunityPhotoService } from './community-photo.service';
+import { CommunityAccessService } from './community-access.service';
+import { CommunityCommentService } from './community-comment.service';
+import { CommunityPresenter } from './community-presenter.service';
 import { CommunityService } from './community.service';
 
 const user: AuthenticatedUser = { id: 'customer', role: 'CUSTOMER', sessionId: 'session' };
@@ -42,28 +45,41 @@ function setup() {
   const photos = { assertUploaded: jest.fn(), read: jest.fn() };
   const audit = { record: jest.fn() };
   const outbox = { enqueue: jest.fn() };
+  const posts = repo as unknown as CommunityRepository;
+  const people = users as unknown as PeopleDirectoryService;
+  const market = {
+    cards: jest.fn().mockResolvedValue([]),
+    owned: jest.fn().mockResolvedValue([]),
+  } as MarketItemService;
+  const videos = {} as CommunityVideoService;
+  const access = new CommunityAccessService(posts, market, audit as unknown as AuditService);
+  const presenter = new CommunityPresenter(posts, people, market, videos);
   const service = new CommunityService(
     prisma as unknown as PrismaService,
-    repo as unknown as CommunityRepository,
-    users as unknown as PeopleDirectoryService,
+    posts,
+    access,
+    presenter,
+    people,
     photos as unknown as CommunityPhotoService,
-    audit as unknown as AuditService,
-    {
-      cards: jest.fn().mockResolvedValue([]),
-      owned: jest.fn().mockResolvedValue([]),
-    } as MarketItemService,
-    {} as CommunityVideoService,
+    videos,
+  );
+  const comments = new CommunityCommentService(
+    prisma as unknown as PrismaService,
+    posts,
+    access,
+    presenter,
+    people,
     outbox as unknown as OutboxService,
   );
-  return { service, repo, photos, audit, users, tx };
+  return { service, comments, repo, photos, audit, users, tx };
 }
 
 describe('CommunityService', () => {
   it('trả 404 trước khi chạm ảnh, bình luận, lượt thích hay báo cáo nếu bài không thấy được', async () => {
-    const { service, repo, photos, tx } = setup();
+    const { service, comments, repo, photos, tx } = setup();
     repo.findVisible.mockResolvedValue(null);
     await expect(service.media(user, id, 'photo')).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await expect(service.comments(user, id, { limit: 20 })).rejects.toMatchObject({
+    await expect(comments.list(user, id, { limit: 20 })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
     await expect(service.setLike(user, id, true)).rejects.toMatchObject({ code: 'NOT_FOUND' });

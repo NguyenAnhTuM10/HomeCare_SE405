@@ -42,6 +42,8 @@ import {
   CommunityPhotoService,
   invalidCommunityPhoto,
 } from '../service/community-photo.service';
+import { CommunityCommentService } from '../service/community-comment.service';
+import { CommunityModerationService } from '../service/community-moderation.service';
 import { CommunityService } from '../service/community.service';
 
 const uuid = new ParseUUIDPipe();
@@ -60,6 +62,7 @@ class CommunityUploadFilter extends AllExceptionsFilter {
 export class CommunityController {
   constructor(
     private readonly community: CommunityService,
+    private readonly commentService: CommunityCommentService,
     private readonly photos: CommunityPhotoService,
   ) {}
 
@@ -108,7 +111,7 @@ export class CommunityController {
     @Param('id', uuid) id: string,
     @Query() query: CommunityCommentsQueryDto,
   ) {
-    return this.community.comments(user, id, query);
+    return this.commentService.list(user, id, query);
   }
 
   @Post('posts/:id/comments')
@@ -118,7 +121,7 @@ export class CommunityController {
     @Param('id', uuid) id: string,
     @Body() body: CreateCommunityCommentDto,
   ) {
-    return this.community.createComment(user, id, body);
+    return this.commentService.create(user, id, body);
   }
 
   @Delete('posts/:id/comments/:cid')
@@ -129,7 +132,7 @@ export class CommunityController {
     @Param('id', uuid) id: string,
     @Param('cid', uuid) cid: string,
   ) {
-    return this.community.deleteComment(user, id, cid);
+    return this.commentService.delete(user, id, cid);
   }
 
   @Put('posts/:id/like')
@@ -180,12 +183,12 @@ export class CommunityController {
 @ApiBearerAuth()
 @Controller('admin/community/posts')
 export class AdminCommunityController {
-  constructor(private readonly community: CommunityService) {}
+  constructor(private readonly moderation: CommunityModerationService) {}
 
   @Get()
   @Roles('ADMIN')
   list(@Query() query: AdminCommunityQueryDto) {
-    return this.community.listAdmin(query);
+    return this.moderation.list(query);
   }
 
   @Post(':id/moderate')
@@ -196,6 +199,6 @@ export class AdminCommunityController {
     @Param('id', uuid) id: string,
     @Body() body: ModerateCommunityPostDto,
   ) {
-    return this.community.moderate(user, id, body);
+    return this.moderation.moderate(user, id, body);
   }
 }

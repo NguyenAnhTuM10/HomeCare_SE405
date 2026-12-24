@@ -1,9 +1,9 @@
-/** Cổng đọc bài cho mạng xã hội, dùng cùng bộ lọc hiển thị của Cộng đồng. */
-import { Injectable, Module } from '@nestjs/common';
+/** Cổng đọc bài cho module khác, dùng cùng bộ lọc hiển thị của Cộng đồng. */
+import { Injectable } from '@nestjs/common';
 import type { ItemRef } from '@homecare/shared';
-import type { DbClient } from '../../common/prisma/prisma.service';
-import { maskCommunityText } from './domain/community-policy';
-import { CommunityRepository } from './repository/community.repository';
+import type { DbClient } from '../../../common/prisma/prisma.service';
+import { maskCommunityText } from '../domain/community-policy';
+import { CommunityRepository } from '../repository/community.repository';
 
 @Injectable()
 export class CommunityDirectoryService {
@@ -38,9 +38,3 @@ export class CommunityDirectoryService {
     return this.posts.authorStats(authorId, viewerId);
   }
 }
-
-@Module({
-  providers: [CommunityRepository, CommunityDirectoryService],
-  exports: [CommunityRepository, CommunityDirectoryService],
-})
-export class CommunityDirectoryModule {}
