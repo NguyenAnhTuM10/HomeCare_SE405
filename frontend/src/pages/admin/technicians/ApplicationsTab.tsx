@@ -45,6 +45,12 @@ export function ApplicationsTab() {
     void cache.invalidateQueries({ queryKey: accountKey });
   }
 
+  function onStale() {
+    setSelected(undefined);
+    setNotice('Đơn này vừa được người khác xử lý. Danh sách đã cập nhật.');
+    void cache.invalidateQueries({ queryKey: applicationKey });
+  }
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -152,6 +158,7 @@ export function ApplicationsTab() {
           application={selected}
           onClose={() => setSelected(undefined)}
           onDecided={onDecided}
+          onStale={onStale}
         />
       )}
     </section>

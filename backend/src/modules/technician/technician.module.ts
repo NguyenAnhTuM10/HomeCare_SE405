@@ -24,11 +24,14 @@ import { TechnicianDispatchEventsHandler } from './technician-dispatch-events.ha
 import { TechnicianWorkflowService } from './technician-workflow.service';
 import { StorageModule } from '../../infra/storage';
 import { MailModule } from '../../infra/mail';
+import { QueueModule } from '../../infra/queue';
 import {
   AdminTechnicianApplicationsController,
   TechnicianApplicationsController,
 } from './controller/technician-applications.controller';
 import { TechnicianApplicationListener } from './listener/technician-application.listener';
+import { APPLICATION_MAIL } from './processor/application-mail.job';
+import { ApplicationMailProcessor } from './processor/application-mail.processor';
 import { TechnicianApplicationRepository } from './repository/technician-application.repository';
 import { TechnicianApplicationService } from './service/technician-application.service';
 
@@ -40,6 +43,8 @@ import { TechnicianApplicationService } from './service/technician-application.s
     ChatContactModule,
     StorageModule,
     MailModule,
+    // Thư kết quả đơn KTV chạy qua hàng đợi; chỉ worker mở processor.
+    QueueModule.registerQueue({ name: APPLICATION_MAIL.queueName }),
     UserDirectoryModule,
     // Spec resale §6.1: workflow báo xong dùng dịch vụ đọc phiếu đã nộp.
     ResaleModule,
@@ -59,6 +64,7 @@ import { TechnicianApplicationService } from './service/technician-application.s
     TechnicianApplicationService,
     TechnicianApplicationRepository,
     TechnicianApplicationListener,
+    ApplicationMailProcessor,
     TrackingService,
     LocationGateway,
     TechnicianService,

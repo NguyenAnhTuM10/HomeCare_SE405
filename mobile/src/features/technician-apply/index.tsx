@@ -2,7 +2,7 @@
 import { APPLICATION_SKILLS, type TechnicianApplicationReceived } from '@homecare/shared';
 import { router } from 'expo-router';
 import { CircleCheck, Contact, Wrench } from 'lucide-react-native';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -12,6 +12,7 @@ import {
   BookingPanel,
 } from '@/features/customer/booking/booking-controls';
 import { ApiError, api } from '@/lib/api-client';
+import { useHardwareBack } from '@/lib/use-hardware-back';
 import { ApplicationChoices, TEXT_FIELDS } from './fields';
 import {
   CONTACT_FIELDS,
@@ -55,6 +56,14 @@ export default function TechnicianApplyScreen() {
   useEffect(() => {
     if (!pendingScroll.current) scroll.current?.scrollTo({ y: 0, animated: false });
   }, [step]);
+
+  // Phím quay lại của Android ở bước 2 chỉ lùi một bước, không làm mất đơn đang điền.
+  const back = useCallback(() => {
+    if (submitting.current) return;
+    if (step === 2 && !done) setStep(1);
+    else goLogin();
+  }, [step, done]);
+  useHardwareBack(back);
 
   function setField<K extends ApplicationField>(key: K, value: ApplicationForm[K]) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -230,12 +239,7 @@ export default function TechnicianApplyScreen() {
                 onPress={() => void advance()}
                 busy={busy}
               />
-              <BookingButton
-                label="Quay lại"
-                variant="secondary"
-                disabled={busy}
-                onPress={() => (step === 1 ? goLogin() : setStep(1))}
-              />
+              <BookingButton label="Quay lại" variant="secondary" disabled={busy} onPress={back} />
             </>
           )}
         </View>

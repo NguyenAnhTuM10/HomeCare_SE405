@@ -26,10 +26,13 @@ export function ApplicationDetails({
   application,
   onClose,
   onDecided,
+  onStale,
 }: {
   application: TechnicianApplication;
   onClose: () => void;
   onDecided: (application: TechnicianApplication) => void;
+  /** Admin khác đã xử lý đơn này trước. */
+  onStale: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [action, setAction] = useState<Action>();
@@ -42,7 +45,12 @@ export function ApplicationDetails({
         method: 'POST',
         ...(action === 'reject' ? { body: { reason } } : {}),
       }),
+    // Mất mạng thì báo lỗi ngay để thử lại; mặc định React Query sẽ treo và khóa luôn hộp thoại.
+    networkMode: 'always',
     onSuccess: onDecided,
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'TECHNICIAN_APPLICATION_DECIDED') onStale();
+    },
     onSettled: () => {
       deciding.current = false;
     },
@@ -139,7 +147,7 @@ export function ApplicationDetails({
             >
               <p className="text-sm font-semibold">
                 {action === 'approve'
-                  ? 'Duyệt đơn và cấp mã kỹ thuật viên?'
+                  ? `Bạn đã gọi ${application.phone} và xác nhận đúng email ${application.email}? Mã kỹ thuật viên sẽ gửi tới email này.`
                   : 'Từ chối đơn và gửi lý do qua email?'}
               </p>
               {action === 'reject' && (

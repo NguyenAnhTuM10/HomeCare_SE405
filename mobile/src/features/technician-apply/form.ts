@@ -25,7 +25,7 @@ const contactSchema = submitTechnicianApplicationSchema.pick({
 });
 
 const labels: Record<ApplicationField, string> = {
-  fullName: 'Nhập họ và tên từ 2 đến 100 ký tự.',
+  fullName: 'Nhập họ và tên từ 2 đến 100 ký tự, không có chữ số.',
   phone: 'Nhập số điện thoại hợp lệ.',
   email: 'Nhập địa chỉ email hợp lệ.',
   skills: 'Chọn ít nhất một kỹ năng.',
