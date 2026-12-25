@@ -17,6 +17,7 @@ import { REDIS } from './infra/redis/redis.module';
 import { AssistantModule } from './modules/assistant';
 import { AuditLogModule } from './modules/audit-log';
 import { CatalogModule } from './modules/catalog';
+import { CommunityModule } from './modules/community';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { NotificationsModule } from './modules/notifications';
 import { PaymentsModule } from './modules/payments';
@@ -29,6 +30,10 @@ import { RealtimeModule } from './modules/realtime';
 import { TechnicianModule } from './modules/technician';
 import { SupportModule } from './modules/support';
 import { ResaleModule } from './modules/resale';
+import { ShopModule } from './modules/shop';
+import { MarketModule } from './modules/market';
+import { SocialModule } from './modules/social';
+import { OrdersModule } from './modules/orders';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
@@ -60,6 +65,13 @@ import { ResaleModule } from './modules/resale';
     TechnicianModule,
     SupportModule,
     ResaleModule,
+    // Cộng đồng: bài viết, bình luận, báo cáo của khách và KTV; admin ẩn bài.
+    CommunityModule,
+    // Chợ nhà cửa: gian hàng, chợ chung và mạng xã hội (docs/specs/market.md).
+    ShopModule,
+    MarketModule,
+    SocialModule,
+    OrdersModule,
     // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
     ProfileModule,
     HomeOverviewModule,

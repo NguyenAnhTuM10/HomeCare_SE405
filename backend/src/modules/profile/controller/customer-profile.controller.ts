@@ -8,13 +8,21 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { AddressInput, AddressView, PaymentMethodView } from '@homecare/shared';
+import type {
+  AddressInput,
+  AddressSuggestion,
+  AddressView,
+  PaymentMethodView,
+  ReverseAddressQuery,
+} from '@homecare/shared';
 import { CurrentUser, Roles } from '../../identity';
 import type { AuthenticatedUser } from '../../identity';
-import { AddressInputDto } from '../dto/profile.dto';
+import { AddressInputDto, ReverseAddressQueryDto } from '../dto/profile.dto';
 import { ProfileService } from '../service/profile.service';
+import { ReverseAddressService } from '../service/reverse-address.service';
 
 /**
  * HC-21: địa chỉ dịch vụ có toạ độ (CRUD) và phương thức thanh toán của khách hàng.
@@ -25,11 +33,20 @@ import { ProfileService } from '../service/profile.service';
 @ApiBearerAuth()
 @Controller()
 export class CustomerProfileController {
-  constructor(private readonly profile: ProfileService) {}
+  constructor(
+    private readonly profile: ProfileService,
+    private readonly reverse: ReverseAddressService,
+  ) {}
 
   @Get('addresses')
   listAddresses(@CurrentUser() user: AuthenticatedUser): Promise<AddressView[]> {
     return this.profile.listAddresses(user.id);
+  }
+
+  /** Đợt 1, B1: gợi ý địa chỉ từ tọa độ GPS/ghim. Phải đứng trước route `addresses/:addressId`. */
+  @Get('addresses/reverse')
+  reverseAddress(@Query() query: ReverseAddressQueryDto): Promise<AddressSuggestion> {
+    return this.reverse.lookup(query as ReverseAddressQuery);
   }
 
   @Post('addresses')

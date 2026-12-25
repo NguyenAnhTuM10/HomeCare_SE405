@@ -65,6 +65,31 @@ export class NotificationsService {
     await (options.tx ? write(options.tx) : this.prisma.$transaction(write));
   }
 
+  // Hồ sơ shop dùng thông báo trong app và hàng đợi sẵn có của worker.
+  async sendShopDecision(
+    userId: string,
+    data: { applicationId: string; shopId: string | null; status: 'APPROVED' | 'REJECTED' },
+    dedupeKey: string,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      const approved = data.status === 'APPROVED';
+      const id = await this.notifications.createIfNew(
+        {
+          userId,
+          type: 'shop.application_decided',
+          title: approved ? 'Gian hàng đã được duyệt' : 'Hồ sơ mở gian hàng chưa được duyệt',
+          body: approved
+            ? 'Bạn có thể bắt đầu đăng sản phẩm trong gian hàng.'
+            : 'Mở hồ sơ để xem lý do và nộp lại.',
+          data,
+          dedupeKey,
+        },
+        tx,
+      );
+      if (id) await this.notifications.addDeliveries(id, ['REALTIME', 'PUSH'], tx);
+    });
+  }
+
   async list(userId: string, query: ListNotificationsQuery): Promise<NotificationPage> {
     const [rows, total] = await this.notifications.findPage(
       userId,

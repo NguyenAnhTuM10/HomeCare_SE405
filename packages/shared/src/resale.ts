@@ -5,11 +5,23 @@
  * (CLAUDE.md quy tắc 2, 4). Số tiền duy nhất client gửi là giá bán người bán tự đặt (mục 6.4).
  */
 import { z } from 'zod';
+import {
+  HOME_CATEGORIES,
+  INSPECTED_CATEGORIES,
+  homeCategorySchema,
+  isInspectedCategory,
+} from './market';
 
-// Bản đầu chỉ nhận máy giặt và tủ lạnh (mục 2).
-export const RESALE_CATEGORIES = ['WASHER', 'FRIDGE'] as const;
-export const resaleCategorySchema = z.enum(RESALE_CATEGORIES);
+// Đợt 2: nhận mọi nhóm đồ nhà cửa. Ba loại máy phải kiểm định, nhóm khác người bán tự khai (market.md mục 1, 2).
+export const RESALE_CATEGORIES = HOME_CATEGORIES;
+export const RESALE_INSPECTED_CATEGORIES = INSPECTED_CATEGORIES;
+export const resaleCategorySchema = homeCategorySchema;
 export type ResaleCategory = z.infer<typeof resaleCategorySchema>;
+
+// Tình trạng người bán tự khai; máy đã kiểm định dùng kết luận của KTV nên để trống.
+export const RESALE_CONDITIONS = ['LIKE_NEW', 'GOOD', 'WORN'] as const;
+export const resaleConditionSchema = z.enum(RESALE_CONDITIONS);
+export type ResaleCondition = z.infer<typeof resaleConditionSchema>;
 
 // Vòng đời tin (mục 5); bảng chuyển trạng thái nằm ở domain của module resale.
 export const RESALE_LISTING_STATUSES = [
@@ -41,6 +53,7 @@ export const RESALE_PHOTOS_MAX = 6;
 export const RESALE_PRICE_MIN = 100_000;
 export const RESALE_PRICE_MAX = 50_000_000;
 export const INSPECTION_NOTE_MAX = 500;
+export const RESALE_DESCRIPTION_MAX = 1000;
 
 const money = z.number().int().nonnegative();
 const photoKey = z.string().min(1).max(200);
@@ -71,6 +84,8 @@ const listingFields = {
   purchaseYear: z.number().int().min(1900).max(2100).optional(),
   warrantyUntil: z.iso.date().optional(),
   hasInvoice: z.boolean(),
+  // Tình trạng, lý do bán, phụ kiện. Sửa mô tả không làm mất phiếu kiểm định (mục 5).
+  description: z.string().trim().max(RESALE_DESCRIPTION_MAX).optional(),
   // Ảnh đã tải qua `POST /resale/photos`; server còn kiểm khóa thuộc đúng người bán.
   photoKeys: z
     .array(photoKey)
@@ -79,7 +94,35 @@ const listingFields = {
     .refine((keys) => new Set(keys).size === keys.length, 'Khóa ảnh bị trùng'),
 };
 
-export const createResaleListingSchema = z.object(listingFields).strict();
+const selfDeclaredFields = {
+  title: z.string().trim().min(1).max(120),
+  condition: resaleConditionSchema,
+};
+export const RESALE_SELF_DECLARED_PHOTOS_MIN = 3;
+export const createResaleListingSchema = z
+  .object({
+    ...listingFields,
+    brand: listingFields.brand.optional(),
+    model: listingFields.model.optional(),
+    hasInvoice: listingFields.hasInvoice.optional(),
+    title: selfDeclaredFields.title.optional(),
+    condition: selfDeclaredFields.condition.optional(),
+  })
+  .strict()
+  .superRefine((input, ctx) => {
+    const required = isInspectedCategory(input.category)
+      ? (['brand', 'model', 'hasInvoice'] as const)
+      : (['title', 'condition'] as const);
+    for (const key of required) {
+      if (input[key] === undefined)
+        ctx.addIssue({ code: 'custom', path: [key], message: 'Thông tin bắt buộc' });
+    }
+    if (
+      !isInspectedCategory(input.category) &&
+      input.photoKeys.length < RESALE_SELF_DECLARED_PHOTOS_MIN
+    )
+      ctx.addIssue({ code: 'custom', path: ['photoKeys'], message: 'Cần ít nhất 3 ảnh' });
+  });
 export type CreateResaleListingInput = z.infer<typeof createResaleListingSchema>;
 
 // Sửa từng phần; null để xóa năm mua hoặc ngày bảo hành đã khai. Sửa được gì ở trạng thái nào là
@@ -87,8 +130,10 @@ export type CreateResaleListingInput = z.infer<typeof createResaleListingSchema>
 export const updateResaleListingSchema = z
   .object({
     ...listingFields,
+    ...selfDeclaredFields,
     purchaseYear: listingFields.purchaseYear.unwrap().nullable(),
     warrantyUntil: listingFields.warrantyUntil.unwrap().nullable(),
+    description: listingFields.description.unwrap().nullable(),
     askingPrice,
   })
   .partial()
@@ -108,7 +153,9 @@ export const bookResaleInspectionResponseSchema = z.object({ bookingId: z.uuid()
 export type BookResaleInspectionResponse = z.infer<typeof bookResaleInspectionResponseSchema>;
 
 // Đăng (dùng cả khi hiện lại) và ẩn tin; EXPIRED, BLOCKED chỉ hệ thống đặt nên không nhận ở đây.
-export const publishResaleListingSchema = z.object({ askingPrice }).strict();
+export const publishResaleListingSchema = z
+  .object({ askingPrice, addressId: z.uuid().optional() })
+  .strict();
 export type PublishResaleListingInput = z.infer<typeof publishResaleListingSchema>;
 export const hideResaleListingSchema = z
   .object({ reason: resaleHiddenReasonSchema.extract(['SOLD', 'PAUSED']) })
@@ -172,6 +219,10 @@ export const resaleListingSchema = z
     // phát hành phiếu và trả về false khi người bán sửa năm mua, bảo hành hoặc hóa đơn (mục 5).
     warrantyVerified: z.boolean(),
     invoiceVerified: z.boolean(),
+    // Chủ tin thấy nguyên văn mô tả của mình.
+    description: z.string().nullable(),
+    title: z.string().nullable().optional(),
+    condition: resaleConditionSchema.nullable().optional(),
     photoKeys: z.array(z.string()),
     photos: z.array(z.uuid()),
     status: resaleListingStatusSchema,
@@ -315,7 +366,9 @@ const marketFields = {
   brand: z.string(),
   model: z.string(),
   askingPrice: money,
-  grade: resaleMarketGradeSchema,
+  grade: resaleMarketGradeSchema.nullable(),
+  title: z.string().nullable().optional(),
+  condition: resaleConditionSchema.nullable().optional(),
   ward: z.string().nullable(),
   district: z.string().nullable(),
   city: z.string().nullable(),
@@ -346,6 +399,8 @@ export const resaleMarketDetailSchema = z
     hasInvoice: z.boolean(),
     warrantyVerified: z.boolean(),
     invoiceVerified: z.boolean(),
+    // Mục 6.5: bản đã che số điện thoại.
+    description: z.string().nullable(),
     seller: z.object({ name: z.string(), phoneMasked: z.string() }).strict(),
     report: z
       .object({
@@ -360,7 +415,8 @@ export const resaleMarketDetailSchema = z
           .strict()
           .nullable(),
       })
-      .strict(),
+      .strict()
+      .nullable(),
   })
   .strict();
 export type ResaleMarketDetail = z.infer<typeof resaleMarketDetailSchema>;

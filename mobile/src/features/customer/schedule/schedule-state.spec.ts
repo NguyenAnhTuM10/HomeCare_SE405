@@ -5,6 +5,7 @@ import {
   canRebookTechnician,
   disputeWindow,
   mergeBookingPage,
+  paymentLine,
   nextScheduleAttempt,
   paymentButton,
   scheduleTabs,
@@ -168,4 +169,21 @@ it('chỉ cho đặt lại thợ đã làm dịch vụ thường', () => {
   expect(
     canRebookTechnician({ status: 'CANCELLED', technician, service: { domain: 'REPAIR' } }),
   ).toBe(false);
+});
+
+it('chỉ hẹn trả sau khi lịch còn chưa làm xong', () => {
+  const base = {
+    status: 'ASSIGNED' as const,
+    paymentStatus: 'UNPAID' as const,
+    warrantyRedo: false,
+    technician: null,
+  };
+  const later = 'Thanh toán sau khi thợ làm xong, qua app hoặc tiền mặt';
+  expect(paymentLine(base, undefined)).toBe(later);
+  expect(paymentLine({ ...base, status: 'IN_PROGRESS' }, undefined)).toBe(later);
+  expect(paymentLine({ ...base, status: 'WORK_DONE' }, undefined)).toBe(
+    'Chưa thanh toán · Chưa chọn phương thức',
+  );
+  expect(paymentLine({ ...base, status: 'CANCELLED' }, undefined)).not.toBe(later);
+  expect(paymentLine({ ...base, warrantyRedo: true }, undefined)).toBe('Miễn phí (bảo hành)');
 });

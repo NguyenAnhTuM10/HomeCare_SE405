@@ -54,6 +54,7 @@ const ledgerKindLabel: Record<string, string> = {
   CANCELLATION_FEE: 'Phí hủy muộn',
   PAYOUT: 'Chi trả tuần',
   TOP_UP: 'Nạp tiền',
+  ORDER_PAYMENT: 'Đơn hàng trên Chợ',
 };
 
 const statusTone = (status: string) =>

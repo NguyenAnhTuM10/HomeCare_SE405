@@ -3,7 +3,15 @@
  * Controller gọi service để khóa tin trước khi xét thay đổi và ghi dấu vết cùng transaction.
  * Spring: @Service. Đường đi: ResaleController → đây → domain (luật) → ResaleRepository → mapper.
  */
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  assertNotInDebt,
+  SELLER_BALANCE,
+  type SellerBalance,
+} from '../../../common/market/seller-balance';
+import { isInspectedCategory, RESALE_SELF_DECLARED_PHOTOS_MIN } from '@homecare/shared';
+import { modelKey } from '../../../common/market/model-key';
+import { ProfileService } from '../../profile';
 import type {
   CreateResaleListingInput,
   HideResaleListingInput,
@@ -46,6 +54,8 @@ export class ResaleListingService {
     private readonly expiry: ReportExpiryService,
     private readonly offers: ResaleOfferService,
     private readonly access: ResaleAccessService,
+    private readonly profile: ProfileService,
+    @Optional() @Inject(SELLER_BALANCE) private readonly balance?: SellerBalance,
   ) {}
 
   async list(sellerId: string): Promise<ResaleListing[]> {
@@ -80,6 +90,13 @@ export class ResaleListingService {
       const row = await this.resale.createListing(
         {
           ...input,
+          brand: input.brand ?? '',
+          model: input.model ?? '',
+          hasInvoice: input.hasInvoice ?? false,
+          title: isInspectedCategory(input.category) ? null : input.title,
+          condition: isInspectedCategory(input.category) ? null : input.condition,
+          modelKey: modelKey(input.brand ?? '', input.model ?? null),
+          description: input.description || null,
           sellerId,
           warrantyUntil: input.warrantyUntil ? new Date(input.warrantyUntil) : null,
         },
@@ -107,8 +124,16 @@ export class ResaleListingService {
     const prepare = async (tx: DbClient) => {
       await this.access.assertAllowed(sellerId, tx);
       const current = await this.lockOwnedListing(id, sellerId, tx);
+      assertEditable(current);
       const plan = planListingEdit(
-        { ...itemSnapshot(current), status: current.status, askingPrice: current.askingPrice },
+        {
+          ...itemSnapshot(current),
+          title: current.title,
+          condition: current.condition,
+          status: current.status,
+          askingPrice: current.askingPrice,
+          description: current.description,
+        },
         input,
       );
       if (!plan) throw invalidEdit();
@@ -149,8 +174,8 @@ export class ResaleListingService {
     plan: ListingEditPlan,
     tx: DbClient,
   ) {
-    const { identityChanged, papersChanged, priceChanged } = plan;
-    if (!identityChanged && !papersChanged && !priceChanged) return current;
+    const { identityChanged, papersChanged, priceChanged, descriptionChanged } = plan;
+    if (!identityChanged && !papersChanged && !priceChanged && !descriptionChanged) return current;
     const { id, sellerId } = current;
     const data = await this.prepareUpdateAndInvalidateReport(current, input, plan, tx);
     const updated = await this.resale.updateListing(id, data, tx);
@@ -176,9 +201,12 @@ export class ResaleListingService {
     { identityChanged, papersChanged }: ListingEditPlan,
     tx: DbClient,
   ) {
-    const { warrantyUntil } = input;
+    const { warrantyUntil, description } = input;
     const data: Prisma.ResaleListingUncheckedUpdateInput = {
       ...input,
+      modelKey: modelKey(input.brand ?? current.brand, input.model ?? current.model),
+      // Mô tả bỏ trống thì lưu null để người xem không thấy khối rỗng.
+      description: description === undefined ? undefined : description || null,
       warrantyUntil:
         warrantyUntil === undefined
           ? undefined
@@ -186,6 +214,21 @@ export class ResaleListingService {
             ? null
             : new Date(warrantyUntil),
     };
+    // Máy kiểm trượt hoặc đang bị khiếu nại không được đổi sang nhóm tự khai để đăng lách.
+    if (
+      isInspectedCategory(current.category) &&
+      input.category &&
+      !isInspectedCategory(input.category)
+    )
+      throw AppException.conflict(
+        'RESALE_INVALID_TRANSITION',
+        'Tin này thuộc nhóm phải kiểm định nên không đổi sang nhóm tự khai được',
+      );
+    if (isInspectedCategory(input.category ?? current.category)) {
+      if (!(input.brand ?? current.brand) || !(input.model ?? current.model))
+        throw new AppException('VALIDATION_FAILED', 'Cần nhập hãng và model của máy', 400);
+      Object.assign(data, { title: null, condition: null });
+    }
     // §5, §6.3: đổi nhận dạng thì vô hiệu phiếu; đổi giấy tờ chỉ bỏ hai nhãn đối chiếu.
     if (identityChanged && current.status !== 'DRAFT') {
       assertListingTransition(current.status, 'DRAFT');
@@ -212,37 +255,57 @@ export class ResaleListingService {
     return data;
   }
 
-  async publish(sellerId: string, id: string, { askingPrice }: PublishResaleListingInput) {
+  async publish(
+    sellerId: string,
+    id: string,
+    { askingPrice, addressId }: PublishResaleListingInput,
+  ) {
     // Đọc tài khoản trước khi mở giao dịch: identity dùng kết nối riêng, đọc lồng bên trong sẽ giữ
     // hai kết nối cùng lúc và dễ cạn pool khi nhiều người đăng tin.
     const { phone } = await this.accounts.getAccount(sellerId);
+    await assertNotInDebt(sellerId, this.balance);
+    const address = addressId
+      ? await this.profile.getOwnedAddress(sellerId, addressId)
+      : (await this.profile.listAddresses(sellerId)).find((address) => address.isDefault);
+    if (addressId && !address) throw AppException.notFound('Không tìm thấy địa chỉ');
     const row = await this.prisma.$transaction(async (tx) => {
       await this.access.assertAllowed(sellerId, tx);
       // §5, §7: khóa tin của đúng chủ trước, rồi kiểm trạng thái, hạn phiếu và số liên hệ.
       const current = await this.lockOwnedListing(id, sellerId, tx);
       if (current.suspended)
         throw AppException.conflict('RESALE_SUSPENDED', 'Tin đang bị tạm treo');
-      assertListingTransition(current.status, 'PUBLISHED');
+      assertEditable(current);
+      const inspected = isInspectedCategory(current.category);
+      assertListingTransition(current.status, 'PUBLISHED', !inspected);
+      if (
+        !inspected &&
+        (!current.title ||
+          !current.condition ||
+          current.photoKeys.length < RESALE_SELF_DECLARED_PHOTOS_MIN)
+      )
+        throw new AppException('VALIDATION_FAILED', 'Cần tên, tình trạng và ít nhất 3 ảnh', 400);
+
       const report = current.currentInspection;
       if (
-        !report?.issuedAt ||
-        !report.grade ||
-        !canPublish(report.grade) ||
-        report.invalidatedAt ||
-        !report.expiresAt ||
-        report.expiresAt.getTime() <= Date.now()
+        inspected &&
+        (!report?.issuedAt ||
+          !report.grade ||
+          !canPublish(report.grade) ||
+          report.invalidatedAt ||
+          !report.expiresAt ||
+          report.expiresAt.getTime() <= Date.now())
       ) {
         throw AppException.conflict('RESALE_REPORT_EXPIRED', 'Phiếu kiểm định không còn hiệu lực');
       }
 
       // §6.1: phiếu đang bị khiếu nại thì tin tạm treo, chờ admin kết luận.
-      if (report.disputeOpen)
+      if (inspected && report?.disputeOpen)
         throw AppException.conflict(
           'RESALE_SUSPENDED',
           'Tin tạm treo vì khiếu nại phiếu kiểm định chưa xử lý xong',
         );
 
-      if (!phone?.trim())
+      if (inspected && !phone?.trim())
         throw AppException.conflict(
           'RESALE_PHONE_REQUIRED',
           'Bạn cần thêm số điện thoại trước khi đăng tin',
@@ -260,7 +323,11 @@ export class ResaleListingService {
             status: 'PUBLISHED',
             askingPrice,
             publishedAt: new Date(),
+            modelKey: modelKey(current.brand, current.model),
             hiddenReason: null,
+            ...(!inspected && address
+              ? { ward: address.ward, district: address.district, city: address.city }
+              : {}),
           },
           tx,
         );
@@ -279,7 +346,10 @@ export class ResaleListingService {
           to: 'PUBLISHED',
           actorId: sellerId,
           reason: 'listing_published',
-          expiry: { inspectionId: report.id, expiresAt: report.expiresAt.toISOString() },
+          expiry:
+            inspected && report?.expiresAt
+              ? { inspectionId: report.id, expiresAt: report.expiresAt.toISOString() }
+              : undefined,
         },
         tx,
       );
@@ -307,6 +377,7 @@ export class ResaleListingService {
       await this.access.assertAllowed(sellerId, tx);
       // §5, §6.7: khóa tin trước khi ẩn; giữ phiếu để người bán có thể đăng lại.
       const current = await this.lockOwnedListing(id, sellerId, tx);
+      assertEditable(current);
       assertListingTransition(current.status, 'HIDDEN');
       const updated = await this.resale.updateListing(
         id,
@@ -341,4 +412,8 @@ export class ResaleListingService {
     const template = await this.catalog.getChecklistTemplate(id);
     return new Map(template.items.map(({ code, label }) => [code, label] as const));
   }
+}
+
+function assertEditable(row: ListingRow) {
+  if (row.soldAt || (row.heldUntil && row.heldUntil > new Date())) throw invalidEdit();
 }

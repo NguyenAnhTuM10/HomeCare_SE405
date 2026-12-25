@@ -1,4 +1,8 @@
-import { TechnicianAccountAdminService } from './technician-account-admin.service';
+import { Prisma } from '../../generated/prisma/client';
+import {
+  TechnicianAccountAdminService,
+  TechnicianCodeConflictError,
+} from './technician-account-admin.service';
 
 describe('TechnicianAccountAdminService (HC-42)', () => {
   const tx = {
@@ -57,5 +61,34 @@ describe('TechnicianAccountAdminService (HC-42)', () => {
         data: expect.objectContaining({ role: 'TECHNICIAN', technicianCode: 'TECH-089' }),
       }),
     );
+  });
+
+  /** Kiểm tên khóa duy nhất từ adapter PostgreSQL khi hai yêu cầu cùng lấy một mã. */
+  it.each([
+    ['technician_code', 'TechnicianCodeConflictError'],
+    ['email', 'TECHNICIAN_IDENTIFIER_TAKEN'],
+    ['phone', 'TECHNICIAN_IDENTIFIER_TAKEN'],
+  ])('classifies a PostgreSQL unique conflict on %s', async (field, expected) => {
+    tx.user.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '7',
+        meta: { driverAdapterError: { cause: { constraint: { fields: [field] } } } },
+      }),
+    );
+    const error =
+      expected === 'TechnicianCodeConflictError'
+        ? TechnicianCodeConflictError
+        : { status: 409, code: expected };
+    const result = expect(
+      service.createAccount(tx as never, {
+        fullName: 'Thợ A',
+        email: 'tho@example.com',
+        phone: '0900000111',
+        passwordHash: 'hashed',
+      }),
+    );
+    if (typeof error === 'function') await result.rejects.toBeInstanceOf(error);
+    else await result.rejects.toMatchObject(error);
   });
 });

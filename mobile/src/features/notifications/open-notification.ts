@@ -6,6 +6,13 @@ import {
   type NotificationRole,
   type OpenableNotification,
 } from './notification-target';
+import { openTab } from '@/lib/navigation';
+
+const tabTargets = new Set<string>([
+  '/customer/schedule',
+  '/customer/payment',
+  '/customer/booking',
+]);
 
 /** Mở màn liên quan của thông báo. Trả `false` khi thông báo không có màn nào để mở. */
 export function goToNotificationTarget(
@@ -14,7 +21,9 @@ export function goToNotificationTarget(
 ): boolean {
   const target = notificationTarget(role, notification);
   if (!target) return false;
-  router.navigate(target);
+  // Lịch hẹn, thanh toán và đặt lịch là màn trên thanh tab; còn lại là màn con, bấm Quay lại về danh sách thông báo.
+  if (tabTargets.has(target.pathname)) openTab(target);
+  else router.navigate(target);
   return true;
 }
 

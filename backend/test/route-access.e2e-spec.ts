@@ -40,6 +40,10 @@ export const PUBLIC_ROUTES: readonly string[] = [
   // HC-36: sandbox gọi server-to-server, PaymentProvider kiểm chữ ký HMAC theo ADR-0003.
   'GET /payments/vnpay/ipn',
   'GET /payments/vnpay/return',
+  // Người muốn làm KTV chưa có tài khoản; giới hạn 5 đơn mỗi giờ mỗi IP, phản hồi không tiết lộ ai đã có tài khoản.
+  'POST /technician-applications',
+  // Thẻ <video> không gửi được token nên đường dẫn mang chữ ký HMAC, hết hạn sau một giờ và chỉ cấp cho người đọc được bài.
+  'GET /community/video-media/:id/:asset',
 ];
 
 interface RouteInventoryRow {

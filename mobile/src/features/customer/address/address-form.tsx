@@ -10,10 +10,11 @@ import {
 } from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { BookingButton, BookingField, BookingNotice } from '../booking/booking-controls';
+import { BookingButton, BookingNotice } from '../booking/booking-controls';
 import { bookingError } from '../booking/use-booking-flow';
 import type { Point } from '../tracking/map';
 import { createAddress, listAddresses, updateAddress } from './address-api';
+import { AddressFieldList } from './address-fields';
 import {
   invalidateAddressPin,
   missingAddressParts,
@@ -21,14 +22,7 @@ import {
   type PinStatus,
 } from './address-rules';
 import { MapPicker } from './MapPicker';
-
-const addressFields = [
-  { name: 'label', label: 'Tên gợi nhớ', placeholder: 'Nhà riêng' },
-  { name: 'line1', label: 'Số nhà, tên đường', placeholder: '12 Nguyễn Du' },
-  { name: 'ward', label: 'Phường/xã (không bắt buộc)', placeholder: 'Bến Nghé' },
-  { name: 'district', label: 'Quận/huyện', placeholder: 'Quận 1' },
-  { name: 'city', label: 'Tỉnh/thành phố', placeholder: 'TP. Hồ Chí Minh' },
-] as const;
+import { useMapAutofill } from './use-map-autofill';
 
 const emptyAddress = { label: '', line1: '', ward: '', district: '', city: '' };
 const cityCenter = { lat: 10.7769, lng: 106.7009 };
@@ -45,7 +39,7 @@ export function AddressForm({
   onCancel: () => void;
   disabled: boolean;
 }) {
-  const [address, setAddress] = useState(
+  const { address, mapFilled, changeField, fillFromMap, setHasNoAddress } = useMapAutofill(
     initial
       ? {
           label: initial.label,
@@ -55,6 +49,7 @@ export function AddressForm({
           city: initial.city,
         }
       : emptyAddress,
+    !!initial,
   );
   const [center, setCenter] = useState<Point>(
     initial ? { lat: initial.lat, lng: initial.lng } : cityCenter,
@@ -79,6 +74,7 @@ export function AddressForm({
     // Địa chỉ mặc định về chậm không được dời ghim mà khách đang chọn hoặc đã xác nhận.
     void listAddresses()
       .then((addresses) => {
+        setHasNoAddress(addresses.length === 0);
         const saved = addresses.find((item) => item.isDefault);
         if (mounted && saved && !hasMapInteraction.current) {
           setCenter({ lat: saved.lat, lng: saved.lng });
@@ -90,7 +86,7 @@ export function AddressForm({
     return () => {
       mounted = false;
     };
-  }, [initial]);
+  }, [initial, setHasNoAddress]);
 
   const markMapInteraction = useCallback(() => {
     hasMapInteraction.current = true;
@@ -102,8 +98,9 @@ export function AddressForm({
       setCenter(point);
       setPlaced(true);
       setPinStatus((current) => invalidateAddressPin(current));
+      void fillFromMap(point);
     },
-    [markMapInteraction],
+    [fillFromMap, markMapInteraction],
   );
 
   async function locate() {
@@ -158,20 +155,15 @@ export function AddressForm({
 
   return (
     <View className="gap-3">
-      {addressFields.map(({ name, label, placeholder }) => (
-        <BookingField
-          key={name}
-          label={label}
-          placeholder={placeholder}
-          value={address[name]}
-          editable={!locked}
-          onChangeText={(value) => {
-            if (address[name] === value) return;
-            setAddress((current) => ({ ...current, [name]: value }));
-            setPinStatus((current) => invalidateAddressPin(current, name));
-          }}
-        />
-      ))}
+      <AddressFieldList
+        address={address}
+        locked={locked}
+        onChange={(name, value) => {
+          if (address[name] === value) return;
+          changeField(name, value);
+          setPinStatus((current) => invalidateAddressPin(current, name));
+        }}
+      />
       <View className="gap-1">
         <Text className="font-semibold text-slate-900">Vị trí trên bản đồ</Text>
         <Text className="text-sm text-slate-600">
@@ -194,6 +186,7 @@ export function AddressForm({
         onZoom={setZoom}
         onSelect={selectPoint}
       />
+      {mapFilled && <BookingNotice message="Đã điền theo bản đồ, hãy kiểm tra số nhà và quận." />}
       {pinStatus === 'changed' && (
         <BookingNotice message="Địa chỉ đã đổi, hãy xác nhận lại vị trí ghim." />
       )}

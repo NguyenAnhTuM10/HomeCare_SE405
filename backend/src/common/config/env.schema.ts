@@ -3,10 +3,15 @@
  * Cổng chính thức cần HTTPS và worker giới hạn tần suất đối soát theo ADR-0003.
  */
 import { z } from 'zod';
+import { deployEnvOf } from './deploy-env';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 // HC-36: địa chỉ mở cổng và quay về là URL HTTP(S) tuyệt đối theo hợp đồng sandbox.
 const httpUrl = z.url({ protocol: /^https?$/ });
+
+const VNPAY_SANDBOX_HOST = 'sandbox.vnpayment.vn';
+const isLoopback = (url: string) =>
+  ['localhost', '127.0.0.1'].includes(URL.parse(url)?.hostname ?? '');
 
 /**
  * Every environment variable the API reads. The process refuses to start when one is invalid,
@@ -15,6 +20,14 @@ const httpUrl = z.url({ protocol: /^https?$/ });
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    /**
+     * Server nào: staging và production đều chạy NODE_ENV=production, biến này mới phân biệt được (deploy-env.ts).
+     * Để trống ở máy dev. Compose truyền chuỗi rỗng khi chưa đặt nên coi như không có.
+     */
+    DEPLOY_ENV: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.enum(['staging', 'production']).optional(),
+    ),
     /** Same image, two roles: `api` serves HTTP/WebSocket behind the load balancer, `worker` runs jobs. */
     APP_ROLE: z.enum(['api', 'worker']).default('api'),
     PORT: z.coerce.number().int().positive().default(4000),
@@ -75,6 +88,8 @@ export const envSchema = z
     // HC-125: `vnpay` là sandbox chính thức của VNPay (thẻ), `mock-vnpay` là cổng tự làm cho dev, CI và demo QR
     // (ADR-0003). Kiểm tra riêng cho `vnpay` nằm ở superRefine bên dưới.
     VNPAY_PROVIDER: z.enum(['mock-vnpay', 'vnpay']).default('mock-vnpay'),
+    /** Tua nhanh hạn và vận đơn khi trình bày. Bật được ở máy dev và staging; production từ chối khởi động. */
+    DEMO_TOOLS: bool.default(false),
     VNPAY_TMN_CODE: z
       .string()
       .regex(/^[A-Za-z0-9]{8}$/)
@@ -140,6 +155,18 @@ export const envSchema = z
     ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   })
   .superRefine((env, ctx) => {
+    // Môi trường thử của VNPay chạy bằng thẻ thử, không có tiền thật.
+    const testMoney =
+      env.VNPAY_PROVIDER === 'mock-vnpay' ||
+      URL.parse(env.VNPAY_PAYMENT_URL)?.host === VNPAY_SANDBOX_HOST;
+    if (env.DEMO_TOOLS && (!testMoney || deployEnvOf(env) === 'production')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEMO_TOOLS'],
+        message:
+          'Không được bật tua nhanh trên production (server staging phải đặt DEPLOY_ENV=staging) hoặc với cổng thu tiền thật',
+      });
+    }
     // HC-125: cổng thật không chạy được với cấu hình của cổng mock, nên chặn lúc khởi động ở MỌI môi trường
     // thay vì để khách thấy lỗi trên trang VNPay. Thông báo chỉ nêu tên biến (quy tắc 8).
     if (env.VNPAY_PROVIDER === 'vnpay') {
@@ -162,6 +189,9 @@ export const envSchema = z
       for (const key of ['VNPAY_PAYMENT_URL', 'VNPAY_RETURN_URL', 'VNPAY_REFUND_URL'] as const) {
         const url = env[key];
         if (url === undefined || /^https:/i.test(url.trim())) continue;
+        // Chạy thử trên máy: trình duyệt quay về API của chính máy này nên không cần chứng chỉ HTTPS.
+        const onThisMachine = deployEnvOf(env) === 'local' && testMoney && isLoopback(url);
+        if (key === 'VNPAY_RETURN_URL' && onThisMachine) continue;
         ctx.addIssue({
           code: 'custom',
           path: [key],

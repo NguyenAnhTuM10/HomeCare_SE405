@@ -1,5 +1,6 @@
 import type { AuthUser, ChatParticipantRole } from '@homecare/shared';
 import { router } from 'expo-router';
+import { goBackOr } from '@/lib/navigation';
 
 /** Vai trò trong chat theo người đăng nhập (app chỉ có khách và kỹ thuật viên). */
 export function chatRoleOf(user: Pick<AuthUser, 'role'> | null): ChatParticipantRole {
@@ -16,13 +17,13 @@ export function openChat(role: ChatParticipantRole, bookingId: string): void {
 }
 
 /**
- * Về màn chi tiết đã mở chat. Màn chat là tab ẩn, nên "quay lại" theo lịch sử tab sẽ về tab đầu;
- * điều hướng thẳng về chi tiết lịch (khách) / chi tiết công việc (thợ).
+ * Về màn đã mở chat. Phía thợ, chat vẫn là tab ẩn nên điều hướng thẳng về chi tiết công việc;
+ * phía khách, chat là màn con nên chỉ cần quay lại, không có đường về thì mở chi tiết lịch.
  */
 export function leaveChat(role: ChatParticipantRole, bookingId: string): void {
   if (role === 'TECHNICIAN') {
     router.navigate({ pathname: '/technician/jobs/[bookingId]', params: { bookingId } });
   } else {
-    router.navigate({ pathname: '/customer/schedule', params: { bookingId } });
+    goBackOr({ pathname: '/customer/schedule', params: { bookingId } });
   }
 }

@@ -5,13 +5,27 @@ import {
 } from '@homecare/shared';
 import { Text, View } from 'react-native';
 import { api } from '@/lib/api-client';
+import { PaymentResult } from '@/components/PaymentResult';
 import { DebtButton, DebtError } from '../../debt/DebtControls';
 import { useDebt } from '../../debt/use-debt';
 import { currency, formatPaymentTime } from './payment-state';
 
 export function CustomerDebts() {
-  const { data, error, busy, run, refresh } =
+  const { data, error, busy, run, refresh, paidAmount, dismissPaid } =
     useDebt<CustomerDebtListResponse>('/payments/debts/me');
+  // Trả xong khoản cuối thì danh sách trống, nhưng khách vẫn phải thấy kết quả.
+  if (paidAmount !== null)
+    return (
+      <PaymentResult
+        receipt={{
+          ok: true,
+          amount: currency.format(paidAmount),
+          next: 'Khoản nợ này đã được xóa. Bạn đặt lịch như bình thường.',
+        }}
+        primary={{ label: 'Xong', onPress: dismissPaid }}
+        onClose={dismissPaid}
+      />
+    );
   if (!data?.debts.length && !error) return null;
   return (
     <View className="gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4">

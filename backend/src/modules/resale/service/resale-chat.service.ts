@@ -17,7 +17,7 @@ import type {
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import { PrismaService } from '../../../common/prisma/prisma.service';
-import { UserDirectoryService } from '../../identity';
+import { PeopleDirectoryService } from '../../people';
 import { decodeMarketCursor, encodeMarketCursor } from '../domain/market-cursor';
 import { toMessage, toThread } from '../mapper/resale-chat.mapper';
 import { ResaleChatRepository, type ThreadRow } from '../repository/resale-chat.repository';
@@ -44,7 +44,7 @@ export class ResaleChatService {
     private readonly prisma: PrismaService,
     private readonly resale: ResaleRepository,
     private readonly chats: ResaleChatRepository,
-    private readonly people: UserDirectoryService,
+    private readonly people: PeopleDirectoryService,
     private readonly publisher: ResaleChatPublisher,
     private readonly access: ResaleAccessService,
     private readonly moderation: ResaleModerationRepository,
@@ -181,15 +181,10 @@ export class ResaleChatService {
     if (!rows.length) return [];
     const ids = rows.map((row) => row.id);
     const otherId = (row: ThreadRow) => (row.buyerId === userId ? row.sellerId : row.buyerId);
-    // §6.5: chỉ đọc tên của bên kia, mỗi tài khoản một lần ngoài giao dịch.
-    const contacts = Promise.all(
-      [...new Set(rows.map(otherId))].map(async (id) => {
-        const contact = await this.people.getContact(id);
-        return [id, contact?.fullName ?? 'Người dùng HomeCare'] as const;
-      }),
-    );
+    // §6.5: chỉ đọc tên của bên kia, và là tên tự đặt ở trang cá nhân chứ không phải họ tên thật.
+    const people = this.people.people(rows.map(otherId));
     const [names, last, unread, offers, available, blocked] = await Promise.all([
-      contacts.then((entries) => new Map(entries)),
+      people,
       this.chats.lastMessages(ids),
       this.chats.countUnread(userId, ids),
       this.chats.activeOffers(ids),
@@ -201,7 +196,7 @@ export class ResaleChatService {
     ]);
     return rows.map((row) =>
       toThread(row, userId, {
-        otherName: names.get(otherId(row)) ?? 'Người dùng HomeCare',
+        otherName: names.get(otherId(row))?.name ?? 'Người dùng HomeCare',
         mode: threadMode(row, blocked.has(row.buyerId) || blocked.has(row.sellerId)),
         available: available.has(row.listingId),
         last: last.get(row.id),

@@ -16,7 +16,12 @@ const TRANSITIONS: Record<ResaleListingStatus, readonly ResaleListingStatus[]> =
   HIDDEN: ['INSPECTING', 'DRAFT', 'PUBLISHED'],
 };
 
-export function assertListingTransition(from: ResaleListingStatus, to: ResaleListingStatus): void {
+export function assertListingTransition(
+  from: ResaleListingStatus,
+  to: ResaleListingStatus,
+  selfDeclared = false,
+): void {
+  if (selfDeclared && from === 'DRAFT' && to === 'PUBLISHED') return;
   if (!TRANSITIONS[from].includes(to))
     throw AppException.conflict(
       'RESALE_INVALID_TRANSITION',

@@ -3,19 +3,24 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { setTrackingSession, syncTracking } from '@/lib/location';
 
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { SplashScreen } from '@/components/SplashScreen';
 import { usePushNotifications } from '@/features/notifications/use-push-notifications';
+import { queryClient } from '@/lib/query';
 import { useRealtimeConnection } from '@/lib/realtime';
+import { useAppFonts } from '@/ui/fonts';
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <RootNavigator />
-      <StatusBar style="dark" />
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <RootNavigator />
+        <StatusBar style="dark" />
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -25,6 +30,7 @@ export default function RootLayout() {
  */
 function RootNavigator() {
   const { status, user } = useAuth();
+  const fontsReady = useAppFonts();
   useRealtimeConnection(status === 'authenticated');
   usePushNotifications(status === 'authenticated' ? user : null);
   useEffect(() => {
@@ -37,7 +43,8 @@ function RootNavigator() {
     return () => subscription.remove();
   }, [status, user?.role, user?.id]);
 
-  if (status === 'loading') return <SplashScreen />;
+  // Chưa nạp xong font thì giữ màn chờ để chữ không nháy.
+  if (status === 'loading' || !fontsReady) return <SplashScreen />;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

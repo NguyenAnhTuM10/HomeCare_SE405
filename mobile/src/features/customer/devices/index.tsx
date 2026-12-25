@@ -42,6 +42,7 @@ import {
   updateDevice,
   updateReminder,
 } from './device-api';
+import { openTab } from '@/lib/navigation';
 
 const DEVICE_TYPES = [
   'Máy lạnh',
@@ -505,9 +506,10 @@ export default function DevicesScreen() {
   }
 
   function scheduleReminder(reminder: ReminderView) {
-    router.push({
+    openTab({
       pathname: '/customer/booking',
       params: {
+        at: String(Date.now()),
         mode: 'maintenance',
         reminderId: reminder.id,
         deviceId: reminder.deviceId ?? '',
@@ -519,9 +521,10 @@ export default function DevicesScreen() {
   }
 
   function scheduleDevice(device: DeviceView) {
-    router.push({
+    openTab({
       pathname: '/customer/booking',
       params: {
+        at: String(Date.now()),
         mode: 'maintenance',
         deviceId: device.id,
         deviceName: device.name,
@@ -595,6 +598,9 @@ export default function DevicesScreen() {
           <Metric value={averageHealth === null ? '—' : `${averageHealth}%`} label="Sức khỏe TB" />
           <Metric value={needAttention} label="Cần chú ý" />
         </View>
+        <Text className="text-xs text-slate-500">
+          Sức khỏe là số ước tính theo ngày bảo trì, không phải đo trên máy.
+        </Text>
 
         <View className="gap-4 rounded-3xl border border-slate-200 bg-white p-4">
           <View>

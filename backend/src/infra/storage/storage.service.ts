@@ -1,4 +1,5 @@
 ﻿import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -6,6 +7,9 @@
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { HttpStatus, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { AppConfig } from '../../common/config/app-config';
 import { AppException } from '../../common/http/app.exception';
@@ -63,6 +67,54 @@ export class StorageService implements OnModuleDestroy {
     } catch {
       throw this.unavailable();
     }
+  }
+
+  async putFile(key: string, contentType: string, path: string): Promise<void> {
+    const { size } = await stat(path);
+    const body = createReadStream(path);
+    try {
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.config.get('S3_BUCKET'),
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+          ContentLength: size,
+        }),
+        { abortSignal: AbortSignal.timeout(60_000) },
+      );
+    } catch {
+      throw this.unavailable();
+    } finally {
+      body.destroy();
+    }
+  }
+
+  async stream(key: string, range?: string): Promise<Readable> {
+    try {
+      const result = await this.client.send(
+        new GetObjectCommand({
+          Bucket: this.config.get('S3_BUCKET'),
+          Key: key,
+          Range: range,
+        }),
+        { abortSignal: AbortSignal.timeout(60_000) },
+      );
+      if (!(result.Body instanceof Readable)) throw this.unavailable();
+      return result.Body;
+    } catch {
+      throw this.unavailable();
+    }
+  }
+
+  async remove(key: string): Promise<void> {
+    await this.client.send(
+      new DeleteObjectCommand({
+        Bucket: this.config.get('S3_BUCKET'),
+        Key: key,
+      }),
+      { abortSignal: AbortSignal.timeout(STORAGE_TIMEOUT_MS) },
+    );
   }
 
   async presignPut(key: string): Promise<string> {

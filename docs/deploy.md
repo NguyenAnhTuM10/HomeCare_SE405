@@ -15,19 +15,20 @@ Staging lấy từ nhánh `dev` và production lấy từ `main`. Mỗi môi tr�
 
 Trong **Settings → Environments → staging**, giữ chính sách chỉ cho phép nhánh `dev`. Điền các giá trị sau cho môi trường này. Production dùng các giá trị riêng và được duyệt theo quy định của môi trường `production`.
 
-| Secrets                  | Giá trị                                                           |
-| ------------------------ | ----------------------------------------------------------------- |
-| `SSH_HOST`               | Tên máy hoặc địa chỉ IP                                           |
-| `SSH_USER`               | Tài khoản deploy                                                  |
-| `SSH_PRIVATE_KEY`        | Khóa riêng của GitHub Actions                                     |
-| `SSH_HOST_FINGERPRINT`   | Fingerprint máy chủ đã đối chiếu, dạng `SHA256:…`                 |
-| `JWT_ACCESS_SECRET`      | Khóa riêng cho môi trường, tối thiểu 32 ký tự                     |
-| `POSTGRES_PASSWORD`      | Ít nhất 32 ký tự hex, ví dụ sinh bằng `openssl rand -hex 32`      |
-| `MINIO_ROOT_PASSWORD`    | Mật khẩu kho ảnh                                                  |
-| `GRAFANA_ADMIN_PASSWORD` | Mật khẩu Grafana                                                  |
-| `VNPAY_HASH_SECRET`      | Khóa ký của cổng đang chọn (xem `VNPAY_PROVIDER`)                 |
-| `EXPO_ACCESS_TOKEN`      | Token Expo dùng để worker gửi push khi bật enhanced push security |
-| `SMTP_URL`               | URL đăng nhập dịch vụ SMTP, percent-encode phần mật khẩu          |
+| Secrets                  | Giá trị                                                                |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `SSH_HOST`               | Tên máy hoặc địa chỉ IP                                                |
+| `SSH_USER`               | Tài khoản deploy                                                       |
+| `SSH_PRIVATE_KEY`        | Khóa riêng của GitHub Actions                                          |
+| `SSH_HOST_FINGERPRINT`   | Fingerprint máy chủ đã đối chiếu, dạng `SHA256:…`                      |
+| `JWT_ACCESS_SECRET`      | Khóa riêng cho môi trường, tối thiểu 32 ký tự                          |
+| `POSTGRES_PASSWORD`      | Ít nhất 32 ký tự hex, ví dụ sinh bằng `openssl rand -hex 32`           |
+| `MINIO_ROOT_PASSWORD`    | Mật khẩu kho ảnh                                                       |
+| `GRAFANA_ADMIN_PASSWORD` | Mật khẩu Grafana                                                       |
+| `VNPAY_HASH_SECRET`      | Khóa ký của cổng đang chọn (xem `VNPAY_PROVIDER`)                      |
+| `EXPO_ACCESS_TOKEN`      | Token Expo dùng để worker gửi push khi bật enhanced push security      |
+| `SMTP_URL`               | URL đăng nhập dịch vụ SMTP, percent-encode phần mật khẩu               |
+| `SEED_PASSWORD`          | Chỉ staging: mật khẩu chung của tài khoản mẫu, từ 8 ký tự có chữ và số |
 
 | Variables            | Giá trị                                                          |
 | -------------------- | ---------------------------------------------------------------- |
@@ -40,8 +41,24 @@ Trong **Settings → Environments → staging**, giữ chính sách chỉ cho ph
 | `VNPAY_RETURN_URL`   | URL HTTPS nhận người dùng sau thanh toán                         |
 | `PASSWORD_RESET_URL` | URL HTTPS của trang nhận token đặt lại mật khẩu                  |
 | `MAIL_FROM`          | Địa chỉ gửi đã xác thực, ví dụ `HomeCare <no-reply@example.com>` |
+| `DEMO_TOOLS`         | Chỉ staging: `true` để bật tua nhanh khi trình bày               |
+| `SEED_SAMPLE_DATA`   | Chỉ staging: `true` để nạp dữ liệu mẫu ở lần deploy đầu          |
 
 Các giá trị ghi vào file Compose trên máy chủ phải nằm trên một dòng và không chứa dấu nháy đơn. Sau khi chuẩn bị xong máy chủ và môi trường, đặt biến **repository** `STAGING_HTTPS_DEPLOY_ENABLED=true`. Giữ biến cũ `STAGING_DEPLOY_ENABLED` ở trạng thái tắt để workflow trên `main` trước bản phát hành không chạy song song. Biến bật production là `DEPLOY_ENABLED`.
+
+### Staging và production khác nhau ở đâu
+
+Hai nơi chạy cùng một image và cùng `NODE_ENV=production`, nên mức bảo mật như nhau. CD đặt `DEPLOY_ENV` theo nhánh (`dev` là `staging`, `main` là `production`), và biến này quyết định đồ demo có được phép hay không.
+
+|                                   | Staging                                    | Production                                          |
+| --------------------------------- | ------------------------------------------ | --------------------------------------------------- |
+| Tua nhanh khi demo (`DEMO_TOOLS`) | Bật tắt bằng biến                          | Luôn tắt                                            |
+| Dữ liệu mẫu (`SEED_SAMPLE_DATA`)  | Nạp một lần, các lần deploy sau giữ nguyên | Không bao giờ nạp                                   |
+| Dữ liệu ban đầu                   | Tài khoản mẫu, shop, bài viết, lịch mẫu    | Một admin và danh mục dịch vụ (`pnpm db:bootstrap`) |
+
+Production bị chặn ở ba lớp: `deploy.sh` dừng trước khi đổi container, API và worker từ chối khởi động, script seed từ chối ghi. Server quên đặt `DEPLOY_ENV` được coi như production. Trên GitHub, chỉ điền ba biến demo trong environment `staging`.
+
+Lần nạp mẫu ghi dấu `database.sample_data_loaded` vào audit log. Muốn nạp lại từ đầu thì tạo database mới; không chạy `pnpm db:seed` trên staging đang dùng, vì lệnh đó dựng lại địa chỉ, thiết bị và lịch của tài khoản mẫu.
 
 ### Chọn cổng thanh toán
 
@@ -74,7 +91,20 @@ hc ps
 hc logs --tail 50 api worker caddy
 ```
 
-Có thể seed tài khoản thử bằng `hc run --rm` với service `migrate`. Truyền các biến `SEED_*` dành riêng cho staging. Migrator từ chối seed trên production. Giữ volume `caddydata` để tái sử dụng chứng chỉ TLS. Khi đổi mật khẩu Postgres, cập nhật mật khẩu trong cơ sở dữ liệu trước khi đổi secret và chạy lại CD.
+Staging nạp dữ liệu mẫu bằng tay (khi không bật `SEED_SAMPLE_DATA`):
+
+```bash
+hc run --rm --no-deps -e SEED_PASSWORD='<mật khẩu mẫu>' migrate pnpm db:sample
+```
+
+Production mới dựng chưa có tài khoản nào. Tạo admin đầu tiên và danh mục dịch vụ bằng lệnh sau, chạy một lần ([chi tiết](specs/db-bootstrap.md)):
+
+```bash
+hc run --rm --no-deps -e BOOTSTRAP_ADMIN_EMAIL=admin@example.com \
+  -e BOOTSTRAP_ADMIN_PASSWORD='<ít nhất 12 ký tự, có chữ và số>' migrate pnpm db:bootstrap
+```
+
+Giữ volume `caddydata` để tái sử dụng chứng chỉ TLS. Khi đổi mật khẩu Postgres, cập nhật mật khẩu trong cơ sở dữ liệu trước khi đổi secret và chạy lại CD.
 
 **Lần đầu triển khai hoàn thủ công hai bước (HC-127):** bản cũ không biết khoản nào đang có người nhận xử lý và không ghi giờ gửi lệnh hoàn. Khi bản cũ và bản mới cùng chạy, một khoản có thể đi cả hai đường. Trong lúc thay phiên bản, admin không hoàn tiền và không giải quyết khiếu nại bằng hoàn tiền. Khi mọi replica đã là bản mới, chờ thêm một phút rồi mới dùng lại. Các lần triển khai sau không cần bước này.
 

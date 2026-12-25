@@ -9,11 +9,14 @@ import { metricsRegistry } from './common/metrics/metrics';
 import { CoreModule } from './common/core.module';
 import { OutboxRelay } from './common/outbox/outbox.relay';
 import { AssistantWorkerModule } from './modules/assistant';
+import { CommunityVideoWorkerModule } from './modules/community';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
+import { PeopleWorkerModule } from './modules/people';
 import { ProfileWorkerModule } from './modules/profile';
 import { QueueDemoModule } from './modules/queue-demo';
 import { SupportWorkerModule } from './modules/support';
+import { OrdersWorkerModule } from './modules/orders';
 import { ResaleWorkerModule } from './modules/resale';
 import { RecommendationWorkerModule } from './modules/recommendation';
 import { TechnicianModule } from './modules/technician';
@@ -68,6 +71,11 @@ class WorkerMetrics implements OnApplicationBootstrap, OnApplicationShutdown {
     // HC-119: khiếu nại REDO -> ca làm lại (outbox listener)
     SupportWorkerModule,
     ResaleWorkerModule,
+    // Chợ: hết hạn giữ hàng, hết hạn báo lỗi, vận đơn giả lập, hoàn tiền, báo socket.
+    OrdersWorkerModule,
+    CommunityVideoWorkerModule,
+    // Đổi họ tên thì bỏ tên đã nhớ ở Redis.
+    PeopleWorkerModule,
     // HC-48: gợi ý chủ động (push + in-app) mỗi ngày
     RecommendationWorkerModule,
   ],

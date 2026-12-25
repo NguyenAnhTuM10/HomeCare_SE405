@@ -1,4 +1,10 @@
 /**
- * Lối vào Đồ cũ từ Tổng quan: trang mua (spec mục 4.2 và 11).
+ * Đường dẫn đồ cũ cũ (Tổng quan, liên kết đã lưu): nay là tab Chợ lọc "Đồ cũ".
  */
-export { default } from '@/features/resale/market/market-screen';
+import { useEffect } from 'react';
+import { openTab } from '@/lib/navigation';
+
+export default function ResaleRoute() {
+  useEffect(() => openTab({ pathname: '/customer/market', params: { condition: 'USED' } }), []);
+  return null;
+}

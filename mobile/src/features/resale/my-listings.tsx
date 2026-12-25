@@ -5,11 +5,14 @@
 import type { ResaleListing } from '@homecare/shared';
 import { router } from 'expo-router';
 import { PackageOpen } from 'lucide-react-native';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { AuthImage } from '@/components/AuthImage';
 import { BookingButton, BookingPanel } from '@/features/customer/booking/booking-controls';
+import { declaredOf } from './listing-form/form-logic';
 import { canPublishGrade, categoryLabels, listingStatusLabel, resaleAmount } from './listing-state';
 import { listListings, listingPhotoSource } from './resale-api';
 import { ResaleLoading, ResaleScreen, useResaleResource } from './resale-screen';
+import { goBackOr } from '@/lib/navigation';
 
 const statusStyles = {
   DRAFT: { box: 'bg-slate-100', text: 'text-slate-700' },
@@ -49,7 +52,7 @@ export default function MyListings() {
   return (
     <ResaleScreen
       title="Đồ cũ của tôi"
-      back={() => router.dismissTo('/customer/resale')}
+      back={() => goBackOr('/customer/market/selling')}
       footer={!!data?.length && <BookingButton label="Tạo hồ sơ máy" onPress={openNew} />}
     >
       {!data ? (
@@ -61,7 +64,7 @@ export default function MyListings() {
         </BookingPanel>
       ) : (
         data.map((listing) => {
-          const name = listing.brand + ' ' + listing.model;
+          const name = declaredOf(listing).title ?? listing.brand + ' ' + listing.model;
           const cover = listing.photos[0];
           return (
             <Pressable
@@ -74,7 +77,7 @@ export default function MyListings() {
               className="overflow-hidden rounded-3xl border border-slate-200 bg-white active:opacity-80"
             >
               {cover && (
-                <Image
+                <AuthImage
                   source={listingPhotoSource(listing.id, cover)}
                   accessibilityLabel={'Ảnh ' + name}
                   className="aspect-video w-full bg-slate-100"

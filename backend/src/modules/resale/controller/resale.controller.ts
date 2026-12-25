@@ -20,6 +20,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
+import { CachedMedia } from '../../../common/http/cached-media.decorator';
 import { Authenticated } from '../../../common/http/authenticated.decorator';
 import { Idempotent } from '../../../common/http/idempotency';
 import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
@@ -136,7 +137,7 @@ export class ResaleController {
 
   @Get('media/listing/:id/:photoId')
   @Authenticated()
-  @Header('Cache-Control', 'private, no-store')
+  @CachedMedia()
   async listingPhoto(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,

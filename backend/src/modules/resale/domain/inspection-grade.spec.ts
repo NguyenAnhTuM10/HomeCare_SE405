@@ -108,3 +108,10 @@ describe('assertInspectionResults', () => {
     expect(() => assertInspectionResults(template, results)).not.toThrow();
   });
 });
+
+it('máy lạnh chưa đo độ lạnh không được đăng bán', () => {
+  const grade = gradeInspection([
+    { code: 'operation.cooling', answer: 'NOT_TESTED', note: 'Chưa đo được' },
+  ]);
+  expect(grade).toBe('INCONCLUSIVE');
+});

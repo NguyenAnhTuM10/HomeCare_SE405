@@ -1,11 +1,11 @@
 ﻿import type { BookingDetail } from '@homecare/shared';
-import { router } from 'expo-router';
 import { CircleCheck, ReceiptText } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 import { BookingButton, BookingField, BookingNotice, BookingPanel } from './booking-controls';
 import { BookingDebtNotice } from './booking-debt-notice';
 import { formatBookingAddress, formatBookingAmount, formatBookingTime } from './booking-draft';
 import type { useBookingFlow } from './use-booking-flow';
+import { openTab } from '@/lib/navigation';
 
 export function BookingSummary({
   flow,
@@ -173,7 +173,7 @@ export function BookingReceipt({
         label="Xem lịch hẹn"
         onPress={() => {
           onReset();
-          router.navigate({ pathname: '/customer/schedule', params: { bookingId: receipt.id } });
+          openTab({ pathname: '/customer/schedule', params: { bookingId: receipt.id } });
         }}
       />
       <BookingButton label="Đặt lịch mới" variant="secondary" onPress={onReset} />

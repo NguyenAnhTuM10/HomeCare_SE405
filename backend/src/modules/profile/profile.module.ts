@@ -9,6 +9,7 @@ import { ReminderController } from './controller/reminder.controller';
 import { ProfileRepository } from './repository/profile.repository';
 import { MaintenanceReminderService } from './service/maintenance-reminder.service';
 import { ProfileService } from './service/profile.service';
+import { ReverseAddressService } from './service/reverse-address.service';
 
 /**
  * HC-21: hồ sơ, địa chỉ có toạ độ và phương thức thanh toán.
@@ -25,7 +26,7 @@ import { ProfileService } from './service/profile.service';
     DeviceAccessController,
     ReminderController,
   ],
-  providers: [ProfileRepository, ProfileService, MaintenanceReminderService],
+  providers: [ProfileRepository, ProfileService, MaintenanceReminderService, ReverseAddressService],
   exports: [ProfileService, MaintenanceReminderService],
 })
 export class ProfileModule {}

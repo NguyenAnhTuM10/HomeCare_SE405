@@ -12,6 +12,7 @@ import {
   paperLabel,
   requiresReinspection,
   publishInput,
+  progressStage,
 } from './listing-state';
 
 const inspection = {
@@ -127,4 +128,34 @@ it.each(['READY', 'PUBLISHED', 'HIDDEN'] as const)('tin %s bị admin treo', (st
   const listing = { status, hiddenReason: null, suspended: true, inspection };
   expect(listingStatusLabel(listing)).toBe('Tạm treo');
   expect(listingActions(listing)).not.toContain('publish');
+});
+
+it.each([
+  ['DRAFT', null, inspection, 1],
+  ['INSPECTING', null, null, 1],
+  ['BLOCKED', null, { ...inspection, grade: 'FAILED' }, 1],
+  ['READY', null, inspection, 2],
+  ['READY', null, { ...inspection, expiresAt: '2000-01-01T00:00:00.000Z' }, 1],
+  ['PUBLISHED', null, inspection, 3],
+  ['HIDDEN', 'PAUSED', inspection, 2],
+  ['HIDDEN', 'SOLD', inspection, 3],
+] as const)('chặng của tin %s %s', (status, hiddenReason, report, stage) => {
+  expect(
+    progressStage({
+      status,
+      hiddenReason,
+      inspection: report && { ...report, items: [] },
+    }),
+  ).toBe(stage);
+});
+
+describe('self declared listings', () => {
+  const sofa = { category: 'FURNITURE' as const, suspended: false, inspection: null };
+  it('publishes a draft without inspection', () => {
+    expect(listingActions({ ...sofa, status: 'DRAFT' })).toEqual(['publish', 'edit']);
+    expect(listingStatusLabel({ ...sofa, status: 'DRAFT', hiddenReason: null })).toBe('Chưa đăng');
+  });
+  it('keeps a suspended one from publishing', () => {
+    expect(listingActions({ ...sofa, status: 'HIDDEN', suspended: true })).toEqual(['edit']);
+  });
 });

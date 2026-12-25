@@ -680,10 +680,10 @@ export class ProfileService {
 
       // Đánh dấu hoàn tất = đã bảo trì: ghi lịch sử bảo trì và tính lại sức khỏe trong CÙNG transaction.
       if (to === 'DONE' && reminder.deviceId) {
-        await this.repository.createDeviceMaintenance(
+        await this.recordDeviceMaintenance(
           {
-            deviceId: reminder.deviceId,
             userId: user.id,
+            deviceId: reminder.deviceId,
             performedAt: now,
             bookingId: bookingId ?? null,
             reminderId: reminder.id,
@@ -691,34 +691,6 @@ export class ProfileService {
           },
           tx,
         );
-        const types = await this.repository.findDeviceTypes(tx);
-        const device = await this.repository.findOwnedDevice(user.id, reminder.deviceId, tx);
-        if (device) {
-          const cycleDays = resolveDeviceType(types, device.type).cycleDays;
-          const health = computeDeviceHealth({
-            lastServicedAt: now,
-            createdAt: device.createdAt,
-            cycleDays,
-            now,
-          });
-          await this.repository.setDeviceHealth(
-            user.id,
-            device.id,
-            { healthScore: health.score, lastServicedAt: now },
-            tx,
-          );
-          await this.outbox.enqueue(tx, {
-            type: 'profile.device_maintenance_recorded',
-            aggregateType: 'device',
-            aggregateId: device.id,
-            payload: {
-              userId: user.id,
-              deviceId: device.id,
-              reminderId: reminder.id,
-              performedAt: now.toISOString(),
-            },
-          });
-        }
       }
 
       await this.audit.record(
@@ -747,6 +719,98 @@ export class ProfileService {
       });
       return toReminderView(reminder, now);
     });
+  }
+
+  /**
+   * Đợt 1, B4b: lịch gắn thiết bị đã hoàn tất thì ghi một lần bảo trì. Do BookingMaintenanceListener gọi.
+   * Sự kiện được giao ít nhất một lần nên chạy lại không ghi đôi. Lịch kiểm định không phải bảo trì.
+   */
+  async recordBookingMaintenance(bookingId: string, customerId: string): Promise<void> {
+    const booking = await this.bookings.getOwnedDetail(bookingId, customerId);
+    const { deviceId, service, status } = booking;
+    if (status !== 'COMPLETED' || !deviceId || service.domain === 'INSPECTION') return;
+    const { completedAt } = await this.bookings.getDisputeContext(bookingId);
+    const performedAt = completedAt ?? new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const recorded = await this.recordDeviceMaintenance(
+        {
+          userId: customerId,
+          deviceId,
+          performedAt,
+          bookingId,
+          serviceId: service.id,
+          reminderId: null,
+          note: service.title,
+        },
+        tx,
+      );
+      if (recorded)
+        await this.repository.closeAutoReminders(customerId, deviceId, bookingId, performedAt, tx);
+    });
+  }
+
+  /**
+   * Phần chung của nhắc việc DONE và lịch hoàn tất: ghi lịch sử, tính lại sức khỏe, outbox.
+   * `false` khi thiết bị không còn hoặc lần bảo trì này đã được ghi trước đó.
+   */
+  private async recordDeviceMaintenance(
+    record: {
+      userId: string;
+      deviceId: string;
+      performedAt: Date;
+      bookingId: string | null;
+      serviceId?: string;
+      reminderId: string | null;
+      note: string;
+    },
+    tx: DbClient,
+  ): Promise<boolean> {
+    // Thiết bị đã bị xóa (hoặc không thuộc khách) thì bỏ qua.
+    const device = await this.repository.findOwnedDevice(record.userId, record.deviceId, tx);
+    if (!device) return false;
+    if (!(await this.repository.createDeviceMaintenance(record, tx))) return false;
+
+    const types = await this.repository.findDeviceTypes(tx);
+    const cycleDays = resolveDeviceType(types, device.type).cycleDays;
+    // Sự kiện đến muộn không được kéo mốc bảo trì gần nhất lùi lại.
+    const lastServicedAt =
+      device.lastServicedAt && device.lastServicedAt > record.performedAt
+        ? device.lastServicedAt
+        : record.performedAt;
+    const health = computeDeviceHealth({
+      lastServicedAt,
+      createdAt: device.createdAt,
+      cycleDays,
+      now: new Date(),
+    });
+    await this.repository.setDeviceHealth(
+      record.userId,
+      device.id,
+      { healthScore: health.score, lastServicedAt },
+      tx,
+    );
+    await this.audit.record(
+      {
+        action: 'profile.device_maintenance_recorded',
+        entityType: 'device',
+        entityId: device.id,
+        actorId: record.userId,
+        metadata: { bookingId: record.bookingId, reminderId: record.reminderId },
+      },
+      tx,
+    );
+    await this.outbox.enqueue(tx, {
+      type: 'profile.device_maintenance_recorded',
+      aggregateType: 'device',
+      aggregateId: device.id,
+      payload: {
+        userId: record.userId,
+        deviceId: device.id,
+        reminderId: record.reminderId,
+        performedAt: record.performedAt.toISOString(),
+      },
+    });
+    return true;
   }
 
   /** Facts cho recommendation (HC-43): sức khỏe, chu kỳ, dịch vụ gợi ý theo loại thiết bị. */

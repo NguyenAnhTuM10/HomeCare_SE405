@@ -25,7 +25,10 @@ type Change = {
     | 'inspection_invalidated'
     | 'listing_expired'
     | 'listing_published'
-    | 'listing_hidden';
+    | 'listing_hidden'
+    | 'listing_sold'
+    | 'listing_returned'
+    | 'order_cancelled';
   bookingId?: string;
   sellerId?: string;
   expiry?: { inspectionId: string; expiresAt: string };

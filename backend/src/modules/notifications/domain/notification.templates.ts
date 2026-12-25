@@ -102,6 +102,40 @@ const TEMPLATES: {
           body: 'Hãy hẹn gặp để xem máy. Đồng ý giá không giữ máy cho ai.',
         }
       : { title: 'Người bán từ chối giá', body: 'Bạn có thể nhắn thêm hoặc trả giá khác.' },
+  // Chợ, market.md mục 6: nói rõ tiền đang ở đâu và người nhận tin cần làm gì tiếp.
+  'order.sold': ({ title }) => ({
+    title: 'Bạn có đơn mới',
+    body: `${title} đã được thanh toán. Đóng gói rồi bấm bàn giao cho hãng giao.`,
+  }),
+  'order.delivered': ({ title }) => ({
+    title: 'Hàng đã tới',
+    body: `Kiểm tra ${title} rồi xác nhận. HomeCare vẫn đang giữ tiền giúp bạn.`,
+  }),
+  'order.paid_out': ({ amount }) => ({
+    title: 'Tiền bán đã về ví',
+    body: `Bạn nhận ${amount.toLocaleString('vi-VN')} đ. Người mua đã nhận đúng hàng.`,
+  }),
+  'order.commission_earned': ({ amount, title }) => ({
+    title: `Bạn nhận ${amount.toLocaleString('vi-VN')} đ hoa hồng`,
+    body: `Có người mua ${title} qua bài hoặc Trưng bày của bạn.`,
+  }),
+  'order.return_opened': ({ title }) => ({
+    title: 'Có yêu cầu trả hàng',
+    body: `Người mua muốn trả ${title}. Trả lời trong 48 giờ để không bị chuyển cho admin.`,
+  }),
+  'order.refunded': ({ amount }) => ({
+    title: 'Đã hoàn tiền',
+    body: `${amount.toLocaleString('vi-VN')} đ đã được hoàn qua cổng thanh toán.`,
+  }),
+  // Cộng đồng: chỉ nêu tên người viết, nội dung đọc trong bài (đã che số điện thoại).
+  'community.commented': ({ name }) => ({
+    title: `${name} đã bình luận bài của bạn`,
+    body: 'Mở bài viết để đọc và trả lời.',
+  }),
+  'community.replied': ({ name }) => ({
+    title: `${name} đã trả lời bình luận của bạn`,
+    body: 'Mở bài viết để đọc tiếp cuộc trò chuyện.',
+  }),
   'device.maintenance_due': ({ deviceName }) => ({
     title: 'Đến hạn bảo trì',
     body: `${deviceName} đã đến hạn bảo trì.`,

@@ -9,7 +9,7 @@ import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
 import type { RequestMeta } from '../../../common/http/request-meta';
 import { OutboxService } from '../../../common/outbox/outbox.service';
-import { PrismaService } from '../../../common/prisma/prisma.service';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import {
   TechnicianAccountAdminService,
   TechnicianCodeConflictError,
@@ -46,54 +46,83 @@ export class AdminTechnicianService {
   ): Promise<AdminTechnicianView> {
     const passwordHash = await this.accounts.hashPassword(input.password);
 
+    return this.withCodeRetry(async (tx) => {
+      const view = await this.createInTransaction(tx, {
+        fullName: input.fullName,
+        email: input.email ?? null,
+        phone: input.phone ?? null,
+        skills: input.skills,
+        serviceAreas: input.serviceAreas,
+        experienceYears: input.experienceYears,
+        passwordHash,
+      });
+      await this.audit.record(
+        {
+          action: 'admin.technician_created',
+          entityType: 'user',
+          entityId: view.id,
+          actorId: actor.id,
+          actorRole: actor.role,
+          ip: meta.ip,
+          metadata: {
+            technicianCode: view.technicianCode,
+            skills: input.skills,
+            serviceAreas: input.serviceAreas,
+            experienceYears: input.experienceYears,
+          },
+        },
+        tx,
+      );
+      await this.outbox.enqueue(tx, {
+        type: 'technician.created',
+        aggregateType: 'technician_profile',
+        aggregateId: view.id,
+        payload: {
+          technicianId: view.id,
+          technicianCode: view.technicianCode,
+          skills: input.skills,
+          serviceAreas: input.serviceAreas,
+        },
+      });
+      return view;
+    });
+  }
+
+  /** Spec đơn KTV §2: tạo tài khoản và hồ sơ trong transaction do luồng gọi quản lý. */
+  async createInTransaction(
+    tx: DbClient,
+    input: Pick<
+      CreateTechnicianInput,
+      'fullName' | 'skills' | 'serviceAreas' | 'experienceYears'
+    > & {
+      email: string | null;
+      phone: string | null;
+      passwordHash: string;
+    },
+  ): Promise<AdminTechnicianView> {
+    const account = await this.accounts.createAccount(tx, {
+      fullName: input.fullName,
+      email: input.email,
+      phone: input.phone,
+      passwordHash: input.passwordHash,
+    });
+    const profile = await tx.technicianProfile.create({
+      data: {
+        userId: account.id,
+        skills: input.skills,
+        serviceAreas: input.serviceAreas,
+        experienceYears: input.experienceYears,
+      },
+      select: profileSelect,
+    });
+    return toView(account, profile, false);
+  }
+
+  /** Postgres hủy transaction khi trùng mã TECH. Mỗi lần thử mở transaction mới. */
+  async withCodeRetry<T>(work: (tx: DbClient) => Promise<T>): Promise<T> {
     for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
       try {
-        return await this.prisma.$transaction(async (tx) => {
-          const account = await this.accounts.createAccount(tx, {
-            fullName: input.fullName,
-            email: input.email ?? null,
-            phone: input.phone ?? null,
-            passwordHash,
-          });
-          const profile = await tx.technicianProfile.create({
-            data: {
-              userId: account.id,
-              skills: input.skills,
-              serviceAreas: input.serviceAreas,
-              experienceYears: input.experienceYears,
-            },
-            select: profileSelect,
-          });
-          await this.audit.record(
-            {
-              action: 'admin.technician_created',
-              entityType: 'user',
-              entityId: account.id,
-              actorId: actor.id,
-              actorRole: actor.role,
-              ip: meta.ip,
-              metadata: {
-                technicianCode: account.technicianCode,
-                skills: input.skills,
-                serviceAreas: input.serviceAreas,
-                experienceYears: input.experienceYears,
-              },
-            },
-            tx,
-          );
-          await this.outbox.enqueue(tx, {
-            type: 'technician.created',
-            aggregateType: 'technician_profile',
-            aggregateId: account.id,
-            payload: {
-              technicianId: account.id,
-              technicianCode: account.technicianCode,
-              skills: input.skills,
-              serviceAreas: input.serviceAreas,
-            },
-          });
-          return toView(account, profile, false);
-        });
+        return await this.prisma.$transaction(work);
       } catch (error) {
         // Trùng mã TECH giữa hai request đồng thời: thử lại để lấy mã kế tiếp.
         // Hết lượt thử thì ra khỏi vòng lặp và báo 409 bên dưới, không để lỗi nội bộ thành 500.

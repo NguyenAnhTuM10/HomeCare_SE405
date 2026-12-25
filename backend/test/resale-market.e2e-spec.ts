@@ -112,7 +112,7 @@ describe('Resale market (e2e)', () => {
   });
 
   async function actor(role: UserRole = 'CUSTOMER', phone: string | null = null) {
-    const { id, token } = await createActor(app, role, { name: 'Người bán M1', phone });
+    const { id, token } = await createActor(app, role, { name: 'Trần Văn Bình', phone });
     userIds.push(id);
     return { id, token, phone };
   }
@@ -204,7 +204,7 @@ describe('Resale market (e2e)', () => {
     });
     const items = async () => {
       const response = await call(buyer.token, 'get', `${MARKET}/${item.id}`).expect(200);
-      return (response.body as ResaleMarketDetail).report.items;
+      return (response.body as ResaleMarketDetail).report!.items;
     };
     expect(await items()).toEqual([
       expect.objectContaining({ code: 'identity.serial', note: null }),
@@ -226,6 +226,18 @@ describe('Resale market (e2e)', () => {
       'condition.body',
       'condition.door',
     ]);
+  });
+
+  // §6.5: người mua không đọc được số điện thoại trong mô tả, chủ tin vẫn thấy bản gốc.
+  it('masks the phone number in the description for buyers only', async () => {
+    const [owner, buyer] = await Promise.all([seller(), actor()]);
+    const description = 'Bán vì chuyển nhà, gọi 0912 345 678';
+    const item = await listing(owner.id, { row: { description } });
+    const shown = await call(buyer.token, 'get', `${MARKET}/${item.id}`).expect(200);
+    expect((shown.body as ResaleMarketDetail).description).toBe('Bán vì chuyển nhà, gọi •••••');
+    expect(JSON.stringify(shown.body)).not.toContain('0912');
+    const own = await call(owner.token, 'get', `/api/v1/resale/my/listings/${item.id}`).expect(200);
+    expect(own.body).toMatchObject({ description });
   });
 
   it.each(['expired', 'invalidated', 'disputed', 'hidden', 'unissued', 'unpriced'] as const)(
@@ -308,7 +320,7 @@ describe('Resale market (e2e)', () => {
     });
     expect(resaleMarketDetailSchema.parse(detail.body)).toMatchObject({
       seller: {
-        name: 'Người bán M1',
+        name: 'Bình T.',
         phoneMasked: owner.phone!.replace(/^(\d{3})\d{4}(\d{3})$/, '$1••••$2'),
       },
       report: {

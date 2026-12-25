@@ -258,6 +258,8 @@ export class PaymentsController {
   @Header('Cache-Control', 'no-store')
   @Header('Referrer-Policy', 'no-referrer')
   @Header('Content-Security-Policy', PAYMENT_RETURN_CSP)
+  // Bản web của app mở cổng ở cửa sổ riêng và tự đóng khi có kết quả; mặc định của helmet cắt đứt liên hệ đó.
+  @Header('Cross-Origin-Opener-Policy', 'unsafe-none')
   receiveReturn(@Query() query: unknown) {
     return this.returns.render(query);
   }

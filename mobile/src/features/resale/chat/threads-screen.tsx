@@ -4,8 +4,9 @@
 import type { ResaleThread } from '@homecare/shared';
 import { router } from 'expo-router';
 import { MessageCircle, WashingMachine } from 'lucide-react-native';
-import { FlatList, Image, Pressable, Text, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AuthImage } from '@/components/AuthImage';
 import {
   BookingButton,
   BookingLoading,
@@ -16,16 +17,14 @@ import { listingPhotoSource } from '../resale-api';
 import { ChatHeader } from './chat-screen';
 import { previewText } from './chat-state';
 import { useResaleThreads } from './use-threads';
+import { goBackOr, openTab } from '@/lib/navigation';
 
 export default function ThreadsScreen() {
   const list = useResaleThreads();
 
   return (
     <SafeAreaView className="flex-1 bg-slate-50">
-      <ChatHeader
-        title="Chat đồ cũ"
-        back={() => (router.canGoBack() ? router.back() : router.replace('/customer/resale'))}
-      />
+      <ChatHeader title="Chat đồ cũ" back={() => goBackOr('/customer/market')} />
       <FlatList
         className="flex-1"
         contentContainerClassName="gap-4 p-4"
@@ -50,10 +49,7 @@ export default function ThreadsScreen() {
               <Text className="text-sm text-slate-500">
                 Mở một tin đồ cũ và nhắn người bán để bắt đầu.
               </Text>
-              <BookingButton
-                label="Xem đồ cũ"
-                onPress={() => router.dismissTo('/customer/resale')}
-              />
+              <BookingButton label="Xem đồ cũ" onPress={() => openTab('/customer/market')} />
             </BookingPanel>
           )
         }
@@ -95,7 +91,7 @@ function ThreadCard({ thread }: { thread: ResaleThread }) {
       className="flex-row items-center gap-3 rounded-3xl border border-slate-200 bg-white p-4"
     >
       {listing.photo ? (
-        <Image
+        <AuthImage
           source={listingPhotoSource(listing.id, listing.photo)}
           className="h-14 w-14 rounded-2xl bg-slate-100"
         />

@@ -242,7 +242,10 @@ describe('Customer home overview API (e2e, HC-98)', () => {
     expect(overview.devices).toHaveLength(1);
     expect(overview.devices[0]?.id).toBe(deviceId);
     expect(overview.alerts.some((a) => a.kind === 'reminder' && a.level === 'high')).toBe(true);
-    expect(overview.alerts.some((a) => a.kind === 'device' && a.deviceId === deviceId)).toBe(true);
+    // Đợt 1, B5: một máy chỉ một cảnh báo, cùng mức thì giữ nhắc việc và ghi số ngày của máy.
+    const ofDevice = overview.alerts.filter((a) => a.deviceId === deviceId);
+    expect(ofDevice).toHaveLength(1);
+    expect(ofDevice[0]?.description).toMatch(/200 ngày chưa bảo trì · nên \d+ ngày một lần/);
     expect(overview.upcomingBookings).toHaveLength(1);
     expect(overview.upcomingBookings[0]?.serviceTitle).toBe('Vệ sinh máy lạnh');
     expect(overview.recentPayments[0]?.amount).toBe(180_000);
@@ -274,5 +277,18 @@ describe('Customer home overview API (e2e, HC-98)', () => {
     const overview = after.body as CustomerHomeOverview;
     expect(overview.stats.upcomingBookings).toBe(2);
     expect(overview.upcomingBookings).toHaveLength(2);
+    expect(overview.trackedBooking).toBeNull();
+
+    // Thợ đang tới không còn nằm trong nhóm "sắp tới" nhưng vẫn phải hiện ở thẻ theo dõi.
+    const moving = overview.upcomingBookings[0]!;
+    await prisma.booking.update({ where: { id: moving.id }, data: { status: 'EN_ROUTE' } });
+    const tracked = await request(http)
+      .get(`${API}/home/overview`)
+      .set(auth(customerToken))
+      .expect(200);
+    expect((tracked.body as CustomerHomeOverview).trackedBooking).toMatchObject({
+      id: moving.id,
+      status: 'EN_ROUTE',
+    });
   });
 });

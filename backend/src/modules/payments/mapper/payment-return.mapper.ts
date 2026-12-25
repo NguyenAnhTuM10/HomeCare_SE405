@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import {
   mobilePaymentReturnUrl,
   mobileDebtPaymentReturnUrl,
+  mobileOrderReturnUrl,
   MOBILE_TOP_UP_RETURN_URL,
 } from '@homecare/shared';
 import type { SettlementResult } from '../service/payment-settlement.service';
@@ -23,10 +24,10 @@ export function paymentReturnPage({ target, status }: SettlementResult): string 
   // PAY-7: chỉ trạng thái đã ghi nhận mới được báo thành công, sai lệch chờ admin kiểm tra.
   const title =
     status === 'SUCCEEDED'
-      ? 'Đã thanh toán'
+      ? 'Thanh toán thành công'
       : status === 'CANCELLED' || status === 'FAILED'
-        ? 'Chưa thành công'
-        : 'Đang xác nhận';
+        ? 'Thanh toán chưa thành công'
+        : 'Đang xác nhận thanh toán';
   const message =
     status === 'SUCCEEDED'
       ? 'HomeCare đã ghi nhận giao dịch của bạn.'
@@ -37,9 +38,11 @@ export function paymentReturnPage({ target, status }: SettlementResult): string 
     ? null
     : target === 'top-up'
       ? MOBILE_TOP_UP_RETURN_URL
-      : target.debtId
-        ? mobileDebtPaymentReturnUrl(target.debtId)
-        : mobilePaymentReturnUrl(target.bookingId);
+      : 'orderId' in target
+        ? mobileOrderReturnUrl(target.orderId)
+        : target.debtId
+          ? mobileDebtPaymentReturnUrl(target.debtId)
+          : mobilePaymentReturnUrl(target.bookingId);
   return `<!doctype html>
 <html lang="vi">
 <head>

@@ -288,6 +288,8 @@ IPN của phiên mở bởi cổng cũ không còn khớp sau khi đổi (trả 
 
 Với `VNPAY_PROVIDER=vnpay`, API không khởi động nếu `VNPAY_RETURN_URL` không phải HTTPS hoặc không trỏ đúng đường dẫn `/api/v1/payments/vnpay/return` (so đúng từng ký tự, không có `/` ở cuối). Thông báo lỗi chỉ nêu tên biến. Cổng mock không bị ràng buộc này.
 
+Ngoại lệ khi chạy thử trên máy: ngoài production và `VNPAY_PAYMENT_URL` là `sandbox.vnpayment.vn` thì `VNPAY_RETURN_URL` được dùng `http://localhost` hoặc `http://127.0.0.1`, và được bật `DEMO_TOOLS`, vì sandbox chỉ nhận thẻ thử. IPN không gọi tới localhost được nên kết quả lấy từ lượt quay về có chữ ký, còn lại do đối soát (mục 15).
+
 ### Hoàn tiền và truy vấn giao dịch (HC-127, HC-128)
 
 Cả hai cổng dùng một giao thức VNPay 2.1.0: `POST` JSON tới `/merchant_webapi/api/transaction`, chữ ký HMAC-SHA512 trên các trường nối bằng `|` (thứ tự ở `packages/shared/src/vnpay-transaction.ts`). Địa chỉ là `VNPAY_REFUND_URL` nếu đặt (dùng cho cả hai lệnh), nếu không lấy máy chủ của `VNPAY_PAYMENT_URL`. Mỗi lần gọi chờ tối đa 10 giây.

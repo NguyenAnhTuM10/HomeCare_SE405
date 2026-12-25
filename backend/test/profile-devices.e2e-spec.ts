@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { TokenService } from '../src/modules/identity';
+import { ProfileService } from '../src/modules/profile';
 import { PasswordService } from '../src/modules/identity/password.service';
 
 const API = '/api/v1';
@@ -301,6 +302,47 @@ describe('Profile devices & reminders (e2e, HC-23)', () => {
       .send({ status: 'done' })
       .expect(409);
     expect(again.body.code).toBe('PROFILE_REMINDER_STATUS_INVALID');
+  });
+
+  it('lịch hoàn tất gắn thiết bị ghi đúng một lần bảo trì dù giao lại sự kiện', async () => {
+    const customer = await registerCustomer();
+    const device = await createDevice(customer.token);
+    const bookingId = await createOwnedBooking(customer.id);
+    await prisma.booking.update({
+      where: { id: bookingId },
+      data: { status: 'COMPLETED', deviceId: device.id },
+    });
+    // Nhắc theo chu kỳ của hệ thống phải đóng theo; nhắc khách tự tạo có thể là việc khác nên giữ.
+    const base = {
+      userId: customer.id,
+      deviceId: device.id,
+      domain: 'CLEANING' as const,
+      dueDate: new Date('2026-01-01'),
+    };
+    const auto = await prisma.maintenanceReminder.create({
+      data: { ...base, title: 'Tự động', sourceKey: `auto:${device.id}:2026-01-01` },
+    });
+    const own = await prisma.maintenanceReminder.create({ data: { ...base, title: 'Tự tạo' } });
+    const profile = app.get(ProfileService);
+
+    await profile.recordBookingMaintenance(bookingId, customer.id);
+    await profile.recordBookingMaintenance(bookingId, customer.id);
+
+    await expect(prisma.deviceMaintenance.count({ where: { bookingId } })).resolves.toBe(1);
+    await expect(
+      prisma.outboxEvent.count({
+        where: { type: 'profile.device_maintenance_recorded', aggregateId: device.id },
+      }),
+    ).resolves.toBe(1);
+    await expect(
+      prisma.maintenanceReminder.findUniqueOrThrow({
+        where: { id: auto.id },
+        include: { history: true },
+      }),
+    ).resolves.toMatchObject({ status: 'DONE', bookingId, history: [{ to: 'DONE' }] });
+    await expect(
+      prisma.maintenanceReminder.findUniqueOrThrow({ where: { id: own.id } }),
+    ).resolves.toMatchObject({ status: 'PENDING' });
   });
 
   it('đặt lịch từ nhắc việc cần bookingId; nhắc đã đặt lịch không báo quá hạn', async () => {

@@ -58,6 +58,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
   imports: [BookingModule, CatalogModule, CustomerDebtsModule, UserDirectoryModule],
   controllers: [PaymentsController, AdminReconciliationController],
   exports: [
+    PAYMENT_PROVIDER,
     RefundService,
     RecentPaymentService,
     PaymentReconcileService,

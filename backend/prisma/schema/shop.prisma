@@ -1,0 +1,126 @@
+// Layer dữ liệu gian hàng đồ mới (docs/specs/market.md mục 3). Chỉ repository shop ghi các bảng này;
+// id người dùng là UUID thường. Tồn kho chỉ đổi bằng câu UPDATE có điều kiện, CHECK không âm ở migration.
+
+enum ShopApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ShopStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum ShopProductStatus {
+  DRAFT
+  ACTIVE
+  HIDDEN
+}
+
+/// Mỗi người tối đa một hồ sơ chờ (partial unique trong migration).
+model ShopApplication {
+  id           String                @id @default(uuid(7)) @db.Uuid
+  ownerId      String                @map("owner_id") @db.Uuid
+  name         String                @db.VarChar(60)
+  description  String                @db.VarChar(500)
+  categories   ResaleCategory[]
+  // Chụp từ địa chỉ đã lưu lúc nộp: { line, ward, district, city }.
+  pickup       Json
+  status       ShopApplicationStatus @default(PENDING)
+  rejectReason String?               @map("reject_reason") @db.VarChar(300)
+  decidedBy    String?               @map("decided_by") @db.Uuid
+  decidedAt    DateTime?             @map("decided_at") @db.Timestamptz(3)
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ownerId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@map("shop_applications")
+}
+
+model Shop {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  ownerId       String     @unique @map("owner_id") @db.Uuid
+  name          String     @db.VarChar(60)
+  description   String     @db.VarChar(500)
+  pickup        Json
+  district      String     @db.VarChar(100)
+  logoKey       String?    @map("logo_key")
+  coverKey      String?    @map("cover_key")
+  status        ShopStatus @default(ACTIVE)
+  suspendReason String?    @map("suspend_reason") @db.VarChar(300)
+  ratingSum     Int        @default(0) @map("rating_sum")
+  ratingCount   Int        @default(0) @map("rating_count")
+  soldCount     Int        @default(0) @map("sold_count")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  products ShopProduct[]
+
+  @@map("shops")
+}
+
+model ShopProduct {
+  id                String            @id @default(uuid(7)) @db.Uuid
+  shopId            String            @map("shop_id") @db.Uuid
+  category          ResaleCategory
+  title             String            @db.VarChar(120)
+  brand             String            @db.VarChar(50)
+  model             String?           @db.VarChar(100)
+  modelKey          String?           @map("model_key") @db.VarChar(160)
+  description       String            @db.VarChar(3000)
+  photoKeys         String[]          @map("photo_keys")
+  status            ShopProductStatus @default(DRAFT)
+  // Phần trăm cho người giới thiệu, 0 đến 20 (CHECK trong migration).
+  commissionPercent Int               @default(0) @map("commission_percent")
+  // Giá thấp nhất và cao nhất của các phân loại, cập nhật cùng lúc với phân loại để lọc và sắp xếp.
+  priceMin          Int               @map("price_min")
+  priceMax          Int               @map("price_max")
+  ratingSum         Int               @default(0) @map("rating_sum")
+  ratingCount       Int               @default(0) @map("rating_count")
+  soldCount         Int               @default(0) @map("sold_count")
+  publishedAt       DateTime?         @map("published_at") @db.Timestamptz(3)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  shop           Shop                @relation(fields: [shopId], references: [id])
+  variants       ShopVariant[]
+  commissionCuts ShopCommissionCut[]
+
+  @@index([status, publishedAt(sort: Desc), id(sort: Desc)])
+  @@index([shopId, createdAt(sort: Desc)])
+  @@index([category, modelKey])
+  @@map("shop_products")
+}
+
+/// `available` là số còn bán được: đặt hàng trừ ngay, hết hạn hoặc hủy cộng lại (spec §6.2).
+model ShopVariant {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  label     String   @db.VarChar(40)
+  price     Int
+  available Int
+  // Tăng khi chủ shop đổi giá hoặc tên; đơn đặt kèm bản cũ bị từ chối để khách xem lại giá.
+  version   Int      @default(1)
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  product ShopProduct @relation(fields: [productId], references: [id])
+
+  @@unique([productId, label])
+  @@map("shop_variants")
+}
+
+/// Mỗi lần shop hạ hoa hồng ghi một dòng, chỉ thêm không sửa: nội dung giới thiệu có trước `cutAt` còn được mức cũ
+/// 30 ngày (docs/specs/market.md mục 5).
+model ShopCommissionCut {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  oldPercent Int      @map("old_percent")
+  cutAt      DateTime @map("cut_at") @db.Timestamptz(3)
+
+  product ShopProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, cutAt(sort: Desc)])
+  @@map("shop_commission_cuts")
+}

@@ -6,7 +6,7 @@
 
 Bạn tự hủy được lịch hẹn khi lịch đang ở một trong các trạng thái: Đang điều phối, Đã có kỹ thuật viên, Kỹ thuật viên đang di chuyển, Kỹ thuật viên đã đến.
 
-Khi lịch đã sang Đang thực hiện, Chờ thanh toán, Hoàn tất hoặc Đã hủy thì không hủy được nữa. Nếu gặp vấn đề với lịch đang làm hoặc đã làm xong, hãy liên hệ hỗ trợ (nhắn trong cuộc trò chuyện hỗ trợ đang mở hoặc gọi hotline ở tab Hồ sơ) để nhân viên xử lý.
+Khi lịch đã sang Đang thực hiện, Chờ thanh toán, Hoàn tất hoặc Đã hủy thì không hủy được nữa. Nếu gặp vấn đề với lịch đang làm hoặc đã làm xong, hãy liên hệ hỗ trợ (nhắn trong cuộc trò chuyện hỗ trợ đang mở hoặc gọi hotline ở tab Tài khoản) để nhân viên xử lý.
 
 ## Cách hủy lịch
 

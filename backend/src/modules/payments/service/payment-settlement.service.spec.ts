@@ -150,7 +150,7 @@ it.each(['ipn', 'return'] as const)('accepts late %s once across all sources', a
   });
   const page = await returns.render(signed);
   expect(page).toContain('bookingId=' + row.bookingId);
-  expect(page).toContain('Đã thanh toán');
+  expect(page).toContain('Thanh toán thành công');
   expect(page).not.toMatch(/<script|foreign/);
   expect(await service.reconcile(txnRef, charge)).toMatchObject({ outcome: 'ignored' });
   expect(audit).toHaveLength(1);
