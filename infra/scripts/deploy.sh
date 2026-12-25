@@ -11,11 +11,35 @@ EDGE_IMAGE="$registry/homecare-edge:$image_tag"
 # HC-125: biến tùy chọn. GitHub variable chưa đặt (chuỗi rỗng) thì chạy cổng mock, không dừng deploy.
 VNPAY_PROVIDER="${VNPAY_PROVIDER:-mock-vnpay}"
 
+# Đồ phục vụ trình bày: tua nhanh và dữ liệu mẫu. Chưa đặt thì tắt; production không bao giờ được bật.
+DEMO_TOOLS="${DEMO_TOOLS:-false}"
+SEED_SAMPLE_DATA="${SEED_SAMPLE_DATA:-false}"
+SEED_PASSWORD="${SEED_PASSWORD:-}"
+for name in DEMO_TOOLS SEED_SAMPLE_DATA; do
+  if [[ "${!name}" != true && "${!name}" != false ]]; then
+    echo "$name must be true or false" >&2
+    exit 1
+  fi
+  if [[ "${!name}" == true && "${DEPLOY_ENV:-}" != staging ]]; then
+    echo "$name=true is only allowed on staging" >&2
+    exit 1
+  fi
+done
+if [[ "$SEED_SAMPLE_DATA" == true ]]; then
+  if [[ ${#SEED_PASSWORD} -lt 8 || ! "$SEED_PASSWORD" =~ [A-Za-z] || ! "$SEED_PASSWORD" =~ [0-9] ||
+    "$SEED_PASSWORD" == *"'"* || "$SEED_PASSWORD" == *$'\n'* ]]; then
+    echo "SEED_PASSWORD needs 8+ characters with letters and digits, no single quotes or newlines" >&2
+    exit 1
+  fi
+else
+  SEED_PASSWORD="" # không để mật khẩu tài khoản mẫu nằm trên server không dùng tới
+fi
+
 compose_settings=(
   DEPLOY_ENV API_IMAGE MIGRATOR_IMAGE EDGE_IMAGE DOMAIN ACME_EMAIL
   JWT_ACCESS_SECRET POSTGRES_PASSWORD MINIO_ROOT_USER MINIO_ROOT_PASSWORD GRAFANA_ADMIN_PASSWORD
   VNPAY_PROVIDER VNPAY_HASH_SECRET VNPAY_TMN_CODE VNPAY_PAYMENT_URL VNPAY_RETURN_URL
-  PASSWORD_RESET_URL EXPO_ACCESS_TOKEN SMTP_URL MAIL_FROM
+  PASSWORD_RESET_URL EXPO_ACCESS_TOKEN SMTP_URL MAIL_FROM DEMO_TOOLS
 )
 for name in "${compose_settings[@]}"; do
   value="${!name:-}"
@@ -48,6 +72,7 @@ trap 'rm -f -- "$env_file" "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG" 
 for name in "${compose_settings[@]}"; do
   printf "%s='%s'\n" "$name" "${!name}" >> "$env_file"
 done
+printf "SEED_PASSWORD='%s'\n" "$SEED_PASSWORD" >> "$env_file"
 
 compose=(docker compose --env-file "$env_file"
   -f infra/docker-compose.yml -f infra/docker-compose.stack.yml -f infra/docker-compose.prod.yml
@@ -61,4 +86,11 @@ printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdi
 
 # Compose runs the exact migrator and waits for successful completion before starting the new API.
 "${compose[@]}" up -d --no-build --remove-orphans --wait --wait-timeout 180
-mv -f -- "$env_file" infra/.env.server
+# Lưu cấu hình ngay khi container mới đã chạy, để bước nạp mẫu có hỏng thì vẫn vận hành được bằng file này.
+cp -- "$env_file" infra/.env.server.new
+mv -f -- infra/.env.server.new infra/.env.server
+
+# Script tự bỏ qua khi database đã có dữ liệu mẫu, nên những gì nhóm thử trên staging được giữ nguyên.
+if [[ "$SEED_SAMPLE_DATA" == true ]]; then
+  "${compose[@]}" run --rm --no-deps -T migrate pnpm db:sample
+fi

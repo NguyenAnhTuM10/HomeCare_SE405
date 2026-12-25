@@ -28,12 +28,9 @@ import {
   services,
 } from '../src/common/bootstrap/catalog-data';
 import { hcmcDistricts } from '../src/common/bootstrap/hcmc-districts';
+import { assertSampleDataAllowed } from '../src/common/config/deploy-env';
 
-// NODE_ENV covers the app processes; DEPLOY_ENV covers the migrator container on a server, which
-// runs without NODE_ENV (infra/docker-compose.prod.yml).
-if (process.env.NODE_ENV === 'production' || process.env.DEPLOY_ENV === 'production') {
-  throw new Error('Refusing to seed a production database');
-}
+assertSampleDataAllowed(process.env);
 
 const SEED_PASSWORD = process.env.SEED_PASSWORD ?? '';
 if (SEED_PASSWORD.length < 8 || !/[A-Za-z]/.test(SEED_PASSWORD) || !/\d/.test(SEED_PASSWORD)) {
