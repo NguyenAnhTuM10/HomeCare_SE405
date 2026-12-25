@@ -25,7 +25,11 @@ type LoadState<T> = { data?: T; error?: string };
 type Catalog = Awaited<ReturnType<typeof loadBookingCatalog>>;
 type TechnicianOptions = Awaited<ReturnType<typeof loadAvailability>>;
 
-export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingDetail) {
+export function useBookingFlow(
+  initialDomain: BookingDomain,
+  previous?: BookingDetail,
+  initialDeviceId?: string,
+) {
   const [catalog, setCatalog] = useState<LoadState<Catalog>>({});
   const [catalogReload, setCatalogReload] = useState(0);
   const [technicianReload, setTechnicianReload] = useState(0);
@@ -34,6 +38,7 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
   const [addOnIds, setAddOnIds] = useState<string[]>([]);
   const [urgencyId, setUrgencyId] = useState<string>();
   const [technician, setTechnician] = useState(previous?.technician);
+  const [deviceId, setDeviceId] = useState(initialDeviceId);
   const [voucherCode, setVoucher] = useState('');
   const [note, setNote] = useState('');
   const [technicianQueryResult, setTechnicianQueryResult] = useState<
@@ -139,6 +144,7 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
           addressId: address.id,
           scheduledStart,
           preferredTechnicianId: technician?.id,
+          deviceId,
           note,
         })
       : undefined;
@@ -214,6 +220,8 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
   // Bắt đầu lịch mới: xóa lựa chọn của lịch vừa đặt, giữ lĩnh vực và địa chỉ vì khách hay dùng lại.
   function reset() {
     setTechnician(null);
+    // Lịch kế tiếp không tự gắn lại thiết bị của lịch vừa đặt.
+    setDeviceId(undefined);
     selectService(undefined);
     clearTime();
     setVoucher('');
@@ -245,6 +253,7 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
     scheduledStart,
     address,
     technician,
+    deviceId,
     voucherCode,
     note,
     hasServiceOptions,
@@ -253,6 +262,7 @@ export function useBookingFlow(initialDomain: BookingDomain, previous?: BookingD
       selectService,
       ...scheduleActions,
       reset,
+      removeDevice: () => setDeviceId(undefined),
       removePreference: () => {
         setTechnician(null);
         clearQuote();

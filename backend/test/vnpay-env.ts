@@ -12,3 +12,6 @@ process.env.VNPAY_TMN_CODE = 'TESTVNP1';
 process.env.VNPAY_HASH_SECRET = 'e2e-fake-official-vnpay-secret';
 // Chỉ để dựng URL: e2e không gọi ra VNPay.
 process.env.VNPAY_PAYMENT_URL = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
+process.env.VNPAY_RETURN_URL = 'https://example.test/api/v1/payments/vnpay/return';
+// HC-127: test-env trỏ biến này về cổng mock qua HTTP, chế độ vnpay chỉ nhận HTTPS. Test thay fetch, không gọi thật.
+process.env.VNPAY_REFUND_URL = 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction';

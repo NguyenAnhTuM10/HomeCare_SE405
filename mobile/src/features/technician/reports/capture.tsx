@@ -1,8 +1,8 @@
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef, useState } from 'react';
 import { Linking, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { shrinkPhoto } from '@/lib/photo-file';
 
 export function Capture({ title, close }: { title: string; close: (uri?: string) => void }) {
   const [permission, request] = useCameraPermissions();
@@ -14,12 +14,7 @@ export function Capture({ title, close }: { title: string; close: (uri?: string)
     try {
       const photo = await camera.current?.takePictureAsync({ quality: 0.65 });
       if (!photo) throw new Error();
-      const context = ImageManipulator.manipulate(photo.uri);
-      if (Math.max(photo.width, photo.height) > 1600)
-        context.resize(photo.width > photo.height ? { width: 1600 } : { height: 1600 });
-      const image = await context.renderAsync();
-      const result = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
-      close(result.uri);
+      close(await shrinkPhoto(photo.uri, photo.width, photo.height));
     } catch {
       setError('Không chụp được ảnh. Vui lòng thử lại.');
       setReady(true);

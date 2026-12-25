@@ -11,6 +11,7 @@ import {
   isSettledPayment,
   paymentState,
 } from './payment-state';
+import { PaymentResult } from '@/components/PaymentResult';
 import { useBookingPayment } from './use-booking-payment';
 
 const states = {
@@ -42,8 +43,16 @@ export function BookingPaymentView({
   bookingId: string;
   onBack: () => void;
 }) {
-  const { details, readError, actionError, checkingOut, refresh, checkout } =
-    useBookingPayment(bookingId);
+  const {
+    details,
+    readError,
+    actionError,
+    checkingOut,
+    refresh,
+    checkout,
+    returned,
+    dismissResult,
+  } = useBookingPayment(bookingId);
   const [selected, setSelected] = useState<'GATEWAY' | 'CASH'>('GATEWAY');
   const [checking, setChecking] = useState(false);
   const state = details ? paymentState(details.booking, details.payment) : 'unavailable';
@@ -73,8 +82,31 @@ export function BookingPaymentView({
     setChecking(false);
   }
 
+  const openSchedule = () => router.push({ pathname: '/customer/schedule', params: { bookingId } });
+
   return (
     <>
+      {returned && state === 'paid' && details ? (
+        <PaymentResult
+          receipt={{
+            ok: true,
+            amount: currency.format(details.booking.total),
+            rows: details.payment?.paidAt
+              ? [['Lúc', formatPaymentTime(details.payment.paidAt)]]
+              : undefined,
+            next: 'Cảm ơn bạn. Hãy đánh giá kỹ thuật viên để lần sau được phục vụ tốt hơn.',
+          }}
+          primary={{
+            label: 'Xem lịch hẹn và đánh giá',
+            onPress: () => {
+              dismissResult();
+              openSchedule();
+            },
+          }}
+          secondary={{ label: 'Đóng', onPress: dismissResult }}
+          onClose={dismissResult}
+        />
+      ) : null}
       <Pressable
         accessibilityRole="button"
         className="min-h-12 flex-row items-center gap-2"
@@ -122,12 +154,7 @@ export function BookingPaymentView({
                 <Pressable
                   accessibilityRole="button"
                   className="mt-2 min-h-12 items-center justify-center rounded-2xl bg-cyan-400 px-4 active:bg-cyan-300"
-                  onPress={() =>
-                    router.push({
-                      pathname: '/customer/schedule',
-                      params: { bookingId: details.booking.id },
-                    })
-                  }
+                  onPress={openSchedule}
                 >
                   <Text className="font-bold text-slate-950">Xem lịch hẹn và đánh giá</Text>
                 </Pressable>

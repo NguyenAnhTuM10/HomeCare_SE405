@@ -1,16 +1,11 @@
 /**
  * Route chi tiết và thao tác của người bán (spec mục 5 và 11).
- * Truyền công cụ ảnh dùng chung để biểu mẫu chỉ xử lý hồ sơ máy.
+ * Thiếu mã tin thì đưa người bán về danh sách tin của mình.
  */
 import { router, useLocalSearchParams } from 'expo-router';
 import { BookingButton, BookingNotice } from '@/features/customer/booking/booking-controls';
 import { ListingDetail } from '@/features/resale/listing-detail';
 import { ResaleScreen } from '@/features/resale/resale-screen';
-import { Photos } from '@/features/support/disputes/photos';
-import { Capture } from '@/features/technician/reports/capture';
-import { photoForm } from '@/features/technician/reports/report';
-
-const tools = { Capture, Photos, photoForm };
 
 export default function ResaleListingRoute() {
   const { id, inspect } = useLocalSearchParams<{ id: string; inspect?: string }>();
@@ -25,5 +20,5 @@ export default function ResaleListingRoute() {
       </ResaleScreen>
     );
   }
-  return <ListingDetail key={id} id={id} inspect={inspect === '1'} tools={tools} />;
+  return <ListingDetail key={id} id={id} inspect={inspect === '1'} />;
 }

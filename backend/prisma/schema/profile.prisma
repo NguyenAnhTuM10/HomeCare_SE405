@@ -89,6 +89,8 @@ model DeviceMaintenance {
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  /// Sự kiện lịch hoàn tất có thể được giao lại: mỗi lịch chỉ ghi một lần cho một thiết bị.
+  @@unique([deviceId, bookingId])
   @@index([deviceId, performedAt(sort: Desc)])
   @@index([userId, performedAt])
   @@map("device_maintenances")
@@ -114,6 +116,8 @@ model MaintenanceReminder {
   /// Chỉ đặt khi chuyển sang DONE; dùng để không bao giờ hiện "quá hạn" cho nhắc đã xong.
   completedAt DateTime?      @map("completed_at") @db.Timestamptz(3)
   note        String?
+  /// HC-70: khóa idempotent cho nhắc tự động theo chu kỳ (`auto:<deviceId>:<dueDate>`); null với nhắc khách tự tạo.
+  sourceKey   String?        @unique @map("source_key")
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 

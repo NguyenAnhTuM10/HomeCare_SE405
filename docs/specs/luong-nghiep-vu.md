@@ -110,10 +110,10 @@ KTV được báo giá một lần sau khi nộp phiếu `FAILED`. Người bán
 
 1. KTV báo xong (`WORK_DONE`) → khách thấy tổng `T` cuối cùng.
 2. Khách chọn:
-   - **Trả qua app:** server tạo payment từ `T` (khách không gửi số tiền), mở cổng giả lập; chỉ IPN hợp lệ mới chuyển payment sang `SUCCEEDED` → booking `COMPLETED`.
+   - **Trả qua app:** server tạo payment từ `T` (khách không gửi số tiền), mở cổng; chỉ kết quả đã xác minh từ cổng (IPN, trang quay về có chữ ký hoặc QueryDR, ADR-0009) mới chuyển payment sang `SUCCEEDED` → booking `COMPLETED`.
    - **Tiền mặt cho KTV (PAY-6, duyệt 20/12/2026).** KTV được gán xác nhận đã nhận đủ T. Hệ thống chuyển lịch ngay sang COMPLETED / PAID, ghi một bút toán CASH_SETTLEMENT = E − T và thông báo cho khách. Chỉ KTV xác nhận khoản thu. Lượt cổng còn hạn chặn thu tiền mặt. Nếu thông tin sai hoặc đã đưa tiền mà bị báo nợ, khách nhắn HomeCare trong Chat hỗ trợ.
 3. Sau `COMPLETED`: khách đánh giá (một lần, chỉ booking đã thanh toán), có thể bấm **Xác nhận hài lòng** để giải ngân sớm. Đánh giá ≤ 2 sao hoặc có mục nghiệm thu "Không đạt" thì hệ thống tự mở ticket hỗ trợ cho nhân viên (HC-124).
-4. 24 giờ sau `WORK_DONE` mà chưa thanh toán: KTV được bấm "chưa thu được"; khoản `T` thành **nợ của khách**, khách không đặt được lịch mới cho đến khi trả (PAY-3).
+4. 24 giờ sau `WORK_DONE` mà chưa thanh toán: KTV được bấm "chưa thu được"; khoản `T` thành **nợ của khách**, khách không đặt được lịch mới cho đến khi trả (PAY-3). Khi khách đang có phiên thanh toán qua cổng còn hạn (tối đa 15 phút) thì KTV phải chờ phiên đó kết thúc.
 
 ### 5.7 Hủy, đổi lịch, khách vắng
 
@@ -143,11 +143,12 @@ Lúc đặt khách chưa trả gì nên phí hủy muộn được ghi thành **
 
 - **Đặt lại thợ quen:** từ chi tiết lịch cũ, khách chọn đặt lại cùng KTV; offer đi đến KTV đó trước (BKG-11).
 - **Tem QR:** KTV dán tem và nhập model/serial ở lần đến đầu, chỉ khi đang có job với khách đó; khách thấy và sửa được (ACC-4). Quét tem: chủ nhà xem lịch sử và đặt lại; người khác quét không thấy gì.
+- **Tự ghi bảo trì:** lịch có gắn thiết bị chuyển `COMPLETED` thì server ghi một lần bảo trì cho thiết bị đó, trừ lịch kiểm định.
 - **Nhắc bảo trì:** job định kỳ tạo nhắc theo chu kỳ từng loại thiết bị; "sức khỏe" thiết bị do server tính (ACC-5).
 
 ## 6. Hành trình của KTV
 
-1. **Tài khoản:** admin tạo (mã `TECH-xxx`, kỹ năng, khu vực). Email, SĐT không được trùng với một tài khoản khách (ACC-6).
+1. **Tài khoản:** admin tạo, hoặc admin duyệt đơn đăng ký ([technician-application.md](technician-application.md)); mã `TECH-xxx`, kỹ năng, khu vực. Email, SĐT không được trùng với một tài khoản khách (ACC-6).
 2. **Ca làm:** bật "nhận việc". Không nhận được offer khi: tắt nhận việc, **tạm ngưng nhận việc** do nợ vượt hạn mức, hoặc bị admin khóa đăng nhập. Tạm ngưng nhận việc **không** chặn đăng nhập, để KTV vẫn nạp tiền trả nợ được (TEC-5).
 3. **Nhận việc:** offer hiện khu vực (quận/phường), khoảng cách, giờ, dịch vụ, thu nhập dự kiến; **không** hiện tên, số nhà khách. Nhận từ push hoặc trong app.
 4. **Đi và đến:** bấm bắt đầu đi; app gửi vị trí chạy nền; server tính ETA và geofence.

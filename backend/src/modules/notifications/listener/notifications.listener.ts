@@ -1,15 +1,47 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
+  COMMUNITY_COMMENTED_EVENT,
+  ORDER_NOTIFICATION_EVENT,
+  deviceMaintenanceDueSchema,
   paymentCashCollectedSchema,
   type BookingStatusChanged,
   type DispatchOfferCreated,
   type NotificationAudience,
+  type NotificationData,
+  type OrderNotificationTemplate,
 } from '@homecare/shared';
 import { z } from 'zod';
 import type { OutboxDeliveryMeta } from '../../../common/outbox/outbox.relay';
 import { notifiesOnStatus } from '../domain/notification.templates';
 import { NotificationsService } from '../service/notifications.service';
+
+const shopDecision = z.object({
+  applicationId: z.uuid(),
+  ownerId: z.uuid(),
+  shopId: z.uuid().nullable(),
+  status: z.enum(['APPROVED', 'REJECTED']),
+});
+
+const orderNotification = z.object({
+  userId: z.uuid(),
+  template: z.enum([
+    'order.sold',
+    'order.delivered',
+    'order.paid_out',
+    'order.commission_earned',
+    'order.return_opened',
+    'order.refunded',
+  ] satisfies OrderNotificationTemplate[]),
+  data: z.record(z.string(), z.union([z.string(), z.number()])),
+});
+
+const communityCommented = z.object({
+  postId: z.uuid(),
+  name: z.string(),
+  postAuthorId: z.uuid().nullable(),
+  repliedUserId: z.uuid().nullable(),
+});
 
 const listingExpired = z.object({ listingId: z.uuid(), sellerId: z.uuid().optional() });
 
@@ -24,12 +56,46 @@ interface UserRegisteredPayload {
 }
 
 /**
+ * [GoF: Observer] Module khác phát sự kiện, không gọi thẳng thông báo; thêm loại tin mới chỉ thêm một hàm nghe ở đây.
  * Outbox consumers (worker). Delivery is at-least-once, so every `send` carries a key made of the
  * event and the recipient. `suppressErrors: false` keeps a failed event unpublished for a retry.
  */
 @Injectable()
 export class NotificationsListener {
   constructor(private readonly notifications: NotificationsService) {}
+
+  @OnEvent('shop.application_decided', { suppressErrors: false })
+  async onShopDecision(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { ownerId, ...data } = shopDecision.parse(event);
+    await this.notifications.sendShopDecision(ownerId, data, `${eventId}:${ownerId}`);
+  }
+
+  // Chợ: orders đã chọn người nhận và mẫu tin; ở đây chỉ gửi, giao lại cùng sự kiện không tạo tin thứ hai.
+  @OnEvent(ORDER_NOTIFICATION_EVENT, { suppressErrors: false })
+  async onOrder(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { userId, template, data } = orderNotification.parse(event);
+    await this.notifications.send(
+      userId,
+      template,
+      data as NotificationData[OrderNotificationTemplate],
+      { dedupeKey: `${eventId}:${userId}` },
+    );
+  }
+
+  // Cộng đồng: một bình luận báo cho người được trả lời và chủ bài, mỗi người một tin.
+  @OnEvent(COMMUNITY_COMMENTED_EVENT, { suppressErrors: false })
+  async onCommunityComment(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { postId, name, postAuthorId, repliedUserId } = communityCommented.parse(event);
+    const data = { postId, name };
+    if (repliedUserId)
+      await this.notifications.send(repliedUserId, 'community.replied', data, {
+        dedupeKey: `${eventId}:${repliedUserId}`,
+      });
+    if (postAuthorId)
+      await this.notifications.send(postAuthorId, 'community.commented', data, {
+        dedupeKey: `${eventId}:${postAuthorId}`,
+      });
+  }
 
   // PAY-6: khách nhận kết quả khoản đã thu. Cùng eventId chỉ lưu một thông báo khi Outbox phát lại.
   @OnEvent('payment.cash_collected', { suppressErrors: false })
@@ -94,6 +160,18 @@ export class NotificationsListener {
       {
         dedupeKey: `${eventId}:${buyerId}`,
       },
+    );
+  }
+
+  // HC-70: nhắc bảo trì tự động sinh từ worker; gửi đúng mẫu device.maintenance_due và tôn trọng tùy chọn nhận.
+  @OnEvent('device.maintenance_due', { suppressErrors: false })
+  async onDeviceMaintenanceDue(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { userId, deviceId, deviceName } = deviceMaintenanceDueSchema.parse(event);
+    await this.notifications.send(
+      userId,
+      'device.maintenance_due',
+      { deviceId, deviceName },
+      { dedupeKey: `${eventId}:${userId}` },
     );
   }
 

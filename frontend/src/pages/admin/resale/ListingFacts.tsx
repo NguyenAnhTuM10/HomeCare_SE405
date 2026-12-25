@@ -2,12 +2,16 @@
  * Dữ kiện của một tin để admin đối chiếu, dùng chung cho tab Tin đăng và tab Báo cáo.
  * Thứ tự: tình trạng tin → ảnh đang hiện cạnh ảnh chụp lúc kiểm định → phiếu, serial, ảnh nhãn → lịch sử.
  */
-import type { AdminResaleListingDetail, ResaleCategory } from '@homecare/shared';
+import {
+  HOME_CATEGORY_LABELS,
+  type AdminResaleListingDetail,
+  type ResaleCategory,
+} from '@homecare/shared';
 import { useState } from 'react';
 import { date, Modal, Photo } from '../support/ui';
 import { answerLabels, gradeLabels, listingLabel, statusLabels } from './resale';
 
-const categoryLabels: Record<ResaleCategory, string> = { WASHER: 'Máy giặt', FRIDGE: 'Tủ lạnh' };
+const categoryLabels: Record<ResaleCategory, string> = HOME_CATEGORY_LABELS;
 // Lý do trong lịch sử là mã của server; chữ admin tự gõ (khóa, mở khóa người bán) thì hiện nguyên văn.
 const historyLabels: Record<string, string> = {
   listing_created: 'Tạo tin',

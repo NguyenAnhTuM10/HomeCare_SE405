@@ -1,8 +1,16 @@
+/**
+ * Cấu hình HC-126/HC-128: CoreModule kiểm môi trường khi khởi động API và worker.
+ * Cổng chính thức cần HTTPS và worker giới hạn tần suất đối soát theo ADR-0003.
+ */
 import { z } from 'zod';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 // HC-36: địa chỉ mở cổng và quay về là URL HTTP(S) tuyệt đối theo hợp đồng sandbox.
 const httpUrl = z.url({ protocol: /^https?$/ });
+
+const VNPAY_SANDBOX_HOST = 'sandbox.vnpayment.vn';
+const isLoopback = (url: string) =>
+  ['localhost', '127.0.0.1'].includes(URL.parse(url)?.hostname ?? '');
 
 /**
  * Every environment variable the API reads. The process refuses to start when one is invalid,
@@ -71,6 +79,7 @@ export const envSchema = z
     // HC-125: `vnpay` là sandbox chính thức của VNPay (thẻ), `mock-vnpay` là cổng tự làm cho dev, CI và demo QR
     // (ADR-0003). Kiểm tra riêng cho `vnpay` nằm ở superRefine bên dưới.
     VNPAY_PROVIDER: z.enum(['mock-vnpay', 'vnpay']).default('mock-vnpay'),
+    DEMO_TOOLS: bool.default(false),
     VNPAY_TMN_CODE: z
       .string()
       .regex(/^[A-Za-z0-9]{8}$/)
@@ -80,7 +89,14 @@ export const envSchema = z
       .refine((value) => value.trim().length > 0, 'Thiếu khóa HMAC VNPay')
       .default('dev-local-vnpay-secret'),
     VNPAY_PAYMENT_URL: httpUrl.default('http://127.0.0.1:4100/paymentv2/vpcpay.html'),
-    VNPAY_REFUND_URL: httpUrl.optional(),
+    // HC-128: giới hạn tần suất quét để các worker không dồn truy vấn lên cổng.
+    PAYMENT_RECONCILE_INTERVAL_MS: z.coerce.number().int().min(5000).max(2147483647).default(60000),
+    // HC-127/HC-128: dùng chung cho hai lệnh refund và querydr; trống thì lấy máy chủ của VNPAY_PAYMENT_URL.
+    // Compose truyền chuỗi rỗng khi chưa đặt nên coi như không có.
+    VNPAY_REFUND_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      httpUrl.optional(),
+    ),
     VNPAY_RETURN_URL: httpUrl.default('http://127.0.0.1:3020/'),
 
     BOOKING_LATE_CANCELLATION_FEE_VND: z.coerce
@@ -95,6 +111,10 @@ export const envSchema = z
     THROTTLE_DISABLED: bool.default(false),
     /** Worker: how often the outbox relay polls, in ms */
     OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1000),
+    /** HC-48: worker poll for proactive suggestion pushes, in ms (default 1 hour; Redis day-lock sends once/day) */
+    RECOMMENDATION_PUSH_POLL_MS: z.coerce.number().int().positive().default(3_600_000),
+    /** HC-70: worker quét thiết bị đến hạn bảo trì theo chu kỳ, tính bằng ms. */
+    MAINTENANCE_REMINDER_POLL_MS: z.coerce.number().int().positive().default(3_600_000),
     /** Redis key prefix of every BullMQ queue (separates environments sharing one Redis) */
     // Hai biến của hàng đợi job (HC-86): tiền tố khóa Redis và số lần thử mặc định. Cả hai có mặc định nên không bắt buộc cấu hình.
     QUEUE_PREFIX: z.string().min(1).default('homecare'),
@@ -125,6 +145,18 @@ export const envSchema = z
     ASSISTANT_MAX_PROVIDER_CALLS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   })
   .superRefine((env, ctx) => {
+    // Môi trường thử của VNPay chạy bằng thẻ thử, không có tiền thật.
+    const testMoney =
+      env.NODE_ENV !== 'production' &&
+      (env.VNPAY_PROVIDER === 'mock-vnpay' ||
+        URL.parse(env.VNPAY_PAYMENT_URL)?.host === VNPAY_SANDBOX_HOST);
+    if (env.DEMO_TOOLS && !testMoney) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEMO_TOOLS'],
+        message: 'Không được bật tua nhanh trên production hoặc với cổng thu tiền thật',
+      });
+    }
     // HC-125: cổng thật không chạy được với cấu hình của cổng mock, nên chặn lúc khởi động ở MỌI môi trường
     // thay vì để khách thấy lỗi trên trang VNPay. Thông báo chỉ nêu tên biến (quy tắc 8).
     if (env.VNPAY_PROVIDER === 'vnpay') {
@@ -142,11 +174,25 @@ export const envSchema = z
           message: 'A sample secret cannot be used with VNPAY_PROVIDER=vnpay',
         });
       }
-      if (!/^https:/i.test(env.VNPAY_PAYMENT_URL.trim())) {
+      // HC-126: cả checkout trên điện thoại cũng phải quay về API qua HTTPS.
+      // HC-127: VNPAY_REFUND_URL là tùy chọn, nhưng đã đặt thì lệnh hoàn tiền không được đi qua HTTP.
+      for (const key of ['VNPAY_PAYMENT_URL', 'VNPAY_RETURN_URL', 'VNPAY_REFUND_URL'] as const) {
+        const url = env[key];
+        if (url === undefined || /^https:/i.test(url.trim())) continue;
+        // Chạy thử trên máy: trình duyệt quay về API của chính máy này nên không cần chứng chỉ HTTPS.
+        if (key === 'VNPAY_RETURN_URL' && testMoney && isLoopback(url)) continue;
         ctx.addIssue({
           code: 'custom',
-          path: ['VNPAY_PAYMENT_URL'],
+          path: [key],
           message: 'Must use HTTPS with VNPAY_PROVIDER=vnpay',
+        });
+      }
+      // HC-126: cổng thật phải quay về handler xác minh của API, kể cả khi URL dùng HTTPS.
+      if (URL.parse(env.VNPAY_RETURN_URL)?.pathname !== '/api/v1/payments/vnpay/return') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['VNPAY_RETURN_URL'],
+          message: 'VNPAY_RETURN_URL must use path /api/v1/payments/vnpay/return',
         });
       }
     }

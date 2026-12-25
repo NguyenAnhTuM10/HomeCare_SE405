@@ -1,6 +1,6 @@
 /**
  * Layer module: khai báo API và worker resale riêng theo spec §9.
- * AppModule nhận controller; WorkerModule chỉ đăng ký listener và các phụ thuộc.
+ * AppModule nhận controller; WorkerModule đăng ký listener, processor và các phụ thuộc.
  * Spring: gần với @Configuration. `providers` là danh sách bean của module, `exports` là bean cho module khác
  * inject.
  * Class không có tên trong `providers` thì không inject được, dù đã gắn @Injectable().
@@ -11,6 +11,8 @@ import { StorageModule } from '../../infra/storage';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
 import { IdentityModule, UserDirectoryModule } from '../identity';
+import { PeopleModule } from '../people';
+import { ProfileModule } from '../profile';
 import { RealtimeEmitterModule } from '../realtime';
 import { ResaleAdminController } from './controller/resale-admin.controller';
 import { ResaleChatController } from './controller/resale-chat.controller';
@@ -46,7 +48,11 @@ import { ResalePhotoService } from './service/resale-photo.service';
 import { ResaleRepairService } from './service/resale-repair.service';
 import { ResaleReportService } from './service/resale-report.service';
 
-const inspectionProviders = [
+import { ResaleCatalogRepository } from './repository/resale-catalog.repository';
+import { ResaleCatalogService } from './service/resale-catalog.service';
+import { PrismaResaleSaleService, ResaleSaleService } from './service/resale-sale.service';
+
+const coreProviders = [
   ResaleRepository,
   ResaleHistoryService,
   ResaleInspectionService,
@@ -63,14 +69,39 @@ const inspectionProviders = [
   ResaleModerationService,
 ];
 
+/**
+ * Phần không có controller, dùng ở cả API lẫn worker: khóa, giữ, bán tin và danh mục cho chợ.
+ * ResaleModule và ResaleWorkerModule import module này nên mỗi service chỉ có một bản trong một tiến trình.
+ */
+@Module({
+  imports: [
+    BookingModule,
+    CatalogModule,
+    StorageModule,
+    UserDirectoryModule,
+    RealtimeEmitterModule,
+  ],
+  providers: [
+    ...coreProviders,
+    { provide: ResaleSaleService, useClass: PrismaResaleSaleService },
+    ResaleCatalogRepository,
+    ResaleCatalogService,
+  ],
+  exports: [...coreProviders, ResaleSaleService, ResaleCatalogService],
+})
+export class ResaleSaleModule {}
+
 @Module({
   imports: [
     BookingModule,
     CatalogModule,
     StorageModule,
     IdentityModule,
+    PeopleModule,
+    ProfileModule,
     UserDirectoryModule,
     RealtimeEmitterModule,
+    ResaleSaleModule,
   ],
   controllers: [
     ResaleController,
@@ -81,14 +112,13 @@ const inspectionProviders = [
     ResaleAdminController,
   ],
   providers: [
-    ...inspectionProviders,
     ResaleListingService,
     ResaleMarketService,
     ResaleChatService,
     ResaleReportService,
     ResaleAdminQueryService,
   ],
-  exports: [ResaleInspectionService],
+  exports: [ResaleSaleModule],
 })
 export class ResaleModule {}
 
@@ -99,11 +129,11 @@ export class ResaleModule {}
     StorageModule,
     UserDirectoryModule,
     RealtimeEmitterModule,
+    ResaleSaleModule,
     QueueModule.registerQueue({ name: REPORT_EXPIRY.queueName }),
     QueueModule.registerQueue({ name: REPAIR_QUOTE_EXPIRY.queueName }),
   ],
   providers: [
-    ...inspectionProviders,
     BookingStatusListener,
     ComplaintListener,
     OfferEventsListener,

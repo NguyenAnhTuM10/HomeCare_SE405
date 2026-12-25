@@ -40,6 +40,22 @@ describe('NotificationsListener', () => {
     ]);
   });
 
+  it('báo bình luận cho người được trả lời và chủ bài, mỗi người một tin', async () => {
+    const [postId, postAuthorId, repliedUserId] = [1, 2, 3].map(
+      (n) => `00000000-0000-7000-8000-00000000000${n}`,
+    );
+    const event = { postId, name: 'Hà T.', postAuthorId, repliedUserId };
+    await listener.onCommunityComment(event, meta);
+    const data = { postId, name: 'Hà T.' };
+    expect(send.mock.calls).toEqual([
+      [repliedUserId, 'community.replied', data, { dedupeKey: `e1:${repliedUserId}` }],
+      [postAuthorId, 'community.commented', data, { dedupeKey: `e1:${postAuthorId}` }],
+    ]);
+    send.mockReset();
+    await listener.onCommunityComment({ ...event, postAuthorId: null, repliedUserId: null }, meta);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('welcomes a new user once per event', async () => {
     await listener.onUserRegistered({ userId: 'u1', fullName: 'Bảo' }, meta);
     expect(send).toHaveBeenCalledWith(
@@ -107,6 +123,26 @@ describe('NotificationsListener', () => {
         'dispatch.offer_created',
         { bookingId: offer.bookingId, offerId: offer.offerId, expiresAt: offer.expiresAt },
         { dedupeKey: 'e1:tech' },
+      ],
+    ]);
+  });
+
+  it('tells the customer about a cycle maintenance reminder with the device name', async () => {
+    const event = {
+      userId: '00000000-0000-7000-8000-000000000010',
+      deviceId: '00000000-0000-7000-8000-000000000011',
+      deviceName: 'Máy lạnh phòng ngủ',
+      reminderId: '00000000-0000-7000-8000-000000000012',
+      dueDate: '2026-12-22',
+      cycleDays: 90,
+    };
+    await listener.onDeviceMaintenanceDue(event, meta);
+    expect(send.mock.calls).toEqual([
+      [
+        event.userId,
+        'device.maintenance_due',
+        { deviceId: event.deviceId, deviceName: event.deviceName },
+        { dedupeKey: `e1:${event.userId}` },
       ],
     ]);
   });

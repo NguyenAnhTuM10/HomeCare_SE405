@@ -24,9 +24,12 @@ export const inspectionQuoteNotes = [
  * - Chờ duyệt, còn hạn: "Chờ bạn duyệt", total là tổng nếu duyệt ("Tổng nếu duyệt").
  * - Chờ duyệt mà lịch hết active hoặc `left` về 0: "Đã hết hiệu lực", không cho bấm.
  * - Đã duyệt: "Đã duyệt", "Tổng sau khi duyệt". Đã từ chối: "Đã từ chối", "Tổng giữ nguyên", total trừ tiền sửa.
+ * - Báo giá trong lượt kiểm định (có `voided`): nói rõ tổng chưa gồm phí đăng tin, vì máy đạt mới thu (mục 6.4). Thiếu câu
+ *   này thì thẻ ghi 465.000đ cạnh tổng lịch 475.000đ mà không ai hiểu vì sao.
  * - `voided`: "Sửa chưa đạt, không tính tiền", "Tổng giữ nguyên", total trừ tiền sửa.
  */
 export function quoteView(quote: RepairEstimate, active: boolean, left: number | null): QuoteView {
+  const feeNote = quote.voided === undefined ? '' : ', chưa gồm phí đăng tin';
   // Mục 6.2: kiểm lại không đạt thì loại tiền sửa kể cả khi khách đã duyệt.
   if (quote.voided || quote.approved === false) {
     return {
@@ -41,7 +44,7 @@ export function quoteView(quote: RepairEstimate, active: boolean, left: number |
     return {
       status: 'Đã duyệt',
       canDecide: false,
-      totalLabel: 'Tổng sau khi duyệt',
+      totalLabel: 'Tổng sau khi duyệt' + feeNote,
       total: quote.total,
       notes: [],
     };
@@ -51,7 +54,7 @@ export function quoteView(quote: RepairEstimate, active: boolean, left: number |
   return {
     status: canDecide ? 'Chờ bạn duyệt' : 'Đã hết hiệu lực',
     canDecide,
-    totalLabel: 'Tổng nếu duyệt',
+    totalLabel: 'Tổng nếu duyệt' + feeNote,
     total: quote.total,
     notes: canDecide && left !== null ? inspectionQuoteNotes : [],
   };

@@ -3,6 +3,8 @@
  * Các màn dùng dữ liệu API để chọn thao tác và nhãn theo spec mục 5, 6.3–6.4.
  */
 import {
+  HOME_CATEGORY_LABELS,
+  isInspectedCategory,
   publishResaleListingSchema,
   type InspectionGrade,
   type ResaleListing,
@@ -21,10 +23,11 @@ const statusLabels = {
   HIDDEN: 'Đã ẩn',
 };
 
-export const categoryLabels = { WASHER: 'Máy giặt', FRIDGE: 'Tủ lạnh' };
+export const categoryLabels = HOME_CATEGORY_LABELS;
 
 export function listingStatusLabel(
-  listing: Pick<ResaleListing, 'status' | 'hiddenReason' | 'suspended' | 'inspection'>,
+  listing: Pick<ResaleListing, 'status' | 'hiddenReason' | 'suspended' | 'inspection'> &
+    Partial<Pick<ResaleListing, 'category'>>,
   now = Date.now(),
 ) {
   // Mục 5: admin treo ở trạng thái nào cũng phải thấy, vì tin không đăng lên được.
@@ -34,11 +37,18 @@ export function listingStatusLabel(
   if (listing.status === 'PUBLISHED' && isReportExpired(listing.inspection, now))
     return 'Phiếu hết hạn';
   if (listing.status === 'HIDDEN' && listing.hiddenReason === 'SOLD') return 'Đã bán';
+  // Nhóm tự khai không có kiểm định nên bản nháp chỉ là chưa đăng.
+  if (listing.status === 'DRAFT' && selfDeclared(listing)) return 'Chưa đăng';
   return statusLabels[listing.status];
 }
 
 function isReportExpired(inspection: ResaleListing['inspection'], now: number) {
   return !!inspection?.expiresAt && Date.parse(inspection.expiresAt) <= now;
+}
+
+/** market.md mục 1: ngoài máy giặt, tủ lạnh, máy lạnh thì người bán tự khai, không kiểm định. */
+export function selfDeclared({ category }: Partial<Pick<ResaleListing, 'category'>>) {
+  return !!category && !isInspectedCategory(category);
 }
 
 // Mục 6.2: chỉ hai kết luận này được đăng; server vẫn là nơi quyết định cuối cùng.
@@ -48,11 +58,18 @@ export function canPublishGrade(grade: InspectionGrade | null | undefined) {
 
 // Mục 5: chỉ mời đăng khi phiếu đạt còn hạn; kiểm định lại vẫn mở cho các tin chưa đăng.
 export function listingActions(
-  { status, suspended, inspection }: Pick<ResaleListing, 'status' | 'suspended' | 'inspection'>,
+  {
+    status,
+    suspended,
+    inspection,
+    category,
+  }: Pick<ResaleListing, 'status' | 'suspended' | 'inspection'> &
+    Partial<Pick<ResaleListing, 'category'>>,
   now = Date.now(),
 ): Action[] {
   if (status === 'INSPECTING') return [];
   if (status === 'PUBLISHED') return ['hide', 'edit'];
+  if (selfDeclared({ category })) return suspended ? ['edit'] : ['publish', 'edit'];
 
   const actions: Action[] = ['inspect', 'edit'];
   if (
@@ -103,6 +120,23 @@ export function inspectionFees(option: ResaleOption) {
 export function inspectionTotals({ inspectionFee, platformFee, listingFee }: ResaleOption) {
   const failed = inspectionFee + platformFee;
   return { passed: resaleAmount(failed + listingFee), failed: resaleAmount(failed) };
+}
+
+export const progressStages = ['Hồ sơ', 'Kiểm định', 'Đặt giá', 'Đang bán'];
+
+// Chặng hiện tại của tin trên thanh 4 chặng (vị trí trong `progressStages`).
+export function progressStage(
+  {
+    status,
+    hiddenReason,
+    inspection,
+  }: Pick<ResaleListing, 'status' | 'hiddenReason' | 'inspection'>,
+  now = Date.now(),
+) {
+  if (status === 'HIDDEN' && hiddenReason === 'SOLD') return 3;
+  const passed = canPublishGrade(inspection?.grade) && !isReportExpired(inspection, now);
+  if (status === 'PUBLISHED') return passed ? 3 : 1;
+  return (status === 'READY' || status === 'HIDDEN') && passed ? 2 : 1;
 }
 
 // Ngày bảo hành từ API dạng YYYY-MM-DD; đổi chuỗi trực tiếp để không lệch ngày theo múi giờ.

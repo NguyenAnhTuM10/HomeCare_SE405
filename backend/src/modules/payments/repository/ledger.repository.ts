@@ -3,6 +3,7 @@
  * EarningService truyền transaction để khóa theo booking và ghi cùng audit, Outbox.
  */
 import { Injectable } from '@nestjs/common';
+import type { AdminLedgerQuery } from '@homecare/shared';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
 
@@ -93,6 +94,25 @@ export class LedgerRepository {
 
   findById(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).technicianLedgerEntry.findUnique({ where: { id } });
+  }
+
+  // HC-61: admin xem toàn bộ bút toán, kể cả PENDING/HELD đang bị giữ.
+  findAdminPage(query: AdminLedgerQuery) {
+    const where: Prisma.TechnicianLedgerEntryWhereInput = {
+      ...(query.technicianId ? { technicianId: query.technicianId } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.kind ? { kind: query.kind } : {}),
+    };
+    const skip = (query.page - 1) * query.pageSize;
+    return this.prisma.$transaction([
+      this.prisma.technicianLedgerEntry.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: query.pageSize,
+      }),
+      this.prisma.technicianLedgerEntry.count({ where }),
+    ]);
   }
 
   findBySourceKey(sourceKey: string, tx?: DbClient) {

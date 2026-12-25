@@ -1,5 +1,6 @@
 /**
- * Layer repository: nơi duy nhất đọc ghi `resale_threads`, `resale_messages`, `resale_offers` (spec §6.8, 6.9).
+ * Layer repository: đọc ghi `resale_threads`, `resale_messages`, `resale_offers` cho chat và trả giá (§6.8, §6.9).
+ * ResaleModerationRepository cũng đọc `resale_offers` để tìm tin có đề nghị còn hiệu lực.
  * Hàm nào nhận `userId` đều tự lọc theo hai bên của cuộc trò chuyện, nên service không thể quên kiểm quyền.
  * Spring: @Repository, Prisma thay cho JPA. Service truyền `tx` thì câu lệnh nằm trong giao dịch của service đó.
  */
@@ -240,6 +241,14 @@ export class ResaleChatRepository {
         select: { id: true },
       })
       .then((rows) => rows.map(({ id }) => id));
+  }
+
+  /** Giá người bán đã đồng ý cho đúng người mua này, đọc trong giao dịch đặt hàng. */
+  acceptedOffers(listingIds: string[], buyerId: string, tx: DbClient) {
+    return tx.resaleOffer.findMany({
+      where: { listingId: { in: listingIds }, buyerId, status: 'ACCEPTED' },
+      select: { listingId: true, amount: true, listingPrice: true },
+    });
   }
 
   // Cho listener ở worker: đề nghị kèm hai người trong cuộc.

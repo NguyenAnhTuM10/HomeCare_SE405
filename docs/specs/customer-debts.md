@@ -1,6 +1,6 @@
 # HC-106 — Nợ của khách
 
-Khoản nợ được ghi bằng VND nguyên và chỉ được tất toán khi cổng thử gửi IPN hợp lệ. Khách có **bất kỳ** khoản nợ `OPEN` nào (tiền dịch vụ chưa thu được, phí hủy muộn hoặc khách vắng) không thể tạo lịch mới, không chờ quá hạn; `POST /api/v1/bookings` trả `409 CUSTOMER_DEBT_OVERDUE` (mã giữ nguyên tên cũ để không phá client). App hiện tổng nợ và nút **Trả ngay**.
+Khoản nợ được ghi bằng VND nguyên và chỉ được tất toán khi cổng xác nhận đã thu qua IPN, trang quay về có chữ ký hoặc QueryDR (ADR-0009). Khách có **bất kỳ** khoản nợ `OPEN` nào (tiền dịch vụ chưa thu được, phí hủy muộn hoặc khách vắng) không thể tạo lịch mới, không chờ quá hạn; `POST /api/v1/bookings` trả `409 CUSTOMER_DEBT_OVERDUE` (mã giữ nguyên tên cũ để không phá client). App hiện tổng nợ và nút **Trả ngay**.
 
 ## API
 
@@ -15,7 +15,7 @@ Body dùng schema strict. KTV khác và khách khác nhận `404 NOT_FOUND`; sai
 
 ## Quy tắc chống đi vòng
 
-- Chỉ KTV đang được gán mới báo “Chưa thu được”, sau ít nhất 24 giờ kể từ lịch sử chuyển sang `WORK_DONE`, khi lịch còn `UNPAID`. Một lịch có tối đa một khoản `UNPAID_SERVICE`.
+- Chỉ KTV đang được gán mới báo “Chưa thu được”, sau ít nhất 24 giờ kể từ lịch sử chuyển sang `WORK_DONE`, khi lịch còn `UNPAID`, tổng tiền dương và không có phiên qua cổng còn hạn. Một lịch có tối đa một khoản `UNPAID_SERVICE`.
 - Phí hủy muộn và khách vắng được chốt từ luật hủy của booking. Khi phí dương, khoản `LATE_CANCELLATION` được ghi trong cùng transaction với lịch sử, audit và outbox. Không lấy số tiền hoặc KTV từ client.
 - Mỗi lịch và loại nợ có ràng buộc duy nhất. Khi nợ còn `OPEN`, khóa theo khách bảo vệ kiểm tra ở `POST /bookings` trước thay đổi đồng thời.
 - Checkout lấy số tiền từ khoản nợ. Một khoản chỉ có một lượt qua cổng còn hạn; các lần thử sau khi giao dịch kết thúc tạo lượt mới. URL quay về mobile cố định với `debtId`.

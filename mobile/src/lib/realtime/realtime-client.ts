@@ -112,7 +112,12 @@ export function createRealtimeClient(): RealtimeClient {
   });
 
   socket.on(ServerEvent.READY, (event: RealtimeReadyEvent) => setServedBy(event.servedBy));
-  socket.on('disconnect', () => setServedBy(null));
+  socket.on('disconnect', (reason) => {
+    setServedBy(null);
+    // Server ngắt khi access token hết hạn (15 phút, realtime.md bước 7). socket.io-client coi đây là chủ ý của
+    // server nên không tự nối lại: phải làm mới token rồi nối, không thì app đứng realtime tới khi ra nền.
+    if (reason === 'io server disconnect' && running) void retryAfterRefusal('UNAUTHENTICATED');
+  });
 
   socket.on('connect_error', (error: HandshakeError) => {
     // `active`: a transport error (offline, server restarting) that socket.io-client retries itself

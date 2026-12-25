@@ -38,6 +38,26 @@ export const addressInputSchema = z
   .strict();
 export type AddressInput = z.infer<typeof addressInputSchema>;
 
+/** `GET /addresses/reverse`: tọa độ khách vừa lấy từ GPS hoặc vừa đặt ghim. */
+export const reverseAddressQuerySchema = z
+  .object({
+    lat: z.coerce.number().finite().min(-90).max(90),
+    lng: z.coerce.number().finite().min(-180).max(180),
+  })
+  .strict();
+export type ReverseAddressQuery = z.infer<typeof reverseAddressQuerySchema>;
+
+/** Gợi ý để điền ô còn trống. `null` là không biết: app để khách tự nhập, không coi là lỗi. */
+export const addressSuggestionSchema = z
+  .object({
+    line1: z.string().nullable(),
+    ward: z.string().nullable(),
+    district: z.string().nullable(),
+    city: z.string().nullable(),
+  })
+  .strict();
+export type AddressSuggestion = z.infer<typeof addressSuggestionSchema>;
+
 export interface AddressView {
   id: string;
   label: string;
@@ -180,6 +200,19 @@ export const reminderUpdateSchema = z
     }
   });
 export type ReminderUpdateInput = z.infer<typeof reminderUpdateSchema>;
+
+/** HC-70: payload Outbox khi worker tạo nhắc bảo trì tự động theo chu kỳ; notifications gửi push theo payload này. */
+export const deviceMaintenanceDueSchema = z
+  .object({
+    userId: z.uuid(),
+    deviceId: z.uuid(),
+    deviceName: z.string().min(1).max(100),
+    reminderId: z.uuid(),
+    dueDate: z.iso.date(),
+    cycleDays: z.number().int().positive(),
+  })
+  .strict();
+export type DeviceMaintenanceDue = z.infer<typeof deviceMaintenanceDueSchema>;
 
 export const ReminderStatusView = {
   pending: 'pending',

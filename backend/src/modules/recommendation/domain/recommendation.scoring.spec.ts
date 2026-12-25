@@ -58,7 +58,7 @@ const baseInput = (): ScoringInput => ({
   history: [],
   area: [],
   weather: null,
-  nearbyTechnicianCount: 0,
+  nearbyTechnicians: {},
   district: null,
   now: NOW,
 });
@@ -142,7 +142,7 @@ describe('scoreRecommendations (HC-43)', () => {
     const withoutLocation = scoreRecommendations({
       ...baseInput(),
       area: [{ serviceId: 'svc-aircon', count: 5 }],
-      nearbyTechnicianCount: 3,
+      nearbyTechnicians: { CLEANING: 3 },
       district: null,
     });
     expect(withoutLocation[0]?.reasons.map((reason) => reason.code)).not.toContain(
@@ -152,10 +152,19 @@ describe('scoreRecommendations (HC-43)', () => {
     const withLocation = scoreRecommendations({
       ...baseInput(),
       area: [{ serviceId: 'svc-aircon', count: 5 }],
-      nearbyTechnicianCount: 3,
+      nearbyTechnicians: { CLEANING: 3 },
       district: 'Quận 7',
     });
     expect(withLocation[0]?.reasons.map((reason) => reason.code)).toContain('NEARBY_TECHNICIANS');
+
+    // Thợ trong quận chỉ biết sửa chữa thì không được báo là có thợ vệ sinh máy lạnh.
+    const otherSkill = scoreRecommendations({
+      ...baseInput(),
+      area: [{ serviceId: 'svc-aircon', count: 5 }],
+      nearbyTechnicians: { REPAIR: 3 },
+      district: 'Quận 7',
+    });
+    expect(otherSkill[0]?.reasons.map((reason) => reason.code)).not.toContain('NEARBY_TECHNICIANS');
   });
 
   it('falls back to popular services for a brand-new customer and sorts by score', () => {
@@ -186,7 +195,7 @@ describe('scoreRecommendations (HC-43)', () => {
       history: [{ serviceId: 'svc-aircon', count: 20, lastAt: daysFromNow(-1) }],
       area: [{ serviceId: 'svc-aircon', count: 50 }],
       weather: { temperatureC: 36, precipitationMm: 0 },
-      nearbyTechnicianCount: 4,
+      nearbyTechnicians: { CLEANING: 4 },
       district: 'Quận 7',
     });
 

@@ -17,6 +17,7 @@ import { PrismaService } from '../../../common/prisma/prisma.service';
 import { REDIS } from '../../../infra/redis/redis.module';
 import { CatalogService } from '../../catalog';
 import { IdentityAccountService } from '../../identity';
+import { PeopleDirectoryService } from '../../people';
 import { decodeMarketCursor, encodeMarketCursor } from '../domain/market-cursor';
 import { toMarketCard, toMarketDetail } from '../mapper/resale-market.mapper';
 import { ResaleRepository } from '../repository/resale.repository';
@@ -43,6 +44,7 @@ export class ResaleMarketService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly prisma: PrismaService,
     private readonly access: ResaleAccessService,
+    private readonly people: PeopleDirectoryService,
   ) {}
 
   async list(buyerId: string, query: ResaleMarketQuery): Promise<ResaleMarketPage> {
@@ -66,14 +68,18 @@ export class ResaleMarketService {
 
   async detail(buyerId: string, id: string): Promise<ResaleMarketDetail> {
     const row = await this.visibleListing(id);
-    const [seller, { items }] = await Promise.all([
+    const [account, people, { items }] = await Promise.all([
       this.accounts.getAccount(row.sellerId),
-      this.catalog.getChecklistTemplate(row.currentInspection.checklistTemplateId),
+      this.people.people([row.sellerId]),
+      row.currentInspection
+        ? this.catalog.getChecklistTemplate(row.currentInspection.checklistTemplateId)
+        : { items: [] },
     ]);
     return toMarketDetail(
       row,
       buyerId,
-      seller,
+      // Họ tên thật không ra ngoài: dùng tên ở trang cá nhân như mọi thẻ khác trên chợ.
+      { ...account, fullName: people.get(row.sellerId)?.name ?? 'Người bán' },
       new Map(items.map(({ code, label }) => [code, label])),
     );
   }
@@ -118,7 +124,7 @@ export class ResaleMarketService {
   private async visibleListing(id: string) {
     const row = await this.resale.findMarketListing(id, new Date());
     // §7: tin rời chợ nhận cùng 404 như mã tin chưa từng tồn tại.
-    if (!row?.currentInspection) throw AppException.notFound('Không tìm thấy tin đăng');
-    return { ...row, currentInspection: row.currentInspection };
+    if (!row) throw AppException.notFound('Không tìm thấy tin đăng');
+    return row;
   }
 }

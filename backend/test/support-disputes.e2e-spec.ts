@@ -16,6 +16,7 @@ import {
   type UserRole,
 } from '@homecare/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { HttpStatus } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
@@ -23,6 +24,7 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
+import { AppException } from '../src/common/http/app.exception';
 import { OutboxRelay } from '../src/common/outbox/outbox.relay';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { getQueueToken, jobIdOf, WorkerHost } from '../src/infra/queue';
@@ -679,6 +681,112 @@ describe('Disputes (e2e)', () => {
       });
       expect(await events(id, 'dispute.resolved')).toEqual([]);
     };
+
+    // Đi qua quyết định REFUND thật để khoản chờ gắn với khiếu nại cần gửi lại.
+    const claimedGatewayRefund = async () => {
+      const s = await reviewing('GATEWAY');
+      const payload = { outcome: 'REFUND', refundAmount: 50_000, note: 'Hoàn một phần' };
+      const gateway = jest
+        .spyOn(app.get(MockVnpayProvider), 'refund')
+        .mockRejectedValue(
+          new AppException(
+            'DEPENDENCY_UNAVAILABLE',
+            'Cổng không trả lời',
+            HttpStatus.SERVICE_UNAVAILABLE,
+          ),
+        );
+      const first = await resolve(s.dispute.id, payload).expect(503);
+      expect(first.body).toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+      expect(gateway).toHaveBeenCalledTimes(1);
+      gateway.mockClear();
+      const refund = await prisma.refund.findFirstOrThrow({
+        where: { paymentId: s.pay.id, disputeId: s.dispute.id, status: 'PENDING' },
+      });
+      await prisma.refund.update({
+        where: { id: refund.id },
+        data: { gatewayRequestedAt: new Date(Date.now() - 5 * 60_000) },
+      });
+      await http_()
+        .post(`${API}/payments/refunds/${refund.id}/manual/claim`)
+        .auth(admin.token, { type: 'bearer' })
+        .expect(200);
+      return { ...s, payload, refund, gateway };
+    };
+
+    // 503 giữ quyết định hoàn tiền đang chờ để người khác không thể từ chối khiếu nại.
+    it('A2 keeps a claimed gateway refund and its dispute pending on decision retry', async () => {
+      const { dispute, payload, refund, gateway } = await claimedGatewayRefund();
+      expect((await resolve(dispute.id, payload).expect(503)).body).toMatchObject({
+        code: 'DEPENDENCY_UNAVAILABLE',
+      });
+      expect(
+        (
+          await admin_(`/${dispute.id}/reject`, 'post')
+            .send({ note: 'Thử từ chối khi đang hoàn' })
+            .expect(409)
+        ).body,
+      ).toMatchObject({ code: 'DISPUTE_REFUND_IN_PROGRESS' });
+      expect(await prisma.dispute.findUniqueOrThrow({ where: { id: dispute.id } })).toMatchObject({
+        status: 'REVIEWING',
+        outcome: 'REFUND',
+      });
+      expect(await prisma.refund.findUniqueOrThrow({ where: { id: refund.id } })).toMatchObject({
+        status: 'PENDING',
+        manualClaimedBy: admin.id,
+      });
+      expect(await events(dispute.id, 'dispute.resolved')).toEqual([]);
+      expect(gateway).not.toHaveBeenCalled();
+    });
+
+    // Sau xác nhận thủ công, gửi quyết định lại chỉ đóng khiếu nại bằng khoản hoàn hiện có.
+    it('A19 resolves the dispute on retry after manual confirmation without another refund', async () => {
+      const { dispute, pay, payload, refund, gateway } = await claimedGatewayRefund();
+      await http_()
+        .post(`${API}/payments/refunds/${refund.id}/manual`)
+        .auth(admin.token, { type: 'bearer' })
+        .set('Idempotency-Key', randomUUID())
+        .send({ reference: `FT-${randomUUID()}`, note: 'Đã chuyển khoản trả khách' })
+        .expect(201);
+      expect((await resolve(dispute.id, payload).expect(200)).body).toMatchObject({
+        status: 'RESOLVED',
+        outcome: 'REFUND',
+      });
+      expect(await prisma.dispute.findUniqueOrThrow({ where: { id: dispute.id } })).toMatchObject({
+        status: 'RESOLVED',
+        outcome: 'REFUND',
+      });
+      expect(await prisma.refund.findMany({ where: { paymentId: pay.id } })).toMatchObject([
+        { id: refund.id, disputeId: dispute.id, status: 'SUCCEEDED' },
+      ]);
+      expect(await events(refund.id, 'refund.succeeded')).toHaveLength(1);
+      expect(await events(dispute.id, 'dispute.resolved')).toHaveLength(1);
+      expect(gateway).not.toHaveBeenCalled();
+    });
+
+    // Khóa của lần hoàn đã bị từ chối được gửi lại khi khiếu nại đang có một khoản hoàn khác chờ xử lý.
+    it('A32 follows the refund held by the dispute, not an older failed one with the same key', async () => {
+      const s = await reviewing('GATEWAY');
+      const payload = { outcome: 'REFUND', refundAmount: 50_000, note: 'Hoàn một phần' };
+      const gateway = jest
+        .spyOn(app.get(MockVnpayProvider), 'refund')
+        .mockRejectedValueOnce(new GatewayRefundRejectedError())
+        .mockRejectedValue(
+          new AppException(
+            'DEPENDENCY_UNAVAILABLE',
+            'Cổng không trả lời',
+            HttpStatus.SERVICE_UNAVAILABLE,
+          ),
+        );
+      const refusedKey = randomUUID();
+      await resolve(s.dispute.id, payload, refusedKey).expect(409);
+      await resolve(s.dispute.id, payload).expect(503);
+      expect(gateway).toHaveBeenCalledTimes(2);
+      await resolve(s.dispute.id, payload, refusedKey).expect(503);
+      expect(await prisma.dispute.findUniqueOrThrow({ where: { id: s.dispute.id } })).toMatchObject(
+        { status: 'REVIEWING', outcome: 'REFUND' },
+      );
+      await admin_(`/${s.dispute.id}/reject`, 'post').send({ note: 'Từ chối' }).expect(409);
+    });
 
     it('keeps REVIEWING when the amount exceeds what was paid', async () => {
       const s = await reviewing('CASH');

@@ -1,0 +1,314 @@
+// Orders: dữ liệu và sổ kép, mỗi dòng sổ ghi cùng số tiền cho Nợ và Có.
+enum SellerOrderStatus {
+  PENDING_PAYMENT
+  AWAITING_PICKUP
+  SHIPPING
+  DELIVERED
+  COMPLETED
+  CANCELLED
+  RETURNED
+}
+
+enum OrderChannel {
+  SHOP
+  RESALE
+}
+
+enum ReservationStatus {
+  HELD
+  CONSUMED
+  RELEASED
+}
+
+enum CommissionStatus {
+  RESERVED
+  PENDING
+  AVAILABLE
+  CANCELLED
+}
+
+enum ReturnStatus {
+  OPEN
+  REVIEWING
+  RETURNING
+  REFUNDING
+  REFUNDED
+  REJECTED
+}
+
+enum ReturnReason {
+  WRONG_ITEM
+  COUNTERFEIT
+  DEFECT
+  DAMAGED_IN_TRANSIT
+  CHANGE_OF_MIND
+}
+
+enum ShipmentStage {
+  PICKED_UP
+  IN_TRANSIT
+  DELIVERED
+  RETURNING
+  RETURNED
+}
+
+enum OrderAccount {
+  GATEWAY
+  ESCROW
+  CARRIER
+  SELLER
+  PLATFORM
+  FUND
+  COMMISSION
+  REFUND_PAYABLE
+  PLATFORM_EXPENSE
+  CARRIER_RECEIVABLE
+}
+
+enum OrderRefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model Cart {
+  version   Int?
+  id        String   @id @default(uuid(7)) @db.Uuid
+  buyerId   String   @map("buyer_id") @db.Uuid
+  kind      String
+  itemId    String   @map("item_id") @db.Uuid
+  variantId String?  @map("variant_id") @db.Uuid
+  qty       Int
+  seenPrice Int      @map("seen_price")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([buyerId, variantId])
+  @@map("carts")
+}
+
+model Order {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  buyerId        String        @map("buyer_id") @db.Uuid
+  address        Json
+  total          Int
+  holdUntil      DateTime      @map("hold_until") @db.Timestamptz(3)
+  idempotencyKey String        @map("idempotency_key")
+  fingerprint    String
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  sellerOrders   SellerOrder[]
+  orderPayment   OrderPayment?
+
+  @@unique([buyerId, idempotencyKey])
+  @@index([holdUntil])
+  @@map("orders")
+}
+
+model SellerOrder {
+  sellerSnapshot      Json?                @map("seller_snapshot")
+  id                  String               @id @default(uuid(7)) @db.Uuid
+  orderId             String               @map("order_id") @db.Uuid
+  sellerId            String               @map("seller_id") @db.Uuid
+  channel             OrderChannel
+  status              SellerOrderStatus
+  subtotal            Int
+  shipping            Int
+  protection          Int
+  total               Int
+  platformFee         Int                  @map("platform_fee")
+  sellerNet           Int                  @map("seller_net")
+  trackingNo          String?              @map("tracking_no")
+  deliveredAt         DateTime?            @map("delivered_at") @db.Timestamptz(3)
+  reportUntil         DateTime?            @map("report_until") @db.Timestamptz(3)
+  heldForReturn       Boolean              @default(false) @map("held_for_return")
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  order               Order                @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderItems          OrderItem[]
+  orderRefund         OrderRefund?
+  orderLedgerEntrys   OrderLedgerEntry[]
+  shipmentEvents      ShipmentEvent[]
+  returnRequest       ReturnRequest?
+  orderReview         OrderReview?
+  orderStatusHistorys OrderStatusHistory[]
+
+  @@unique([orderId, sellerId, channel])
+  @@unique([trackingNo])
+  @@index([status, reportUntil])
+  @@index([sellerId])
+  @@map("seller_orders")
+}
+
+model OrderItem {
+  photoPath     String?      @map("photo_path")
+  id            String       @id @default(uuid(7)) @db.Uuid
+  sellerOrderId String       @map("seller_order_id") @db.Uuid
+  listingId     String?      @map("listing_id") @db.Uuid
+  productId     String?      @map("product_id") @db.Uuid
+  variantId     String?      @map("variant_id") @db.Uuid
+  qty           Int
+  unitPrice     Int          @map("unit_price")
+  title         String
+  category      String
+  variantLabel  String?      @map("variant_label")
+  photoKey      String?      @map("photo_key")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  sellerOrder   SellerOrder  @relation(fields: [sellerOrderId], references: [id], onDelete: Restrict)
+  reservation   Reservation?
+  commission    Commission?
+
+  @@index([sellerOrderId])
+  @@map("order_items")
+}
+
+model Reservation {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  orderItemId String            @map("order_item_id") @db.Uuid
+  listingId   String?           @map("listing_id") @db.Uuid
+  variantId   String?           @map("variant_id") @db.Uuid
+  qty         Int
+  status      ReservationStatus
+  expiresAt   DateTime          @map("expires_at") @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  orderItem   OrderItem         @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@unique([orderItemId])
+  @@index([status, expiresAt])
+  @@map("reservations")
+}
+
+model OrderPayment {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  orderId           String             @map("order_id") @db.Uuid
+  amount            Int
+  provider          String
+  txnRef            String             @map("txn_ref")
+  providerTxnNo     String?            @map("provider_txn_no")
+  status            PaymentStatus
+  paidAt            DateTime?          @map("paid_at") @db.Timestamptz(3)
+  expiresAt         DateTime           @map("expires_at") @db.Timestamptz(3)
+  lastQueriedAt     DateTime?          @map("last_queried_at") @db.Timestamptz(3)
+  paymentUrl        String             @map("payment_url")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  order             Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderRefunds      OrderRefund[]
+  orderLedgerEntrys OrderLedgerEntry[]
+
+  @@unique([orderId])
+  @@unique([txnRef])
+  @@unique([providerTxnNo])
+  @@index([status, createdAt])
+  @@map("order_payments")
+}
+
+model OrderRefund {
+  id                String            @id @default(uuid(7)) @db.Uuid
+  paymentId         String            @map("payment_id") @db.Uuid
+  sellerOrderId     String?           @map("seller_order_id") @db.Uuid
+  amount            Int
+  reason            String
+  status            OrderRefundStatus
+  providerRefundRef String?           @map("provider_refund_ref")
+  succeededAt       DateTime?         @map("succeeded_at") @db.Timestamptz(3)
+  nextAttemptAt     DateTime          @map("next_attempt_at") @db.Timestamptz(3)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  payment           OrderPayment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  sellerOrder       SellerOrder?      @relation(fields: [sellerOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([sellerOrderId])
+  @@index([status, nextAttemptAt])
+  @@index([paymentId])
+  @@map("order_refunds")
+}
+
+model OrderLedgerEntry {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  paymentId     String       @map("payment_id") @db.Uuid
+  sellerOrderId String?      @map("seller_order_id") @db.Uuid
+  sourceKey     String       @map("source_key")
+  debit         OrderAccount
+  credit        OrderAccount
+  amount        Int
+  ownerId       String?      @map("owner_id") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  payment       OrderPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  sellerOrder   SellerOrder? @relation(fields: [sellerOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([sourceKey])
+  @@index([sellerOrderId])
+  @@index([ownerId])
+  @@index([credit])
+  @@index([paymentId])
+  @@map("order_ledger_entries")
+}
+
+model Commission {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  orderItemId String           @map("order_item_id") @db.Uuid
+  referrerId  String           @map("referrer_id") @db.Uuid
+  clickId     String           @map("click_id") @db.Uuid
+  ratePercent Int              @map("rate_percent")
+  amount      Int
+  status      CommissionStatus
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  orderItem   OrderItem        @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@unique([orderItemId])
+  @@index([referrerId, status])
+  // Một lượt bấm chỉ tính cho một đơn đã trả tiền: đặt hàng tra theo lượt bấm.
+  @@index([clickId])
+  @@map("commissions")
+}
+
+model ShipmentEvent {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  sellerOrderId String        @map("seller_order_id") @db.Uuid
+  stage         ShipmentStage
+  note          String?
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  sellerOrder   SellerOrder   @relation(fields: [sellerOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([sellerOrderId, stage])
+  @@map("shipment_events")
+}
+
+model ReturnRequest {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  sellerOrderId String       @map("seller_order_id") @db.Uuid
+  reason        ReturnReason
+  status        ReturnStatus
+  note          String
+  photoKeys     String[]     @map("photo_keys")
+  respondBy     DateTime     @map("respond_by") @db.Timestamptz(3)
+  decisionNote  String?      @map("decision_note")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  sellerOrder   SellerOrder  @relation(fields: [sellerOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([sellerOrderId])
+  @@index([status, respondBy])
+  @@map("return_requests")
+}
+
+model OrderReview {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  sellerOrderId String      @map("seller_order_id") @db.Uuid
+  rating        Int
+  comment       String?
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  sellerOrder   SellerOrder @relation(fields: [sellerOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([sellerOrderId])
+  @@map("order_reviews")
+}
+
+model OrderStatusHistory {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  sellerOrderId String            @map("seller_order_id") @db.Uuid
+  actorId       String?           @map("actor_id") @db.Uuid
+  status        SellerOrderStatus
+  returnStatus  ReturnStatus?     @map("return_status")
+  action        String
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  sellerOrder   SellerOrder       @relation(fields: [sellerOrderId], references: [id], onDelete: Restrict)
+
+  @@index([sellerOrderId])
+  @@map("order_status_history")
+}

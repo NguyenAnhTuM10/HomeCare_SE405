@@ -1,5 +1,6 @@
-import { Text, View } from 'react-native';
-import { Star, UserRound } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
+import { ChevronRight, MessagesSquare, Star, UserRound } from 'lucide-react-native';
 import { Overview } from '../overview';
 import { HotlineCard } from '@/components/HotlineCard';
 import { SignOutCard } from '@/components/SignOutCard';
@@ -14,6 +15,18 @@ export default function TechnicianProfileScreen() {
       title="Hồ sơ kỹ thuật viên"
       footer={
         <>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/technician/community')}
+            className="min-h-12 flex-row items-center gap-3 rounded-3xl border border-slate-200 bg-white p-5 active:bg-slate-50"
+          >
+            <MessagesSquare size={22} color="#0369a1" />
+            <View className="flex-1">
+              <Text className="font-bold text-slate-950">Cộng đồng</Text>
+              <Text className="text-sm text-slate-600">Chia sẻ mẹo, trả lời câu hỏi của khách</Text>
+            </View>
+            <ChevronRight size={18} color="#64748b" />
+          </Pressable>
           <PushPermissionNotice />
           <BiometricCard />
           <ChangePasswordCard />

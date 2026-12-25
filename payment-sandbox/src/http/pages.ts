@@ -24,11 +24,12 @@ function scenarios(): string {
   const options = Object.entries(IPN_SCENARIO_LABEL).map(
     ([value, label]) => `<option value="${value}">${label}</option>`,
   );
-  return `<label>Kịch bản thử nghiệm<select name="scenario">${options.join('')}</select></label>`;
+  // Người trả tiền bình thường không cần thấy phần này; nhóm mở ra khi muốn thử lỗi.
+  return `<label>Kịch bản gửi kết quả<select name="scenario">${options.join('')}</select></label>`;
 }
 
 function cancelButton(action = 'cancel'): string {
-  return `<button class="secondary" name="action" value="${action}" formnovalidate>Hủy giao dịch</button>`;
+  return `<button class="plain" name="action" value="${action}" formnovalidate>Hủy giao dịch</button>`;
 }
 
 // Chỉ thẻ mẫu có trong HTML. Biểu mẫu POST về sandbox của ADR-0003 và không đi qua HomeCare.
@@ -49,16 +50,18 @@ function cardForm(path: string): string {
 function qrForm(path: string, session: CheckoutSession): string {
   const { amountVnd, txnRef } = session.payment;
   const qr = renderQrSvg(buildVietQrPayload(amountVnd, txnRef));
-  return `${qr}
-    <p class="notice">Tài khoản demo <strong>${VIETQR_DEMO_ACCOUNT.accountNumber}</strong><br>
-      Chỉ dùng mã này để mô phỏng giao dịch tại sandbox.</p>
+  return `<p class="center muted">Mở app ngân hàng, quét mã để trả đúng số tiền trên.</p>
+    ${qr}
+    <p class="center">Tài khoản thử <strong>${VIETQR_DEMO_ACCOUNT.accountNumber}</strong></p>
     <form method="post" action="${path}">
-      ${scenarios()}
       <div class="actions">
-        <button name="action" value="qr-paid">Ngân hàng báo đã nhận đủ tiền</button>
-        <button class="secondary" name="action" value="qr-short">Chuyển thiếu tiền</button>
+        <button name="action" value="qr-paid">Tôi đã chuyển khoản</button>
         ${cancelButton('cancel-qr')}
       </div>
+      <details><summary>Tùy chọn kiểm thử</summary>
+        ${scenarios()}
+        <div class="actions"><button class="secondary" name="action" value="qr-short">Chuyển thiếu tiền</button></div>
+      </details>
     </form>`;
 }
 
@@ -87,8 +90,8 @@ function otpForm(path: string, maskedCard: string, attempts: number): string {
 export function checkoutPage(session: CheckoutSession, method: PaymentMethod): string {
   const path = checkoutPath(session.id);
   const { payment, step } = session;
-  const details = `<dl>
-    <dt>Số tiền</dt><dd class="total">${formatVnd.format(payment.amountVnd)}</dd>
+  const details = `<p class="amount"><span>Số tiền cần trả</span><strong>${formatVnd.format(payment.amountVnd)}</strong></p>
+    <dl>
     <dt>Nội dung</dt><dd>${escapeHtml(payment.orderInfo)}</dd>
     <dt>Mã giao dịch</dt><dd>${escapeHtml(payment.txnRef)}</dd>
   </dl>`;
@@ -103,14 +106,14 @@ export function checkoutPage(session: CheckoutSession, method: PaymentMethod): s
       break;
     case 'result':
       content = `<h2>${VNP_RESPONSE_MESSAGE[step.outcome.responseCode]}</h2>
-        <p class="muted">Sandbox sẽ gửi IPN trước khi quay về HomeCare.</p>
+        <p class="muted">Bấm nút dưới để HomeCare nhận kết quả.</p>
         <form method="post" action="${path}">
-          ${scenarios()}
           <div class="actions">
-            <button name="action" value="finish">Gửi kết quả và quay về HomeCare</button>${cancelButton()}
+            <button name="action" value="finish">Hoàn tất và về HomeCare</button>${cancelButton()}
           </div>
+          <details><summary>Tùy chọn kiểm thử</summary>${scenarios()}</details>
         </form>`;
       break;
   }
-  return layout('Cổng thanh toán thử HomeCare', details + content);
+  return layout('Thanh toán đơn hàng', details + content);
 }

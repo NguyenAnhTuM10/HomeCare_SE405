@@ -106,6 +106,40 @@ export class ProfileRepository {
     return (tx ?? this.prisma).deviceType.findMany({ orderBy: { type: 'asc' } });
   }
 
+  /** HC-48: danh sách khách có thiết bị, mỗi khách một lần, cho job gợi ý chủ động. */
+  async findCandidateUserIds(afterUserId: string | undefined, limit: number): Promise<string[]> {
+    const rows = await this.prisma.device.findMany({
+      where: afterUserId ? { userId: { gt: afterUserId } } : undefined,
+      distinct: ['userId'],
+      select: { userId: true },
+      orderBy: { userId: 'asc' },
+      take: limit,
+    });
+    return rows.map((row) => row.userId);
+  }
+
+  /** HC-70: đọc thiết bị theo lô (con trỏ id) để worker quét định kỳ không tải cả bảng một lúc. */
+  findDeviceBatch(cursorId: string | undefined, take: number): Promise<Device[]> {
+    return this.prisma.device.findMany({
+      where: cursorId ? { id: { gt: cursorId } } : undefined,
+      orderBy: { id: 'asc' },
+      take,
+    });
+  }
+
+  /** HC-70: thiết bị đã có nhắc đang mở thì không tạo thêm nhắc tự động. */
+  findOpenReminderForDevice(deviceId: string, tx: DbClient) {
+    return tx.maintenanceReminder.findFirst({
+      where: { deviceId, status: { in: ['PENDING', 'SCHEDULED'] } },
+      select: { id: true },
+    });
+  }
+
+  /** HC-70: `skipDuplicates` theo unique `sourceKey` để hai worker chạy cùng lúc chỉ tạo một nhắc. */
+  createAutoReminder(data: Prisma.MaintenanceReminderUncheckedCreateInput, tx: DbClient) {
+    return tx.maintenanceReminder.createManyAndReturn({ data: [data], skipDuplicates: true });
+  }
+
   findDevices(userId: string, tx?: DbClient): Promise<Device[]> {
     return (tx ?? this.prisma).device.findMany({
       where: { userId },
@@ -162,11 +196,16 @@ export class ProfileRepository {
     await tx.device.updateMany({ where: { id: deviceId, userId }, data });
   }
 
-  createDeviceMaintenance(
+  /**
+   * `false` khi (thiết bị, lịch) đã được ghi. Dùng skipDuplicates thay vì bắt P2002 vì lỗi unique
+   * làm hỏng cả transaction Postgres.
+   */
+  async createDeviceMaintenance(
     data: Prisma.DeviceMaintenanceUncheckedCreateInput,
     tx: DbClient,
-  ): Promise<void> {
-    return tx.deviceMaintenance.create({ data }).then(() => undefined);
+  ): Promise<boolean> {
+    const result = await tx.deviceMaintenance.createMany({ data: [data], skipDuplicates: true });
+    return result.count > 0;
   }
 
   findReminders(userId: string, tx?: DbClient): Promise<ReminderRow[]> {
@@ -219,6 +258,32 @@ export class ProfileRepository {
       where: { id: reminderId, userId },
       include: reminderDeviceInclude,
     });
+  }
+
+  /**
+   * Nhắc theo chu kỳ do hệ thống tạo (`sourceKey` bắt đầu bằng `auto:`) hết ý nghĩa khi máy vừa được bảo
+   * trì, vì chu kỳ tính lại từ đầu. Nhắc khách tự tạo thì giữ, vì có thể là việc khác.
+   */
+  async closeAutoReminders(
+    userId: string,
+    deviceId: string,
+    bookingId: string,
+    completedAt: Date,
+    tx: DbClient,
+  ): Promise<void> {
+    const open = await tx.maintenanceReminder.findMany({
+      where: { userId, deviceId, status: { not: 'DONE' }, sourceKey: { startsWith: 'auto:' } },
+      select: { id: true, status: true },
+    });
+    for (const { id, status } of open) {
+      const data = { status: 'DONE' as const, bookingId, completedAt };
+      const updated = await this.updateReminderStatus(userId, id, data, status, tx);
+      if (!updated) continue;
+      await this.addReminderHistory(
+        { reminderId: id, userId, from: status, to: 'DONE', bookingId, note: 'Thợ đã bảo trì' },
+        tx,
+      );
+    }
   }
 
   addReminderHistory(

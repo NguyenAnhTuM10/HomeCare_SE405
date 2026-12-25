@@ -2,6 +2,7 @@
 import { createBookingRequestSchema, quoteRequestSchema, type ServiceView } from '@homecare/shared';
 import {
   bookingAttempt,
+  bookingDomain,
   getBookingDays,
   getBookingSlots,
   isBookableTime,
@@ -93,6 +94,17 @@ describe('booking request draft', () => {
       note: 'Chuông hỏng',
     });
     expect(createBookingRequestSchema.safeParse(input).success).toBe(true);
+  });
+
+  it('gắn thiết bị khi đặt từ màn Thiết bị và không gắn khi đặt thường', () => {
+    const quote = toQuoteRequest({ service, addOnIds: [], voucherCode: '' });
+    const base = { quote, addressId: ids.address, scheduledStart, note: '' };
+    const input = toBookingRequest({ ...base, deviceId: ids.technician });
+
+    expect(createBookingRequestSchema.parse(input).deviceId).toBe(ids.technician);
+    expect(JSON.parse(JSON.stringify(toBookingRequest(base)))).not.toHaveProperty('deviceId');
+    expect(bookingDomain('APPLIANCE')).toBe('REPAIR');
+    expect(bookingDomain('CLEANING')).toBe('CLEANING');
   });
 
   it('reuses the initial key for a retry and issues a new key after a selection changes', () => {

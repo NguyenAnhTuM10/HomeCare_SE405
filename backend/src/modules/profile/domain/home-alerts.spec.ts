@@ -49,7 +49,13 @@ describe('home alerts (HC-98)', () => {
       [device()],
       [
         reminder(),
-        reminder({ id: 'r2', title: 'Bảo trì tủ lạnh', dueDate: '2026-12-28', isOverdue: false }),
+        reminder({
+          id: 'r2',
+          deviceId: 'd2',
+          title: 'Bảo trì tủ lạnh',
+          dueDate: '2026-12-28',
+          isOverdue: false,
+        }),
       ],
       now,
     );
@@ -95,5 +101,38 @@ describe('home alerts (HC-98)', () => {
     });
     expect(alerts.find((a) => a.id === 'device:d-mid')?.level).toBe('medium');
     expect(alerts.find((a) => a.id === 'device:d-ok')).toBeUndefined();
+  });
+
+  it('ghi số ngày và chu kỳ của từng máy, điểm chỉ là ước tính', () => {
+    const [serviced, fresh] = buildHomeAlerts(
+      [
+        device({ id: 'a', name: 'A', health: 45, lastService: '2026-07-05', cycleDays: 180 }),
+        device({
+          id: 'b',
+          name: 'B',
+          health: 60,
+          lastService: 'Chưa có',
+          createdAt: '2026-10-23T05:00:00.000Z',
+        }),
+      ],
+      [],
+      now,
+    );
+    expect(serviced?.description).toBe(
+      '170 ngày chưa bảo trì · nên 180 ngày một lần · sức khỏe ước tính 45% · Phòng ngủ',
+    );
+    expect(fresh?.description).toContain('Chưa bảo trì lần nào · đã thêm 60 ngày');
+  });
+
+  it('một máy chỉ một cảnh báo: giữ cái nặng hơn, bằng nhau giữ nhắc việc', () => {
+    const tie = buildHomeAlerts([device({ health: 45 })], [reminder()], now);
+    expect(tie.map((a) => a.id)).toEqual(['reminder:r1']);
+
+    const heavier = buildHomeAlerts(
+      [device({ health: 45 })],
+      [reminder({ dueDate: '2026-12-25', isOverdue: false })],
+      now,
+    );
+    expect(heavier.map((a) => a.id)).toEqual(['device:d1']);
   });
 });

@@ -1,6 +1,6 @@
 # Cổng thanh toán thử HomeCare
 
-HC-19 và HC-80 cung cấp cổng giả lập thẻ ATM, OTP và VietQR tại `http://127.0.0.1:4100`. Cổng chạy trên máy phát triển bên cạnh các dịch vụ Compose. [Đặc tả giao thức và kịch bản](../docs/specs/payment-sandbox.md).
+HC-19 và HC-80 cung cấp cổng giả lập thẻ ATM, OTP và VietQR tại `http://127.0.0.1:4100`, kèm API truy vấn và hoàn tiền `/merchant_webapi/api/transaction` (HC-127). Cổng chạy trên máy phát triển bên cạnh các dịch vụ Compose. [Đặc tả giao thức và kịch bản](../docs/specs/payment-sandbox.md).
 
 ## Chạy
 
@@ -56,6 +56,10 @@ makeCheckout();
 ```
 
 Mở URL REPL trả về. Thẻ và OTP thử có sẵn trên trang. Chọn một kịch bản trước khi gửi kết quả ATM hoặc bấm nút mô phỏng ngân hàng ở tab VietQR. Kiểm tra `RspCode` trên terminal sandbox. Gọi lại `makeCheckout()` cho mỗi giao dịch mới.
+
+## Demo đối soát khi mất IPN
+
+Chọn kịch bản **Không gửi IPN (thử đối soát)** trước khi gửi kết quả. Cổng lưu giao dịch vào `.sandbox-refunds/`, không gọi IPN và vẫn đưa trình duyệt quay về. HomeCare cập nhật được thanh toán nhờ URL quay về hoặc worker hỏi lại bằng `querydr` (HC-128). Xóa thư mục đó nếu muốn làm lại từ đầu.
 
 ```sh
 pnpm --filter @homecare/payment-sandbox test

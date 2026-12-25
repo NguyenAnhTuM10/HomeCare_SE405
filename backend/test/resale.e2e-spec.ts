@@ -199,7 +199,7 @@ describe('Resale (e2e)', () => {
     const seller = await actor('CUSTOMER');
     const response = await call(seller, 'get', '/resale/options').expect(200);
     expect(response.body).toEqual(
-      ['WASHER', 'FRIDGE'].map((category) => ({
+      ['WASHER', 'FRIDGE', 'AIRCON'].map((category) => ({
         category,
         inspectionFee: 150_000,
         platformFee: 15_000,
@@ -295,6 +295,26 @@ describe('Resale (e2e)', () => {
     });
     expect(res.status).toBe(403);
     expect(res.body).toMatchObject({ code: 'RESALE_BLOCKED_USER' });
+    expect(await row(s)).toEqual(before);
+    expect(await history()).toEqual(previous);
+  });
+
+  // §6.7: guard đã cho qua trước khi khóa tài khoản, nên chỉ giao dịch ghi mới chặn được.
+  it('§6.7 tài khoản người bán bị khóa khi chờ kho thì 403, hồ sơ không đổi', async () => {
+    const s = await scenario();
+    const key = photo(s.seller);
+    const history = () =>
+      prisma.resaleListingHistory.findMany({ where: { listingId: s.listing.id } });
+    const before = await row(s);
+    const previous = await history();
+    const res = await duringHead(key, patch(s, { photoKeys: [key] }), async () => {
+      await prisma.user.update({ where: { id: s.seller.id }, data: { status: 'LOCKED' } });
+    });
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({
+      code: 'AUTH_ACCOUNT_LOCKED',
+      message: 'Tài khoản đã bị khóa. Vui lòng liên hệ hỗ trợ',
+    });
     expect(await row(s)).toEqual(before);
     expect(await history()).toEqual(previous);
   });
@@ -448,6 +468,42 @@ describe('Resale (e2e)', () => {
       ).toBeNull();
     },
   );
+
+  // §5: mô tả không phải thông tin kiểm định, sửa được cả khi đang đăng và phiếu vẫn còn hiệu lực.
+  it('saves a description after inspection and while published without touching the report', async () => {
+    const s = await scenario();
+    const bookingId = await booked(s);
+    await patch(s, { description: 'đang kiểm' }).expect(409);
+    const report = await submitted(bookingId);
+    await (
+      await terminal(bookingId, 'COMPLETED')
+    )();
+
+    for (const status of ['READY', 'PUBLISHED'] as const) {
+      await prisma.resaleListing.update({ where: { id: s.listing.id }, data: { status } });
+      const description = `Máy còn tốt (${status})`;
+      const response = await patch(s, { description }).expect(200);
+      expect(response.body).toMatchObject({ description, status });
+      expect(await row(s)).toMatchObject({
+        description,
+        status,
+        currentInspectionId: report.id,
+        warrantyVerified: true,
+        invoiceVerified: true,
+      });
+    }
+    expect(
+      (await prisma.resaleInspection.findUniqueOrThrow({ where: { id: report.id } })).invalidatedAt,
+    ).toBeNull();
+    expect(
+      await prisma.auditLog.count({
+        where: { entityId: s.listing.id, action: 'resale.listing_updated' },
+      }),
+    ).toBe(2);
+    await patch(s, { description: 'x'.repeat(1001) }).expect(400);
+    // Các ca dùng chung một serial và mỗi serial chỉ có một tin đang đăng, nên gỡ tin này xuống.
+    await prisma.resaleListing.update({ where: { id: s.listing.id }, data: { status: 'READY' } });
+  });
 
   it('rejects all inspecting edits and published item edits, accepts published price in range', async () => {
     const s = await scenario();

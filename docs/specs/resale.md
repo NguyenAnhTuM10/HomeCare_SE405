@@ -61,7 +61,7 @@ Thành công khi:
 
 ### 4.1 Kiểm định và đăng bán
 
-1. Người bán tạo hồ sơ máy: loại, hãng, model, năm mua (không bắt buộc), thông tin bảo hành và hóa đơn, 1–6 ảnh. Có thể lấy sẵn tên, hãng, model từ danh sách thiết bị của mình.
+1. Người bán tạo hồ sơ máy: loại, hãng, model, năm mua (không bắt buộc), thông tin bảo hành và hóa đơn, mô tả tùy chọn tới 1000 ký tự, 1–6 ảnh chụp mới hoặc chọn sẵn. Có thể lấy sẵn tên, hãng, model từ danh sách thiết bị của mình.
 2. Người bán chọn địa chỉ đang để máy và giờ, đặt kiểm định. Hệ thống tạo một booking `INSPECTION`: điều phối, theo dõi, thanh toán như hiện nay. Chuyển máy đi nơi khác trước khi bán thì phải kiểm định lại.
 3. KTV đến, bấm bắt đầu, điền phiếu (mục 6.2), chụp ảnh trước và sau như mọi job, rồi báo xong.
 4. Người bán trả phí kiểm định; máy đạt thì hóa đơn có thêm phí đăng tin. Booking `COMPLETED` thì phiếu được phát hành.
@@ -218,7 +218,9 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 - Số hiện trên tin là **số của tài khoản người bán**, không cho nhập số khác, để không ai đăng số người khác nhằm quấy rối. Số này chưa được xác minh bằng OTP.
 - Lấy số qua một lời gọi riêng, phải đăng nhập, mỗi người tối đa 30 tin mỗi ngày, để không ai quét số hàng loạt.
 - Người mua không thấy ghi chú của KTV ở mục nhận dạng và giấy tờ; ghi chú ở mục khác được che serial và số điện thoại. Hệ thống không nhận ra được địa chỉ viết trong ghi chú. Người bán sửa năm mua, bảo hành hay hóa đơn sau kiểm định thì kết quả đối chiếu giấy tờ cũ cũng không hiện cho người mua nữa.
-- Chỉ bản công khai được chuẩn hóa Unicode (NFKC) và bỏ ký tự vô hình trước khi che, để số điện thoại và serial chồng lên nhau được che một lần mà vẫn giữ nguyên ghi chú gốc.
+- Ghi chú công khai và lý do kiểm duyệt trong audit được bỏ ký tự vô hình, chuẩn hóa Unicode (NFKC) và che số điện thoại cùng serial của phiếu hiện tại nếu có. Khi xử lý báo cáo, audit che thêm serial của phiếu được báo cáo. Bản gốc được giữ trong dữ liệu nghiệp vụ.
+- Người bán tự gõ số điện thoại hay serial vào hãng, tên máy thì để nguyên, vì đó là lựa chọn của họ và chat đồ cũ cũng không che số (chốt 23/12).
+- Khi dò số điện thoại, thà che nhầm còn hơn lộ số. Thử mọi cụm bắt đầu bằng 0 hoặc 8 và gộp các vùng che giao nhau, kể cả khi vùng đó chứa ngày hoặc số đo. Với phiếu kiểm định, giữ vùng ngày đủ hai chữ số cho ngày và tháng, năm 19xx hoặc 20xx, nếu ngay sau ngày là giờ hợp lệ dạng `h:mm`.
 - Quy tắc "không bao giờ hiện số" (TEC-3) là của khách và KTV, **giữ nguyên**; mục đồ cũ là giữa hai khách.
 - Không ghi địa chỉ, số điện thoại, serial đầy đủ vào log, audit hay payload outbox.
 - Ảnh chỉ đọc qua API có đăng nhập, xử lý lại bằng `sharp` để bỏ metadata (theo HC-115). Khóa ảnh do server đặt theo chủ sở hữu, không nhận ảnh của người khác.
@@ -237,6 +239,7 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 - Mọi lần đổi trạng thái tin, đổi giá, đồng ý giá khóa dòng tin trước rồi mới kiểm tra điều kiện.
 - Khi sửa hồ sơ, nộp phiếu hoặc kiểm lại, server xét quyền và trạng thái trước khi kiểm ảnh. Chỉ hỏi kho ngoài giao dịch nếu cần. Sau đó khóa lại tin hoặc lịch, kiểm lại quyền, trạng thái và thay đổi thực tế trước khi trả lỗi ảnh hoặc ghi. Khi kiểm lại phải đối chiếu đúng báo giá đã duyệt và chưa bị hủy dưới khóa lịch trước khi tính tiền.
 - Partial unique index chặn hai tin cùng serial cùng hiện.
+- Trong giao dịch ghi, server kiểm khóa tài khoản trước khóa mục đồ cũ sau khi xin khóa người thao tác, còn khi KTV nộp phiếu hoặc kiểm lại thì kiểm khóa tài khoản dưới khóa lịch.
 - Đặt kiểm định và trả giá dùng `Idempotency-Key`.
 
 ### 6.8 Chat
@@ -361,7 +364,7 @@ Chat thêm hai sự kiện vào hợp đồng realtime: `resale.message_created`
 
 ## 11. Màn hình
 
-- **App khách:** lối vào "Đồ cũ" ở Tổng quan (không thêm tab); danh sách và bộ lọc; chi tiết kèm phiếu, ô nhắn nhanh, mục trả giá, thanh Gọi và Chat cố định ở dưới; danh sách chat; khung chat ghim thẻ máy; tin của tôi; tạo hồ sơ và đặt kiểm định.
+- **App khách:** tab "Đồ cũ" riêng trên thanh tab (lead chốt 24/12/2026) và lối tắt ở Tổng quan; danh sách và bộ lọc; chi tiết kèm phiếu, ô nhắn nhanh, mục trả giá, thanh Gọi và Chat cố định ở dưới; danh sách chat; khung chat ghim thẻ máy; tin của tôi; tạo hồ sơ và đặt kiểm định.
 - **App KTV:** phiếu kiểm định trong chi tiết job `INSPECTION`; khi không đạt có nút báo giá sửa (dùng lại màn báo giá) và phiếu kiểm tra lại.
 - **Web admin:** một trang gồm hai bảng, tin đăng (treo, bỏ treo) và báo cáo cần xử lý (bác, treo tin, vô hiệu phiếu, khóa hoặc mở khóa người dùng).
 

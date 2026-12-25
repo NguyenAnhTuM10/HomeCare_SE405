@@ -2,10 +2,18 @@
  * Bố cục chung của màn người bán theo khung đặt lịch HomeCare (spec mục 11).
  * Giữ thanh thao tác cố định và khu vực nhập cuộn được khi mở bàn phím.
  */
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
-import { useCallback, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useState, type ReactNode, type Ref } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BookingButton,
@@ -13,16 +21,19 @@ import {
   BookingNotice,
 } from '@/features/customer/booking/booking-controls';
 import { resaleError } from './resale-api';
+import { goBackOr } from '@/lib/navigation';
 
 export function ResaleScreen({
   title,
   back,
   footer,
+  scrollRef,
   children,
 }: {
   title: string;
   back?: () => void;
   footer?: ReactNode;
+  scrollRef?: Ref<ScrollViewInstance>;
   children: ReactNode;
 }) {
   return (
@@ -35,10 +46,7 @@ export function ResaleScreen({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Quay lại"
-            onPress={
-              back ??
-              (() => (router.canGoBack() ? router.back() : router.replace('/customer/resale/mine')))
-            }
+            onPress={back ?? (() => goBackOr('/customer/resale/mine'))}
             className="h-11 w-11 items-center justify-center rounded-2xl bg-indigo-100"
           >
             <ArrowLeft size={21} color="#4338ca" />
@@ -48,9 +56,10 @@ export function ResaleScreen({
           </Text>
         </View>
         <ScrollView
+          ref={scrollRef}
           className="flex-1"
           keyboardShouldPersistTaps="handled"
-          contentContainerClassName="gap-4 p-4"
+          contentContainerClassName="mx-auto w-full max-w-2xl gap-4 p-4"
         >
           {children}
         </ScrollView>

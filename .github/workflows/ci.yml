@@ -40,7 +40,19 @@ jobs:
               ;;
           esac
 
+  staging-approval:
+    name: Approve staging build
+    if: github.ref == 'refs/heads/dev'
+    environment: staging-build
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo "Approved $GITHUB_SHA"
+
   quality:
+    needs: staging-approval
+    if: >-
+      ${{ !cancelled() && (github.ref != 'refs/heads/dev' || needs.staging-approval.result == 'success') }}
     name: Lint · Typecheck · Test · Build
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -113,6 +125,9 @@ jobs:
       - run: pnpm build
 
   mobile:
+    needs: staging-approval
+    if: >-
+      ${{ !cancelled() && (github.ref != 'refs/heads/dev' || needs.staging-approval.result == 'success') }}
     name: Mobile · Lint · Typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -132,6 +147,7 @@ jobs:
     needs: quality
     # dev -> images for staging, main -> images for production
     if: >-
+      always() && !cancelled() && needs.quality.result == 'success' &&
       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)) &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
@@ -182,8 +198,9 @@ jobs:
     needs: [images, mobile]
     # The new staging flag keeps the legacy workflow on main disabled until the first release.
     if: >-
-      (github.ref == 'refs/heads/dev' && vars.STAGING_HTTPS_DEPLOY_ENABLED == 'true') ||
-      (github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true')
+      always() && !cancelled() && needs.images.result == 'success' && needs.mobile.result == 'success' &&
+      ((github.ref == 'refs/heads/dev' && vars.STAGING_HTTPS_DEPLOY_ENABLED == 'true') ||
+      (github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'))
     permissions:
       contents: read
       packages: read

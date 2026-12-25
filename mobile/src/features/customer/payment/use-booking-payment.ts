@@ -1,10 +1,10 @@
 import { mobilePaymentReturnUrl } from '@homecare/shared';
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect } from 'expo-router';
-import { openAuthSessionAsync } from 'expo-web-browser';
 import { useCallback, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { ApiError } from '@/lib/api-client';
+import { openPayment } from '@/lib/open-payment';
 import { getPayment, startCheckout } from './payment-api';
 import { paymentState, shouldDiscardPaymentKey, shouldPollPayment } from './payment-state';
 
@@ -20,6 +20,8 @@ export function useBookingPayment(bookingId: string) {
   const [readError, setReadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
+  // Khách vừa rời cổng thanh toán: màn báo kết quả một lần khi server xác nhận đã thu.
+  const [returned, setReturned] = useState(false);
   const activeOperation = useRef(false);
   const checkoutKey = useRef<string | null>(null);
   const inFlight = useRef<Promise<void> | null>(null);
@@ -80,7 +82,11 @@ export function useBookingPayment(bookingId: string) {
         paymentState(current.booking, current.payment) === 'gateway-pending'
       ) {
         try {
-          await openAuthSessionAsync(checkout.paymentUrl, mobilePaymentReturnUrl(bookingId));
+          await openPayment(checkout.paymentUrl, mobilePaymentReturnUrl(bookingId), async () => {
+            const { booking, payment } = await getPayment(bookingId);
+            return paymentState(booking, payment) !== 'gateway-pending';
+          });
+          setReturned(true);
         } catch {
           setActionError('Không thể mở cổng thanh toán. Vui lòng thử lại.');
         }
@@ -99,5 +105,14 @@ export function useBookingPayment(bookingId: string) {
     }
   }
 
-  return { details, readError, actionError, checkingOut, refresh, checkout };
+  return {
+    details,
+    readError,
+    actionError,
+    checkingOut,
+    refresh,
+    checkout,
+    returned,
+    dismissResult: () => setReturned(false),
+  };
 }

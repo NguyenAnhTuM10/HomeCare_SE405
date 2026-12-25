@@ -1,7 +1,7 @@
 /** Bộ nhớ phiên HC-19 nối request đã ký với các bước xử lý của HTTP.
  * Router tra cứu bằng token ngẫu nhiên và dùng lại một phiên cho cùng mã giao dịch. */
 import { randomUUID } from 'node:crypto';
-import type { CheckoutStep, PaymentRequest } from '../domain/checkout';
+import { matchesPaymentRequest, type CheckoutStep, type PaymentRequest } from '../domain/checkout';
 
 const SESSION_RETENTION_MS = 30 * 60_000;
 
@@ -21,17 +21,19 @@ export class SessionStore {
     return this.byId.get(id);
   }
 
+  // HC-128: querydr hỏi theo mã giao dịch của merchant.
+  findByTxnRef(txnRef: string): CheckoutSession | undefined {
+    return this.byTxnRef.get(txnRef);
+  }
+
   open(payment: PaymentRequest): CheckoutSession | undefined {
     const existing = this.byTxnRef.get(payment.txnRef);
     if (existing) {
       // Giữ dữ liệu merchant ban đầu để việc tải lại URL không mở thêm một giao dịch.
-      const previous = existing.payment;
-      return previous.vnpAmount === payment.vnpAmount &&
-        previous.returnUrl.href === payment.returnUrl.href &&
-        previous.orderInfo === payment.orderInfo &&
-        previous.createDate === payment.createDate
-        ? existing
-        : undefined;
+      if (!matchesPaymentRequest(payment, existing.payment)) return undefined;
+      // S4: khách có thể chuyển từ web sang app trước khi cổng chốt đích quay về.
+      if (!existing.completion) existing.payment.returnUrl = payment.returnUrl;
+      return existing;
     }
 
     const session: CheckoutSession = { id: randomUUID(), payment, step: { kind: 'method' } };

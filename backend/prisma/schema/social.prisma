@@ -1,0 +1,97 @@
+// Layer dữ liệu mạng xã hội (docs/specs/market.md mục 4, 5). Chỉ repository social ghi các bảng này.
+// `publicId` là định danh duy nhất trả ra ngoài; userId không bao giờ rời server.
+
+model SocialProfile {
+  userId      String   @id @map("user_id") @db.Uuid
+  publicId    String   @unique @default(uuid(4)) @map("public_id") @db.Uuid
+  // Trống khi chưa tự đặt: tên hiện ra tính từ tên tài khoản đã rút gọn.
+  displayName String?  @map("display_name") @db.VarChar(40)
+  bio         String   @default("") @db.VarChar(200)
+  avatarKey   String?  @map("avatar_key")
+  coverKey    String?  @map("cover_key")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("social_profiles")
+}
+
+/// Hai chiều cùng có là bạn bè. CHECK cấm tự theo dõi nằm ở migration.
+model SocialFollow {
+  followerId  String   @map("follower_id") @db.Uuid
+  followingId String   @map("following_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([followerId, followingId])
+  @@index([followingId, createdAt(sort: Desc)])
+  @@index([followerId, createdAt(sort: Desc)])
+  @@map("social_follows")
+}
+
+/// Trưng bày: món của người khác mà chủ trang giới thiệu. Đúng một trong hai id (CHECK trong migration).
+model ShowcaseItem {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  productId String?  @map("product_id") @db.Uuid
+  listingId String?  @map("listing_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([ownerId, productId])
+  @@unique([ownerId, listingId])
+  @@index([ownerId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("showcase_items")
+}
+
+/// Lượt bấm vào món từ bài viết hoặc Trưng bày. Tỷ lệ chốt lúc bấm để shop hạ sau đó không ảnh hưởng.
+model ReferralClick {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  buyerId     String   @map("buyer_id") @db.Uuid
+  referrerId  String   @map("referrer_id") @db.Uuid
+  productId   String?  @map("product_id") @db.Uuid
+  listingId   String?  @map("listing_id") @db.Uuid
+  // null khi bấm từ Trưng bày.
+  postId      String?  @map("post_id") @db.Uuid
+  ratePercent Int      @map("rate_percent")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([buyerId, productId, createdAt(sort: Desc)])
+  @@index([buyerId, listingId, createdAt(sort: Desc)])
+  @@index([referrerId, createdAt(sort: Desc)])
+  @@map("referral_clicks")
+}
+
+/// Mỗi cặp bạn bè một cuộc trò chuyện, và mỗi khách với mỗi gian hàng một cuộc riêng (`shopId` có giá trị).
+/// `userA` luôn nhỏ hơn `userB` (CHECK trong migration); khóa duy nhất coi hai `shopId` null là trùng nhau.
+model DirectThread {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userA         String    @map("user_a") @db.Uuid
+  userB         String    @map("user_b") @db.Uuid
+  shopId        String?   @map("shop_id") @db.Uuid
+  lastMessageAt DateTime? @map("last_message_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  messages DirectMessage[]
+
+  @@unique([userA, userB, shopId])
+  @@index([userB, lastMessageAt(sort: Desc)])
+  @@index([userA, lastMessageAt(sort: Desc)])
+  @@map("direct_threads")
+}
+
+model DirectMessage {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  threadId        String    @map("thread_id") @db.Uuid
+  senderId        String    @map("sender_id") @db.Uuid
+  clientMessageId String    @map("client_message_id") @db.Uuid
+  body            String    @default("") @db.VarChar(1000)
+  productId       String?   @map("product_id") @db.Uuid
+  listingId       String?   @map("listing_id") @db.Uuid
+  postId          String?   @map("post_id") @db.Uuid
+  readAt          DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  thread DirectThread @relation(fields: [threadId], references: [id])
+
+  @@unique([threadId, senderId, clientMessageId])
+  @@index([threadId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("direct_messages")
+}

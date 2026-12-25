@@ -3,9 +3,13 @@ import {
   CreditCard,
   Flame,
   Headset,
+  MessagesSquare,
   Recycle,
   Route as RouteIcon,
+  ScrollText,
+  ShoppingBag,
   Users,
+  Wrench,
 } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 import { UserMenu } from './UserMenu';
@@ -13,17 +17,15 @@ import { UserMenu } from './UserMenu';
 const adminNav = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: Activity, ready: true, owner: 'TV1' },
   { to: '/admin/users', label: 'Người dùng', icon: Users, ready: true, owner: 'TV1' },
+  { to: '/admin/technicians', label: 'Kỹ thuật viên', icon: Wrench, ready: true, owner: 'TV1' },
+  { to: '/admin/audit-logs', label: 'Nhật ký kiểm toán', icon: ScrollText, ready: true },
   { to: '/admin/support', label: 'Hỗ trợ', icon: Headset, ready: true },
   { to: '/admin/resale', label: 'Đồ cũ', icon: Recycle, ready: true },
+  { to: '/admin/market', label: 'Chợ', icon: ShoppingBag, ready: true },
+  { to: '/admin/community', label: 'Cộng đồng', icon: MessagesSquare, ready: true },
   { to: '/admin/dispatch', label: 'Điều phối', icon: RouteIcon, ready: true, owner: 'TV2' },
   { to: '/admin/demand-heatmap', label: 'Bản đồ nhiệt', icon: Flame, ready: true, owner: 'TV2' },
-  {
-    to: '/admin/payments',
-    label: 'Đối soát thanh toán',
-    icon: CreditCard,
-    ready: false,
-    owner: 'TV3',
-  },
+  { to: '/admin/payments', label: 'Đối soát thanh toán', icon: CreditCard, ready: true },
   { to: '/admin/live', label: 'Bản đồ realtime', icon: Activity, ready: true, owner: 'TV4' },
 ];
 

@@ -3,9 +3,10 @@
  * Dùng chung trình xem cho ảnh trên máy và ảnh đọc qua API (có header Authorization).
  */
 import { useState } from 'react';
-import { Image, Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Trash2 } from 'lucide-react-native';
+import { AuthImage } from '@/components/AuthImage';
 
 type Source = { uri: string; headers?: Record<string, string> };
 
@@ -26,7 +27,7 @@ export function Photos({
             accessibilityLabel={'Xem ảnh ' + (index + 1)}
             onPress={() => setPreview(source)}
           >
-            <Image className="h-24 w-24 rounded-xl bg-slate-200" source={source} />
+            <AuthImage className="h-24 w-24 rounded-xl bg-slate-200" source={source} />
           </Pressable>
           {remove && (
             <Pressable
@@ -51,7 +52,7 @@ export function Photos({
             >
               <Text className="font-semibold text-white">Đóng</Text>
             </Pressable>
-            <Image className="flex-1" resizeMode="contain" source={preview} />
+            <AuthImage className="flex-1" resizeMode="contain" source={preview} />
           </SafeAreaView>
         </Modal>
       )}

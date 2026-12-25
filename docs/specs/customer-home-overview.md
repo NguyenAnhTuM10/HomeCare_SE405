@@ -29,16 +29,23 @@ Phản hồi `CustomerHomeOverview` (hợp đồng trong `packages/shared/src/ov
 
 ## 4. Giao diện app
 
-`mobile/src/features/customer/home/index.tsx` (NativeWind trên Tailwind 3.4.19, lucide 1.71.0):
+Lead chốt 24/12/2026: HomeCare là cộng đồng chăm sóc nhà cửa (dịch vụ thợ, mạng xã hội, Chợ đồ mới và đồ cũ), nên trang chủ **không còn theo màn Tổng quan của prototype**. Dùng bộ giao diện `mobile/src/ui`. Tab đổi tên thành "Trang chủ".
 
-- Hero tối: badge "Tổng quan HomeCare", câu tổng quan `X thiết bị đang được quản lý, Y cảnh báo cần chú ý.`, nút **Đặt dịch vụ**, **Xem thiết bị**, chuông thông báo.
-- 4 thẻ thống kê: Thiết bị, Lịch hẹn, Cảnh báo, Thanh toán.
-- 4 lối tắt: Đặt vệ sinh (Cleaning), Sửa chữa (Repair), Theo dõi (Tracking), Thanh toán (Payment).
-- Các khối: Thiết bị trong nhà (thanh sức khỏe), Lịch dịch vụ sắp tới, Theo dõi kỹ thuật viên (mặc định chưa phân công), Cảnh báo thiết bị, Thanh toán gần đây, Gợi ý cho bạn (vị trí/thời tiết + thẻ gợi ý), footer.
-- `useFocusEffect` gọi lại cả `/home/overview` và `/recommendations` mỗi lần màn được focus; kéo để làm mới; sau khi đặt lịch mới quay lại trang chủ, số lịch sắp tới tăng ngay. Có trạng thái tải, lỗi + Thử lại, rỗng bằng tiếng Việt.
+`mobile/src/features/customer/home/`: `index.tsx` (màn), `home-parts.tsx` (các khối), `home-logic.ts` (hàm thuần). Thứ tự từ trên xuống:
+
+1. Lời chào theo giờ, thời tiết (khi đã cho dùng vị trí), hộp thư, chuông.
+2. **Việc của nhà mình**, tối đa ba dòng, việc gấp trước: thợ đang tới hoặc đang làm, hàng đã giao chờ xác nhận, đơn sắp hết giờ giữ, lịch sắp tới, đơn đang giao, máy cần bảo trì. Không có việc nào thì Nếp báo nhà đang yên ổn.
+3. Tám lối tắt: Vệ sinh nhà, Sửa chữa, Mua đồ mới, Đồ cũ, Đăng bài, Bán đồ, Thiết bị, Hỏi trợ lý.
+4. Video của mọi người: chạm bìa nào thì mục Cộng đồng phát từ video đó (`/customer/community?video=<id>`).
+5. Đồ cho ngôi nhà: món mới lên Chợ, cả đồ mới và đồ cũ, không gồm món của mình. Không hiện hoa hồng với khách.
+6. Mẹo từ cộng đồng: ba bài viết và ô mở màn đăng bài.
+7. Nên làm cho nhà bạn: hai gợi ý dịch vụ của HC-43 kèm lý do. Chỉ hỏi quyền vị trí khi khách bấm "Gợi ý theo nơi tôi ở".
+8. Máy trong nhà: ba máy cần để ý nhất.
+
+Dữ liệu lấy từ `GET /home/overview`, `/orders/purchases`, `/community/posts`, `/market/items`, `/recommendations`, tải lại mỗi khi màn được mở. Mỗi khối tải riêng, khối lỗi thì ẩn; chỉ khi mọi khối lỗi mới hiện màn lỗi kèm nút thử lại. Thanh toán gần đây không còn ở trang chủ, xem ở tab Tôi.
 
 ## 5. Kiểm thử
 
 - Unit: `backend/src/modules/profile/domain/home-alerts.spec.ts` — 3/3 pass (quá hạn/sắp tới/bỏ qua done/xa, thiết bị sức khỏe thấp, thứ tự ưu tiên).
 - E2E: `backend/test/customer-home-overview.e2e-spec.ts` — 3/3 pass: 401/403 (KTV/admin), dữ liệu đúng của khách và không lộ dữ liệu khách khác (IDOR), đặt lịch mới qua `POST /bookings` thì `upcomingBookings` tăng ngay.
-- UI app chưa được chụp ảnh so sánh prototype trong môi trường này; cần kiểm tra trực quan khi review.
+- Unit app: `home-logic.spec.ts` (thứ tự ưu tiên, đơn hết giờ giữ, ngày giờ và lời chào theo giờ Việt Nam). Trang chủ đã bấm thử trên bản web của app với khách có lịch, khách vừa mua hàng và khách chưa có việc nào.
