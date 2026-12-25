@@ -105,4 +105,4 @@ Lead chốt 24/12/2026: **chỉ người làm nội dung, tức trên 50 ngườ
 
 ## 7. Tua nhanh khi demo
 
-Admin kéo hạn của đúng một đơn con về hiện tại rồi chạy chính service xử lý hạn; hoặc đẩy vận đơn giả lập sang chặng kế tiếp. Có audit. Chỉ bật bằng `DEMO_TOOLS=true`; server từ chối khởi động nếu bật cùng `NODE_ENV=production` hoặc với cổng thu tiền thật (sandbox của VNPay thì được, vì chỉ có thẻ thử).
+Admin kéo hạn của đúng một đơn con về hiện tại rồi chạy chính service xử lý hạn; hoặc đẩy vận đơn giả lập sang chặng kế tiếp. Có audit. Chỉ bật bằng `DEMO_TOOLS=true` ở máy dev hoặc server có `DEPLOY_ENV=staging`; production, server quên đặt `DEPLOY_ENV`, hoặc cổng thu tiền thật thì từ chối khởi động (sandbox của VNPay thì được, vì chỉ có thẻ thử).

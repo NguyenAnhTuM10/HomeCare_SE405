@@ -9,12 +9,11 @@
  */
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { assertSampleDataAllowed } from '../src/common/config/deploy-env';
 import { PrismaClient, type BookingStatus } from '../src/generated/prisma/client';
 import { seedMarket } from './seed-market';
 
-if (process.env.NODE_ENV === 'production' || process.env.DEPLOY_ENV === 'production') {
-  throw new Error('Refusing to add demo bookings to a production database');
-}
+assertSampleDataAllowed(process.env);
 
 const CUSTOMER_EMAIL = (process.env.SEED_CUSTOMER_EMAIL || 'khang.nguyen@example.com')
   .trim()

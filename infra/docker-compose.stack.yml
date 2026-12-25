@@ -10,6 +10,9 @@
 
 x-api-env: &api-env
   NODE_ENV: production
+  # Để trống thì coi như production nên DEMO_TOOLS=true bị từ chối. Trình bày trên máy: DEPLOY_ENV=staging DEMO_TOOLS=true
+  DEPLOY_ENV: ${DEPLOY_ENV:-}
+  DEMO_TOOLS: ${DEMO_TOOLS:-false}
   LOG_LEVEL: info
   TRUST_PROXY: '1'
   CORS_ORIGINS: http://localhost:8080
