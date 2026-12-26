@@ -78,10 +78,10 @@ function Loaded({ wallet, onChanged }: { wallet: OrderWallet; onChanged: () => v
   useEffect(() => {
     void read()
       .then((seen) => {
-        if (seen !== null && total > Number(seen)) {
-          setFresh(true);
-          sound('cash');
-        }
+        // Rút tiền làm tổng giảm: câu "có khoản mới" phải tắt đi.
+        const gained = seen !== null && total > Number(seen);
+        setFresh(gained);
+        if (gained) sound('cash');
         return write(String(total));
       })
       .catch(() => undefined);
@@ -144,7 +144,9 @@ function Loaded({ wallet, onChanged }: { wallet: OrderWallet; onChanged: () => v
                   ? 'Đang chờ'
                   : entry.status === 'CANCELLED'
                     ? 'Đã hủy'
-                    : 'Đã vào ví'}
+                    : entry.amount < 0
+                      ? 'Đã trừ khỏi ví'
+                      : 'Đã vào ví'}
                 {' · '}
                 {relativeTime(entry.createdAt)}
               </T>

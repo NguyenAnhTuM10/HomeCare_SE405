@@ -4,7 +4,7 @@ HomeCare là nền tảng đặt dịch vụ tại nhà: vệ sinh, sửa chữa
 
 ## Các tab của app
 
-App có 5 tab: Trang chủ, Lịch, Cộng đồng, Chợ, Tôi. Từ Trang chủ bạn mở được Thông báo (nút chuông), Hộp thư, và các lối tắt: vệ sinh nhà, sửa chữa, mua đồ mới, đồ cũ, đăng bài, bán đồ, thiết bị, hỏi trợ lý.
+App có 5 tab: Trang chủ, Lịch, Cộng đồng, Chợ, Tài khoản. Từ Trang chủ bạn mở được Thông báo (nút chuông), Hộp thư, và các lối tắt: vệ sinh nhà, sửa chữa, mua đồ mới, đồ cũ, đăng bài, bán đồ, thiết bị, hỏi trợ lý.
 
 ## Đăng ký tài khoản
 
