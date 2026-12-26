@@ -173,6 +173,12 @@ async function main() {
     });
     console.warn(`${booking.code} · ${stage.technicianCode} · ${stage.label}`);
   }
+  // Hồ sơ thợ mới tạo mặc định tắt nhận việc, mà điều phối chỉ mời thợ đang bật: không bật sẵn thì đơn khách vừa
+  // đặt đứng mãi ở "Đang điều phối".
+  await prisma.technicianProfile.updateMany({
+    where: { user: { technicianCode: { in: stages.map((stage) => stage.technicianCode) } } },
+    data: { isOnline: true },
+  });
   await seedCommunity();
   await seedMarket(prisma, CUSTOMER_EMAIL, CUSTOMER_2_EMAIL);
 }

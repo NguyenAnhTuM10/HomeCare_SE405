@@ -184,6 +184,100 @@ it('thao tác thành công với thân rỗng không bị báo lỗi', async () 
   await expect(api('/orders/purchases/id/confirm', { method: 'POST' })).resolves.toBeUndefined();
 });
 
+/** Lượt gửi tệp giả: ghi lại yêu cầu rồi trả lần lượt từng kết quả; 0 là đứt mạng. */
+function fakeUploads(...replies: { status: number; body?: unknown }[]) {
+  const sent: { url: string; headers: Record<string, string>; body: unknown }[] = [];
+  class FakeRequest {
+    status = 0;
+    responseText = '';
+    onload = () => {};
+    onerror = () => {};
+    onabort = () => {};
+    private readonly entry = {
+      url: '',
+      headers: {} as Record<string, string>,
+      body: undefined as unknown,
+    };
+    open(_method: string, url: string) {
+      this.entry.url = url;
+    }
+    setRequestHeader(name: string, value: string) {
+      this.entry.headers[name] = value;
+    }
+    abort() {
+      this.onabort();
+    }
+    send(body: unknown) {
+      sent.push({ ...this.entry, body });
+      const reply = replies.shift()!;
+      this.status = reply.status;
+      this.responseText = reply.body === undefined ? '' : JSON.stringify(reply.body);
+      if (reply.status) this.onload();
+      else this.onerror();
+    }
+  }
+  globalThis.XMLHttpRequest = FakeRequest as unknown as typeof XMLHttpRequest;
+  return sent;
+}
+
+// fetch của Expo SDK 58 ném lỗi khi FormData chứa ảnh dạng { uri }, nên máy thật không gửi được ảnh nào.
+describe('gửi ảnh (FormData)', () => {
+  const photo = () => {
+    const body = new FormData();
+    body.append('photo', 'ảnh');
+    return body;
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(SecureStore.setItemAsync).mockResolvedValue(undefined);
+    globalThis.fetch = jest
+      .fn()
+      .mockRejectedValue(
+        new Error('Unsupported FormDataPart implementation'),
+      ) as unknown as typeof fetch;
+  });
+
+  it('không đi qua fetch và để hệ thống tự đặt Content-Type kèm boundary', async () => {
+    const sent = fakeUploads({ status: 201, body: { photoKey: 'k1' } });
+    const body = photo();
+    await expect(api('/community/photos', { method: 'POST', body })).resolves.toEqual({
+      photoKey: 'k1',
+    });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(sent[0]!.url).toContain('/community/photos');
+    expect(sent[0]!.body).toBe(body);
+    expect(sent[0]!.headers).toMatchObject({ 'x-client-type': 'mobile' });
+    expect(sent[0]!.headers).not.toHaveProperty('Content-Type');
+  });
+
+  it('hết hạn phiên thì gia hạn rồi gửi lại ảnh một lần', async () => {
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce('customer-refresh');
+    globalThis.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(respond(200, authResponse('CUSTOMER'))) as unknown as typeof fetch;
+    const sent = fakeUploads({ status: 401 }, { status: 204 });
+    await expect(api('/x', { method: 'PUT', body: photo() })).resolves.toBeUndefined();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.headers.Authorization).toBe('Bearer access-token');
+  });
+
+  it('server từ chối thì giữ nguyên câu báo, chỉ đứt mạng mới báo lỗi mạng', async () => {
+    fakeUploads(
+      { status: 400, body: { code: 'VALIDATION_FAILED', message: 'Ảnh quá lớn' } },
+      { status: 0 },
+    );
+    await expect(api('/x', { method: 'POST', body: photo() })).rejects.toMatchObject({
+      status: 400,
+      message: 'Ảnh quá lớn',
+    });
+    await expect(api('/x', { method: 'POST', body: photo() })).rejects.toMatchObject({
+      status: 0,
+      message: expect.stringContaining('Không thể kết nối máy chủ'),
+    });
+  });
+});
+
 // HC-88: đăng ký khách lưu phiên như đăng nhập.
 describe('register', () => {
   beforeEach(() => {
