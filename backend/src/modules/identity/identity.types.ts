@@ -22,6 +22,8 @@ export const REFRESH_COOKIE = 'hc_rt';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
 
 export const redisKeys = {
+  /** Số lượt nhập lại mật khẩu cho thao tác nhạy cảm, theo tài khoản. */
+  passwordConfirmAttempts: (userId: string) => `auth:password-confirm:${userId}`,
   /** Present while a revoked session's access tokens may still be unexpired */
   revokedSession: (sid: string) => `auth:revoked-sid:${sid}`,
   /** Prefix of the per-(identifier, IP) counter keys; the admin clear needs it to build them. */

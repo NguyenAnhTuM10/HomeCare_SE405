@@ -212,6 +212,15 @@ describe('Rút tiền từ Ví (e2e)', () => {
     await withdraw(who, 10_000).expect(429);
     expect((await walletOf(who)).available).toBe(60_000);
     await withdraw(other, 10_000).expect(201);
+
+    // Đoán hàng loạt cùng lúc cũng chỉ được kiểm 5 lượt.
+    const target = await withMoney(60_000);
+    const guesses = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => withdraw(target, 10_000, { password: `doan-${i}` })),
+    );
+    const statuses = guesses.map(({ status }) => status);
+    expect(statuses.filter((status) => status === 400)).toHaveLength(5);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(7);
   });
 
   it('chặn sai vai trò và thiếu khóa chống gửi trùng', async () => {
