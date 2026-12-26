@@ -90,11 +90,14 @@ export function notificationTarget(
       return role === 'CUSTOMER' ? { pathname: '/customer/market/selling/sales' } : null;
     case NotificationTemplate.ORDER_DELIVERED:
     case NotificationTemplate.ORDER_REFUNDED: {
-      const { orderId } = data;
+      const { orderId, destination } = data;
+      if (role === 'CUSTOMER' && destination === 'WALLET')
+        return { pathname: '/customer/community/wallet' };
       return role === 'CUSTOMER' && typeof orderId === 'string' && orderId
         ? { pathname: '/customer/market/orders/[id]', params: { id: orderId } }
         : null;
     }
+    case NotificationTemplate.PAYMENT_REFUNDED:
     case NotificationTemplate.ORDER_PAID_OUT:
       return role === 'CUSTOMER' ? { pathname: '/customer/community/wallet' } : null;
     case NotificationTemplate.ORDER_COMMISSION_EARNED:

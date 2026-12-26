@@ -77,5 +77,5 @@ Nhân viên báo kết quả cho bạn qua chính kênh bạn đã liên hệ.
 
 ## Tiền hoàn về đâu
 
-- Đã trả qua app: tiền hoàn về cổng thanh toán bạn đã dùng.
+- Đã trả qua app: tiền hoàn vào Ví trong app ngay khi nhân viên duyệt. Mở tab Tôi, mục Ví để xem khoản Tiền hoàn.
 - Đã trả tiền mặt: bạn nhận mã ưu đãi hoàn tiền (bắt đầu bằng REFUND-) có giá trị đúng bằng số tiền hoàn. Mã chỉ tài khoản của bạn dùng được, dùng một lần, không hết hạn, áp cho lịch hẹn có tiền dịch vụ từ giá trị của mã trở lên. Mã hiện trong danh sách mã ưu đãi khi bạn đặt lịch.

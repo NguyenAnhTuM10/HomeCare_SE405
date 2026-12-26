@@ -114,14 +114,19 @@ export class OrderPaymentRepository {
         id,
         status: 'PENDING',
         nextAttemptAt: { lte: now },
-        payment: { provider, status: 'SUCCEEDED' },
+        // Hoàn vào Ví không gọi cổng nên không cần đúng cổng đang chạy.
+        payment: { status: 'SUCCEEDED' },
+        OR: [{ toWallet: true }, { payment: { provider } }],
       },
       data: { nextAttemptAt: lease },
     });
     if (!count) return null;
     return this.db.orderRefund.findUniqueOrThrow({
       where: { id },
-      include: { payment: { include: { order: true } } },
+      include: {
+        payment: { include: { order: true } },
+        sellerOrder: { select: { orderItems: { select: { title: true } } } },
+      },
     });
   }
 

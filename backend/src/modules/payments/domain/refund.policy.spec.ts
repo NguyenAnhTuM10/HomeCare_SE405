@@ -1,11 +1,29 @@
 import {
   canClaimManualRefund,
+  canRefundToWallet,
   canSendGatewayRequest,
   fitsRefundLimit,
+  manualRefundReference,
+  refundDestination,
   technicianRefundShare,
+  walletRefundReference,
 } from './refund.policy';
 
 describe('refund policy', () => {
+  it('vào Ví chỉ khi khoản hoàn chưa đi đường nào khác', () => {
+    const fresh = { gatewayRequestedAt: null, manualClaimedBy: null };
+    expect(canRefundToWallet(fresh)).toBe(true);
+    expect(canRefundToWallet({ ...fresh, gatewayRequestedAt: new Date() })).toBe(false);
+    expect(canRefundToWallet({ ...fresh, manualClaimedBy: 'admin' })).toBe(false);
+  });
+
+  it('đọc được tiền đã đi đâu từ mã tham chiếu', () => {
+    expect(refundDestination('GATEWAY', walletRefundReference('r1'))).toBe('WALLET');
+    expect(refundDestination('GATEWAY', manualRefundReference('FT1'))).toBe('BANK_TRANSFER');
+    expect(refundDestination('GATEWAY', '14226112')).toBe('GATEWAY');
+    expect(refundDestination('CASH', null)).toBe('VOUCHER');
+  });
+
   it('recovers the full earning across partial refunds with rounding', () => {
     const shares = [0, 1, 2].map((previous) => technicianRefundShare(7, 9, previous * 3, 3));
     expect(shares).toEqual([2, 2, 3]);

@@ -1,0 +1,22 @@
+// Module wallet (gói 1): sổ Ví của người dùng. Hiện giữ tiền hoàn; tiền bán và hoa hồng vẫn ở sổ của module orders.
+// Luật ví theo TikTok Shop, docs/specs/wallet.md.
+
+enum WalletEntryKind {
+  REFUND
+}
+
+/// Sổ chỉ ghi thêm: không sửa, không xóa dòng nào. Số dư luôn cộng lại từ sổ.
+model WalletEntry {
+  id        String          @id @default(uuid(7)) @db.Uuid
+  ownerId   String          @map("owner_id") @db.Uuid
+  kind      WalletEntryKind
+  /// VND có dấu: dương là tiền vào ví.
+  amount    Int
+  title     String
+  /// Khóa sự kiện nguồn, ví dụ `refund:<id>`. Duy nhất nên một lần hoàn không thể vào ví hai lần.
+  sourceKey String          @unique @map("source_key")
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ownerId, createdAt])
+  @@map("wallet_entries")
+}

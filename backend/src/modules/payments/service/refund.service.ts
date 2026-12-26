@@ -1,13 +1,19 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { refundDecisionSchema, type RefundResult, type UserRole } from '@homecare/shared';
 import type { z } from 'zod';
+import { AppConfig } from '../../../common/config/app-config';
 import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
 import { IDEMPOTENCY_KEY_REGEX } from '../../../common/http/idempotency/idempotency.interceptor';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Payment, Refund } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
-import { canSendGatewayRequest, fitsRefundLimit } from '../domain/refund.policy';
+import {
+  canRefundToWallet,
+  canSendGatewayRequest,
+  fitsRefundLimit,
+  walletRefundReference,
+} from '../domain/refund.policy';
 import {
   GatewayRefundRejectedError,
   PAYMENT_PROVIDER,
@@ -58,6 +64,7 @@ export class RefundService {
     private readonly refunds: RefundRepository,
     private readonly completion: RefundCompletionService,
     private readonly audit: AuditService,
+    private readonly config: AppConfig,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
 
@@ -99,12 +106,17 @@ export class RefundService {
       let requestedAt: Date | null = null;
       // Khoản đã chốt được phát lại. Khoản đang chờ phải quyết định đường hoàn dưới khóa.
       if (refund.status === 'PENDING') {
+        const locked = {
+          payment,
+          refund,
+          customerId: booking.customerId,
+          bookingCode: booking.code,
+        };
         if (payment.method === 'CASH') {
-          refund = await this.completion.complete(
-            { payment, refund, customerId: booking.customerId },
-            null,
-            tx,
-          );
+          refund = await this.completion.complete(locked, null, tx);
+        } else if (this.config.get('REFUND_TO_WALLET') && canRefundToWallet(refund)) {
+          // Luật ví: tiền vẫn ở HomeCare nên không gọi cổng, xong ngay trong giao dịch này.
+          refund = await this.completion.complete(locked, walletRefundReference(refund.id), tx);
         } else {
           requestedAt = await this.prepareGatewayRequest(payment, refund, tx);
         }
@@ -246,6 +258,7 @@ export class RefundService {
       }
       if (
         payment.method === 'GATEWAY' &&
+        !this.config.get('REFUND_TO_WALLET') &&
         (payment.provider !== this.provider.name || !payment.providerTxnNo)
       ) {
         throw AppException.conflict(

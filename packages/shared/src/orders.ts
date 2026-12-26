@@ -152,10 +152,12 @@ const walletPart = z.strictObject({ available: z.number().int(), pending: z.numb
 export const orderWalletSchema = z.strictObject({
   sales: walletPart,
   commission: walletPart,
+  /** Tiền hoàn từ khiếu nại dịch vụ và trả hàng; vào ví ngay nên không có phần chờ. */
+  refunds: walletPart,
   entries: z.array(
     z.strictObject({
-      kind: z.enum(['SALE', 'COMMISSION', 'RETURN_COST']),
-      // null với khoản hoa hồng: người giới thiệu không xem được đơn của người khác.
+      kind: z.enum(['SALE', 'COMMISSION', 'RETURN_COST', 'REFUND']),
+      // null với hoa hồng (người giới thiệu không xem được đơn của người khác) và với tiền hoàn.
       sellerOrderId: id.nullable(),
       title: z.string(),
       amount: z.number().int(),

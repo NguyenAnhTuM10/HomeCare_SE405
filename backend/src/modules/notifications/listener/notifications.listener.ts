@@ -5,6 +5,7 @@ import {
   ORDER_NOTIFICATION_EVENT,
   deviceMaintenanceDueSchema,
   paymentCashCollectedSchema,
+  refundSucceededSchema,
   type BookingStatusChanged,
   type DispatchOfferCreated,
   type NotificationAudience,
@@ -106,6 +107,19 @@ export class NotificationsListener {
     await this.notifications.send(
       customerId,
       'payment.cash_collected',
+      { bookingId, amount },
+      { dedupeKey: `${eventId}:${customerId}` },
+    );
+  }
+
+  // Luật ví: báo khách khi tiền hoàn đã vào Ví. Các đích hoàn khác giữ cách báo hiện có.
+  @OnEvent('refund.succeeded', { suppressErrors: false })
+  async onRefunded(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { bookingId, customerId, amount, destination } = refundSucceededSchema.parse(event);
+    if (destination !== 'WALLET') return;
+    await this.notifications.send(
+      customerId,
+      'payment.refunded',
       { bookingId, amount },
       { dedupeKey: `${eventId}:${customerId}` },
     );

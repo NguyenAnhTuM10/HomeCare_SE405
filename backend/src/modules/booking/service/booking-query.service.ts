@@ -37,6 +37,8 @@ export interface BookingWorkflowContext {
   lat: number;
   lng: number;
   bookingId: string;
+  /** Mã lịch khách nhìn thấy, ví dụ trong lịch sử ví. */
+  code: string;
   status: BookingStatus;
   technicianId: string | null;
   customerId: string;
@@ -530,6 +532,7 @@ export class BookingQueryService {
     // Trả object phẳng thay vì row Prisma: caller không phụ thuộc vào cấu trúc bảng của module booking.
     return {
       bookingId: row.id,
+      code: row.code,
       lat: row.lat,
       lng: row.lng,
       status: row.status,
