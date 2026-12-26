@@ -3,6 +3,8 @@
 - Module payments · Gói 1 · HC-36 và HC-105
 - Liên quan [ADR-0003](../adr/0003-mock-vnpay-gateway.md), [ADR-0009](../adr/0009-thanh-toan-khi-hoan-thanh-va-so-cai-ktv.md), [luồng nghiệp vụ mục 5.6, PAY-6 và PAY-7](luong-nghiep-vu.md#56-thanh-toán-và-hoàn-tất) và [hợp đồng cổng thử](payment-sandbox.md)
 
+> Đọc tổng quan trước ở [Kiến trúc thanh toán](../architecture/payments.md). Từ 27/12/2026, khoản trả qua cổng được hoàn vào **Ví trong app** ([wallet.md](wallet.md)). Phần hoàn qua cổng và hoàn thủ công ở mục 12 và 14 chỉ còn áp dụng cho khoản hoàn lập trước đó, hoặc khi đặt `REFUND_TO_WALLET=false`.
+
 ## 1. Mục tiêu
 
 Khách trả tổng tiền đã chốt sau khi công việc hoàn thành. Hệ thống ghi nhận khoản thu một lần và hoàn tất lịch từ IPN, trang quay về hoặc QueryDR đã xác thực hoặc khi KTV được gán xác nhận đã thu tiền mặt theo PAY-6.

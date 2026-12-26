@@ -210,7 +210,9 @@ k6 run tests/load/auth-smoke.js
 
 Mỗi response có header `x-served-by` cho biết replica nào đã xử lý.
 
-Deploy lên server thật (HTTPS, CD qua SSH): [docs/deploy.md](docs/deploy.md).
+Deploy lên server thật (HTTPS, CD qua SSH): [docs/deploy.md](docs/deploy.md). Staging đang chạy tại <https://homecare-demo.duckdns.org> (máy có thể tắt khi không trình bày).
+
+Dòng tiền từ lúc khách trả tới lúc hoàn và rút: [docs/architecture/payments.md](docs/architecture/payments.md).
 
 ## Làm việc với Claude Code
 

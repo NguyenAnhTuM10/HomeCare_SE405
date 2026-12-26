@@ -3,17 +3,17 @@
 > Tài liệu kiến trúc chính của đồ án. Mọi thay đổi kiến trúc phải cập nhật file này **và** thêm một ADR trong `docs/adr/`.
 > Sơ đồ viết bằng Mermaid (GitHub render trực tiếp; xuất ảnh cho báo cáo bằng [mermaid.live](https://mermaid.live)).
 
-> **Hiện trạng (2026-11-15):** đã có nền móng (shared kernel, outbox, audit, health, metrics, load balancer, CI/CD) và **module identity**. Frontend dùng lại **giao diện bản prototype, giống y hệt** (React 19 + Vite, Tailwind 3.4.19 ghim đúng phiên bản cũ). Các màn hình nghiệp vụ tạm đọc **mock API** chép từ backend cũ (`frontend/src/mocks`); riêng đăng nhập và Admin › Người dùng gọi API thật. Các module khác trong tài liệu này là **thiết kế đích**, làm theo checklist ở [team.md](../team.md) mục 2. Hướng dẫn giao diện: [frontend-migration.md](../frontend-migration.md).
+> **Hiện trạng (2026-12-27):** các module nghiệp vụ ở mục 3 đã chạy, staging hoạt động trên AWS ([deploy.md](../deploy.md)). Khách và KTV dùng **app Expo** (`mobile/`), web chỉ dành cho quản trị. Các màn khách và KTV cũ trên web đã đóng băng, còn đọc mock và chỉ giữ làm mẫu giao diện. Hướng dẫn giao diện: [frontend-migration.md](../frontend-migration.md).
 
 ## 1. Bài toán
 
 HomeCare là nền tảng đặt dịch vụ chăm sóc nhà theo yêu cầu (vệ sinh, sửa chữa, bảo trì thiết bị). Ba nhóm người dùng:
 
-| Vai trò             | Kênh                                                | Việc chính                                                                        |
-| ------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Khách hàng          | Web (React)                                         | Đặt lịch, thanh toán, theo dõi kỹ thuật viên realtime, quản lý thiết bị trong nhà |
-| Kỹ thuật viên (KTV) | Web `/technician` (hiện có); app Expo nếu nhóm chốt | Nhận job, chia sẻ GPS, chụp ảnh trước/sau, hoàn tất job                           |
-| Quản trị/Điều phối  | Web console                                         | Quản lý người dùng, điều phối, đối soát thanh toán, giám sát bản đồ realtime      |
+| Vai trò             | Kênh        | Việc chính                                                                        |
+| ------------------- | ----------- | --------------------------------------------------------------------------------- |
+| Khách hàng          | App Expo    | Đặt lịch, thanh toán, theo dõi kỹ thuật viên realtime, quản lý thiết bị trong nhà |
+| Kỹ thuật viên (KTV) | App Expo    | Nhận job, chia sẻ GPS, chụp ảnh trước/sau, hoàn tất job                           |
+| Quản trị/Điều phối  | Web console | Quản lý người dùng, điều phối, đối soát thanh toán, giám sát bản đồ realtime      |
 
 ### 1.1 Yêu cầu chức năng (MVP)
 
@@ -21,7 +21,7 @@ HomeCare là nền tảng đặt dịch vụ chăm sóc nhà theo yêu cầu (v�
 2. Danh mục dịch vụ, báo giá **do server tính**, voucher, add-on.
 3. Đặt lịch theo khung giờ; booking đi qua **state machine** rõ ràng.
 4. Điều phối: gán KTV phù hợp (kỹ năng, khu vực, lịch trống), offer có hạn chấp nhận.
-5. Thanh toán qua cổng mô phỏng kiểu VNPay (redirect + IPN ký HMAC) hoặc tiền mặt; hoàn tiền khi hủy.
+5. Thanh toán qua cổng mô phỏng kiểu VNPay (redirect + IPN ký HMAC) hoặc tiền mặt; tiền hoàn vào Ví trong app, rút được về ngân hàng.
 6. Theo dõi KTV realtime (vị trí, ETA, trạng thái) qua WebSocket.
 7. Báo cáo hoàn thành có ảnh trước/sau (lưu object storage).
 8. Thông báo in-app + email; nhắc bảo trì thiết bị định kỳ.
@@ -33,7 +33,7 @@ HomeCare là nền tảng đặt dịch vụ chăm sóc nhà theo yêu cầu (v�
 | Khả dụng   | 99.5% / tháng                                             | Nhiều replica API sau load balancer, health check, graceful shutdown                 |
 | Độ trễ     | p95 < 300 ms cho API đọc; cập nhật vị trí đến khách < 2 s | Index đúng, Redis cho dữ liệu nóng, WebSocket                                        |
 | Mở rộng    | Scale ngang API không cần sửa code                        | API stateless (JWT), state chia sẻ ở Postgres/Redis                                  |
-| Toàn vẹn   | Không double-booking KTV, không trừ tiền 2 lần            | Exclusion constraint, idempotency key, IPN idempotent, optimistic locking            |
+| Toàn vẹn   | Không double-booking KTV, không trừ tiền 2 lần            | Khóa lịch theo từng KTV, idempotency key, IPN idempotent, optimistic locking         |
 | Bảo mật    | OWASP API Top 10                                          | RBAC + kiểm tra sở hữu, zod whitelist, rate limit, audit log, refresh-token rotation |
 | Quan sát   | Tìm ra lỗi từ 1 request id                                | Log JSON có request id + instance, Prometheus metrics, Grafana                       |
 
@@ -54,9 +54,9 @@ Kết luận: một Postgres + một Redis đủ cho MVP; nút thắt đầu ti�
 
 ```mermaid
 flowchart LR
-  customer([Khách hàng]) -->|HTTPS| web[Web app]
-  admin([Quản trị / Điều phối]) -->|HTTPS| web
-  tech([Kỹ thuật viên]) -->|HTTPS + WSS| mobile[Màn hình KTV\nweb hiện có / Expo dự kiến]
+  customer([Khách hàng]) -->|HTTPS + WSS| mobile[App Expo]
+  tech([Kỹ thuật viên]) -->|HTTPS + WSS| mobile
+  admin([Quản trị / Điều phối]) -->|HTTPS + WSS| web[Web quản trị]
   web --> hc[[HomeCare Platform]]
   mobile --> hc
   hc -->|redirect + IPN ký HMAC| pay[Cổng thanh toán\nmock VNPay / VNPay sandbox]
@@ -70,11 +70,12 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph Clients
-    web[Web SPA\nReact 19 + Vite + Tailwind 3.4\ngiao diện 1:1 bản prototype]
-    app[Technician app\nExpo / React Native - dự kiến]
+    web[Web quản trị\nReact 19 + Vite + Tailwind 3.4]
+    app[App khách và KTV\nExpo / React Native]
   end
 
   subgraph Edge
+    tls[Caddy\nHTTPS, chỉ có trên server]
     lb[Nginx\nload balancer + static + rate limit]
   end
 
@@ -91,11 +92,12 @@ flowchart TB
     s3[(MinIO / S3\nảnh job)]
   end
 
-  sandbox[payment-sandbox\nmock VNPay]
+  sandbox[Cổng thanh toán\nVNPay sandbox hoặc payment-sandbox]
   prom[Prometheus] --> grafana[Grafana]
 
-  web --> lb
-  app --> lb
+  web --> tls
+  app --> tls
+  tls --> lb
   lb --> api1 & api2 & api3
   api1 & api2 & api3 --> pg
   api1 & api2 & api3 --> redis
@@ -134,6 +136,8 @@ flowchart LR
   tracking[tracking\ngói 2]
   notifications[notifications\ngói 3]
   resale[resale\ngói 1]
+  orders[orders\ngói 1]
+  wallet[wallet\ngói 1]
 
   recommendation -->|thiết bị, nhắc| profile
   recommendation -->|lịch sử, nhu cầu khu vực| booking
@@ -145,23 +149,30 @@ flowchart LR
   payments -->|khóa lịch, hoàn tất| booking
   booking -->|kiểm nợ, ghi phí hủy| debts
   payments -->|thu và tất toán nợ| debts
-  booking -. booking.status_changed .-> notifications
-  booking -. booking.status_changed .-> tracking
-  dispatch -. dispatch.offer_created .-> notifications
-  identity -. user_registered .-> notifications
+  booking -.->|booking.status_changed| notifications
+  booking -.->|booking.status_changed| tracking
+  dispatch -.->|dispatch.offer_created| notifications
+  identity -.->|user_registered| notifications
   tracking -->|ai được xem booking| booking
   resale -->|đặt lịch, đăng ký cổng báo giá, cập nhật phí kiểm định| booking
   resale -->|phí, mẫu phiếu| catalog
   technician -->|đã nộp phiếu chưa| resale
-  booking -. booking.status_changed, booking.quote_proposed .-> resale
-  support[support\ngói 3] -. dispute.opened, dispute.resolved .-> resale
-  payments -. refund.succeeded .-> resale
-  identity -. identity.user_locked .-> resale
-  resale -. resale.offer_created, resale.offer_answered, resale.listing_suspended .-> notifications
+  booking -.->|booking.status_changed, booking.quote_proposed| resale
+  support[support\ngói 3] -.->|dispute.opened, dispute.resolved| resale
+  payments -.->|refund.succeeded| resale
+  identity -.->|identity.user_locked| resale
+  resale -.->|resale.offer_created, resale.offer_answered, resale.listing_suspended| notifications
   resale -->|tin nhắn và trạng thái đề nghị sau commit| realtime[realtime]
+  orders -->|nhờ thu và xác nhận qua cổng| payments
+  orders -->|giữ và nhả tin đồ cũ| resale
+  orders -->|ghi có tiền hoàn, rút tiền| wallet
+  payments -->|ghi có tiền hoàn| wallet
+  wallet -->|xác nhận mật khẩu khi rút| identity
 ```
 
-Mũi tên liền = gọi đồng bộ qua service đã export. Mũi tên đứt = domain event qua **outbox**.
+Mũi tên liền = gọi đồng bộ qua service đã export. Mũi tên đứt = domain event qua **outbox**. Các module mạng xã hội và gian hàng (`shop`, `market`, `people`, `community`, `social`) lược bớt khỏi hình; luật của chúng ở [market.md](../specs/market.md).
+
+Dòng tiền đi qua `payments`, `orders`, `wallet` được giải thích riêng ở [Kiến trúc thanh toán](payments.md).
 
 `resale` đăng ký điều kiện báo giá qua `InspectionQuoteGate` lúc khởi động. Worker nhận `booking.quote_proposed` để hẹn hết hạn báo giá kiểm định. Khi KTV nộp kiểm lại, `resale` khóa booking trước, lưu kết quả lần hai cạnh kết quả lần đầu và gọi `booking` cập nhật hóa đơn trong cùng giao dịch.
 
@@ -212,7 +223,7 @@ erDiagram
 - Tiền: `Int` VND. Thời gian: `timestamptz`.
 - Booking lưu **snapshot** địa chỉ và giá add-on lúc đặt để lịch sử không đổi khi dữ liệu gốc đổi.
 - `bookings.version` cho **optimistic locking** khi nhiều tác nhân (khách hủy, KTV nhận) cập nhật cùng lúc.
-- **Chống trùng lịch KTV** ở tầng DB bằng exclusion constraint GiST trên `tstzrange(scheduled_start, scheduled_end)` — đúng kể cả khi 2 replica xử lý đồng thời (code chỉ kiểm tra thì có race condition).
+- **Chống trùng lịch KTV** bằng khóa theo từng KTV trong Postgres (`pg_advisory_xact_lock`, hàm `lockTechnicianSchedule`): giữ khóa rồi mới kiểm lịch trùng và ghi, nên đúng kể cả khi 2 replica xử lý đồng thời.
 - Bảng ghi nhiều (`location_pings`) không có FK, id `BigInt`, lấy mẫu; dọn bằng job theo TTL.
 
 ## 5. Luồng chính
@@ -254,26 +265,28 @@ sequenceDiagram
   participant C as Khách
   participant A as API
   participant DB as Postgres
-  participant G as payment-sandbox
+  participant G as Cổng thanh toán
   participant W as Worker
   C->>A: POST /bookings {serviceId, addOnIds, slot, addressId, voucher} + Idempotency-Key
   A->>DB: tính giá từ catalog (KHÔNG nhận giá từ client)
-  A->>DB: INSERT booking PENDING_PAYMENT + history + outbox [1 transaction]
+  A->>DB: INSERT booking PENDING_DISPATCH + history + outbox [1 transaction]
   A-->>C: booking
+  W->>A: relay outbox, bắt đầu điều phối
+  Note over C,A: KTV nhận, tới nơi, làm xong: booking ở WORK_DONE
   C->>A: POST /payments {bookingId} + Idempotency-Key
   A->>DB: payment PENDING, amount = booking.total, expiresAt = +15'
   A-->>C: paymentUrl (đã ký HMAC-SHA512)
   C->>G: redirect, chọn Thành công
   G->>A: IPN (server-to-server, ký HMAC)
   A->>A: verify chữ ký, so khớp amount + txnRef
-  A->>DB: SELECT ... FOR UPDATE payment; nếu đã SUCCEEDED -> trả OK (idempotent)
-  A->>DB: payment SUCCEEDED + outbox payment.succeeded [1 transaction]
-  G-->>C: redirect về returnUrl (chỉ để hiển thị, không đổi trạng thái)
+  A->>DB: SELECT ... FOR UPDATE payment, nếu đã SUCCEEDED -> trả OK (idempotent)
+  A->>DB: payment SUCCEEDED + booking COMPLETED + outbox payment.succeeded [1 transaction]
+  G-->>C: redirect về trang quay lại của API (cũng có chữ ký, xác nhận được nếu IPN chưa tới)
   W->>DB: relay outbox
-  W->>A: booking PENDING_PAYMENT -> PAID, bắt đầu điều phối
+  W->>A: ghi thu nhập chờ 24 giờ cho KTV, gửi thông báo
 ```
 
-Chi tiết: [ADR-0003](../adr/0003-mock-vnpay-gateway.md).
+Khách trả **sau khi việc xong** ([ADR-0009](../adr/0009-thanh-toan-khi-hoan-thanh-va-so-cai-ktv.md)). Đơn Chợ, tiền mặt, hoàn tiền và rút tiền: [Kiến trúc thanh toán](payments.md).
 
 ### 5.3 Theo dõi realtime (gói 2 + gói 3)
 
@@ -286,7 +299,7 @@ sequenceDiagram
   participant C as Web khách
   T->>A1: WS technician.location.update {bookingId, lat, lng}
   A1->>A1: KTV có đang được gán booking này? throttle 1 điểm/3s, tốc độ < 150 km/h?
-  A1->>R: SET vị trí mới nhất; mỗi 30s ghi 1 mẫu vào Postgres
+  A1->>R: SET vị trí mới nhất, mỗi 30s ghi 1 mẫu vào Postgres
   A1->>R: publish tới room booking:{id} (Socket.IO Redis adapter)
   R-->>A2: fan-out
   A2-->>C: technician.location {lat, lng, etaSeconds}
@@ -350,8 +363,9 @@ flowchart LR
   feat[feat/* fix/*] --> pr[PR vào dev]
   pr --> ci{CI: lint, format, typecheck,\nunit, e2e trên Postgres+Redis, build,\nCodeQL}
   ci -->|pass + 1 review| dev[dev]
-  dev --> imgS[Image tag dev, sha-…]
-  imgS --> stg[CD tự deploy\nSTAGING]
+  dev --> okS{Duyệt\nstaging-build}
+  okS --> imgS[Kiểm lại, build image\ntag dev, sha-…]
+  imgS --> stg[CD deploy qua SSH\nSTAGING]
   stg -->|nhóm thử luồng chéo module| rel[Release PR dev → main\nBranch policy + CI]
   rel -->|pass + review| main[main + tag vX.Y.Z]
   main --> imgP[Image tag latest, sha-…]
@@ -363,7 +377,7 @@ flowchart LR
 ```
 
 - Nhánh: `dev` là nơi tích hợp và chạy staging; `main` chỉ nhận release PR từ `dev` hoặc `hotfix/*` (CI chặn các trường hợp khác). Chi tiết: [ADR-0007](../adr/0007-branching-strategy.md).
-- Môi trường: `local` (pnpm dev + infra) → `stack` (docker compose giống production trên 1 máy) → `staging` (nhánh `dev`, tự deploy) → `production` (nhánh `main`, CD qua SSH, có duyệt tay). Mỗi môi trường có server và secret riêng. Trên staging và production, Caddy kết thúc TLS và chuyển yêu cầu qua Unix socket tới Nginx. Xem [hướng dẫn deploy](../deploy.md).
+- Môi trường: `local` (pnpm dev + infra) → `stack` (docker compose giống production trên 1 máy) → `staging` (nhánh `dev`, deploy sau khi có người duyệt `staging-build`) → `production` (nhánh `main`, CD qua SSH, có duyệt tay). Mỗi môi trường có server và secret riêng. Trên staging và production, Caddy kết thúc TLS và chuyển yêu cầu qua Unix socket tới Nginx. Xem [hướng dẫn deploy](../deploy.md).
 - **Migration an toàn khi rolling update:** vì phiên bản cũ vẫn chạy trong lúc deploy, migration phải tương thích ngược (thêm cột trước, đổi code, xóa cột ở release sau).
 - Secrets chỉ nằm trong GitHub Environments; app từ chối khởi động nếu dùng secret dev ở production.
 
@@ -374,7 +388,7 @@ flowchart LR
 | Modular monolith           | Phát triển nhanh, transaction ACID giữa module                    | Không scale riêng từng module                           | Khi một module (tracking) cần tài nguyên khác hẳn                        |
 | JWT + Redis denylist       | Stateless, thu hồi tức thì                                        | Phụ thuộc Redis cho mọi request                         | Redis Sentinel/Cluster khi cần HA                                        |
 | Outbox thay message broker | Không thêm hạ tầng                                                | Độ trễ poll ~1 s                                        | Chuyển sang Kafka/RabbitMQ khi tách service                              |
-| Mock VNPay                 | Demo được mọi kịch bản (thất bại, hủy, IPN trễ)                   | Không phải tiền thật                                    | Bật adapter VNPay sandbox khi có merchant                                |
+| Mock VNPay                 | Demo được mọi kịch bản (thất bại, hủy, IPN trễ)                   | Không phải tiền thật                                    | Đã có adapter VNPay sandbox, staging đang dùng (`VNPAY_PROVIDER=vnpay`)  |
 | Giao diện 1:1 + mock API   | Đúng yêu cầu khách hàng; 4 người làm song song, không chờ backend | Màn hình `.jsx` chưa có kiểu; mock có thể lệch API thật | Mỗi lần nối API thật cho một màn hình (xóa route mock, so lại giao diện) |
 
 **Lộ trình tách microservice:** module `tracking` là ứng viên đầu tiên (tải ghi cao, giao thức WebSocket riêng). Nhờ ranh giới module + event qua outbox, tách bằng cách: (1) chuyển outbox relay sang publish lên broker, (2) chuyển bảng `location_pings` sang DB riêng, (3) Nginx route `/socket.io` sang service mới.

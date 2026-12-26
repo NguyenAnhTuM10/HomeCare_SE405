@@ -53,7 +53,7 @@ Người phụ trách review theo đường dẫn: điền GitHub username vào 
 - [x] CI: lint, format, typecheck, unit test, e2e test trên Postgres + Redis, build, đẩy image lên GHCR; CodeQL; Dependabot; mọi GitHub Action ghim theo SHA.
 - [x] Mô hình nhánh `feat/* → dev (staging) → main (production)`, job **Branch policy** chặn PR sai nhánh vào `main` ([ADR-0007](adr/0007-branching-strategy.md)).
 - [x] GitHub đã cấu hình: ruleset cho `main` và `dev` (cấm xóa nhánh, cấm force-push, bắt buộc PR + 1 người duyệt + CI xanh); environment `staging` (chỉ nhận `dev`) và `production` (chỉ nhận `main`, phải có người duyệt).
-- [x] Workflow CD deploy qua SSH cho staging và production (đã viết, **đang tắt**).
+- [x] Workflow CD deploy qua SSH cho staging và production (staging **đang chạy** trên AWS từ 26/12/2026, production chưa bật).
 - [x] Bộ plugin, skill, agent Claude Code dùng chung; `CLAUDE.md` ghi quy tắc kiến trúc và quy tắc giao diện.
 
 **Tài liệu & kiểm thử**
@@ -84,7 +84,7 @@ hotfix/* (tách từ main) ──PR──▶  main, rồi merge main ngược v�
 3. **Khi nối dữ liệu cho một màn hình:** API trả đúng dạng dữ liệu của route mock, xóa route mock đó, xử lý các `TODO` trong màn hình, **không sửa giao diện**, rồi so lại với bản cũ ([frontend-migration.md](frontend-migration.md) mục 3 và 6).
 4. **Commit:** Conventional Commits (`feat(booking): ...`), không thêm dòng đồng tác giả AI. Lệnh `/commit` của plugin commit-commands giúp viết message.
 5. **PR vào `dev`:** điền template; CI phải xanh; ≥ 1 review của thành viên khác (≥ 2 nếu chạm shared kernel); chạy agent `homecare-reviewer` trước khi xin review. Ruleset không cho ai tự duyệt, kể cả chủ repo. Merge xong thì xóa nhánh tính năng.
-6. **Thử trên staging:** sau khi merge, CI build image; khi CD được bật, `dev` tự deploy lên staging để cả nhóm thử luồng chéo module.
+6. **Thử trên staging:** sau khi merge, CI build image; trưởng nhóm duyệt `staging-build` thì `dev` được deploy lên staging để cả nhóm thử luồng chéo module.
 7. **Phát hành (cuối mỗi phase / trước demo):** một người mở PR `dev → main` ghi tóm tắt thay đổi. Merge xong gắn tag trên `main`:
    ```bash
    git switch main && git pull
@@ -97,14 +97,14 @@ hotfix/* (tách từ main) ──PR──▶  main, rồi merge main ngược v�
 
 ## 5. Cấu hình GitHub
 
-| Hạng mục                                                                        | Trạng thái                                                   |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Ruleset `main`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh, `Branch policy` | ✅ Đã bật                                                    |
-| Ruleset `dev`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh                   | ✅ Đã bật                                                    |
-| Environment `staging` (chỉ nhận `dev`)                                          | ✅ Đã tạo, chưa có secret                                    |
-| Environment `production` (chỉ nhận `main`, cần người duyệt)                     | ✅ Đã tạo, chưa có secret                                    |
-| Cấu hình deploy theo environment                                                | ⬜ Cần server và cấu hình theo [hướng dẫn deploy](deploy.md) |
-| Biến repo `STAGING_HTTPS_DEPLOY_ENABLED`, `DEPLOY_ENABLED`                      | ⬜ Bật khi đã có server                                      |
-| `.github/CODEOWNERS`                                                            | ⬜ Cần điền username                                         |
+| Hạng mục                                                                        | Trạng thái                                                 |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Ruleset `main`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh, `Branch policy` | ✅ Đã bật                                                  |
+| Ruleset `dev`: cấm xóa, cấm force-push, PR + 1 duyệt, CI xanh                   | ✅ Đã bật                                                  |
+| Environment `staging` (chỉ nhận `dev`)                                          | ✅ Đủ secret và biến, deploy sau khi duyệt `staging-build` |
+| Environment `production` (chỉ nhận `main`, cần người duyệt)                     | ✅ Đã tạo, chưa có secret                                  |
+| Cấu hình deploy theo environment                                                | ✅ Staging xong, ⬜ production ([hướng dẫn](deploy.md))    |
+| Biến repo `STAGING_HTTPS_DEPLOY_ENABLED`, `DEPLOY_ENABLED`                      | ✅ Staging đã bật, ⬜ production chưa                      |
+| `.github/CODEOWNERS`                                                            | ⬜ Cần điền username                                       |
 
 CI gọi CD trên cùng commit sau khi build image. Bật staging trên `dev` theo [hướng dẫn deploy](deploy.md) trước khi mở release PR vào `main`.
