@@ -123,6 +123,36 @@ describe('tracking', () => {
     await expect(send(0, false, 'other')).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(redis.set).not.toHaveBeenCalled();
   });
+  it.each([1_000, 10_000])(
+    'nhận vị trí nhanh hơn server %i ms, ghi theo giờ server',
+    async (ahead) => {
+      const { service, booking, locationPing, emitToUser, send } = setup();
+      const now = new Date();
+      await service.record('tech', booking.bookingId, {
+        lat: 0.01,
+        lng: 0,
+        accuracy: 10,
+        recordedAt: new Date(now.getTime() + ahead).toISOString(),
+      });
+      expect(locationPing.create.mock.calls[0][0].data).toMatchObject({
+        recordedAt: now,
+        flagged: false,
+      });
+      expect(emitToUser).toHaveBeenCalledTimes(1);
+      // Vị trí kế tiếp đúng giờ không bị coi là cũ hơn vị trí vừa rồi.
+      jest.advanceTimersByTime(5000);
+      await send(0.0101);
+      expect(emitToUser).toHaveBeenCalledTimes(2);
+    },
+  );
+  it.each([10_001, -120_001])('từ chối và nói rõ khi giờ lệch %i ms', async (offset) => {
+    const { service, booking, redis } = setup();
+    const recordedAt = new Date(Date.now() + offset).toISOString();
+    await expect(
+      service.record('tech', booking.bookingId, { lat: 0, lng: 0, accuracy: 10, recordedAt }),
+    ).rejects.toMatchObject({ code: 'LOCATION_TIME_INVALID' });
+    expect(redis.set).not.toHaveBeenCalled();
+  });
   it('limits attempts before looking up a booking', async () => {
     const { send, redis } = setup();
     redis.eval.mockResolvedValue(11);

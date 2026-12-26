@@ -16,6 +16,8 @@ import { BookingQueryService, BookingTransitionService } from '../booking';
 import { RealtimeService } from '../realtime';
 
 const FRESH_MS = 120_000;
+// Đồng hồ điện thoại và server hiếm khi khớp từng giây: lệch tới mức này vẫn nhận.
+const CLOCK_SKEW_MS = 10_000;
 const SAMPLE_MS = 30_000;
 const INTERVAL_MS = 5000;
 const MAX_MPS = 50;
@@ -188,13 +190,15 @@ export class TrackingService {
       const { bookingId, customerId, status, version } = booking;
       let response = technicianJobActionResponseSchema.parse({ bookingId, status, version });
       const now = Date.now();
-      const recordedAt = Date.parse(location.recordedAt);
-      if (!Number.isFinite(recordedAt) || recordedAt > now || recordedAt < now - FRESH_MS)
+      const measuredAt = Date.parse(location.recordedAt);
+      if (!(measuredAt <= now + CLOCK_SKEW_MS && measuredAt >= now - FRESH_MS))
         throw new AppException(
-          'VALIDATION_FAILED',
-          'Thời điểm GPS không hợp lệ',
+          'LOCATION_TIME_INVALID',
+          'Giờ trên điện thoại đang sai. Hãy bật tự động đặt ngày giờ.',
           HttpStatus.BAD_REQUEST,
         );
+      // Điện thoại chạy nhanh thì ghi theo giờ server, để không có mốc tương lai làm sai thứ tự và kiểm tốc độ.
+      const recordedAt = Math.min(measuredAt, now);
       const prev = await this.load(tx, bookingId, technicianId, now);
       if (prev && recordedAt <= prev.last.recordedAt) return { response, customerId, event: null };
       if (prev && now - prev.last.receivedAt < INTERVAL_MS)
