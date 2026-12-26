@@ -18,8 +18,10 @@ import {
   showcasePageSchema,
   socialPhotoUploadSchema,
   socialProfileSchema,
+  withdrawalViewSchema,
   type ItemRef,
   type RecordReferralInput,
+  type RequestWithdrawal,
   type SendDirectMessageInput,
   type UpdateSocialProfileInput,
 } from '@homecare/shared';
@@ -119,6 +121,15 @@ export async function getItemCard(ref: ItemRef, signal?: AbortSignal) {
 
 export async function getWallet(signal?: AbortSignal) {
   return orderWalletSchema.parse(await api('/orders/wallet', { signal }));
+}
+
+/** Gửi yêu cầu rút tiền. Cùng `idempotencyKey` thì server trả lại yêu cầu đã lập, không giữ tiền lần hai. */
+export async function requestWithdrawal(body: RequestWithdrawal, idempotencyKey: string) {
+  const result = withdrawalViewSchema.parse(
+    await api('/orders/wallet/withdrawals', { method: 'POST', body, idempotencyKey }),
+  );
+  invalidate('wallet');
+  return result;
 }
 
 /** Ai đang giới thiệu món của tôi; server từ chối nếu không phải chủ món. */

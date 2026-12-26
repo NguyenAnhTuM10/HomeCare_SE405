@@ -1,13 +1,14 @@
 /**
- * Ví: tiền bán đồ, hoa hồng giới thiệu và tiền hoàn, chỉ xem (chưa rút được, spec market mục 6.10).
+ * Ví: tiền bán đồ, hoa hồng giới thiệu và tiền hoàn; rút về ngân hàng được (docs/specs/wallet.md).
  * Có khoản mới so với lần xem trước thì pháo giấy và tiếng `cash`.
  */
-import type { OrderWallet } from '@homecare/shared';
+import { banks, type OrderWallet, type WithdrawalView } from '@homecare/shared';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import {
+  Button,
   Card,
   Confetti,
   EmptyState,
@@ -26,6 +27,8 @@ import { relativeTime } from '@/features/community/community-ui';
 import { getWallet } from './social-api';
 import { money, walletTotal } from './social-logic';
 import { useIsCreator } from './use-creator';
+import { withdrawalStatusText, withdrawBlocked } from './withdraw-form';
+import { WithdrawSheet } from './withdraw-sheet';
 import { useLoad } from '@/lib/query';
 
 const KEY = 'homecare.wallet_seen';
@@ -46,7 +49,7 @@ export function WalletScreen() {
   return (
     <Screen header={<ScreenHeader title="Ví" onBack={back} />}>
       {wallet.data ? (
-        <Loaded wallet={wallet.data} />
+        <Loaded wallet={wallet.data} onChanged={wallet.reload} />
       ) : wallet.error ? (
         <ErrorState error={wallet.error} onRetry={wallet.reload} />
       ) : (
@@ -61,12 +64,17 @@ const entryLabels: Record<OrderWallet['entries'][number]['kind'], string> = {
   SALE: 'Bán hàng',
   RETURN_COST: 'Phí trả hàng',
   REFUND: 'Tiền hoàn',
+  WITHDRAWAL: 'Rút tiền',
+  WITHDRAWAL_RETURN: 'Trả lại ví',
 };
 
-function Loaded({ wallet }: { wallet: OrderWallet }) {
+function Loaded({ wallet, onChanged }: { wallet: OrderWallet; onChanged: () => void }) {
   const total = walletTotal(wallet);
   const creator = useIsCreator();
   const [fresh, setFresh] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const blocked = withdrawBlocked(wallet.available, wallet.withdrawals);
+  const [latest] = wallet.withdrawals;
   useEffect(() => {
     void read()
       .then((seen) => {
@@ -84,21 +92,43 @@ function Loaded({ wallet }: { wallet: OrderWallet }) {
       {fresh && <Confetti />}
       <View style={styles.head}>
         <Mascot mood={fresh ? 'cheer' : 'happy'} size={72} />
-        <CountMoney value={total} />
-        <T color="textSecondary">{fresh ? 'Có khoản mới vào ví' : 'Tổng tiền trong ví'}</T>
+        <CountMoney value={wallet.available} />
+        <T color="textSecondary">{fresh ? 'Có khoản mới vào ví' : 'Số dư rút được'}</T>
       </View>
+      <Button
+        label="Rút tiền về ngân hàng"
+        disabled={!!blocked}
+        onPress={() => setWithdrawing(true)}
+      />
+      {blocked ? (
+        <T kind="small" color="textSecondary" style={styles.center}>
+          {blocked}
+        </T>
+      ) : null}
+      {latest ? <Withdrawal row={latest} /> : null}
+      <WithdrawSheet
+        open={withdrawing}
+        available={wallet.available}
+        onClose={() => setWithdrawing(false)}
+        onDone={() => {
+          setWithdrawing(false);
+          onChanged();
+        }}
+      />
       {wallet.refunds.available > 0 && <Part title="Tiền hoàn" part={wallet.refunds} />}
       <Part title="Tiền bán đồ" part={wallet.sales} />
       {creator || wallet.commission.available + wallet.commission.pending > 0 ? (
         <Part title="Hoa hồng giới thiệu" part={wallet.commission} />
       ) : null}
       <T kind="small" color="textSecondary">
-        Tiền nằm trong app, hiện chưa rút về ngân hàng được. Khoản đang chờ vào số dùng được khi đơn
-        hoàn tất.
+        Khoản đang chờ vào số dư khi đơn hoàn tất.
       </T>
       <T kind="heading">Lịch sử</T>
       {wallet.entries.length === 0 && (
-        <EmptyState title="Chưa có khoản nào" line="Bán món đồ đầu tiên của bạn nhé." />
+        <EmptyState
+          title="Chưa có khoản nào"
+          line="Tiền bán đồ, hoa hồng và tiền hoàn sẽ hiện ở đây."
+        />
       )}
       {wallet.entries.map((entry, index) => (
         <Card key={index}>
@@ -127,6 +157,22 @@ function Loaded({ wallet }: { wallet: OrderWallet }) {
         </Card>
       ))}
     </>
+  );
+}
+
+/** Yêu cầu rút gần nhất: số tiền, tài khoản nhận và kết quả. */
+function Withdrawal({ row }: { row: WithdrawalView }) {
+  return (
+    <Card>
+      <T kind="bodyBold">
+        Rút {money(row.amount)} về {banks[row.bankCode]} ••{row.accountLast4}
+      </T>
+      <T kind="small" color={row.status === 'REJECTED' ? 'warning' : 'textSecondary'}>
+        {withdrawalStatusText[row.status]} · {relativeTime(row.decidedAt ?? row.createdAt)}
+      </T>
+      {row.note ? <T kind="small">Lý do: {row.note}</T> : null}
+      {row.reference ? <T kind="small">Mã giao dịch: {row.reference}</T> : null}
+    </Card>
   );
 }
 
@@ -167,4 +213,5 @@ const styles = StyleSheet.create({
   head: { alignItems: 'center', gap: Spacing.one },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
+  center: { textAlign: 'center' },
 });

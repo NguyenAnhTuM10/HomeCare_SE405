@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { LoginThrottleService } from './login-throttle.service';
+import { PasswordConfirmService } from './password-confirm.service';
 import { PasswordService } from './password.service';
 import { TechnicianAccountAdminService } from './technician-account-admin.service';
 import { UserDirectoryService } from './user-directory.service';
@@ -9,9 +10,10 @@ import { UserDirectoryService } from './user-directory.service';
   providers: [
     UserDirectoryService,
     TechnicianAccountAdminService,
+    PasswordConfirmService,
     PasswordService,
     LoginThrottleService,
   ],
-  exports: [UserDirectoryService, TechnicianAccountAdminService],
+  exports: [UserDirectoryService, TechnicianAccountAdminService, PasswordConfirmService],
 })
 export class UserDirectoryModule {}

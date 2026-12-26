@@ -12,7 +12,7 @@ export type NotificationTarget =
   | { pathname: '/customer/community/[id]' | '/technician/community/[id]'; params: { id: string } }
   | { pathname: '/customer/market/orders/[id]'; params: { id: string } }
   | { pathname: '/customer/market/selling/sales' }
-  | { pathname: '/customer/community/wallet' }
+  | { pathname: '/customer/community/wallet' | '/technician/community/wallet' }
   | { pathname: '/customer/community/affiliate' }
   | { pathname: '/customer/payment'; params: { bookingId: string } }
   | { pathname: '/technician/jobs/[bookingId]'; params: { bookingId: string } }
@@ -97,6 +97,13 @@ export function notificationTarget(
         ? { pathname: '/customer/market/orders/[id]', params: { id: orderId } }
         : null;
     }
+    // Kỹ thuật viên cũng rút được hoa hồng nên có màn Ví ở nhánh của mình.
+    case NotificationTemplate.WALLET_WITHDRAWAL_PAID:
+    case NotificationTemplate.WALLET_WITHDRAWAL_REJECTED:
+      return {
+        pathname:
+          role === 'CUSTOMER' ? '/customer/community/wallet' : '/technician/community/wallet',
+      };
     case NotificationTemplate.PAYMENT_REFUNDED:
     case NotificationTemplate.ORDER_PAID_OUT:
       return role === 'CUSTOMER' ? { pathname: '/customer/community/wallet' } : null;

@@ -19,6 +19,12 @@ import { Idempotent } from './idempotent.decorator';
 // Unit test cho interceptor idempotency với store giả (không cần DB): kiểm 4 nhánh và việc release khi lỗi.
 
 describe('canonicalJson & computeRequestHash', () => {
+  it('không đưa mật khẩu vào dấu vân tay', () => {
+    const hash = (body: unknown) => computeRequestHash('POST', '/api/v1/orders/wallet', body);
+    expect(hash({ amount: 1, password: 'a' })).toBe(hash({ amount: 1 }));
+    expect(hash({ amount: 1, password: 'a' })).not.toBe(hash({ amount: 2, password: 'a' }));
+  });
+
   it('produces identical hashes regardless of object key order at any depth', () => {
     const a = { serviceId: 's1', meta: { z: 2, a: [1, { d: true, c: false }] } };
     const b = { meta: { a: [1, { c: false, d: true }], z: 2 }, serviceId: 's1' };

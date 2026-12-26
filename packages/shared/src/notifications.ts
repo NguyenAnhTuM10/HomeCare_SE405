@@ -14,6 +14,9 @@ export const NotificationTemplate = {
   PAYMENT_CASH_COLLECTED: 'payment.cash_collected',
   /** Tiền hoàn của lịch dịch vụ đã vào Ví (docs/specs/wallet.md). */
   PAYMENT_REFUNDED: 'payment.refunded',
+  /** Admin đã chuyển khoản, hoặc từ chối và tiền trở lại Ví. */
+  WALLET_WITHDRAWAL_PAID: 'wallet.withdrawal_paid',
+  WALLET_WITHDRAWAL_REJECTED: 'wallet.withdrawal_rejected',
   DEVICE_MAINTENANCE_DUE: 'device.maintenance_due',
   DISPATCH_OFFER_CREATED: 'dispatch.offer_created',
   RESALE_LISTING_EXPIRED: 'resale.listing_expired',
@@ -54,6 +57,8 @@ export type NotificationData = {
   /** HC-105: KTV báo đã thu tiền mặt, khách cần vào xác nhận đã trả hay chưa */
   'payment.cash_collected': { bookingId: string; amount: number };
   'payment.refunded': { bookingId: string; amount: number };
+  'wallet.withdrawal_paid': { amount: number };
+  'wallet.withdrawal_rejected': { amount: number };
   'device.maintenance_due': { deviceId: string; deviceName: string };
   /** HC-97: an offer for the technician; the push has Nhận / Từ chối buttons */
   'dispatch.offer_created': { bookingId: string; offerId: string; expiresAt: string };

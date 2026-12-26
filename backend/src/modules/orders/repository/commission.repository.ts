@@ -45,6 +45,15 @@ export class CommissionRepository {
     });
   }
 
+  /** Hoa hồng đã được nhận, tính vào số dư rút được. */
+  async availableOf(referrerId: string, tx?: DbClient): Promise<number> {
+    const { _sum } = await (tx ?? this.db).commission.aggregate({
+      where: { referrerId, status: 'AVAILABLE' },
+      _sum: { amount: true },
+    });
+    return _sum.amount ?? 0;
+  }
+
   listOfReferrer(referrerId: string, tx: DbClient) {
     return tx.commission.findMany({
       where: { referrerId, status: { not: 'RESERVED' } },

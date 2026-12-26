@@ -145,6 +145,8 @@ describe('thông báo cộng đồng và chợ', () => {
     ['order.refunded', '/customer/market/orders/[id]'],
     ['order.paid_out', '/customer/community/wallet'],
     ['payment.refunded', '/customer/community/wallet'],
+    ['wallet.withdrawal_paid', '/customer/community/wallet'],
+    ['wallet.withdrawal_rejected', '/customer/community/wallet'],
     ['order.commission_earned', '/customer/community/affiliate'],
   ])('%s mở %s', (type, pathname) => {
     expect(customer(type, { orderId: BOOKING, sellerOrderId: BOOKING })).toMatchObject({

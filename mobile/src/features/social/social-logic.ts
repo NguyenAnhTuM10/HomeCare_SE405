@@ -47,13 +47,9 @@ export function relationLabel(relation: Relation): string {
 export const isFollowing = (relation: Relation) =>
   relation === 'FOLLOWING' || relation === 'FRIENDS';
 
-/** Khoản có thể nhận (đã trả được + đang chờ) của một ví, để biết có khoản mới hay chưa. */
+/** Tiền đã về cộng tiền đang chờ, để biết có khoản mới hay chưa. */
 export const walletTotal = (wallet: OrderWallet) =>
-  wallet.sales.available +
-  wallet.sales.pending +
-  wallet.commission.available +
-  wallet.commission.pending +
-  wallet.refunds.available;
+  wallet.available + wallet.sales.pending + wallet.commission.pending;
 
 /** Điểm đánh giá một chữ số lẻ, dấu phẩy kiểu Việt: 4,8. */
 export const ratingText = (value: number) => value.toFixed(1).replace('.', ',');

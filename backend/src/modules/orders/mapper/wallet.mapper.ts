@@ -1,6 +1,6 @@
-/** Dựng ví từ bốn nguồn: sổ đơn hàng (đã về), đơn đang chờ giải ngân, hoa hồng giới thiệu, và tiền hoàn. */
+/** Dựng ví từ các nguồn: sổ đơn hàng (đã về), đơn đang chờ giải ngân, hoa hồng, và sổ Ví (tiền hoàn, tiền rút). */
 import type { OrderWallet } from '@homecare/shared';
-import type { WalletLedgerService } from '../../wallet';
+import { toWithdrawalView, type WalletLedgerService, type WithdrawalService } from '../../wallet';
 import type { CommissionRepository } from '../repository/commission.repository';
 import type { OrderLedgerRepository } from '../repository/order-ledger.repository';
 import type { OrderRepository } from '../repository/order.repository';
@@ -13,7 +13,8 @@ export function walletView(
   ledger: Rows<OrderLedgerRepository['listOfSeller']>,
   awaiting: Rows<OrderRepository['listAwaitingPayout']>,
   rewards: Rows<CommissionRepository['listOfReferrer']>,
-  credits: Rows<WalletLedgerService['listOf']>,
+  walletRows: Rows<WalletLedgerService['listOf']>,
+  withdrawals: Rows<WithdrawalService['listOf']>,
 ): OrderWallet {
   const settled = ledger.map((row): Entry => {
     const cost = row.debit === 'SELLER';
@@ -49,24 +50,28 @@ export function walletView(
           },
         ],
   );
-  const refunds = credits.map((row): Entry => ({
-    kind: 'REFUND',
+  const moves = walletRows.map((row): Entry => ({
+    kind: row.kind,
     amount: row.amount,
     status: 'AVAILABLE',
     sellerOrderId: null,
     title: row.title,
     createdAt: row.createdAt.toISOString(),
   }));
+  const refunds = moves.filter(({ kind }) => kind === 'REFUND');
   return {
+    // Cùng công thức với OrderWalletService.available, số dùng để duyệt lệnh rút.
+    available: total(settled) + total(commissions, 'AVAILABLE') + total(moves),
     sales: { available: total(settled), pending: total(pending) },
     commission: {
       available: total(commissions, 'AVAILABLE'),
       pending: total(commissions, 'PENDING'),
     },
     refunds: { available: total(refunds), pending: 0 },
-    entries: [...settled, ...pending, ...commissions, ...refunds].sort((a, b) =>
+    entries: [...settled, ...pending, ...commissions, ...moves].sort((a, b) =>
       b.createdAt.localeCompare(a.createdAt),
     ),
+    withdrawals: withdrawals.map(toWithdrawalView),
   };
 }
 
