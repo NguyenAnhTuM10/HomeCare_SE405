@@ -43,17 +43,6 @@ export function refundDestination(
   return providerRefundRef?.startsWith(MANUAL_PREFIX) ? 'BANK_TRANSFER' : 'GATEWAY';
 }
 
-/**
- * Khoản hoàn được vào Ví khi chưa từng gửi sang cổng và chưa admin nào nhận chuyển khoản tay. Khoản đã đi một trong
- * hai đường đó có thể đã trả tiền rồi, nên phải đi tiếp đường cũ dù cấu hình đã đổi (R1: một khoản một đường).
- */
-export function canRefundToWallet(refund: {
-  gatewayRequestedAt: Date | null;
-  manualClaimedBy: string | null;
-}): boolean {
-  return !refund.gatewayRequestedAt && !refund.manualClaimedBy;
-}
-
 // R2: lệnh đã ghi mốc nhưng bị treo quá lâu thì không được gửi nữa, vì admin có thể đã nhận và chuyển khoản.
 export function canSendGatewayRequest(requestedAt: Date, nowMs: number): boolean {
   return nowMs - requestedAt.getTime() < GATEWAY_SEND_WINDOW_MS;

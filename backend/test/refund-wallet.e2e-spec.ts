@@ -217,6 +217,7 @@ describe('Hoàn tiền vào Ví (e2e)', () => {
   });
 
   it('khoản đã gửi sang cổng hoặc admin đã nhận tay thì không được trả thêm vào ví', async () => {
+    // Các dòng này giống khoản lập trước khi có Ví: `toWallet` để mặc định là false.
     const reserve = async (sent: { gatewayRequestedAt?: Date; claimed?: boolean }) => {
       const s = await paidBooking();
       const key = randomUUID();
@@ -239,9 +240,15 @@ describe('Hoàn tiền vào Ví (e2e)', () => {
     expect(gateway).toHaveBeenCalledTimes(1);
     expect(await entriesOf(sent.customer)).toEqual([]);
 
+    // Khoản cũ hơn cả mốc gửi cổng: không biết đã gửi hay chưa thì cũng không được trả vào ví.
+    const unknown = await reserve({});
+    expect((await unknown.retry().expect(201)).body).toMatchObject({ destination: 'GATEWAY' });
+    expect(await entriesOf(unknown.customer)).toEqual([]);
+    gateway.mockClear();
+
     const claimed = await reserve({ claimed: true });
     await claimed.retry().expect(503);
-    expect(gateway).toHaveBeenCalledTimes(1);
+    expect(gateway).not.toHaveBeenCalled();
     expect(await entriesOf(claimed.customer)).toEqual([]);
   });
 
@@ -371,6 +378,7 @@ describe('Hoàn tiền vào Ví (e2e)', () => {
         amount: 20_000,
         reason: 'Làm chưa sạch',
         recoverTechnician: true,
+        toWallet: true,
       },
     });
     const blocker = await db.walletEntry.create({

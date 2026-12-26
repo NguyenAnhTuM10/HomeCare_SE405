@@ -11,7 +11,7 @@ API hoàn tiền của VNPay sandbox không trả lời ([payments.md](payments.
 
 1. **Hoàn vào Ví:** khoản khách trả qua cổng được hoàn vào Ví của chính khách, áp dụng cho khiếu nại dịch vụ, admin hoàn trực tiếp, và đơn Chợ bị hủy hoặc trả hàng. Tiền vẫn ở HomeCare nên không gọi cổng.
 2. **Tiền mặt không đổi:** đơn trả tiền mặt vẫn nhận mã ưu đãi `REFUND-`.
-3. **Một khoản một đường:** khoản đã từng gửi sang cổng, hoặc admin đã nhận chuyển khoản tay, đi tiếp đường cũ dù cấu hình đã đổi. Đơn Chợ chốt đường trả ngay lúc lập khoản hoàn (`order_refunds.to_wallet`).
+3. **Một khoản một đường:** khoản đã từng gửi sang cổng, hoặc admin đã nhận chuyển khoản tay, đi tiếp đường cũ dù cấu hình đã đổi. Đường trả chốt ngay lúc lập khoản hoàn (`refunds.to_wallet`, `order_refunds.to_wallet`); khoản có từ trước là `false` nên không bao giờ được trả thêm vào ví.
 4. **Không hoàn hai lần:** mỗi khoản hoàn có khóa nguồn `refund:<id>` duy nhất trong `wallet_entries`. Tổng hoàn không vượt số đã trả như cũ.
 5. **Cùng giao dịch:** trạng thái khoản hoàn, dòng ví, sổ cái kỹ thuật viên, audit và outbox cùng commit hoặc cùng hủy.
 6. **Riêng tư:** `GET /orders/wallet` chỉ trả tiền của người gọi.

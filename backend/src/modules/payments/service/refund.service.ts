@@ -9,7 +9,6 @@ import { PrismaService, type DbClient } from '../../../common/prisma/prisma.serv
 import type { Payment, Refund } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
 import {
-  canRefundToWallet,
   canSendGatewayRequest,
   fitsRefundLimit,
   walletRefundReference,
@@ -114,8 +113,9 @@ export class RefundService {
         };
         if (payment.method === 'CASH') {
           refund = await this.completion.complete(locked, null, tx);
-        } else if (this.config.get('REFUND_TO_WALLET') && canRefundToWallet(refund)) {
-          // Luật ví: tiền vẫn ở HomeCare nên không gọi cổng, xong ngay trong giao dịch này.
+        } else if (refund.toWallet) {
+          // Luật ví: tiền vẫn ở HomeCare nên không gọi cổng, xong ngay trong giao dịch này. Đường trả đã chốt khi
+          // lập khoản hoàn, nên đổi cấu hình không làm khoản có thể đã gửi sang cổng được trả thêm vào ví (R1).
           refund = await this.completion.complete(locked, walletRefundReference(refund.id), tx);
         } else {
           requestedAt = await this.prepareGatewayRequest(payment, refund, tx);
@@ -276,6 +276,7 @@ export class RefundService {
             amount: decision.amount,
             reason: decision.reason,
             recoverTechnician: decision.recoverTechnician,
+            toWallet: payment.method === 'GATEWAY' && this.config.get('REFUND_TO_WALLET'),
           },
           tx,
         )) ?? (await findDecision());

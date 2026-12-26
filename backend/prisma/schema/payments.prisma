@@ -76,6 +76,9 @@ model Refund {
   idempotencyKey     String?      @map("idempotency_key") @db.VarChar(128)
   disputeId          String?      @unique @map("dispute_id") @db.Uuid
   recoverTechnician  Boolean      @default(false) @map("recover_technician")
+  /// Chốt lúc lập khoản hoàn: true thì tiền vào Ví. Khoản cũ là false nên luôn đi tiếp qua cổng hoặc chuyển khoản
+  /// tay, kể cả khoản lập trước khi có `gatewayRequestedAt` và có thể đã được gửi đi.
+  toWallet           Boolean      @default(false) @map("to_wallet")
   providerRefundRef  String?      @map("provider_refund_ref")
   /// HC-127: lần gần nhất gửi lệnh hoàn sang cổng. Chưa qua 1 phút thì chưa cho hoàn thủ công.
   gatewayRequestedAt DateTime?    @map("gateway_requested_at") @db.Timestamptz(3)

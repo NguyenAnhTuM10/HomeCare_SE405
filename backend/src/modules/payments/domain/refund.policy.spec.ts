@@ -1,6 +1,5 @@
 import {
   canClaimManualRefund,
-  canRefundToWallet,
   canSendGatewayRequest,
   fitsRefundLimit,
   manualRefundReference,
@@ -10,13 +9,6 @@ import {
 } from './refund.policy';
 
 describe('refund policy', () => {
-  it('vào Ví chỉ khi khoản hoàn chưa đi đường nào khác', () => {
-    const fresh = { gatewayRequestedAt: null, manualClaimedBy: null };
-    expect(canRefundToWallet(fresh)).toBe(true);
-    expect(canRefundToWallet({ ...fresh, gatewayRequestedAt: new Date() })).toBe(false);
-    expect(canRefundToWallet({ ...fresh, manualClaimedBy: 'admin' })).toBe(false);
-  });
-
   it('đọc được tiền đã đi đâu từ mã tham chiếu', () => {
     expect(refundDestination('GATEWAY', walletRefundReference('r1'))).toBe('WALLET');
     expect(refundDestination('GATEWAY', manualRefundReference('FT1'))).toBe('BANK_TRANSFER');

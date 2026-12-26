@@ -21,3 +21,4 @@ CREATE INDEX "wallet_entries_owner_id_created_at_idx" ON "wallet_entries"("owner
 ALTER TYPE "OrderAccount" ADD VALUE 'WALLET';
 
 ALTER TABLE "order_refunds" ADD COLUMN "to_wallet" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "refunds" ADD COLUMN "to_wallet" BOOLEAN NOT NULL DEFAULT false;
