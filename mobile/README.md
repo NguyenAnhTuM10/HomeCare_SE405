@@ -22,6 +22,8 @@ pnpm --filter @homecare/mobile start:go       # iPhone chạy Expo Go (không c�
 
 - **Android:** bản dev build (EAS): `pnpm --filter @homecare/mobile build:android`
   (cần đăng nhập `eas login`; cài APK trả về, sau đó `start` để nạp JS).
+- **Android, bản demo:** `npx eas-cli@28.2.0 build --platform android --profile preview` (chạy trong
+  `mobile/`). APK chứa sẵn JS và gọi thẳng server staging ghi trong `eas.json`, không cần bật máy tính.
 - **iPhone:** Expo Go quét mã QR với `start:go` (hoặc bấm `s` trong terminal để đổi chế độ).
 - Máy thật và máy tính phải **cùng mạng Wi-Fi**. App tự lấy IP LAN của máy chạy Expo và gọi API ở
   cổng `4000`; nếu API ở chỗ khác, đặt biến môi trường:
