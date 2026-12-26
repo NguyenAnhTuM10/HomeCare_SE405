@@ -60,7 +60,9 @@ export function sellerOrderView(row: SaleRow, myRole: SellerOrderView['myRole'])
       rating: review.rating,
       ...(review.comment ? { comment: review.comment } : {}),
     },
-    refund: refund ? { amount: refund.amount, status: refund.status } : null,
+    refund: refund
+      ? { amount: refund.amount, status: refund.status, toWallet: refund.toWallet }
+      : null,
     createdAt: row.createdAt.toISOString(),
   };
 }

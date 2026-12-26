@@ -1,6 +1,6 @@
 // Chi tiết đơn mua: bản đồ đường giao hàng, món, tiền; xác nhận đã nhận, trả hàng, đánh giá, đặt thợ lắp.
 import { MOBILE_PAYMENT_RETURN_URL, ServerEvent, type SellerOrderView } from '@homecare/shared';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Home, MessageCircle, PackageCheck, Truck, Wallet } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -239,7 +239,15 @@ export default function PurchaseScreen() {
           <T kind="bodyBold" color="success">
             {current.refund.status === 'SUCCEEDED' ? 'Đã hoàn' : 'Đang hoàn'}{' '}
             {vnd(current.refund.amount)}
+            {current.refund.toWallet ? ' vào Ví' : ''}
           </T>
+          {current.refund.toWallet && current.refund.status === 'SUCCEEDED' ? (
+            <Button
+              label="Mở Ví"
+              variant="ghost"
+              onPress={() => router.push('/customer/community/wallet')}
+            />
+          ) : null}
         </Card>
       ) : null}
 

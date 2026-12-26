@@ -132,7 +132,12 @@ export const sellerOrderViewSchema = sellerQuoteSchema.extend({
   returnRequest: returnViewSchema.nullable(),
   review: orderReviewInputSchema.nullable(),
   refund: z
-    .strictObject({ amount: money, status: z.enum(['PENDING', 'SUCCEEDED', 'FAILED']) })
+    .strictObject({
+      amount: money,
+      status: z.enum(['PENDING', 'SUCCEEDED', 'FAILED']),
+      /** true: tiền vào Ví trong app; false: hoàn qua cổng đã thanh toán. */
+      toWallet: z.boolean(),
+    })
     .nullable(),
   sellerNet: money.nullable(),
   createdAt: time,

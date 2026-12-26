@@ -102,7 +102,7 @@ export default function CustomerProfileScreen() {
         <LinkRow
           icon={Wallet}
           title="Ví"
-          line="Tiền bán hàng và hoa hồng"
+          line="Tiền bán, hoa hồng, tiền hoàn và rút tiền"
           onPress={() => router.push('/customer/community/wallet')}
         />
         <LinkRow
