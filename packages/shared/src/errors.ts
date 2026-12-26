@@ -3,6 +3,8 @@
  * `ApiErrorBody`; clients branch on `code`, never on the (Vietnamese) message.
  */
 export const ErrorCode = {
+  /** Giờ đo GPS lệch quá xa giờ server: giờ điện thoại sai, hoặc vị trí đã cũ. */
+  LOCATION_TIME_INVALID: 'LOCATION_TIME_INVALID',
   BOOKING_INVALID_TRANSITION: 'BOOKING_INVALID_TRANSITION',
   // HC-118, mục 5.8: bảo hành chỉ áp dụng cho ca đã hoàn tất và luôn miễn phí.
   BOOKING_REDO_PARENT_INVALID: 'BOOKING_REDO_PARENT_INVALID',

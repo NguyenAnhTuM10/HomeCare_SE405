@@ -13,7 +13,10 @@ jest.mock('react-native', () => ({
 jest.mock('../api-client', () => ({
   api: jest.fn(),
   ApiError: class extends Error {
-    constructor(readonly status: number) {
+    constructor(
+      readonly status: number,
+      readonly code?: string,
+    ) {
       super();
     }
   },
@@ -155,6 +158,14 @@ it('publishes send info, preserves the last success after a network error and cl
     await fix();
     expect(getSnapshot().lastError).toEqual({ bookingId: job.id, kind: 'network' });
     expect(getSnapshot().lastSent).toBe(previous);
+
+    jest.advanceTimersByTime(6000);
+    request
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([job])
+      .mockRejectedValueOnce(new ApiError(400, 'LOCATION_TIME_INVALID', 'Giờ sai'));
+    await fix();
+    expect(getSnapshot().lastError).toEqual({ bookingId: job.id, kind: 'clock' });
 
     await setTrackingSession(false);
     expect(getSnapshot()).toEqual({ bookingId: null, lastSent: null, lastError: null });
