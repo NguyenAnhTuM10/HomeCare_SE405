@@ -35,6 +35,13 @@ else
   SEED_PASSWORD="" # không để mật khẩu tài khoản mẫu nằm trên server không dùng tới
 fi
 
+# Khóa Gemini là tùy chọn: để trống thì chỉ trợ lý AI tắt (docs/specs/assistant.md).
+AI_API_KEY="${AI_API_KEY:-}"
+if [[ "$AI_API_KEY" == *"'"* || "$AI_API_KEY" == *$'\n'* || "$AI_API_KEY" == *$'\r'* ]]; then
+  echo "AI_API_KEY must contain no single quotes or newlines" >&2
+  exit 1
+fi
+
 compose_settings=(
   DEPLOY_ENV API_IMAGE MIGRATOR_IMAGE EDGE_IMAGE DOMAIN ACME_EMAIL
   JWT_ACCESS_SECRET POSTGRES_PASSWORD MINIO_ROOT_USER MINIO_ROOT_PASSWORD GRAFANA_ADMIN_PASSWORD
@@ -73,6 +80,7 @@ for name in "${compose_settings[@]}"; do
   printf "%s='%s'\n" "$name" "${!name}" >> "$env_file"
 done
 printf "SEED_PASSWORD='%s'\n" "$SEED_PASSWORD" >> "$env_file"
+printf "AI_API_KEY='%s'\n" "$AI_API_KEY" >> "$env_file"
 
 compose=(docker compose --env-file "$env_file"
   -f infra/docker-compose.yml -f infra/docker-compose.stack.yml -f infra/docker-compose.prod.yml
@@ -93,4 +101,12 @@ mv -f -- infra/.env.server.new infra/.env.server
 # Script tự bỏ qua khi database đã có dữ liệu mẫu, nên những gì nhóm thử trên staging được giữ nguyên.
 if [[ "$SEED_SAMPLE_DATA" == true ]]; then
   "${compose[@]}" run --rm --no-deps -T migrate pnpm db:sample
+fi
+
+# HC-95: bot hỗ trợ tìm câu trả lời trong docs/policies/. Tài liệu không đổi thì lệnh tự bỏ qua, không gọi Gemini.
+# Gemini lỗi thì bot tạm trả lời thiếu tài liệu; app vẫn chạy nên chỉ cảnh báo, không làm hỏng lần deploy.
+if [[ -n "$AI_API_KEY" ]]; then
+  "${compose[@]}" run --rm --no-deps -T -v "$PWD/docs/policies:/docs/policies:ro" api \
+    node dist/assistant-index.js ||
+    echo "::warning::Could not index docs/policies for the assistant; the next deploy retries" >&2
 fi

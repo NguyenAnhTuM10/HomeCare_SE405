@@ -8,7 +8,7 @@ App có 5 tab: Trang chủ, Lịch, Cộng đồng, Chợ, Tôi. Từ Trang ch�
 
 ## Đăng ký tài khoản
 
-App chưa có màn đăng ký. Bạn đăng ký trên trang web HomeCare, tab Đăng ký: nhập họ tên, email, mật khẩu, xác nhận mật khẩu, đồng ý điều khoản rồi bấm Tạo tài khoản. Sau đó đăng nhập app bằng email và mật khẩu này.
+Mở app, ở màn đăng nhập chọn tab Đăng ký: nhập họ tên, email, số điện thoại (không bắt buộc), mật khẩu, xác nhận mật khẩu rồi bấm Tạo tài khoản.
 
 Mật khẩu cần ít nhất 8 ký tự, có cả chữ cái và chữ số. Mỗi email chỉ đăng ký được một tài khoản.
 
