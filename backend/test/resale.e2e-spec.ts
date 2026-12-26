@@ -1214,7 +1214,7 @@ describe('Resale (e2e)', () => {
       const id = await booked(s);
       const report = await submitted(id);
       const complete = await terminal(id, 'COMPLETED');
-      await worker.get(EventEmitter2).emitAsync('refund.succeeded', {
+      const refunded = {
         refundId: randomUUID(),
         paymentId: randomUUID(),
         bookingId: id,
@@ -1225,7 +1225,11 @@ describe('Resale (e2e)', () => {
         customerId: s.seller.id,
         disputeId: null,
         fullyRefunded: true,
-      });
+      };
+      // Outbox luôn giao kèm eventId; thông báo cũng nghe sự kiện này và cần nó để chống gửi trùng.
+      await worker
+        .get(EventEmitter2)
+        .emitAsync('refund.succeeded', refunded, { eventId: randomUUID() });
       await complete();
       expect(await row(s)).toMatchObject({ status: 'DRAFT', currentInspectionId: null });
       expect(

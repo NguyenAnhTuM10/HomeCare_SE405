@@ -13,6 +13,7 @@ import { RealtimeEmitterModule } from '../realtime';
 import { ResaleSaleModule } from '../resale';
 import { ShopCoreModule } from '../shop';
 import { ReferralModule } from '../social';
+import { WalletModule } from '../wallet';
 import { DemoController } from './controller/demo.controller';
 import { OrderAdminController } from './controller/order-admin.controller';
 import { OrderController } from './controller/order.controller';
@@ -54,6 +55,7 @@ const imports = [
   ShopCoreModule,
   StorageModule,
   UserDirectoryModule,
+  WalletModule,
 ];
 const providers = [
   CartRepository,

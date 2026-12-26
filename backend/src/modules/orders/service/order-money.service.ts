@@ -3,6 +3,7 @@
  * và không gọi cổng thanh toán; OrderRefundService mới gọi cổng, ngoài giao dịch.
  */
 import { Injectable } from '@nestjs/common';
+import { AppConfig } from '../../../common/config/app-config';
 import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { OrderLedger } from '../domain/ledger';
@@ -39,6 +40,7 @@ export class OrderMoneyService {
     private readonly fulfilment: FulfilmentRepository,
     private readonly history: OrderHistoryService,
     private readonly stock: OrderStockService,
+    private readonly config: AppConfig,
   ) {}
 
   /** Đơn hoàn tất: chia tiền HomeCare đang giữ cho người bán, người giới thiệu, sàn, quỹ bảo vệ và hãng giao. */
@@ -131,7 +133,7 @@ export class OrderMoneyService {
     }
   }
 
-  /** Giữ chỗ một khoản hoàn để worker gọi cổng sau; tổng các khoản không bao giờ vượt số đã thu. */
+  /** Giữ chỗ một khoản hoàn để worker trả sau (vào Ví hoặc qua cổng, chốt ngay lúc này); tổng các khoản không bao giờ vượt số đã thu. */
   async queueRefund(
     paymentId: string,
     sellerOrderId: string | null,
@@ -144,7 +146,12 @@ export class OrderMoneyService {
     if (reserved + amount > payment.amount) invalid();
     const refund = { paymentId, sellerOrderId, amount, reason };
     const row = await this.payments.createRefund(
-      { ...refund, status: 'PENDING', nextAttemptAt: new Date() },
+      {
+        ...refund,
+        toWallet: this.config.get('REFUND_TO_WALLET'),
+        status: 'PENDING',
+        nextAttemptAt: new Date(),
+      },
       tx,
     );
     await this.history.event(

@@ -52,7 +52,8 @@ export const walletTotal = (wallet: OrderWallet) =>
   wallet.sales.available +
   wallet.sales.pending +
   wallet.commission.available +
-  wallet.commission.pending;
+  wallet.commission.pending +
+  wallet.refunds.available;
 
 /** Điểm đánh giá một chữ số lẻ, dấu phẩy kiểu Việt: 4,8. */
 export const ratingText = (value: number) => value.toFixed(1).replace('.', ',');

@@ -80,6 +80,10 @@ const TEMPLATES: {
     title: 'Đã ghi nhận tiền mặt',
     body: `Kỹ thuật viên đã ghi nhận thu ${amount.toLocaleString('vi-VN')} đ tiền mặt. Nếu chưa đúng, hãy nhắn HomeCare trong mục Chat hỗ trợ.`,
   }),
+  'payment.refunded': ({ amount }) => ({
+    title: 'Tiền hoàn đã vào Ví',
+    body: `Bạn nhận ${amount.toLocaleString('vi-VN')} đ tiền hoàn của lịch dịch vụ. Mở Ví để xem.`,
+  }),
   // Spec resale §10: giải thích vì sao tin bị ẩn và cách đăng lại.
   'resale.listing_expired': () => ({
     title: 'Phiếu kiểm định đã hết hạn',
@@ -123,10 +127,16 @@ const TEMPLATES: {
     title: 'Có yêu cầu trả hàng',
     body: `Người mua muốn trả ${title}. Trả lời trong 48 giờ để không bị chuyển cho admin.`,
   }),
-  'order.refunded': ({ amount }) => ({
-    title: 'Đã hoàn tiền',
-    body: `${amount.toLocaleString('vi-VN')} đ đã được hoàn qua cổng thanh toán.`,
-  }),
+  'order.refunded': ({ amount, destination }) =>
+    destination === 'WALLET'
+      ? {
+          title: 'Tiền hoàn đã vào Ví',
+          body: `Bạn nhận ${amount.toLocaleString('vi-VN')} đ tiền hoàn của đơn hàng. Mở Ví để xem.`,
+        }
+      : {
+          title: 'Đã hoàn tiền',
+          body: `${amount.toLocaleString('vi-VN')} đ đã được hoàn qua cổng thanh toán.`,
+        },
   // Cộng đồng: chỉ nêu tên người viết, nội dung đọc trong bài (đã che số điện thoại).
   'community.commented': ({ name }) => ({
     title: `${name} đã bình luận bài của bạn`,

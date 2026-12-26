@@ -1,5 +1,6 @@
-/** Dựng ví từ ba nguồn: sổ (đã về), đơn đang chờ giải ngân, và hoa hồng giới thiệu. */
+/** Dựng ví từ bốn nguồn: sổ đơn hàng (đã về), đơn đang chờ giải ngân, hoa hồng giới thiệu, và tiền hoàn. */
 import type { OrderWallet } from '@homecare/shared';
+import type { WalletLedgerService } from '../../wallet';
 import type { CommissionRepository } from '../repository/commission.repository';
 import type { OrderLedgerRepository } from '../repository/order-ledger.repository';
 import type { OrderRepository } from '../repository/order.repository';
@@ -12,6 +13,7 @@ export function walletView(
   ledger: Rows<OrderLedgerRepository['listOfSeller']>,
   awaiting: Rows<OrderRepository['listAwaitingPayout']>,
   rewards: Rows<CommissionRepository['listOfReferrer']>,
+  credits: Rows<WalletLedgerService['listOf']>,
 ): OrderWallet {
   const settled = ledger.map((row): Entry => {
     const cost = row.debit === 'SELLER';
@@ -47,13 +49,22 @@ export function walletView(
           },
         ],
   );
+  const refunds = credits.map((row): Entry => ({
+    kind: 'REFUND',
+    amount: row.amount,
+    status: 'AVAILABLE',
+    sellerOrderId: null,
+    title: row.title,
+    createdAt: row.createdAt.toISOString(),
+  }));
   return {
     sales: { available: total(settled), pending: total(pending) },
     commission: {
       available: total(commissions, 'AVAILABLE'),
       pending: total(commissions, 'PENDING'),
     },
-    entries: [...settled, ...pending, ...commissions].sort((a, b) =>
+    refunds: { available: total(refunds), pending: 0 },
+    entries: [...settled, ...pending, ...commissions, ...refunds].sort((a, b) =>
       b.createdAt.localeCompare(a.createdAt),
     ),
   };

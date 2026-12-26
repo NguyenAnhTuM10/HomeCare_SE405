@@ -1,5 +1,5 @@
 /**
- * Ví: tiền bán đồ và hoa hồng giới thiệu, chỉ xem (chưa rút được, spec market mục 6.10).
+ * Ví: tiền bán đồ, hoa hồng giới thiệu và tiền hoàn, chỉ xem (chưa rút được, spec market mục 6.10).
  * Có khoản mới so với lần xem trước thì pháo giấy và tiếng `cash`.
  */
 import type { OrderWallet } from '@homecare/shared';
@@ -56,6 +56,13 @@ export function WalletScreen() {
   );
 }
 
+const entryLabels: Record<OrderWallet['entries'][number]['kind'], string> = {
+  COMMISSION: 'Hoa hồng',
+  SALE: 'Bán hàng',
+  RETURN_COST: 'Phí trả hàng',
+  REFUND: 'Tiền hoàn',
+};
+
 function Loaded({ wallet }: { wallet: OrderWallet }) {
   const total = walletTotal(wallet);
   const creator = useIsCreator();
@@ -80,6 +87,7 @@ function Loaded({ wallet }: { wallet: OrderWallet }) {
         <CountMoney value={total} />
         <T color="textSecondary">{fresh ? 'Có khoản mới vào ví' : 'Tổng tiền trong ví'}</T>
       </View>
+      {wallet.refunds.available > 0 && <Part title="Tiền hoàn" part={wallet.refunds} />}
       <Part title="Tiền bán đồ" part={wallet.sales} />
       {creator || wallet.commission.available + wallet.commission.pending > 0 ? (
         <Part title="Hoa hồng giới thiệu" part={wallet.commission} />
@@ -100,11 +108,7 @@ function Loaded({ wallet }: { wallet: OrderWallet }) {
                 {entry.title}
               </T>
               <T kind="small" color="textSecondary">
-                {entry.kind === 'COMMISSION'
-                  ? 'Hoa hồng'
-                  : entry.kind === 'SALE'
-                    ? 'Bán hàng'
-                    : 'Phí trả hàng'}
+                {entryLabels[entry.kind]}
                 {' · '}
                 {entry.status === 'PENDING'
                   ? 'Đang chờ'
@@ -133,9 +137,11 @@ function Part({ title, part }: { title: string; part: OrderWallet['sales'] }) {
       <T kind="title" color={part.available < 0 ? 'warning' : 'text'}>
         {money(part.available)}
       </T>
-      <T kind="small" color="textSecondary">
-        Đang chờ {money(part.pending)}
-      </T>
+      {part.pending > 0 && (
+        <T kind="small" color="textSecondary">
+          Đang chờ {money(part.pending)}
+        </T>
+      )}
     </Card>
   );
 }

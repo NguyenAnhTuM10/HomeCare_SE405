@@ -12,6 +12,8 @@ export const NotificationTemplate = {
   BOOKING_VISIT_REMINDER: 'booking.visit_reminder',
   BOOKING_QUOTE_PROPOSED: 'booking.quote_proposed',
   PAYMENT_CASH_COLLECTED: 'payment.cash_collected',
+  /** Tiền hoàn của lịch dịch vụ đã vào Ví (docs/specs/wallet.md). */
+  PAYMENT_REFUNDED: 'payment.refunded',
   DEVICE_MAINTENANCE_DUE: 'device.maintenance_due',
   DISPATCH_OFFER_CREATED: 'dispatch.offer_created',
   RESALE_LISTING_EXPIRED: 'resale.listing_expired',
@@ -51,6 +53,7 @@ export type NotificationData = {
   'booking.quote_proposed': { bookingId: string };
   /** HC-105: KTV báo đã thu tiền mặt, khách cần vào xác nhận đã trả hay chưa */
   'payment.cash_collected': { bookingId: string; amount: number };
+  'payment.refunded': { bookingId: string; amount: number };
   'device.maintenance_due': { deviceId: string; deviceName: string };
   /** HC-97: an offer for the technician; the push has Nhận / Từ chối buttons */
   'dispatch.offer_created': { bookingId: string; offerId: string; expiresAt: string };
@@ -68,7 +71,8 @@ export type NotificationData = {
   /** Người giới thiệu chỉ biết số tiền và tên món, không biết ai mua. */
   'order.commission_earned': { amount: number; title: string };
   'order.return_opened': { sellerOrderId: string; title: string };
-  'order.refunded': { orderId: string; amount: number };
+  /** Thông báo cũ không có `destination` là khoản hoàn qua cổng. */
+  'order.refunded': { orderId: string; amount: number; destination?: 'WALLET' | 'GATEWAY' };
   'community.commented': { postId: string; name: string };
   'community.replied': { postId: string; name: string };
   /** HC-48: gợi ý dịch vụ kèm lý do; `message` chứa số liệu thật tại thời điểm gửi. */

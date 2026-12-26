@@ -24,6 +24,7 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   'booking.quote_proposed': { outbound: ['PUSH'], preference: 'quote' },
   // PAY-6: luôn gửi push để khách biết tiền mặt đã được ghi nhận.
   'payment.cash_collected': { outbound: ['PUSH'] },
+  'payment.refunded': { outbound: ['PUSH'] },
   // Spec resale §10: báo cho người bán cả trong app và qua push.
   'resale.listing_expired': { outbound: ['PUSH'] },
   'resale.listing_suspended': { outbound: ['PUSH'] },

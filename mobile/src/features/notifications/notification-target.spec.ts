@@ -144,11 +144,17 @@ describe('thông báo cộng đồng và chợ', () => {
     ['order.delivered', '/customer/market/orders/[id]'],
     ['order.refunded', '/customer/market/orders/[id]'],
     ['order.paid_out', '/customer/community/wallet'],
+    ['payment.refunded', '/customer/community/wallet'],
     ['order.commission_earned', '/customer/community/affiliate'],
   ])('%s mở %s', (type, pathname) => {
     expect(customer(type, { orderId: BOOKING, sellerOrderId: BOOKING })).toMatchObject({
       pathname,
     });
+  });
+
+  it('tiền hoàn đã vào Ví thì mở Ví thay vì đơn hàng', () => {
+    const data = { orderId: BOOKING, destination: 'WALLET' };
+    expect(customer('order.refunded', data)).toEqual({ pathname: '/customer/community/wallet' });
   });
 });
 
