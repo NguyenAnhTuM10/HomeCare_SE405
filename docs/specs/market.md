@@ -83,7 +83,7 @@ Lead chốt 24/12/2026: **chỉ người làm nội dung, tức trên 50 ngườ
 7. Ví dụ đồ mới 2.490.000đ, giao 50.000đ, hoa hồng 8%: người mua trả 2.540.000đ; shop nhận 2.216.100đ; người giới thiệu 199.200đ; sàn 74.700đ; hãng 50.000đ.
 8. Ví dụ đồ cũ 3.500.000đ, giao 120.000đ, có người giới thiệu: người mua trả 3.690.000đ; người bán 3.395.000đ; người giới thiệu 35.000đ; sàn 70.000đ; quỹ 70.000đ; hãng 120.000đ.
 9. Mỗi lần đổi trạng thái: khóa đơn con, ghi lịch sử, audit, outbox và bút toán trong một transaction. Bút toán có khóa duy nhất theo sự kiện, tổng nợ bằng tổng có.
-10. Tiền bán và hoa hồng nằm ở số dư trong app, chưa rút được.
+10. Tiền bán và hoa hồng nằm ở Ví trong app, rút về ngân hàng theo [wallet.md](wallet.md) mục 3.
 
 ### Quy ước tính và quyền
 

@@ -84,6 +84,14 @@ const TEMPLATES: {
     title: 'Tiền hoàn đã vào Ví',
     body: `Bạn nhận ${amount.toLocaleString('vi-VN')} đ tiền hoàn của lịch dịch vụ. Mở Ví để xem.`,
   }),
+  'wallet.withdrawal_paid': ({ amount }) => ({
+    title: 'Đã chuyển tiền rút',
+    body: `${amount.toLocaleString('vi-VN')} đ đã được chuyển về tài khoản ngân hàng của bạn.`,
+  }),
+  'wallet.withdrawal_rejected': ({ amount }) => ({
+    title: 'Yêu cầu rút tiền bị từ chối',
+    body: `${amount.toLocaleString('vi-VN')} đ đã trở lại Ví. Mở Ví để xem lý do.`,
+  }),
   // Spec resale §10: giải thích vì sao tin bị ẩn và cách đăng lại.
   'resale.listing_expired': () => ({
     title: 'Phiếu kiểm định đã hết hạn',

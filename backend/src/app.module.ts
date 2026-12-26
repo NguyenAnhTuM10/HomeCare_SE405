@@ -34,6 +34,7 @@ import { ShopModule } from './modules/shop';
 import { MarketModule } from './modules/market';
 import { SocialModule } from './modules/social';
 import { OrdersModule } from './modules/orders';
+import { WalletAdminModule } from './modules/wallet';
 
 /**
  * Root module for the `api` role (HTTP + WebSocket, sits behind the load balancer).
@@ -72,6 +73,8 @@ import { OrdersModule } from './modules/orders';
     MarketModule,
     SocialModule,
     OrdersModule,
+    // Admin duyệt rút tiền từ Ví.
+    WalletAdminModule,
     // HC-21: hồ sơ, địa chỉ có toạ độ, phương thức thanh toán và port địa chỉ cho booking.
     ProfileModule,
     HomeOverviewModule,

@@ -10,6 +10,7 @@ import {
   itemSellerSchema,
   marketItemCardSchema,
 } from './market';
+import { withdrawalViewSchema } from './wallet';
 const id = z.uuid().toLowerCase(),
   money = z.number().int().min(0).max(2147483647),
   time = z.iso.datetime(),
@@ -150,14 +151,23 @@ export type PurchaseOrder = z.infer<typeof purchaseOrderSchema>;
 const walletPart = z.strictObject({ available: z.number().int(), pending: z.number().int() });
 /** Số dư trong app, chưa rút được. `sales` có thể âm khi người bán phải chịu phí trả hàng. */
 export const orderWalletSchema = z.strictObject({
+  /** Rút được ngay: tiền bán + hoa hồng + tiền hoàn - đã rút. Âm khi người bán còn nợ phí trả hàng. */
+  available: z.number().int(),
   sales: walletPart,
   commission: walletPart,
   /** Tiền hoàn từ khiếu nại dịch vụ và trả hàng; vào ví ngay nên không có phần chờ. */
   refunds: walletPart,
   entries: z.array(
     z.strictObject({
-      kind: z.enum(['SALE', 'COMMISSION', 'RETURN_COST', 'REFUND']),
-      // null với hoa hồng (người giới thiệu không xem được đơn của người khác) và với tiền hoàn.
+      kind: z.enum([
+        'SALE',
+        'COMMISSION',
+        'RETURN_COST',
+        'REFUND',
+        'WITHDRAWAL',
+        'WITHDRAWAL_RETURN',
+      ]),
+      // null với hoa hồng (người giới thiệu không xem được đơn của người khác), tiền hoàn và tiền rút.
       sellerOrderId: id.nullable(),
       title: z.string(),
       amount: z.number().int(),
@@ -165,6 +175,8 @@ export const orderWalletSchema = z.strictObject({
       createdAt: time,
     }),
   ),
+  /** Các yêu cầu rút gần nhất, mới nhất trước. */
+  withdrawals: z.array(withdrawalViewSchema),
 });
 export type OrderWallet = z.infer<typeof orderWalletSchema>;
 export const adminOrderQuerySchema = z.strictObject({

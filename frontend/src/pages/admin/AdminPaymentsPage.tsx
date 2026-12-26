@@ -12,9 +12,10 @@ import { useState } from 'react';
 import { useAuth } from '../../auth/auth-context';
 import { ApiError, api } from '../../lib/api-client';
 import { ManualRefunds } from './payments/ManualRefunds';
+import { Withdrawals } from './payments/Withdrawals';
 import { RefundDialog } from './payments/RefundDialog';
 
-type Tab = 'payments' | 'events' | 'refunds' | 'ledger' | 'payouts';
+type Tab = 'payments' | 'events' | 'refunds' | 'ledger' | 'payouts' | 'withdrawals';
 
 const PAGE_SIZE = 20;
 const money = (value: number) => `${value.toLocaleString('vi-VN')} đ`;
@@ -252,7 +253,9 @@ export function AdminPaymentsPage() {
   });
 
   const refresh = () => {
-    if (tab === 'events') void events.refetch();
+    if (tab === 'withdrawals')
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'withdrawals'] });
+    else if (tab === 'events') void events.refetch();
     else if (tab === 'refunds') void refunds.refetch();
     else if (tab === 'ledger') void ledger.refetch();
     else if (tab === 'payouts') void payouts.refetch();
@@ -270,6 +273,7 @@ export function AdminPaymentsPage() {
     { id: 'payments', label: 'Giao dịch' },
     { id: 'events', label: 'IPN' },
     { id: 'refunds', label: 'Hoàn tiền' },
+    { id: 'withdrawals', label: 'Rút ví' },
     { id: 'ledger', label: 'Sổ cái KTV' },
     { id: 'payouts', label: 'Chi trả tuần' },
   ];
@@ -483,6 +487,8 @@ export function AdminPaymentsPage() {
           {events.data && <Pagination page={page} total={events.data.total} onChange={setPage} />}
         </>
       )}
+
+      {tab === 'withdrawals' && user && <Withdrawals adminId={user.id} onNotice={setNotice} />}
 
       {tab === 'refunds' && (
         <>

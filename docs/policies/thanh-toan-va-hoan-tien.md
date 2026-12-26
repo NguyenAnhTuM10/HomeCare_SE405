@@ -75,6 +75,14 @@ Hoàn tiền do nhân viên HomeCare xem xét và thực hiện. App không có 
 
 Nhân viên báo kết quả cho bạn qua chính kênh bạn đã liên hệ.
 
+## Rút tiền từ Ví
+
+Mở tab Tôi, mục Ví, bấm Rút tiền về ngân hàng: nhập số tiền, chọn ngân hàng, nhập số tài khoản, tên chủ tài khoản và mật khẩu đăng nhập. Quy định:
+
+- Rút ít nhất 10.000đ, miễn phí. Chỉ rút được số dư đã về, khoản đang chờ thì chưa.
+- Mỗi lần một yêu cầu; yêu cầu trước xong mới gửi tiếp được. Đã gửi thì không hủy được, nên hãy kiểm tra kỹ số tài khoản.
+- Tiền được trừ khỏi Ví ngay khi gửi. HomeCare chuyển khoản xong thì app báo; nếu bị từ chối, tiền trở lại Ví và app hiện lý do.
+
 ## Tiền hoàn về đâu
 
 - Đã trả qua app: tiền hoàn vào Ví trong app ngay khi nhân viên duyệt. Mở tab Tôi, mục Ví để xem khoản Tiền hoàn.

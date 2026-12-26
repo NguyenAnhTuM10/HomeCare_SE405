@@ -21,6 +21,7 @@ import {
   itemRefSchema,
   orderCheckoutSchema,
   orderReviewInputSchema,
+  requestWithdrawalSchema,
 } from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
 import { AffiliateService } from '../service/affiliate.service';
@@ -32,6 +33,7 @@ import { ShippingService } from '../service/shipping.service';
 class CartLineDto extends createZodDto(cartLineSchema) {}
 class ItemRefDto extends createZodDto(itemRefSchema) {}
 class OrderCheckoutDto extends createZodDto(orderCheckoutSchema) {}
+class RequestWithdrawalDto extends createZodDto(requestWithdrawalSchema) {}
 class OrderReviewInputDto extends createZodDto(orderReviewInputSchema) {}
 
 @Roles('CUSTOMER')
@@ -133,6 +135,13 @@ export class OrderController {
   @Roles('CUSTOMER', 'TECHNICIAN')
   myWallet(@CurrentUser() user: AuthenticatedUser) {
     return this.wallets.read(user.id);
+  }
+  // POST /orders/wallet/withdrawals: nhập lại mật khẩu; tiền bị giữ ngay, admin chuyển khoản sau.
+  @Post('wallet/withdrawals')
+  @Roles('CUSTOMER', 'TECHNICIAN')
+  @Idempotent('wallet:withdraw')
+  withdraw(@CurrentUser() user: AuthenticatedUser, @Body() input: RequestWithdrawalDto) {
+    return this.wallets.withdraw(user.id, input);
   }
   // GET /orders/affiliate: trang quản lý tiếp thị liên kết của chính người gọi.
   @Get('affiliate')

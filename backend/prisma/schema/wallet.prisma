@@ -1,8 +1,12 @@
-// Module wallet (gói 1): sổ Ví của người dùng. Hiện giữ tiền hoàn; tiền bán và hoa hồng vẫn ở sổ của module orders.
+// Module wallet (gói 1): sổ Ví của người dùng và yêu cầu rút tiền. Tiền bán và hoa hồng vẫn ở sổ của module orders.
 // Luật ví theo TikTok Shop, docs/specs/wallet.md.
 
 enum WalletEntryKind {
   REFUND
+  /// Tiền bị giữ ngay lúc gửi yêu cầu rút (số âm).
+  WITHDRAWAL
+  /// Yêu cầu bị từ chối, tiền trở lại ví (số dương).
+  WITHDRAWAL_RETURN
 }
 
 /// Sổ chỉ ghi thêm: không sửa, không xóa dòng nào. Số dư luôn cộng lại từ sổ.
@@ -10,13 +14,44 @@ model WalletEntry {
   id        String          @id @default(uuid(7)) @db.Uuid
   ownerId   String          @map("owner_id") @db.Uuid
   kind      WalletEntryKind
-  /// VND có dấu: dương là tiền vào ví.
+  /// VND có dấu: dương là tiền vào ví, âm là tiền ra. CHECK trong migration giữ dấu đúng theo `kind`.
   amount    Int
   title     String
-  /// Khóa sự kiện nguồn, ví dụ `refund:<id>`. Duy nhất nên một lần hoàn không thể vào ví hai lần.
+  /// Khóa sự kiện nguồn, ví dụ `refund:<id>`. Duy nhất nên một sự kiện không thể ghi hai lần.
   sourceKey String          @unique @map("source_key")
   createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([ownerId, createdAt])
   @@map("wallet_entries")
+}
+
+enum WithdrawalStatus {
+  PENDING
+  PAID
+  REJECTED
+}
+
+/// Yêu cầu rút tiền. Mỗi người chỉ có một yêu cầu PENDING (unique index một phần trong migration).
+model WalletWithdrawal {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  ownerId       String           @map("owner_id") @db.Uuid
+  amount        Int
+  bankCode      String           @map("bank_code")
+  accountName   String           @map("account_name")
+  /// Số tài khoản đầy đủ, xóa ngay khi yêu cầu được trả hoặc từ chối; sau đó chỉ còn 4 số cuối.
+  accountNumber String?          @map("account_number")
+  accountLast4  String           @map("account_last4")
+  status        WithdrawalStatus @default(PENDING)
+  /// Admin đang chuyển khoản. Hai cột cùng có hoặc cùng trống.
+  claimedBy     String?          @map("claimed_by") @db.Uuid
+  claimedAt     DateTime?        @map("claimed_at") @db.Timestamptz(3)
+  /// Mã giao dịch ngân hàng, dùng một lần trên toàn hệ thống.
+  reference     String?          @unique
+  note          String?
+  decidedAt     DateTime?        @map("decided_at") @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([ownerId, createdAt])
+  @@index([status, createdAt])
+  @@map("wallet_withdrawals")
 }
