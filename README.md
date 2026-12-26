@@ -148,8 +148,11 @@ pnpm infra:up                     # Postgres, Redis, Mailpit, MinIO
 cp .env.example backend/.env     # PowerShell: Copy-Item .env.example backend/.env
 pnpm db:migrate
 pnpm db:seed
-pnpm dev
+pnpm db:demo                      # nên có: đơn mẫu ở từng chặng, thợ mẫu bật sẵn nhận việc, chợ, cộng đồng
+pnpm dev                          # API + worker + web
 ```
+
+`pnpm dev` chạy cả **worker** (điều phối thợ, thông báo, hết hạn thanh toán). Chỉ chạy `pnpm dev:backend` thì mở thêm `pnpm dev:worker`, nếu không đơn mới đứng mãi ở "Đang điều phối". Đăng video trong Cộng đồng cần cài `ffmpeg`. Thợ phải bật nhận việc **trước** khi khách đặt; đơn đặt lúc không có thợ thì admin phân công trên web.
 
 - Web: <http://127.0.0.1:3020>
 - API + Swagger: <http://localhost:4000/api/docs>
