@@ -110,43 +110,39 @@ export class SupportTicketService {
         { customerId, bookingId, status, handoffReason: reason, lastMessageAt: now },
         tx,
       );
-      await this.tickets.addHistory(
-        {
-          ticketId: row.id,
-          fromStatus: null,
-          toStatus: status,
-          actorKind: opener.kind,
-          actorId: opener.id,
-          reason,
-        },
-        tx,
-      );
-      await this.audit.record(
-        {
-          action: 'support.ticket_opened',
-          entityType: AUDIT_ENTITY,
-          entityId: row.id,
-          actorId: opener.id,
-          actorRole: opener.role,
-          metadata: { status, bookingId },
-        },
-        tx,
-      );
-      await this.enqueueStatusChanged(tx, row, null, reason, now);
-      const message = await this.tickets.addMessage(
-        {
-          ticketId: row.id,
-          senderKind: 'CUSTOMER',
-          senderId: customerId,
-          body: input.message,
-          createdAt: now,
-        },
-        tx,
-      );
-      await this.enqueueMessageCreated(tx, row, message);
+      await this.recordOpened(tx, row, opener, now, {
+        senderKind: 'CUSTOMER',
+        senderId: customerId,
+        body: input.message,
+      });
       return row;
     });
     return toSupportTicket(ticket, false);
+  }
+
+  /**
+   * HC-124: opens the ticket of a review that needs staff (docs/specs/support.md section 3.1), never with the
+   * bot. Not reachable over REST: the caller passes the booking's own customer. A booking gets at most one,
+   * so calling again does nothing.
+   */
+  async openFromReview(input: {
+    customerId: string;
+    bookingId: string;
+    message: string;
+  }): Promise<void> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const ticket = await this.tickets.createFromReviewIfNew(
+        { customerId: input.customerId, bookingId: input.bookingId, lastMessageAt: now },
+        tx,
+      );
+      if (!ticket) return;
+      await this.recordOpened(tx, ticket, { kind: 'SYSTEM', id: null, role: null }, now, {
+        senderKind: 'SYSTEM',
+        senderId: null,
+        body: input.message,
+      });
+    });
   }
 
   async list(caller: SupportCaller, query: SupportTicketsQuery): Promise<SupportTicketPage> {
@@ -323,6 +319,44 @@ export class SupportTicketService {
   }
 
   // ---- internals ----
+
+  /** History + audit + first message + outbox of a ticket just created, inside the caller's transaction */
+  private async recordOpened(
+    tx: DbClient,
+    ticket: SupportTicketRow,
+    opener: Actor,
+    now: Date,
+    firstMessage: { senderKind: SupportActorKind; senderId: string | null; body: string },
+  ): Promise<void> {
+    await this.tickets.addHistory(
+      {
+        ticketId: ticket.id,
+        fromStatus: null,
+        toStatus: ticket.status,
+        actorKind: opener.kind,
+        actorId: opener.id,
+        reason: ticket.handoffReason,
+      },
+      tx,
+    );
+    await this.audit.record(
+      {
+        action: 'support.ticket_opened',
+        entityType: AUDIT_ENTITY,
+        entityId: ticket.id,
+        actorId: opener.id,
+        actorRole: opener.role,
+        metadata: { status: ticket.status, bookingId: ticket.bookingId },
+      },
+      tx,
+    );
+    await this.enqueueStatusChanged(tx, ticket, null, ticket.handoffReason, now);
+    const message = await this.tickets.addMessage(
+      { ticketId: ticket.id, ...firstMessage, createdAt: now },
+      tx,
+    );
+    await this.enqueueMessageCreated(tx, ticket, message);
+  }
 
   private async handoff(
     ticketId: string,

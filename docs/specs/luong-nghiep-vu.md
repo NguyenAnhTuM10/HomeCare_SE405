@@ -112,7 +112,7 @@ KTV được báo giá một lần sau khi nộp phiếu `FAILED`. Người bán
 2. Khách chọn:
    - **Trả qua app:** server tạo payment từ `T` (khách không gửi số tiền), mở cổng; chỉ kết quả đã xác minh từ cổng (IPN, trang quay về có chữ ký hoặc QueryDR, ADR-0009) mới chuyển payment sang `SUCCEEDED` → booking `COMPLETED`.
    - **Tiền mặt cho KTV (PAY-6, duyệt 20/12/2026).** KTV được gán xác nhận đã nhận đủ T. Hệ thống chuyển lịch ngay sang COMPLETED / PAID, ghi một bút toán CASH_SETTLEMENT = E − T và thông báo cho khách. Chỉ KTV xác nhận khoản thu. Lượt cổng còn hạn chặn thu tiền mặt. Nếu thông tin sai hoặc đã đưa tiền mà bị báo nợ, khách nhắn HomeCare trong Chat hỗ trợ.
-3. Sau `COMPLETED`: khách đánh giá (một lần, chỉ booking đã thanh toán), có thể bấm **Xác nhận hài lòng** để giải ngân sớm.
+3. Sau `COMPLETED`: khách đánh giá (một lần, chỉ booking đã thanh toán), có thể bấm **Xác nhận hài lòng** để giải ngân sớm. Đánh giá ≤ 2 sao hoặc có mục nghiệm thu "Không đạt" thì hệ thống tự mở ticket hỗ trợ cho nhân viên (HC-124).
 4. 24 giờ sau `WORK_DONE` mà chưa thanh toán: KTV được bấm "chưa thu được"; khoản `T` thành **nợ của khách**, khách không đặt được lịch mới cho đến khi trả (PAY-3). Khi khách đang có phiên thanh toán qua cổng còn hạn (tối đa 15 phút) thì KTV phải chờ phiên đó kết thúc.
 
 ### 5.7 Hủy, đổi lịch, khách vắng
@@ -232,6 +232,7 @@ Một agent, hai điểm vào: màn **Đặt lịch bằng chat** và màn **H�
 | `booking.status_changed`                     | booking  | realtime, notifications, payments, support |
 | `dispatch.offer_created` / `_expired`        | dispatch | notifications (push có nút), realtime      |
 | `booking.quote_proposed` / `_decided`        | booking  | notifications, realtime                    |
+| `booking.review_submitted`                   | booking  | support (≤ 2 sao / không đạt → mở ticket)  |
 | `payment.succeeded` / `payment.failed`       | payments | booking (→ `COMPLETED`), notifications     |
 | `payment.cash_collected`                     | payments | notifications (báo khách đã thu tiền mặt)  |
 | `payment.cash_confirmed`                     | payments | payments (sổ cái KTV)                      |
