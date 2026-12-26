@@ -29,6 +29,7 @@ Trong **Settings → Environments → staging**, giữ chính sách chỉ cho ph
 | `EXPO_ACCESS_TOKEN`      | Token Expo dùng để worker gửi push khi bật enhanced push security      |
 | `SMTP_URL`               | URL đăng nhập dịch vụ SMTP, percent-encode phần mật khẩu               |
 | `SEED_PASSWORD`          | Chỉ staging: mật khẩu chung của tài khoản mẫu, từ 8 ký tự có chữ và số |
+| `AI_API_KEY`             | Tùy chọn: khóa Gemini của trợ lý AI. Để trống thì trợ lý tắt           |
 
 | Variables            | Giá trị                                                          |
 | -------------------- | ---------------------------------------------------------------- |
@@ -57,6 +58,8 @@ Hai nơi chạy cùng một image và cùng `NODE_ENV=production`, nên mức b�
 | Dữ liệu ban đầu                   | Tài khoản mẫu, shop, bài viết, lịch mẫu    | Một admin và danh mục dịch vụ (`pnpm db:bootstrap`) |
 
 Production bị chặn ở ba lớp: `deploy.sh` dừng trước khi đổi container, API và worker từ chối khởi động, script seed từ chối ghi. Server quên đặt `DEPLOY_ENV` được coi như production. Trên GitHub, chỉ điền ba biến demo trong environment `staging`.
+
+Khi có `AI_API_KEY`, mỗi lần deploy chỉ mục lại `docs/policies/` cho bot hỗ trợ; tài liệu không đổi thì bỏ qua. Bước này lỗi chỉ hiện cảnh báo, không làm hỏng lần deploy.
 
 Lần nạp mẫu ghi dấu `database.sample_data_loaded` vào audit log. Muốn nạp lại từ đầu thì tạo database mới; không chạy `pnpm db:seed` trên staging đang dùng, vì lệnh đó dựng lại địa chỉ, thiết bị và lịch của tài khoản mẫu.
 

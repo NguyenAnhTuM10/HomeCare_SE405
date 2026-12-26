@@ -37,12 +37,9 @@ Lịch chuyển sang Hoàn tất khi cổng thanh toán xác nhận giao dịch.
 
 ## Thanh toán tiền mặt
 
-Bạn trả tiền mặt trực tiếp cho kỹ thuật viên. Khi kỹ thuật viên báo đã thu, app hỏi "Bạn đã trả tiền cho kỹ thuật viên chưa?" với hai nút:
+Bạn trả tiền mặt trực tiếp cho kỹ thuật viên. Kỹ thuật viên nhận đủ tiền rồi bấm Đã thu tiền mặt trong app của họ; lịch chuyển ngay sang Hoàn tất và bạn nhận được thông báo. Bạn không phải bấm xác nhận gì.
 
-- Xác nhận đã trả tiền: lịch chuyển sang Hoàn tất.
-- Tôi chưa trả tiền: lịch quay về chờ thanh toán và từ đó chỉ còn trả qua app.
-
-Nếu bạn không trả lời trong 24 giờ kể từ khi kỹ thuật viên báo đã thu, hệ thống tự xác nhận là bạn đã trả. App hiện giờ tự xác nhận ngay dưới câu hỏi.
+Nếu app ghi đã thu tiền mặt mà bạn chưa trả, bấm Báo sai thông tin ở màn thanh toán của lịch đó để nhắn HomeCare trong Chat hỗ trợ. Đã đưa tiền mà vẫn bị báo còn nợ thì cũng nhắn Chat hỗ trợ.
 
 ## Hóa đơn và biên lai
 
