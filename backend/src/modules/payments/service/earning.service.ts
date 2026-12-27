@@ -65,7 +65,13 @@ export class EarningService {
     const existing = await this.ledger.findBySourceKey(sourceKey, tx);
     if (existing) return existing;
 
-    const { technicianId, serviceAmount } = await this.bookings.getEarningContext(bookingId, tx);
+    const { technicianId, serviceAmount, status } = await this.bookings.getEarningContext(
+      bookingId,
+      tx,
+    );
+    // Lịch trả trước rồi hủy vẫn còn khoản thu, nhưng thợ không làm nên không bao giờ có thu nhập dịch vụ.
+    if (status === 'CANCELLED')
+      throw AppException.conflict(ErrorCode.CONFLICT, 'Lịch đã hủy không có thu nhập cho thợ');
     if (!technicianId) {
       throw AppException.conflict(ErrorCode.CONFLICT, 'Lịch đặt chưa có kỹ thuật viên');
     }

@@ -332,7 +332,12 @@ export class BookingQueryService {
   async getEarningContext(bookingId: string, tx?: DbClient) {
     const booking = await this.bookings.findEarningContext(bookingId, tx);
     if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
-    return { technicianId: booking.technicianId, serviceAmount: booking.subtotal };
+    return {
+      technicianId: booking.technicianId,
+      serviceAmount: booking.subtotal,
+      status: booking.status,
+      completedAt: booking.statusHistory[0]?.createdAt ?? null,
+    };
   }
 
   /**

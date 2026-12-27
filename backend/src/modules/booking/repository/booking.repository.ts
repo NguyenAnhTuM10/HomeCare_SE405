@@ -615,7 +615,17 @@ export class BookingRepository {
   findEarningContext(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).booking.findUnique({
       where: { id },
-      select: { technicianId: true, subtotal: true },
+      select: {
+        technicianId: true,
+        subtotal: true,
+        status: true,
+        statusHistory: {
+          where: { to: 'COMPLETED' },
+          select: { createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
     });
   }
 

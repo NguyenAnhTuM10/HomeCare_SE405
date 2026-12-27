@@ -67,6 +67,12 @@ describe('Trả trước qua app (e2e)', () => {
     http = app.getHttpServer() as Server;
     await new Promise<void>((resolve) => http.listen(0, resolve));
     db = app.get(PrismaService);
+    // Máy chủ thật hoàn vào Ví; mặc định trong test là hoàn qua cổng.
+    const config = app.get(AppConfig);
+    const get = config.get.bind(config);
+    jest
+      .spyOn(config, 'get')
+      .mockImplementation((key) => (key === 'REFUND_TO_WALLET' ? true : get(key)));
     // Worker thật gọi đúng listener này; ở đây chỉ thay hàng đợi hẹn giờ.
     const queue = { name: 'payments-earnings', add: jest.fn().mockResolvedValue({ id: 'x' }) };
     listener = new EarningEventsListener(
@@ -250,6 +256,39 @@ describe('Trả trước qua app (e2e)', () => {
     expect(await ledgerOf(technician)).toMatchObject([
       { kind: 'CANCELLATION_FEE', amount: LATE_FEE * 0.8 },
     ]);
+  });
+
+  it('admin hoàn nốt phí hủy muộn: thợ chỉ bị thu lại phần phí, không tự nhiên có thu nhập', async () => {
+    const { customer, technician, id } = await book('ASSIGNED', { startsIn: HOUR_MS });
+    await pay(customer, id);
+    await cancel(customer, id).expect(200);
+    await deliver(id);
+    await call(await actor('ADMIN'), 'post', '/payments/refunds')
+      .send({ bookingId: id, amount: LATE_FEE, reason: 'Bỏ phí hủy cho khách' })
+      .expect(201);
+    await deliver(id);
+    expect(await walletOf(customer)).toBe(TOTAL);
+    const entries = (await ledgerOf(technician)).map(({ kind, amount }) => [kind, amount]);
+    expect(entries.sort()).toEqual([
+      ['CANCELLATION_FEE', LATE_FEE * 0.8],
+      ['REFUND_RECOVERY', -LATE_FEE * 0.8],
+    ]);
+  });
+
+  it('hoàn tiền trước khi worker ghi thu nhập: 24 giờ chờ vẫn tính từ lúc làm xong', async () => {
+    const { customer, technician, id } = await book('IN_PROGRESS');
+    await pay(customer, id);
+    await db.payment.updateMany({
+      where: { bookingId: id },
+      data: { paidAt: new Date(Date.now() - 120 * HOUR_MS) },
+    });
+    await finish(id, technician.id);
+    await call(await actor('ADMIN'), 'post', '/payments/refunds')
+      .send({ bookingId: id, amount: 10_000, reason: 'Bớt cho khách' })
+      .expect(201);
+    const earning = (await ledgerOf(technician)).find(({ kind }) => kind === 'EARNING')!;
+    expect(earning.status).toBe('PENDING');
+    expect(earning.availableAt.getTime()).toBeGreaterThan(Date.now() + 23 * HOUR_MS);
   });
 
   it('tiền tới sau khi đã hủy: lịch vẫn hủy và tiền về Ví ngay', async () => {
