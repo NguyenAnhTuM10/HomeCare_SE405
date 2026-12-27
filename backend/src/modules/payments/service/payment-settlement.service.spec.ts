@@ -61,7 +61,10 @@ function setup(paid = false) {
     },
     {
       getWorkflowContext: () => ({ customerId: randomUUID() }),
-      getPaymentContext: () => ({ paymentStatus: paid ? 'PAID' : 'UNPAID' }),
+      getPaymentContext: () => ({
+        status: 'WORK_DONE',
+        paymentStatus: paid ? 'PAID' : 'UNPAID',
+      }),
     },
     { transition: jest.fn() },
     { record: (data: unknown) => audit.push(data) },

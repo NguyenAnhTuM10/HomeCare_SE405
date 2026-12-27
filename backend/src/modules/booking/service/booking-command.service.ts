@@ -13,6 +13,7 @@ import {
 import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
+import { AppConfig } from '../../../common/config/app-config';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import { CatalogService } from '../../catalog';
 import { CustomerDebtService } from '../../customer-debts';
@@ -39,6 +40,7 @@ export class BookingCommandService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly customerDebts: CustomerDebtService,
+    private readonly config: AppConfig,
   ) {}
 
   create(customerId: string, input: CreateBookingRequest): Promise<BookingDetail> {
@@ -63,7 +65,8 @@ export class BookingCommandService {
     const { service, durationMin, addOns } = quote.booking;
 
     // Mục 5.1: xác nhận giờ bắt đầu và suy ra giờ kết thúc từ thời lượng dịch vụ đã đọc trong báo giá.
-    const schedule = getBookingSchedule(input.scheduledStart, durationMin, now);
+    const demo = this.config.get('DEMO_TOOLS');
+    const schedule = getBookingSchedule(input.scheduledStart, durationMin, now, demo);
     if (!schedule) {
       throw new AppException(
         'BOOKING_TIME_INVALID',

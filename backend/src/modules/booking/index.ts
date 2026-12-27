@@ -22,6 +22,9 @@ export {
 export type { BookingCashPaymentContext } from './repository/booking.repository';
 export type { ActorKind, TransitionActor, TransitionContext } from './domain/booking.state';
 export { isFreeRedo } from './domain/booking.state';
+export { isPayable } from './domain/payable.policy';
+// Xem thợ trống và đặt lịch phải nhận cùng một khoảng giờ, nên dùng chung một hàm.
+export { getBookingStart } from './domain/booking-schedule.policy';
 export {
   lockDispatchBooking,
   dispatchQueue,

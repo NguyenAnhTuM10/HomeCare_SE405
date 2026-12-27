@@ -7,11 +7,12 @@ App chỉ gửi mã lựa chọn, giờ và ghi chú. Giá, phí, chủ sở h�
 
 ## 1. Đặt lịch
 
-1. Chọn nhóm và dịch vụ. Vệ sinh có dịch vụ thêm, sửa chữa có mức khẩn.
-2. Chọn ngày, giờ Việt Nam: từ 2 giờ tới 30 ngày nữa.
+1. Chọn nhóm và dịch vụ. Vệ sinh có **combo** ở đầu danh sách (mã `combo-`, nhãn tiết kiệm lấy từ `demandLabel`) và dịch vụ thêm. Sửa chữa hiện giá trọn gói và chọn mức khẩn.
+2. Chọn ngày, giờ Việt Nam: từ 2 giờ tới 30 ngày nữa. Máy chủ trình bày có thêm ô **Ngay bây giờ** ([demo-place.md](demo-place.md)).
 3. Chọn địa chỉ đã lưu, hoặc thêm mới bằng ghim trên bản đồ. "Dùng vị trí hiện tại" tự điền đường và quận gần nhất, khách sửa lại được, và phải xác nhận ghim trước khi lưu.
 4. Có thể ưu tiên một thợ quen. Có thể nhập mã ưu đãi.
 5. Xem bảng giá server trả về (`POST /quotes`) rồi xác nhận (`POST /bookings`).
+6. Biên nhận hỏi **Trả ngay qua app** hay **Trả sau**. Đã trả trước thì nút trả tiền ẩn đi, chi tiết lịch ghi "Đã thanh toán".
 
 Đổi ngày, giờ hoặc địa chỉ thì phải chọn lại thợ. Còn nợ thì server trả `CUSTOMER_DEBT_OVERDUE`; app giữ thông tin đã điền và đưa tới màn trả nợ.
 
@@ -24,7 +25,7 @@ App chỉ gửi mã lựa chọn, giờ và ghi chú. Giá, phí, chủ sở h�
 | Đã xong  | `COMPLETED`                                       |
 | Đã hủy   | `CANCELLED`                                       |
 
-Nút hiện theo trạng thái, server vẫn kiểm lại: thanh toán khi `WORK_DONE` và chưa trả; xác nhận hài lòng khi đã xong và trả qua cổng (tiền mặt không có khoản nào đang giữ).
+Nút hiện theo trạng thái, server vẫn kiểm lại: trả qua app khi chưa trả và lịch chưa đóng (kiểm định thì đợi `WORK_DONE`); xác nhận hài lòng khi đã xong và trả qua cổng (tiền mặt không có khoản nào đang giữ).
 
 ## 3. Hủy, đổi lịch, khách vắng
 
@@ -34,21 +35,20 @@ Nút hiện theo trạng thái, server vẫn kiểm lại: thanh toán khi `WORK
 | `POST /bookings/:id/reschedule`     | Khách chủ lịch | `{ scheduledStart }` |
 | `POST /technician/jobs/:id/no-show` | Thợ được gán   | `{ reason? }`        |
 
-- **Hủy miễn phí** khi chưa có thợ nhận, hoặc còn ít nhất 2 giờ và thợ chưa đi. Ngoài ra mất phí `BOOKING_LATE_CANCELLATION_FEE_VND` (mặc định 30.000đ): 80% cho thợ, 20% cho sàn.
+- **Hủy miễn phí** khi chưa có thợ nhận, hoặc còn ít nhất 2 giờ và thợ chưa đi. Ngoài ra mất phí `BOOKING_LATE_CANCELLATION_FEE_VND` (mặc định 30.000đ): 80% cho thợ, 20% cho sàn. Đã trả trước thì phí trừ vào tiền đó, phần còn lại về Ví ngay lúc hủy.
 - **Đổi lịch** khi còn ít nhất 2 giờ và thợ chưa đi. Giữ mã, giá, địa chỉ, mã ưu đãi. Thợ cũ bận giờ mới thì điều phối lại.
 - **Khách vắng:** đã đến ít nhất 15 phút và có tin nhắn của thợ trong chat từ lúc đến.
 - Lỗi: `BOOKING_INVALID_TRANSITION`, `BOOKING_GUARD_FAILED`, `BOOKING_TIME_INVALID`, `BOOKING_VERSION_CONFLICT`.
 - Sự kiện: `booking.cancellation_fee_assessed` (ghi nợ, chống trùng theo `bookingId`), `booking.rescheduled` (có cờ `redispatchRequired`).
 
-## 4. Báo giá sửa chữa tại nhà
+## 4. Báo giá sửa trong ca kiểm định đồ cũ
 
-Lúc đặt, `G` chỉ gồm phí kiểm tra. Mỗi lần khách duyệt, tổng các hạng mục được cộng vào `G` và `T`; không tính lại mã ưu đãi, không cộng lại phí kiểm tra.
+Vệ sinh và sửa chữa có giá cố định, gửi báo giá sẽ nhận 409 `BOOKING_GUARD_FAILED`. Chỉ ca kiểm định (`INSPECTION`) còn dùng các tuyến này, sau khi phiếu không đạt; luật ở [resale.md](resale.md) mục 6.2.
 
 1. `GET /repair-items`: hạng mục và khung giá.
 2. `POST /bookings/:id/quote-photos` (`photo`) trả `photoId`.
 3. `POST /bookings/:id/quotes` `{ lines: [{ code, price }], note, photos }`. Mỗi lịch chỉ một báo giá đang chờ.
 4. Khách xem `GET /bookings/:id/quotes`, trả lời `POST …/quotes/:quoteId/decision` `{ approved }`. Quyết định rồi thì không sửa.
-5. Từ chối lần đầu: thợ gọi `POST …/finish-inspection`, chuyển thẳng `WORK_DONE`, chỉ thu phí kiểm tra. Đang làm vẫn được báo phát sinh; từ chối phát sinh thì giữ số đã duyệt.
 
 ## 5. Đánh giá và đặt lại
 

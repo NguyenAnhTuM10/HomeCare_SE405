@@ -11,22 +11,21 @@ import {
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { api, ApiError } from '@/lib/api-client';
-import { queryClient, useLoad } from '@/lib/query';
+import { queryClient } from '@/lib/query';
 import { Button, Card, T } from '@/ui';
+import { useDemoEnabled } from './use-demo';
 
 // Lệch quá mức này thì thợ có thể đứng cạnh khách mà app vẫn chưa báo "đã đến" (vùng 100 m).
 const GOOD_ACCURACY_M = 60;
 
 export function DemoPlaceCard() {
   const technician = useAuth().user?.role === 'TECHNICIAN';
-  const enabled = useLoad('demo-place', () => api<{ enabled: boolean }>('/demo/place'), {
-    freshMs: 600_000,
-  });
+  const enabled = useDemoEnabled();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string>();
   const [error, setError] = useState<string>();
 
-  if (!enabled.data?.enabled) return null;
+  if (!enabled) return null;
 
   async function markPlace() {
     setBusy(true);

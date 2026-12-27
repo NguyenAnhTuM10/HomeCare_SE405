@@ -13,6 +13,8 @@ const DAY_MS = 24 * HOUR_MS;
 const VIETNAM_OFFSET_MS = 7 * HOUR_MS;
 const MIN_LEAD_MS = 2 * HOUR_MS;
 const MAX_LEAD_MS = 30 * DAY_MS;
+// Bản trình bày đặt được ngay. "Bây giờ" lùi 5 phút để khách kịp chọn địa chỉ và xem giá mà giờ hẹn chưa trôi qua.
+const NOW_BUFFER_MS = 5 * 60 * 1000;
 
 const dateFormatter = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -44,18 +46,21 @@ export function getBookingDays(now: number) {
 }
 
 // 14 khung giờ tròn từ 07:00 đến 20:00 giờ Việt Nam; khung ngoài hạn đặt vẫn hiện nhưng bị khóa.
-export function getBookingSlots(day: string, now: number) {
+export function getBookingSlots(day: string, now: number, demo = false) {
   return Array.from({ length: 14 }, (_, index) => {
     const time = `${String(index + 7).padStart(2, '0')}:00`;
     const startsAt = new Date(`${day}T${time}:00+07:00`).toISOString();
-    return { time, startsAt, available: isBookableTime(startsAt, now) };
+    return { time, startsAt, available: isBookableTime(startsAt, now, demo) };
   });
 }
 
-export function isBookableTime(startsAt: string, now: number) {
+/** `demo`: server đang bật công cụ trình bày nên bỏ luật đặt trước 2 giờ (docs/specs/demo-place.md). */
+export function isBookableTime(startsAt: string, now: number, demo = false) {
   const leadTime = Date.parse(startsAt) - now;
-  return leadTime >= MIN_LEAD_MS && leadTime <= MAX_LEAD_MS;
+  return leadTime >= (demo ? 0 : MIN_LEAD_MS) && leadTime <= MAX_LEAD_MS;
 }
+
+export const bookingNow = (now: number) => new Date(now + NOW_BUFFER_MS).toISOString();
 
 export function formatBookingAddress(address: AddressView) {
   return [address.line1, address.ward, address.district, address.city].filter(Boolean).join(', ');

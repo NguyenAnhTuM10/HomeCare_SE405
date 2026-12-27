@@ -1,5 +1,5 @@
 /**
- * Layer service (HC-102): xử lý báo giá tại chỗ của KTV và quyết định duyệt của khách.
+ * Layer service (HC-102): báo giá sửa trong lượt kiểm định đồ cũ và quyết định duyệt của người bán.
  * HC-118: từ chối báo giá trên ca làm lại bảo hành để ca này luôn miễn phí.
  * Spec resale §6.2: kiểm định chỉ báo giá một lần, có hạn quyết định và đường hết hạn cho worker.
  */
@@ -11,7 +11,7 @@ import {
   technicianReportPhotoMaxBytes,
 } from '@homecare/shared';
 import { Injectable } from '@nestjs/common';
-import type { InspectionRepairCategory, RepairProposal } from '@homecare/shared';
+import type { RepairProposal } from '@homecare/shared';
 import type { Booking, RepairQuote } from '../../../generated/prisma/client';
 import { AuditService } from '../../../common/audit/audit.service';
 import { AppException } from '../../../common/http/app.exception';
@@ -27,6 +27,10 @@ import { BookingRepository } from '../repository/booking.repository';
 function invalid() {
   return AppException.conflict('BOOKING_GUARD_FAILED', 'Không thể thay đổi báo giá này');
 }
+
+/** Dịch vụ thường đã chốt giá lúc đặt; chỉ lượt kiểm định đồ cũ còn báo giá sửa tại nhà. */
+const fixedPrice = () =>
+  AppException.conflict('BOOKING_GUARD_FAILED', 'Dịch vụ này đã chốt giá, không báo giá thêm');
 
 /** Spring: @Service. Đường đi: BookingController, hoặc job hết hạn ở worker → đây → BookingRepository, ghi dưới khóa lịch. */
 @Injectable()
@@ -46,19 +50,16 @@ export class RepairQuoteService {
       throw AppException.notFound('Không tìm thấy lịch đặt');
     if (!['ARRIVED', 'IN_PROGRESS'].includes(booking.status)) throw invalid();
     const service = await this.catalog.getServiceSummary(booking.serviceId);
-    if (service.domain === 'INSPECTION') {
-      // Spec resale §6.2: cùng điều kiện với báo giá. Xử lý ảnh và ghi kho nằm ngoài giao dịch để không giữ khóa
-      // lịch lúc chờ mạng; `propose` kiểm lại toàn bộ điều kiện dưới khóa nên ảnh tải muộn chỉ là ảnh thừa.
-      await this.prisma.$transaction(async (tx) => {
-        if (!(await this.bookings.lockAssignedById(id, technicianId, tx)))
-          throw AppException.notFound('Không tìm thấy lịch đặt');
-        const current = await this.bookings.findById(id, tx);
-        if (!current) throw AppException.notFound('Không tìm thấy lịch đặt');
-        await this.requireInspectionCategory(current, tx);
-      });
-      return this.storePhoto(id, technicianId, bytes);
-    }
-    if (service.domain !== 'REPAIR') throw invalid();
+    if (service.domain !== 'INSPECTION') throw fixedPrice();
+    // Spec resale §6.2: cùng điều kiện với báo giá. Xử lý ảnh và ghi kho nằm ngoài giao dịch để không giữ khóa
+    // lịch lúc chờ mạng; `propose` kiểm lại toàn bộ điều kiện dưới khóa nên ảnh tải muộn chỉ là ảnh thừa.
+    await this.prisma.$transaction(async (tx) => {
+      if (!(await this.bookings.lockAssignedById(id, technicianId, tx)))
+        throw AppException.notFound('Không tìm thấy lịch đặt');
+      const current = await this.bookings.findById(id, tx);
+      if (!current) throw AppException.notFound('Không tìm thấy lịch đặt');
+      await this.requireInspectionCategory(current, tx);
+    });
     return this.storePhoto(id, technicianId, bytes);
   }
 
@@ -124,14 +125,8 @@ export class RepairQuoteService {
         );
       }
       const domain = (await this.catalog.getServiceSummary(booking.serviceId, tx))?.domain;
-      let category: InspectionRepairCategory | undefined;
-      if (domain === 'INSPECTION') {
-        category = await this.requireInspectionCategory(booking, tx);
-      } else {
-        if (domain !== 'REPAIR') throw invalid();
-        const latest = await this.bookings.latestQuote(id, tx);
-        if (latest?.approved === null || (booking.status === 'ARRIVED' && latest)) throw invalid();
-      }
+      if (domain !== 'INSPECTION') throw fixedPrice();
+      const category = await this.requireInspectionCategory(booking, tx);
       const price = priceRepair(
         input.lines,
         await this.catalog.listRepairItems(tx, category),
@@ -156,7 +151,7 @@ export class RepairQuoteService {
           photos,
           ...price,
           total: booking.total + price.amount,
-          ...(category ? { createdAt: new Date() } : {}),
+          createdAt: new Date(),
         },
         tx,
       );
@@ -191,8 +186,9 @@ export class RepairQuoteService {
       const decidedAt = new Date();
       // Spec resale §6.2: kiểm hạn sau khi khóa lịch để quyết định và job không thể chen nhau.
       if (
-        service?.domain === 'INSPECTION' &&
-        (booking.status !== 'IN_PROGRESS' || isQuoteExpired(current.createdAt, decidedAt))
+        service?.domain !== 'INSPECTION' ||
+        booking.status !== 'IN_PROGRESS' ||
+        isQuoteExpired(current.createdAt, decidedAt)
       )
         throw invalid();
       const quote = await this.bookings.setQuoteDecision(quoteId, approved, decidedAt, tx);

@@ -54,3 +54,12 @@ Hạn 15 phút chỉ giới hạn thời gian mở checkout. Kết quả thành 
 ## Bổ sung 2026-12-27 (Ví)
 
 VNPay sandbox không trả lời lệnh hoàn tiền, nên khoản khách trả qua cổng được hoàn vào Ví trong app thay vì về thẻ, và khách rút được về ngân hàng. Đã cân nhắc hai cách khác: admin chuyển khoản tay từng khoản (chậm, khách phải chờ) và chỉ hoàn qua cổng thử của nhóm (không chạy cùng lúc với VNPay trên một môi trường). Đổi lại, HomeCare giữ số dư của khách và cần admin duyệt rút tiền. Luật: [wallet.md](../specs/wallet.md). Sổ cái KTV không đổi: phần thu hồi vẫn tính theo khoản hoàn.
+
+## Bổ sung 2026-12-27 (giá cố định, trả trước)
+
+Thay điểm 1. Dùng thử trên điện thoại cho thấy khách muốn biết giá sửa chữa trước khi đặt, và muốn trả luôn trong app.
+
+- **Giá cố định cho sửa chữa:** `G = giá dịch vụ + phụ phí khẩn`, chốt lúc đặt. Bỏ phí kiểm tra và báo giá tại nhà. Đổi lại, sàn chịu rủi ro ca khó hơn dự kiến; phần này thuộc bảng giá, không thuộc code. Ca kiểm định đồ cũ vẫn có báo giá sửa vì máy của người bán hỏng tới đâu chỉ biết khi mở ra.
+- **Trả trước qua app là tùy chọn,** không bắt buộc, để khách quen trả tiền mặt không bị chặn. Khoản thu ghi nhận ngay nhưng thu nhập của KTV chỉ ghi khi báo xong, nên không phải thu hồi khi lịch bị hủy.
+- **Hủy lịch đã trả trước:** phí hủy muộn trừ vào tiền đã trả, phần còn lại tự về Ví trong cùng một lần xử lý, không cần admin.
+- Ca kiểm định vẫn chỉ trả khi xong vì hóa đơn còn thay đổi trong lúc làm.

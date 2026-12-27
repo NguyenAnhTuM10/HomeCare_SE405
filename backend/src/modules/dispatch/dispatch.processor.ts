@@ -9,6 +9,7 @@ import {
   dispatchJobSchema,
 } from '@homecare/shared';
 import { InjectQueue, defineJob, enqueue, jobIdOf, IdempotentProcessor } from '../../infra/queue';
+import { AppConfig } from '../../common/config/app-config';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AppException } from '../../common/http/app.exception';
 import { BookingTransitionService, lockDispatchBooking } from '../booking';
@@ -32,6 +33,7 @@ export class DispatchProcessor extends IdempotentProcessor<typeof dispatchJobSch
     private readonly handler: DispatchHandler,
     private readonly prisma: PrismaService,
     private readonly transitions: BookingTransitionService,
+    private readonly config: AppConfig,
   ) {
     super();
   }
@@ -72,7 +74,7 @@ export class DispatchProcessor extends IdempotentProcessor<typeof dispatchJobSch
       lockDispatchBooking(tx, bookingId, version),
     );
     if (!booking) return;
-    const deadline = cutoffAt(booking.scheduledStart);
+    const deadline = cutoffAt(booking.scheduledStart, this.config.get('DEMO_TOOLS'));
     await enqueue(
       this.queue,
       job,
@@ -93,7 +95,7 @@ export class DispatchProcessor extends IdempotentProcessor<typeof dispatchJobSch
     await this.prisma.$transaction(async (tx) => {
       const booking = await lockDispatchBooking(tx, bookingId, version);
       if (!booking) return;
-      if (Date.now() < cutoffAt(booking.scheduledStart))
+      if (Date.now() < cutoffAt(booking.scheduledStart, this.config.get('DEMO_TOOLS')))
         throw AppException.conflict('BOOKING_VERSION_CONFLICT', 'Chưa tới hạn hủy');
       await this.transitions.transition(
         bookingId,

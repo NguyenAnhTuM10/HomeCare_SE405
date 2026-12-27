@@ -15,7 +15,7 @@ Một nơi duy nhất tính giá: `T = G + F − D`. App chỉ gửi **id và m�
 
 ## 3. Luồng người dùng
 
-Khách chọn dịch vụ (và add-on hoặc mức khẩn, mã voucher) trên app -> app gọi `POST /quotes` -> hiển thị bảng kê `lines` và tổng `total`. Với sửa chữa, `total` chỉ gồm phí kiểm tra + phí dịch vụ; giá cuối do thợ báo tại nhà và khách duyệt trên app (spec 5.1 bước 2), app hiển thị `note`.
+Khách chọn dịch vụ (và add-on hoặc mức khẩn, mã voucher) trên app -> app gọi `POST /quotes` -> hiển thị bảng kê `lines` và tổng `total`. Đây là giá cuối cho mọi loại dịch vụ; với sửa chữa, `note` nhắc "Giá cố định, thợ không thu thêm khi tới nhà".
 
 ## 4. API (hợp đồng)
 
@@ -23,7 +23,7 @@ Khách chọn dịch vụ (và add-on hoặc mức khẩn, mã voucher) trên ap
 | ------ | --------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | POST   | `/quotes` | đã đăng nhập | `quoteRequestSchema` (`.strict()`): `serviceId` uuid, `addOnIds?` uuid[] (mặc định `[]`), `urgencyId?` uuid, `voucherCode?` (trim, 1..50) | 200 `QuoteResponse`: `serviceId, domain, serviceAmount (G), platformFee (F), discount (D), total (T), voucherCode, lines[], note` | `VALIDATION_FAILED` 400, `UNAUTHENTICATED` 401, `CATALOG_SERVICE_NOT_FOUND` 404, `QUOTE_OPTION_INVALID` 400, `VOUCHER_INVALID` 400, `QUOTE_DOMAIN_UNSUPPORTED` 400 |
 
-Trả 200 (không phải 201) vì không tạo tài nguyên. Không cần `Idempotency-Key`: không tạo tiền, không ghi DB. `lines[].kind`: `SERVICE | ADD_ON | DIAGNOSTIC_FEE | PLATFORM_FEE | DISCOUNT`; dòng `DISCOUNT` có `amount` âm, còn `discount` ở cấp trên là số dương. Tiền là `Int` VND.
+Trả 200 (không phải 201) vì không tạo tài nguyên. Không cần `Idempotency-Key`: không tạo tiền, không ghi DB. `lines[].kind`: `SERVICE | ADD_ON | URGENCY_FEE | PLATFORM_FEE | DISCOUNT`; dòng `DISCOUNT` có `amount` âm, còn `discount` ở cấp trên là số dương. Tiền là `Int` VND.
 
 ## 5. Dữ liệu
 
@@ -33,7 +33,7 @@ Không đổi schema. Chỉ đọc: `services`, `add_ons`, `repair_urgencies`, `
 
 - `T = G + F − D`. Không phụ phí theo phương thức thanh toán, không phí cổng. `F` = `PLATFORM_FEE`.
 - Vệ sinh (`CLEANING`): `G = basePrice + tổng giá add-on đã chọn`. Gửi `urgencyId` -> `QUOTE_OPTION_INVALID`.
-- Sửa chữa (`REPAIR`): `G` = `REPAIR_DIAGNOSTIC_FEE`, **không** cộng `basePrice`, **không** cộng phí mức khẩn. Bắt buộc `urgencyId` hợp lệ và đang áp dụng; có `addOnIds` -> `QUOTE_OPTION_INVALID`.
+- Sửa chữa (`REPAIR`): `G = basePrice + phụ phí mức khẩn` (0 / 65.000 / 140.000). Phụ phí 0 thì không có dòng `URGENCY_FEE`. Bắt buộc `urgencyId` hợp lệ và đang áp dụng; có `addOnIds` -> `QUOTE_OPTION_INVALID`.
 - Add-on không tồn tại, đã tắt hoặc trùng id -> `QUOTE_OPTION_INVALID`.
 - `APPLIANCE`: spec chưa định nghĩa giá -> `QUOTE_DOMAIN_UNSUPPORTED` (không tự bịa công thức).
 - Voucher: dùng `isVoucherRedeemable` (cửa sổ `startsAt <= now < endsAt`, còn lượt) và `G >= minOrder`; ngược lại, hoặc mã không tồn tại -> `VOUCHER_INVALID` kèm lý do tiếng Việt, không bỏ qua. `PERCENT`: `D = floor(G × value / 100)` (`value` là phần trăm nguyên), chặn bởi `maxDiscount` nếu có. `FIXED`: `D = value`. Luôn `0 <= D <= G`.
@@ -51,6 +51,5 @@ Không phát và không tiêu thụ event.
 
 ## 9. Giới hạn đã biết, cần chốt
 
-1. **Phí mức khẩn của sửa chữa tính vào đâu?** Spec 5.1 bước 2 chỉ nói báo giá = phí kiểm tra; `RepairUrgency.fee` (0 / 65.000 / 140.000) hiện chưa được cộng vào `T`. Cần chốt: cộng vào giá thợ báo sau khi kiểm tra, hay một dòng riêng khi đặt lịch.
-2. **Giá `APPLIANCE`:** spec chưa có công thức nên đang từ chối `QUOTE_DOMAIN_UNSUPPORTED`. Cần chốt khi bật nhóm này.
-3. **Mã voucher có phân biệt hoa/thường không?** Hiện chỉ `trim` rồi so khớp đúng như lưu trong DB (`code` unique, PostgreSQL phân biệt hoa/thường), nên `homecare10` khác `HOMECARE10`. Cần chốt có chuẩn hóa (ví dụ viết hoa) khi lưu và khi tìm không.
+1. **Giá `APPLIANCE`:** spec chưa có công thức nên đang từ chối `QUOTE_DOMAIN_UNSUPPORTED`. Cần chốt khi bật nhóm này.
+2. **Mã voucher có phân biệt hoa/thường không?** Hiện chỉ `trim` rồi so khớp đúng như lưu trong DB (`code` unique, PostgreSQL phân biệt hoa/thường), nên `homecare10` khác `HOMECARE10`. Cần chốt có chuẩn hóa (ví dụ viết hoa) khi lưu và khi tìm không.

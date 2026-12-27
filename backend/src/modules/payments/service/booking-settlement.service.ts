@@ -2,7 +2,7 @@
  * Layer service HC-36/HC-106: áp kết quả đã quyết định của cổng lên một lượt trả tiền lịch hoặc trả nợ.
  * PaymentSettlementService gọi trong transaction đã khóa booking rồi payment (ADR-0009). Không tự mở transaction.
  */
-import { paymentSucceededSchema } from '@homecare/shared';
+import { paymentSucceededSchema, type BookingStatus } from '@homecare/shared';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../../common/audit/audit.service';
 import { OutboxService } from '../../../common/outbox/outbox.service';
@@ -13,6 +13,7 @@ import type { GatewayResult } from '../domain/gateway-result';
 import type { FinalStatus } from '../domain/settlement.policy';
 import { PaymentRepository } from '../repository/payment.repository';
 import { DebtCollectionService } from './debt-collection.service';
+import { PrepaidBookingService } from './prepaid-booking.service';
 
 @Injectable()
 export class BookingSettlementService {
@@ -23,6 +24,7 @@ export class BookingSettlementService {
     private readonly debts: DebtCollectionService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly prepaid: PrepaidBookingService,
   ) {}
 
   // Trả `double_payment` khi lịch hoặc khoản nợ đã được trả bằng khoản khác: khi đó KHÔNG ghi gì ở đây.
@@ -36,14 +38,18 @@ export class BookingSettlementService {
   ): Promise<'applied' | 'double_payment'> {
     // ADR-0009: cùng khóa booking với thu tiền mặt. Chỉ lượt đầu được tất toán và phát event.
     let complete = false;
+    let booking: BookingStatus | undefined;
     if (status === 'SUCCEEDED') {
       const context = await this.bookings.getPaymentContext(payment.bookingId, customerId, tx);
       if (context.paymentStatus === 'PAID') return 'double_payment';
+      booking = context.status;
       const debt = await this.debts.settlePayment(payment, now, tx);
       if (debt === 'duplicate') return 'double_payment';
       complete = debt === 'complete';
     }
-    await this.applyPayment(payment, result, status, complete, now, tx);
+    const early = complete && booking !== 'WORK_DONE';
+    await this.applyPayment(payment, result, status, complete && !early, now, tx);
+    if (early) await this.confirmEarly(payment, booking === 'CANCELLED', tx);
     return 'applied';
   }
 
@@ -96,6 +102,15 @@ export class BookingSettlementService {
         tx,
       );
     }
+  }
+
+  /**
+   * Tiền tới khi thợ chưa làm xong. Lịch còn chạy thì chỉ đánh dấu đã trả, thu nhập của thợ ghi khi lịch hoàn tất. Lịch
+   * đã hủy trong lúc khách đang ở trang thanh toán thì trả lại ngay, trong cùng giao dịch ghi nhận khoản thu.
+   */
+  private async confirmEarly({ bookingId }: Payment, cancelled: boolean, tx: DbClient) {
+    if (cancelled) await this.prepaid.refundCancelled(bookingId, tx);
+    else await this.transitions.markPrepaid(bookingId, tx);
   }
 
   private async confirmBooking(payment: Payment, paidAt: Date, tx: DbClient) {

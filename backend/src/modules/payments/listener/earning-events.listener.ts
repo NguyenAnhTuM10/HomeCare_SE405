@@ -5,6 +5,7 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
+  bookingStatusChangedSchema,
   disputeOpenedSchema,
   disputeResolvedSchema,
   paymentCancellationFeeConfirmedSchema,
@@ -15,13 +16,25 @@ import type { Queue } from 'bullmq';
 import { enqueue, InjectQueue, jobIdOf } from '../../../infra/queue';
 import { EARNING_RELEASE } from '../processor/earning-release.job';
 import { EarningService } from '../service/earning.service';
+import { PrepaidBookingService } from '../service/prepaid-booking.service';
 
 @Injectable()
 export class EarningEventsListener {
   constructor(
     private readonly earnings: EarningService,
     @InjectQueue(EARNING_RELEASE.queueName) private readonly queue: Queue,
+    private readonly prepaid: PrepaidBookingService,
   ) {}
+
+  /** Lịch khách trả từ trước vừa kết thúc: xong thì ghi thu nhập cho thợ, hủy thì hoàn về Ví. */
+  @OnEvent('booking.status_changed', { suppressErrors: false })
+  async onPrepaidBookingClosed(payload: unknown): Promise<void> {
+    const { bookingId, to, prepaid } = bookingStatusChangedSchema.parse(payload);
+    if (!prepaid) return;
+    if (to === 'CANCELLED') return this.prepaid.refundCancelled(bookingId);
+    const payment = await this.prepaid.earned(bookingId, new Date());
+    if (payment) await this.onPaymentSucceeded(payment);
+  }
 
   // [GoF: Observer] Bên thanh toán chỉ phát sự kiện theo quy tắc 1. Ghi xong mới đặt job;
   // nếu Redis lỗi, relay phát lại cùng source_key và jobId để tiếp tục từ bút toán đã commit.

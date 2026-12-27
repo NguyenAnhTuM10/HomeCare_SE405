@@ -6,6 +6,7 @@ import { BookingDebtNotice } from './booking-debt-notice';
 import { formatBookingAddress, formatBookingAmount, formatBookingTime } from './booking-draft';
 import type { useBookingFlow } from './use-booking-flow';
 import { openTab } from '@/lib/navigation';
+import { canPay } from '../payment/payment-state';
 
 export function BookingSummary({
   flow,
@@ -60,7 +61,7 @@ export function BookingSummary({
               Tóm tắt đặt lịch
             </Text>
             <Text className="text-sm leading-5 text-slate-300">
-              Chi phí dự kiến trước khi xác nhận.
+              Giá này giữ nguyên sau khi đặt.
             </Text>
           </View>
         </View>
@@ -83,7 +84,7 @@ export function BookingSummary({
                 value={formatBookingAmount(line.amount)}
               />
             ))}
-            <SummaryLine label="Tổng dự kiến" value={formatBookingAmount(quote.total)} />
+            <SummaryLine label="Tổng tiền" value={formatBookingAmount(quote.total)} />
             {!!quote.note && <Text className="text-sm leading-5 text-slate-300">{quote.note}</Text>}
           </View>
         )}
@@ -138,6 +139,7 @@ export function BookingReceipt({
 }) {
   // Biên nhận đọc địa chỉ đã chụp trong lịch, không đọc sổ địa chỉ vì khách có thể sửa sau đó.
   const { addressSnapshot } = receipt;
+  const payNow = canPay(receipt);
   const address = [
     addressSnapshot.line1,
     addressSnapshot.ward,
@@ -164,13 +166,28 @@ export function BookingReceipt({
         <Text className="text-slate-600">{formatBookingTime(receipt.scheduledStart)}</Text>
         {!!address && <Text className="text-slate-600">{address}</Text>}
         <Text className="font-bold text-slate-950">
-          Tổng dự kiến {formatBookingAmount(receipt.total)}
+          Tổng tiền {formatBookingAmount(receipt.total)}
         </Text>
       </View>
-      {/* Vừa đặt xong, việc khách cần nhất là theo dõi lịch này, nên đó là nút chính. Xóa biên nhận
-          trước khi đi để lần sau mở tab Đặt lịch là biểu mẫu mới. */}
+      {/* Xóa biên nhận trước khi đi để lần sau mở tab Đặt lịch là biểu mẫu mới. */}
+      {payNow && (
+        <>
+          <Text className="text-sm leading-5 text-slate-600">
+            Trả ngay thì thợ không thu tiền mặt. Nếu hủy lịch, tiền về Ví HomeCare, chỉ trừ phí hủy
+            muộn nếu có.
+          </Text>
+          <BookingButton
+            label="Trả ngay qua app"
+            onPress={() => {
+              onReset();
+              openTab({ pathname: '/customer/payment', params: { bookingId: receipt.id } });
+            }}
+          />
+        </>
+      )}
       <BookingButton
-        label="Xem lịch hẹn"
+        label={payNow ? 'Trả sau, xem lịch hẹn' : 'Xem lịch hẹn'}
+        variant={payNow ? 'secondary' : 'primary'}
         onPress={() => {
           onReset();
           openTab({ pathname: '/customer/schedule', params: { bookingId: receipt.id } });

@@ -47,8 +47,6 @@ export interface TransitionContext {
   cancelReasonCode?: CancelReasonCode;
   manualArrival?: boolean;
   serviceDomain?: ServiceDomain;
-  quoteDecided?: boolean;
-  inspectionOnly?: boolean;
   checkedItems?: readonly string[];
   photosComplete?: boolean;
   // Spec resale §6.1: cờ tin cậy do caller kiểm tra phiếu đã nộp.
@@ -148,14 +146,13 @@ export function isFreeRedo({
   return parentBookingId != null && total === 0;
 }
 
-// Mục 4 dòng ARRIVED -> IN_PROGRESS (BKG-1): vệ sinh được làm ngay; sửa chữa/thiết bị phải có báo giá đã duyệt
-// Thiếu serviceDomain thì từ chối (fail-closed).
-// HC-118, mục 5.8: ca làm lại miễn phí được bắt đầu mà không cần báo giá.
-export function requireQuoteDecision({ booking, ctx }: TransitionGuardInput): void {
-  if (isFreeRedo(booking)) return;
-  // Spec resale §6.1: giá kiểm định đã chốt khi đặt, nên KTV có thể bắt đầu ngay.
-  if (ctx.serviceDomain === 'CLEANING' || ctx.serviceDomain === 'INSPECTION') return;
-  if (!ctx.serviceDomain || ctx.quoteDecided !== true) guardFailed();
+// Các nhóm có công thức giá, chốt ngay lúc đặt (quote.calculator.ts).
+const FIXED_PRICE_DOMAINS: readonly ServiceDomain[] = ['CLEANING', 'REPAIR', 'INSPECTION'];
+
+// Mục 4 dòng ARRIVED -> IN_PROGRESS: giá đã chốt lúc đặt nên thợ bắt đầu ngay, không chờ khách duyệt gì thêm.
+// Thiếu nhóm dịch vụ, hoặc nhóm chưa có công thức giá, thì từ chối (fail-closed).
+export function requireFixedPrice({ ctx }: TransitionGuardInput): void {
+  if (!ctx.serviceDomain || !FIXED_PRICE_DOMAINS.includes(ctx.serviceDomain)) guardFailed();
 }
 
 const requireChecklist: TransitionGuard = ({ ctx }) => {
@@ -235,26 +232,14 @@ export const transitionRules: readonly TransitionRule[] = [
     actorGuards: { TECHNICIAN: [requireManualArrivalFlag] },
   },
 
-  // Bắt đầu làm: vệ sinh ngay, sửa chữa cần báo giá đã được quyết định (BKG-1).
+  // Bắt đầu làm: giá đã chốt lúc đặt nên không phải chờ khách duyệt gì thêm.
   {
     from: 'ARRIVED',
     to: 'IN_PROGRESS',
     actors: ['TECHNICIAN'],
-    guards: [requireOwnership, requireQuoteDecision],
+    guards: [requireOwnership, requireFixedPrice],
   },
 
-  {
-    from: 'ARRIVED',
-    to: 'WORK_DONE',
-    actors: ['TECHNICIAN'],
-    guards: [
-      requireOwnership,
-      ({ ctx }) => {
-        if (!ctx.inspectionOnly) guardFailed();
-      },
-      requireChecklist,
-    ],
-  },
   // KTV báo xong: bắt buộc đủ ảnh trước/sau (TEC-1).
   {
     from: 'IN_PROGRESS',

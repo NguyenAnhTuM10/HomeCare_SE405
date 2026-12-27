@@ -54,7 +54,7 @@ export function InspectionBooking({
     let request = attempt.current;
     if (!request) {
       if (!body.success || !option || addingAddress) return;
-      if (!isBookableTime(body.data.scheduledStart, Date.now())) {
+      if (!isBookableTime(body.data.scheduledStart, Date.now(), flow.demo)) {
         setError('Khung giờ đã quá gần thời điểm hiện tại. Vui lòng chọn giờ khác.');
         return;
       }
@@ -145,7 +145,7 @@ export function InspectionBooking({
                 !retry &&
                 (!body.success ||
                   addingAddress ||
-                  !isBookableTime(body.data.scheduledStart, flow.now))
+                  !isBookableTime(body.data.scheduledStart, flow.now, flow.demo))
               }
               onPress={() => void submit()}
             />

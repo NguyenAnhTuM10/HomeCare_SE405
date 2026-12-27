@@ -4,6 +4,7 @@ import {
   type BookingPayment,
   type ListBookingsQuery,
 } from '@homecare/shared';
+import { canPay } from '../payment/payment-state';
 
 export type ScheduleTab = ListBookingsQuery['tab'];
 
@@ -39,7 +40,9 @@ export function shouldSwitchTab(current: ScheduleTab, selected: ScheduleTab) {
 // Quyết định nút nào được hiện ở màn chi tiết. Đây chỉ là lọc giao diện, máy chủ vẫn kiểm lại mọi
 // điều kiện. `paymentMethod` là bắt buộc để nơi gọi không quên; chưa tải được thì truyền undefined.
 export function allowedActions(
-  booking: Pick<BookingDetail, 'status' | 'paymentStatus' | 'scheduledStart'>,
+  booking: Pick<BookingDetail, 'status' | 'paymentStatus' | 'scheduledStart' | 'total'> & {
+    service: Pick<BookingDetail['service'], 'domain'>;
+  },
   paymentMethod: BookingPayment['method'] | undefined,
   now = Date.now(),
 ) {
@@ -52,8 +55,8 @@ export function allowedActions(
     reschedule: canChange && Date.parse(booking.scheduledStart) - now >= 2 * 60 * 60 * 1000,
     // Chỉ theo dõi vị trí khi KTV đang trên đường.
     tracking: booking.status === 'EN_ROUTE',
-    // Trả tiền sau khi làm xong và chưa thu.
-    payment: booking.status === 'WORK_DONE' && booking.paymentStatus === 'UNPAID',
+    // Chưa trả thì trả được từ lúc đặt tới lúc thợ làm xong.
+    payment: canPay(booking) && booking.paymentStatus === 'UNPAID',
     // "Xác nhận hài lòng" giải ngân sớm khoản thu nhập đang giữ (EARNING). Đơn tiền mặt không có
     // khoản này (KTV đã cầm tiền) nên máy chủ luôn trả EARNING_NOT_READY; chỉ đơn qua cổng mới hiện.
     satisfaction:
@@ -66,14 +69,17 @@ export function allowedActions(
 // HC-105: nút thanh toán ở chi tiết lịch WORK_DONE theo khoản gần nhất. Tiền mặt đang chờ khách
 // xác nhận thì ghi rõ việc cần làm; đã báo chưa trả (khoản CASH FAILED) thì chỉ dẫn tới màn trạng thái,
 // màn đó mới biết khiếu nại còn đang xử lý hay đã đóng. Chưa tải được khoản thì giữ nhãn mặc định.
-export function paymentButton(payment: Pick<BookingPayment, 'method' | 'status'> | null): {
+export function paymentButton(
+  payment: Pick<BookingPayment, 'method' | 'status'> | null,
+  status: BookingDetail['status'] = 'WORK_DONE',
+): {
   label: string;
 } {
   if (payment?.method === 'CASH' && payment.status === 'FAILED')
     return { label: 'Xem trạng thái thanh toán' };
   if (payment?.method === 'CASH' && payment.status === 'PENDING')
     return { label: 'Xác nhận đã trả tiền mặt' };
-  return { label: 'Thanh toán' };
+  return { label: status === 'WORK_DONE' ? 'Thanh toán' : 'Trả trước qua app' };
 }
 
 export function mergeBookingPage(
@@ -128,22 +134,35 @@ export function bookingDetailDisplay(
   const paid = booking.paymentStatus === 'PAID';
   const { warrantyRedo, technician } = booking;
   return {
-    paymentLabel: warrantyRedo ? 'Miễn phí (bảo hành)' : paid ? 'Đã thanh toán' : 'Chưa thanh toán',
+    paymentLabel: warrantyRedo
+      ? 'Miễn phí (bảo hành)'
+      : !paid
+        ? 'Chưa thanh toán'
+        : // Đã trả trước rồi hủy: máy chủ chuyển tiền về Ví ngay lúc hủy.
+          booking.status === 'CANCELLED'
+          ? 'Đã hoàn vào Ví, trừ phí hủy nếu có'
+          : 'Đã thanh toán',
     reviewTechnician: booking.status === 'COMPLETED' && (paid || warrantyRedo) ? technician : null,
   };
 }
 
-// Đợt 1, B6: trả tiền sau khi thợ làm xong, nên trước đó không báo "Chưa chọn phương thức" làm khách
-// tưởng không trả được. Lịch hủy và bảo hành miễn phí không hiện câu hẹn trả sau.
+// Trước khi thợ làm xong, khách trả ngay hay để sau đều được nên nói rõ hai cách thay vì "Chưa chọn phương thức".
+// Lịch hủy và bảo hành miễn phí không hiện câu này.
 export function paymentLine(
-  booking: Pick<BookingDetail, 'status' | 'paymentStatus' | 'warrantyRedo' | 'technician'>,
+  booking: Pick<
+    BookingDetail,
+    'status' | 'paymentStatus' | 'warrantyRedo' | 'technician' | 'total'
+  > & { service: Pick<BookingDetail['service'], 'domain'> },
   method: BookingPayment['method'] | undefined,
 ) {
   const { paymentLabel } = bookingDetailDisplay(booking);
   if (booking.warrantyRedo) return paymentLabel;
   const notDue = !['WORK_DONE', 'COMPLETED', 'CANCELLED'].includes(booking.status);
   if (notDue && booking.paymentStatus === 'UNPAID')
-    return 'Thanh toán sau khi thợ làm xong, qua app hoặc tiền mặt';
+    return canPay(booking)
+      ? 'Trả ngay qua app, hoặc trả khi thợ làm xong'
+      : 'Thanh toán sau khi thợ làm xong, qua app hoặc tiền mặt';
+  if (booking.status === 'CANCELLED') return paymentLabel;
   const methodLabel =
     method === 'CASH'
       ? 'Tiền mặt'

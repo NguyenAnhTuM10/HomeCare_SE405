@@ -1126,14 +1126,14 @@ describe('Technician jobs (e2e)', () => {
     await expect(storage.head(unused.objectKey)).resolves.toBeNull();
   });
 
-  it('rejects repair start until a quote decision is available', async () => {
+  it('starts a repair on arrival because its price was fixed at booking', async () => {
     const technician = await createTechnician();
     const repairService = await prisma.service.create({
       data: {
         code: `REPAIR-${unique()}`,
         domain: 'REPAIR',
         title: 'Sửa chữa kiểm thử',
-        description: 'Cần báo giá',
+        description: 'Giá cố định',
         basePrice: 100_000,
         durationMin: 60,
       },
@@ -1156,14 +1156,10 @@ describe('Technician jobs (e2e)', () => {
       },
     });
 
-    const response = await transition(technician.token, booking.id, { to: 'IN_PROGRESS' }).expect(
-      400,
-    );
-    expect(response.body.code).toBe('BOOKING_GUARD_FAILED');
+    await transition(technician.token, booking.id, { to: 'IN_PROGRESS' }).expect(200);
     expect(await prisma.booking.findUniqueOrThrow({ where: { id: booking.id } })).toMatchObject({
-      status: 'ARRIVED',
-      version: 0,
+      status: 'IN_PROGRESS',
+      total: 100_000,
     });
-    expect(await prisma.bookingStatusHistory.count({ where: { bookingId: booking.id } })).toBe(0);
   });
 });

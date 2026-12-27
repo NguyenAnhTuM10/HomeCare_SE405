@@ -78,6 +78,11 @@ export function BookingChooser({ onSelect }: { onSelect: (bookingId: string) => 
           <View className="flex-1 gap-1">
             <Text className="font-semibold text-slate-950">{booking.service.title}</Text>
             <Text className="text-sm text-slate-600">{booking.code}</Text>
+            <Text className="text-sm text-slate-600">
+              {booking.status === 'WORK_DONE'
+                ? 'Thợ đã làm xong'
+                : 'Trả trước được, hoặc trả khi xong'}
+            </Text>
             <Text className="font-bold text-cyan-800">{currency.format(booking.total)}</Text>
           </View>
           <ChevronRight size={18} color="#0e7490" />

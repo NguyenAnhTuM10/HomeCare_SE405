@@ -247,7 +247,7 @@ describe('Catalog (e2e)', () => {
     it('returns fees, warranty config, urgency levels and rooms', async () => {
       const res = await get('/repair-options').expect(200);
       const body = res.body as RepairOptionsResponse;
-      expect(body).toMatchObject({ diagnosticFee: 45_000, warrantyRateBp: 800, warrantyDays: 14 });
+      expect(body).toMatchObject({ warrantyRateBp: 800, warrantyDays: 14 });
       const mine = body.urgencyLevels.filter((u) => u.code.endsWith(tag));
       expect(mine.map((u) => u.fee)).toEqual([0, 65_000, 140_000]);
       expect(mine[2]).toMatchObject({ label: 'Khẩn cấp', etaLabel: '60 phút' });

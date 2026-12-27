@@ -309,11 +309,13 @@ export default function ScheduleScreen() {
     setError(null);
     try {
       if (action === 'cancel') {
-        const result = await cancelMyBooking(detail.id, reason, key);
+        const { cancellationFee } = await cancelMyBooking(detail.id, reason, key);
+        const refunded =
+          detail.paymentStatus === 'PAID' ? ' Tiền đã trả được hoàn vào Ví HomeCare.' : '';
         setNotice(
-          result.cancellationFee.amount > 0
-            ? `Đã hủy lịch. Phí hủy: ${formatBookingAmount(result.cancellationFee.amount)}.`
-            : 'Đã hủy lịch, không phát sinh phí.',
+          cancellationFee.amount > 0
+            ? `Đã hủy lịch. Phí hủy: ${formatBookingAmount(cancellationFee.amount)}.${refunded}`
+            : `Đã hủy lịch, không phát sinh phí.${refunded}`,
         );
       } else if (action === 'reschedule') {
         await rescheduleMyBooking(detail.id, scheduledStart!, key);
@@ -349,7 +351,8 @@ export default function ScheduleScreen() {
   function confirmCancel() {
     confirmAction(
       'Hủy lịch hẹn?',
-      'Phí hủy có thể áp dụng nếu gần giờ hẹn hoặc kỹ thuật viên đã xuất phát. Máy chủ sẽ tính phí chính xác.',
+      'Phí hủy có thể áp dụng nếu gần giờ hẹn hoặc kỹ thuật viên đã xuất phát. Máy chủ sẽ tính phí chính xác.' +
+        (detail?.paymentStatus === 'PAID' ? ' Tiền còn lại về Ví HomeCare ngay.' : ''),
       'Hủy lịch',
       () => void perform('cancel'),
     );
@@ -521,7 +524,7 @@ export default function ScheduleScreen() {
             )}
             {/* Mục 4.1: người bán duyệt sửa ngay trong chi tiết lịch kiểm định. */}
             {detail &&
-              (detail.service.domain === 'REPAIR' || detail.service.domain === 'INSPECTION') &&
+              detail.service.domain === 'INSPECTION' &&
               ['ARRIVED', 'IN_PROGRESS', 'WORK_DONE', 'COMPLETED'].includes(detail.status) && (
                 <RepairQuotes
                   key={detail.id}
@@ -582,7 +585,7 @@ export default function ScheduleScreen() {
                 )}
                 {actions.payment && (
                   <ActionButton
-                    label={paymentButton(payment).label}
+                    label={paymentButton(payment, detail.status).label}
                     onPress={() =>
                       router.push({
                         pathname: '/customer/payment',

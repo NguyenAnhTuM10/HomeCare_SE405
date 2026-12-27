@@ -42,6 +42,7 @@ export interface QuoteAddOn {
 export interface QuoteUrgency {
   id: string;
   label: string;
+  fee: number;
 }
 
 /** Voucher như công thức cần; cùng các trường với VoucherLimits của catalog.policy. */
@@ -65,7 +66,7 @@ export interface QuoteInput {
   /** Id mức khẩn client yêu cầu (nếu có) và dòng đang bán tìm thấy (null = không tồn tại/đã tắt). */
   requestedUrgencyId?: string;
   foundUrgency: QuoteUrgency | null;
-  settings: { platformFee: number; repairDiagnosticFee: number };
+  settings: { platformFee: number };
   /** Mã client gửi (đã trim) và voucher tìm được theo mã đó; có mã mà không tìm thấy = null. */
   requestedVoucherCode?: string;
   foundVoucher: QuoteVoucher | null;
@@ -107,9 +108,8 @@ function cleaningServiceAmount(input: QuoteInput): ServiceAmount {
 }
 
 /**
- * Strategy SỬA CHỮA: lúc báo giá G CHỈ là phí kiểm tra (spec luong-nghiep-vu mục 5.1 bước 2).
- * KHÔNG cộng basePrice và KHÔNG cộng phí mức khẩn: giá cuối do thợ báo tại nhà và khách duyệt trên app.
- * Mức khẩn vẫn bắt buộc chọn (để điều phối), nhưng chưa vào giá (xem "Câu hỏi mở" trong docs/specs/quote.md).
+ * Strategy SỬA CHỮA: G = giá niêm yết của dịch vụ + phí mức khẩn, chốt ngay lúc đặt (chủ dự án chốt 27/12/2026).
+ * Thợ không báo giá thêm tại nhà, nên khách biết đúng số tiền và trả trước được.
  */
 function repairServiceAmount(input: QuoteInput): ServiceAmount {
   if (input.requestedAddOnIds.length > 0) {
@@ -121,12 +121,16 @@ function repairServiceAmount(input: QuoteInput): ServiceAmount {
   if (input.foundUrgency === null) {
     throw optionInvalid('Mức khẩn cấp không tồn tại hoặc đã ngừng áp dụng');
   }
-  const fee = input.settings.repairDiagnosticFee;
-  return {
-    amount: fee,
-    lines: [{ kind: 'DIAGNOSTIC_FEE', label: 'Phí kiểm tra', amount: fee }],
-    note: 'Giá cuối do thợ báo tại nhà, bạn duyệt trên app',
-  };
+  const { service, foundUrgency } = input;
+  const lines: QuoteLine[] = [{ kind: 'SERVICE', label: service.title, amount: service.basePrice }];
+  if (foundUrgency.fee > 0) {
+    lines.push({
+      kind: 'URGENCY_FEE',
+      label: `Phí ${foundUrgency.label.toLowerCase()}`,
+      amount: foundUrgency.fee,
+    });
+  }
+  return { amount: sum(lines), lines, note: 'Giá cố định, thợ không thu thêm khi tới nhà' };
 }
 
 // Spec resale §6.1, §6.4: G của kiểm định là giá gốc, không có mức khẩn hoặc add-on.

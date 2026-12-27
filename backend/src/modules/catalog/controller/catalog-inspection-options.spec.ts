@@ -19,7 +19,6 @@ it('giữ phản hồi mặc định và chỉ trả hạng mục thuộc loại
   } as unknown as CatalogRepository);
   const controller = new CatalogController(catalog);
   await expect(controller.getRepairOptions({})).resolves.toEqual({
-    diagnosticFee: 45_000,
     warrantyRateBp: 800,
     warrantyDays: 14,
     urgencyLevels: [],

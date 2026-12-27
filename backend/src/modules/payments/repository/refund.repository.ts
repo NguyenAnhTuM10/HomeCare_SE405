@@ -84,6 +84,11 @@ export class RefundRepository {
     );
   }
 
+  /** Khoản hoàn do hệ thống lập (không có người duyệt), tìm theo khóa cố định của nó. */
+  findByKey(paymentId: string, idempotencyKey: string, tx: DbClient) {
+    return tx.refund.findFirst({ where: { paymentId, actorId: null, idempotencyKey } });
+  }
+
   async reserve(data: Prisma.RefundCreateManyInput, tx: DbClient) {
     const [refund] = await tx.refund.createManyAndReturn({ data, skipDuplicates: true });
     return refund;

@@ -113,7 +113,8 @@ export class RefundCompletionService {
         entityType: 'refund',
         entityId: succeeded.id,
         actorId: succeeded.actorId,
-        actorRole: 'ADMIN',
+        // Hủy lịch đã trả trước thì hệ thống tự hoàn, không có người duyệt.
+        actorRole: succeeded.actorId ? 'ADMIN' : null,
         metadata: {
           ...payload,
           reason: succeeded.reason,

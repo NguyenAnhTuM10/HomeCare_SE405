@@ -19,7 +19,6 @@ const allowed: Record<string, ActorKind[]> = {
   'ASSIGNED:PENDING_DISPATCH': ['TECHNICIAN', 'CUSTOMER'],
   'ASSIGNED:EN_ROUTE': ['TECHNICIAN'],
   'EN_ROUTE:ARRIVED': ['TECHNICIAN', 'SYSTEM'],
-  'ARRIVED:WORK_DONE': ['TECHNICIAN'],
   'ARRIVED:IN_PROGRESS': ['TECHNICIAN'],
   'IN_PROGRESS:WORK_DONE': ['TECHNICIAN'],
   'WORK_DONE:COMPLETED': ['SYSTEM'],
@@ -43,8 +42,6 @@ const context: TransitionContext = {
   cancelReasonCode: 'CUSTOMER_NO_SHOW',
   manualArrival: true,
   serviceDomain: 'REPAIR',
-  quoteDecided: true,
-  inspectionOnly: true,
   checkedItems: ['scope', 'result', 'cleanup'],
   photosComplete: true,
   paymentConfirmed: true,
@@ -63,19 +60,8 @@ describe('booking transition matrix', () => {
     { parentBookingId: null, total: 0, expected: 'BOOKING_GUARD_FAILED' },
     { parentBookingId: 'parent', total: 1000, expected: 'BOOKING_GUARD_FAILED' },
   ])(
-    'waives quote and payment guards only for a free redo ($parentBookingId, $total)',
+    'waives the payment guard only for a free redo ($parentBookingId, $total)',
     ({ parentBookingId, total, expected }) => {
-      expect(
-        codeOf(() =>
-          assertTransition(
-            { ...snapshot('ARRIVED'), parentBookingId, total },
-            'IN_PROGRESS',
-            { kind: 'TECHNICIAN', id: 'T1' },
-            { serviceDomain: 'REPAIR' },
-            now,
-          ),
-        ),
-      ).toBe(expected);
       expect(
         codeOf(() =>
           assertTransition(
@@ -204,14 +190,6 @@ describe('booking transition matrix', () => {
       'IN_PROGRESS',
       'TECHNICIAN',
       {},
-      { quoteDecided: undefined },
-      'BOOKING_GUARD_FAILED',
-    ],
-    [
-      'ARRIVED',
-      'IN_PROGRESS',
-      'TECHNICIAN',
-      {},
       { serviceDomain: undefined },
       'BOOKING_GUARD_FAILED',
     ],
@@ -221,14 +199,6 @@ describe('booking transition matrix', () => {
       'TECHNICIAN',
       {},
       { checkedItems: ['scope', 'scope', 'result'] },
-      'TECHNICIAN_CHECKLIST_INCOMPLETE',
-    ],
-    [
-      'ARRIVED',
-      'WORK_DONE',
-      'TECHNICIAN',
-      {},
-      { checkedItems: undefined },
       'TECHNICIAN_CHECKLIST_INCOMPLETE',
     ],
     [
@@ -317,6 +287,7 @@ describe('INSPECTION transitions', () => {
 
   it.each([
     ['INSPECTION', null],
+    ['REPAIR', null],
     ['APPLIANCE', 'BOOKING_GUARD_FAILED'],
   ] as const)('%s start without a quote', (serviceDomain, expected) => {
     expect(

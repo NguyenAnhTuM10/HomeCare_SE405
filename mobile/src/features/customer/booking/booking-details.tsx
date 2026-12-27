@@ -36,10 +36,23 @@ export function BookingSchedule({
 }) {
   const days = getBookingDays(flow.now);
   // Tính lại theo flow.now để khung giờ tự khóa khi thời gian trôi.
-  const slots = flow.day ? getBookingSlots(flow.day, flow.now) : [];
+  const slots = flow.day ? getBookingSlots(flow.day, flow.now, flow.demo) : [];
 
   return (
     <BookingPanel title="Thời gian và địa chỉ" icon={CalendarDays}>
+      {flow.demo && (
+        <View className="gap-2">
+          <BookingChip
+            title="Ngay bây giờ"
+            selected={!flow.day && !!flow.scheduledStart}
+            onPress={flow.actions.selectNow}
+            disabled={locked || addingAddress}
+          />
+          <Text className="text-sm leading-5 text-slate-600">
+            Bản trình bày: đặt được ngay, thợ nhận việc là đi luôn.
+          </Text>
+        </View>
+      )}
       <View className="gap-2">
         <Text className="font-semibold text-slate-700">Ngày hẹn</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -55,9 +68,11 @@ export function BookingSchedule({
             ))}
           </View>
         </ScrollView>
-        <Text className="text-sm leading-5 text-slate-600">
-          Đặt trước ít nhất 2 giờ và tối đa 30 ngày theo giờ Việt Nam.
-        </Text>
+        {!flow.demo && (
+          <Text className="text-sm leading-5 text-slate-600">
+            Đặt trước ít nhất 2 giờ và tối đa 30 ngày theo giờ Việt Nam.
+          </Text>
+        )}
       </View>
       {flow.day && (
         <View className="gap-2">
@@ -79,10 +94,10 @@ export function BookingSchedule({
           {!slots.some((slot) => slot.available) && (
             <BookingNotice message="Ngày này đã hết giờ đặt. Vui lòng chọn ngày khác." />
           )}
-          {!!flow.scheduledStart && !isBookableTime(flow.scheduledStart, flow.now) && (
-            <BookingNotice message="Khung giờ đã chọn không còn trong thời gian đặt lịch. Vui lòng chọn khung giờ khác." />
-          )}
         </View>
+      )}
+      {!!flow.scheduledStart && !isBookableTime(flow.scheduledStart, flow.now, flow.demo) && (
+        <BookingNotice message="Khung giờ đã chọn không còn trong thời gian đặt lịch. Vui lòng chọn khung giờ khác." />
       )}
       {!!flow.scheduledStart && (
         <BookingAddresses

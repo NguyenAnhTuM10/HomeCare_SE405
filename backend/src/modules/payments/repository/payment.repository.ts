@@ -104,6 +104,20 @@ export class PaymentRepository {
     });
   }
 
+  /** Khoản khách trả qua app cho chính lịch này; khoản trả phí hủy muộn có `debtId` nên không tính. */
+  findPrepaid(bookingId: string, tx?: DbClient) {
+    return (tx ?? this.prisma).payment.findFirst({
+      where: {
+        bookingId,
+        method: 'GATEWAY',
+        debtId: null,
+        status: { in: ['SUCCEEDED', 'REFUNDED'] },
+        paidAt: { not: null },
+      },
+      orderBy: { paidAt: 'desc' },
+    });
+  }
+
   // HC-105: đối chiếu cả phương thức và provider để IPN không khóa hoặc gắn log vào tiền mặt.
   findGatewayByReference(txnRef: string, provider: string, tx?: DbClient) {
     return (tx ?? this.prisma).payment.findUnique({

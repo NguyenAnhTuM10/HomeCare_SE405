@@ -176,12 +176,12 @@ describe('báo giá sửa trong lượt kiểm định', () => {
     expect(outbox.enqueue).not.toHaveBeenCalled();
   });
 
-  it('từ chối hạng mục kiểm định trên lịch sửa chữa thường', async () => {
+  it('từ chối báo giá trên lịch sửa chữa thường vì giá đã chốt lúc đặt', async () => {
     const { catalogRepository, repairs, bookings } = setup();
     catalogRepository.getServiceSummary.mockResolvedValue({ domain: 'REPAIR' });
     await expect(
       repairs.propose('booking', 'technician', { lines: [line], note: 'Lỗi', photos: ['photo'] }),
-    ).rejects.toMatchObject({ message: 'Hạng mục không hợp lệ hoặc giá ngoài khung' });
+    ).rejects.toMatchObject({ message: 'Dịch vụ này đã chốt giá, không báo giá thêm' });
     expect(bookings.createQuote).not.toHaveBeenCalled();
   });
 

@@ -17,10 +17,12 @@ const booking = {
   paymentStatus: 'UNPAID',
   warrantyRedo: false,
   scheduledStart: '2026-12-12T09:00:00.000Z',
+  total: 215_000,
+  service: { domain: 'CLEANING' },
 } as const satisfies Pick<
   BookingDetail,
-  'status' | 'paymentStatus' | 'warrantyRedo' | 'scheduledStart'
->;
+  'status' | 'paymentStatus' | 'warrantyRedo' | 'scheduledStart' | 'total'
+> & { service: Pick<BookingDetail['service'], 'domain'> };
 
 it('labels a warranty redo free and offers a review after completion', () => {
   const technician = { id: 'tech', name: 'Kỹ thuật viên' };
@@ -92,7 +94,7 @@ it('offers only transitions allowed for the current status and time', () => {
     cancel: true,
     reschedule: true,
     tracking: false,
-    payment: false,
+    payment: true,
     satisfaction: false,
   });
   expect(
@@ -144,6 +146,7 @@ it('reuses an action key only for the same booking and body', () => {
 // HC-105 AC6/7: nhãn nút thanh toán theo khoản tiền mặt gần nhất.
 it('labels the payment button by the latest cash payment', () => {
   expect(paymentButton(null)).toEqual({ label: 'Thanh toán' });
+  expect(paymentButton(null, 'ASSIGNED')).toEqual({ label: 'Trả trước qua app' });
   expect(paymentButton({ method: 'GATEWAY', status: 'PENDING' })).toEqual({ label: 'Thanh toán' });
   expect(paymentButton({ method: 'CASH', status: 'PENDING' })).toEqual({
     label: 'Xác nhận đã trả tiền mặt',
@@ -177,8 +180,10 @@ it('chỉ hẹn trả sau khi lịch còn chưa làm xong', () => {
     paymentStatus: 'UNPAID' as const,
     warrantyRedo: false,
     technician: null,
+    total: 215_000,
+    service: { domain: 'CLEANING' as const },
   };
-  const later = 'Thanh toán sau khi thợ làm xong, qua app hoặc tiền mặt';
+  const later = 'Trả ngay qua app, hoặc trả khi thợ làm xong';
   expect(paymentLine(base, undefined)).toBe(later);
   expect(paymentLine({ ...base, status: 'IN_PROGRESS' }, undefined)).toBe(later);
   expect(paymentLine({ ...base, status: 'WORK_DONE' }, undefined)).toBe(
@@ -186,4 +191,14 @@ it('chỉ hẹn trả sau khi lịch còn chưa làm xong', () => {
   );
   expect(paymentLine({ ...base, status: 'CANCELLED' }, undefined)).not.toBe(later);
   expect(paymentLine({ ...base, warrantyRedo: true }, undefined)).toBe('Miễn phí (bảo hành)');
+  expect(paymentLine({ ...base, service: { domain: 'INSPECTION' } }, undefined)).toBe(
+    'Thanh toán sau khi thợ làm xong, qua app hoặc tiền mặt',
+  );
+  expect(paymentLine({ ...base, paymentStatus: 'PAID' }, 'GATEWAY')).toBe(
+    'Đã thanh toán · Qua ứng dụng',
+  );
+  // Trả trước rồi hủy: tiền đã về Ví, không ghi "Đã thanh toán" nữa.
+  expect(paymentLine({ ...base, status: 'CANCELLED', paymentStatus: 'PAID' }, 'GATEWAY')).toBe(
+    'Đã hoàn vào Ví, trừ phí hủy nếu có',
+  );
 });
