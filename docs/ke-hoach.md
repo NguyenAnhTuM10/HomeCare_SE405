@@ -20,7 +20,7 @@ Chi tiết từng màn, luật giá, lỗi tìm được: [specs/current-app.md]
 
 ## 3. Tính năng cần đạt
 
-Danh sách đầy đủ, kể theo hành trình demo, nằm ở [README](../README.md#sản-phẩm-khi-hoàn-thành-cuối-122026--nhóm-bám-theo-phần-này). Cả nhóm bám theo phần đó.
+Danh sách đầy đủ, kể theo hành trình demo, nằm ở [README](../README.md#làm-được-gì). Cả nhóm bám theo phần đó.
 
 Để sau buổi bảo vệ: RabbitMQ, gọi thoại, multi-agent (chỉ làm nếu còn thời gian).
 

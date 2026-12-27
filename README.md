@@ -1,191 +1,252 @@
 # HomeCare — nền tảng dịch vụ chăm sóc nhà
 
-Đồ án SE405 — nhóm 4 người. **Sàn dịch vụ tại nhà** (vệ sinh, sửa chữa, bảo trì thiết bị): khách và kỹ thuật viên dùng chung một **app Expo**, HomeCare đứng giữa để giữ tiền, điều phối và giải quyết khiếu nại; quản trị viên điều hành qua web console.
+[![CI](https://github.com/NguyenAnhTuM10/HomeCare_SE405/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/NguyenAnhTuM10/HomeCare_SE405/actions/workflows/ci.yml)
 
-**Kiến trúc:** NestJS modular monolith · PostgreSQL + Prisma · Redis · Nginx load balancer (nhiều replica) · React 19 + Vite (giao diện 1:1 bản prototype) · Expo (app khách + thợ) · Docker · GitHub Actions CI/CD · Prometheus/Grafana.
+Đồ án SE405, nhóm 4 người. Khách đặt thợ vệ sinh, sửa chữa, bảo trì thiết bị trong nhà, mua bán đồ gia dụng mới và cũ. HomeCare đứng giữa để điều phối thợ, giữ tiền và giải quyết khiếu nại.
 
-| Tài liệu                                                                 | Nội dung                                                                         |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| [docs/ke-hoach.md](docs/ke-hoach.md)                                     | **Đọc trước:** kế hoạch đến buổi bảo vệ, cách làm trên Jira, cách tránh conflict |
-| [docs/specs/current-app.md](docs/specs/current-app.md)                   | App đang làm gì thật (kiểm thử 22/11), lỗi tìm được, tính năng đã có / sẽ làm    |
-| [docs/team.md](docs/team.md)                                             | Phân công, những gì đã làm, quy trình nhánh/PR, cấu hình GitHub                  |
-| [docs/architecture/system-design.md](docs/architecture/system-design.md) | Thiết kế hệ thống: C4, ERD, luồng chính, chống bypass, load balancing, CI/CD     |
-| [docs/frontend-migration.md](docs/frontend-migration.md)                 | Quy tắc giao diện giống y hệt bản cũ, mock API, cách nối API thật                |
-| [docs/specs](docs/specs)                                                 | Spec từng tính năng; [identity](docs/specs/identity.md) là bản mẫu               |
-| [docs/adr](docs/adr)                                                     | Các quyết định kiến trúc (ADR 0001–0007)                                         |
-| [CLAUDE.md](CLAUDE.md)                                                   | Quy tắc bắt buộc cho cả nhóm (và cho Claude Code)                                |
+- **Khách và kỹ thuật viên** dùng chung một app điện thoại (Expo).
+- **Quản trị viên** dùng web.
 
-## Sản phẩm khi hoàn thành (cuối 12/2026) — nhóm bám theo phần này
+|               | Ở đâu                                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Web quản trị  | <https://homecare-demo.duckdns.org>, chạy trên AWS. Máy thường tắt khi không trình bày, không mở được là do đang tắt |
+| App Android   | File APK build từ repo này, gọi thẳng server trên ([cách build](#build-apk-cho-android))                             |
+| Chạy trên máy | [Chạy lần đầu](#chạy-trên-máy), vài lệnh                                                                             |
 
-### 1. Khách mở app: app tự biết khách cần gì
+**Mục lục:** [Làm được gì](#làm-được-gì) · [Kiến trúc](#kiến-trúc) · [Chạy trên máy](#chạy-trên-máy) · [Chạy app điện thoại](#chạy-app-điện-thoại) · [Build APK](#build-apk-cho-android) · [Deploy lên AWS](#deploy-lên-aws) · [Cấu trúc repo](#cấu-trúc-repo) · [Kiểm tra chất lượng](#kiểm-tra-chất-lượng) · [Tài liệu](#tài-liệu)
 
+## Làm được gì
+
+**Khách hàng (app)**
+
+- Đặt lịch vệ sinh, sửa chữa: chọn dịch vụ, giờ, thợ, mã ưu đãi. Giá do server tính.
+- Đặt lịch bằng cách chat hoặc nói với **trợ lý AI**; thao tác dính tới tiền luôn do khách tự bấm xác nhận.
+- Xem thợ di chuyển trên bản đồ kèm giờ dự kiến tới. Thợ vào trong 100 m thì app tự báo đã đến.
+- Sửa chữa: thợ báo giá tại nhà, khách duyệt rồi mới làm. Bảo hành 7 ngày.
+- Trả tiền **sau khi việc xong**: thẻ qua VNPay hoặc tiền mặt cho thợ.
+- Mở khiếu nại kèm ảnh. Tiền hoàn vào **Ví trong app**, rút được về ngân hàng.
+- Quản lý thiết bị trong nhà, nhắc bảo trì, gợi ý theo thời tiết, vị trí và lịch sử.
+- **Chợ:** mua đồ mới của các gian hàng, mua bán đồ cũ đã được thợ HomeCare kiểm định. Trả một lần cho nhiều người bán, tiền được giữ tới khi nhận hàng.
+- **Cộng đồng:** đăng bài, ảnh, video, theo dõi, nhắn tin, gắn món đồ để nhận hoa hồng.
 - Đăng nhập bằng vân tay hoặc Face ID.
-- Trang chủ có mục "Gợi ý cho bạn" kèm lý do, ví dụ: "Máy lạnh phòng ngủ đã 5 tháng chưa vệ sinh, tuần này Thủ Đức nắng 37°C, có 3 thợ rảnh trong bán kính 2 km".
-- Gợi ý dựa trên vị trí, thời tiết, thiết bị trong nhà, lịch sử đặt và xu hướng khu vực. Không mở app vẫn nhận được push chủ động với nội dung tương tự.
-- Tem QR dán trên máy lạnh, máy giặt: khách quét là thấy lịch sử bảo trì của đúng máy đó và đặt lại một chạm. Lần đầu đến nhà, thợ là người dán tem và nhập model, nên khách không phải tự gõ thông tin thiết bị.
 
-### 2. Đặt lịch bằng cách chat với AI
+**Kỹ thuật viên (app)**
 
-- Khách gõ (hoặc nói): "Đặt vệ sinh máy lạnh sáng thứ 7 ở nhà".
-- AI tự tìm dịch vụ, báo giá, xem khung giờ còn trống, hỏi lại khi cần, rồi đưa ra thẻ đặt lịch có nút Xác nhận.
-- Giá luôn do server tính, và thao tác nào dính đến tiền cũng phải chính khách bấm xác nhận.
-- Cùng bộ công cụ đó được mở qua MCP: lúc demo, đặt được lịch HomeCare ngay từ Claude Desktop.
-- Vẫn đặt lịch theo cách bấm truyền thống được. Hệ thống tự chọn thợ phù hợp theo khoảng cách, kỹ năng, điểm đánh giá và lịch trống; thợ không nhận trong thời hạn thì tự chuyển cho người kế tiếp.
+- Nộp đơn xin làm thợ, admin duyệt trong web.
+- Nhận hoặc từ chối việc trong thời hạn; không ai nhận thì hệ thống tự chuyển cho thợ kế tiếp.
+- Chia sẻ GPS khi đang di chuyển, kể cả khi tắt màn hình. GPS giả bị đánh dấu.
+- Chụp ảnh trước và sau, tích danh sách việc, báo xong, ghi nhận tiền mặt.
+- Xem thu nhập, nợ hoa hồng, nạp tiền trả nợ.
 
-### 3. Thanh toán kiểu sàn
+**Quản trị viên (web)**
 
-- Khách trả **khi việc xong**, sau khi thấy giá cuối trên app. Với sửa chữa, thợ báo giá tại nhà trong app và khách bấm duyệt trước khi làm.
-- Trả qua cổng giả lập kiểu VNPay (nhập thẻ test, nhập OTP; app không bao giờ chạm vào số thẻ) hoặc trả tiền mặt cho thợ. Hai cách cùng một giá do server tính.
-- Sổ cái của thợ: tiền trả qua app được HomeCare giữ 24 giờ rồi mới thành thu nhập rút được; tiền mặt thì thợ nợ hoa hồng, nợ quá hạn mức thì tạm ngưng nhận việc.
-- Demo được đủ tình huống: thành công, thẻ bị từ chối, hủy giữa chừng, cổng gửi báo kết quả 2 lần mà vẫn chỉ ghi nhận 1 lần.
-- Lưu thẻ, trả một chạm bằng vân tay: nếu kịp.
+- Tổng quan, bản đồ realtime, điều phối, bản đồ nhiệt nhu cầu.
+- Người dùng, kỹ thuật viên, đơn xin làm thợ.
+- Đối soát thanh toán, hoàn tiền, duyệt rút tiền.
+- Hỗ trợ và khiếu nại, đồ cũ, chợ, cộng đồng, nhật ký thao tác.
 
-### 4. Theo dõi thợ như Grab
+**Chưa có:** lưu thẻ để trả một chạm, quét tem QR trên thiết bị bằng app, dùng số dư Ví để mua hàng, gọi thoại trong app, cập nhật việc khi mất mạng.
 
-- Bản đồ hiện vị trí thợ di chuyển realtime cùng ETA.
-- Thợ vào bán kính 100 m quanh nhà thì app tự báo "Thợ đã đến", thợ không cần bấm gì.
-- Hệ thống phát hiện và đánh dấu GPS giả (vị trí nhảy bất thường).
-- Chạy được khi khách và thợ kết nối vào hai máy chủ khác nhau sau load balancer. Đây là phần nối tiếp seminar Load Balancer của nhóm.
+### Chủ đề seminar thể hiện ở đâu
 
-### 5. Phía thợ
+| Chủ đề                         | Trong dự án                                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Load balancer                  | 3 API sau Nginx, realtime chạy chéo máy qua Redis                                                   |
+| Authentication & Authorization | JWT, refresh token xoay vòng, phân quyền 3 vai trò, vân tay / Face ID                               |
+| WebSocket / Realtime           | Theo dõi thợ, chat, thông báo                                                                       |
+| Location-based Services        | GPS chạy nền, vùng 100 m quanh nhà, điều phối theo khoảng cách, gợi ý theo khu vực                  |
+| Mobile Payment & Fintech       | VNPay sandbox, sổ cái, giữ tiền rồi giải ngân, Ví và rút tiền                                       |
+| ChatBot / AI                   | Trợ lý đặt lịch, bot hỗ trợ trả lời theo tài liệu, máy chủ MCP cho Claude Desktop                   |
+| QR code                        | Mã định danh thiết bị và lịch sử bảo trì ở API ([spec](docs/specs/device-qr.md)); VietQR ở cổng thử |
 
-- Nhận việc từ thông báo push, có nút Nhận/Từ chối.
-- GPS chạy nền, tự điều chỉnh tần suất theo tốc độ di chuyển và mức pin.
-- Chụp ảnh trước/sau bằng camera, ảnh được lưu lên server; không có ảnh thì không hoàn thành được việc.
-- Mất sóng vẫn cập nhật được việc, có mạng lại thì tự đồng bộ (nếu kịp).
-- Màn thu nhập thể hiện rõ phần tiền đã trừ hoa hồng cho sàn.
+## Kiến trúc
 
-### 6. Kết thúc: giải ngân hoặc khiếu nại
-
-- Khách bấm "Xác nhận hài lòng" (hoặc tự động sau 24 giờ) thì thu nhập của thợ mới rút được.
-- Nếu không hài lòng trong 24 giờ, khách mở khiếu nại kèm ảnh. Thu nhập của thợ bị giữ lại cho đến khi admin xử lý: hoàn tiền, cho thợ làm lại, hoặc tặng voucher. Sửa chữa được bảo hành 7 ngày (làm lại miễn phí).
-- Quy tắc chi tiết (hủy, khách vắng, không có thợ nhận, chống giao dịch ngoài sàn): [docs/specs/luong-nghiep-vu.md](docs/specs/luong-nghiep-vu.md).
-
-### 7. Chăm sóc khách hàng
-
-- Chat với thợ ngay trong app, không lộ số điện thoại của hai bên (để hai bên không giao dịch riêng ngoài sàn).
-- Chat hỗ trợ: bot trả lời trước (tra đơn, chính sách hủy và hoàn tiền), rồi chuyển cho nhân viên khi chuyện liên quan tiền hoặc bot không giải quyết được.
-- Có nút gọi hotline. Gọi thoại ngay trong app chỉ làm nếu kịp.
-
-### 8. Admin trên web
-
-Các màn điều hành: điều phối (gán tay thợ), đối soát giao dịch và hoàn tiền, hàng đợi hỗ trợ và khiếu nại, quản lý thợ, nhật ký thao tác. Nếu kịp thì thêm bản đồ nhiệt nhu cầu theo khu vực.
-
-### Chủ đề seminar nhóm trình bày được
-
-| Chủ đề                         | Thể hiện ở đâu                                          |
-| ------------------------------ | ------------------------------------------------------- |
-| Load balancer                  | 3 máy chủ sau Nginx, realtime vẫn chạy chéo máy (đã có) |
-| Authentication & Authorization | Token, phân quyền 3 vai trò, vân tay/Face ID            |
-| WebSocket / Realtime           | Theo dõi thợ, chat, thông báo                           |
-| Location-based Services        | Gợi ý theo vị trí, geofence, điều phối theo khoảng cách |
-| QR code                        | Tem thiết bị                                            |
-| Mobile Payment & Fintech       | Cổng giả lập, OTP, giữ tiền rồi giải ngân, hoàn tiền    |
-| ChatBot / AI                   | Agent đặt lịch, MCP, bot hỗ trợ                         |
-
-## Trạng thái hiện tại
-
-- ✅ **Nền móng xong:** monorepo, shared kernel (cấu hình, log, lỗi chuẩn, audit, outbox + worker), Prisma schema cho toàn bộ MVP, load balancer + 3 replica, CI/CD, ruleset GitHub.
-- ✅ **Module identity xong:** đăng ký, đăng nhập (email / mã KTV), refresh token xoay vòng, đăng xuất tức thì trên mọi replica, khóa tạm, phân quyền, admin khóa/mở khóa người dùng.
-- ✅ **Giao diện:** 11 màn hình chuyển 1:1 từ bản prototype (đã so khớp HTML với bản cũ). Đăng nhập dùng API thật, các màn hình nghiệp vụ dùng **dữ liệu giả** (`frontend/src/mocks`).
-- ⬜ **Tiếp theo:** app Expo, API thật cho từng domain và các tính năng ở trên. Kế hoạch, Jira và cách tránh conflict: [docs/ke-hoach.md](docs/ke-hoach.md).
-
-## Cấu trúc repo — BE ở đâu, FE ở đâu
-
-```
-HomeCare_SE405/
-├─ backend/            ← BACKEND (NestJS)
-│  ├─ src/main.ts              điểm khởi động API (HTTP)
-│  ├─ src/worker.ts            tiến trình nền: gửi outbox, job định kỳ
-│  ├─ src/app.module.ts        nơi ghép các module
-│  ├─ src/modules/<module>/    code nghiệp vụ, mỗi module một thư mục (hiện có: identity)
-│  ├─ src/common/              phần dùng chung: cấu hình, log, xử lý lỗi, health, audit, outbox
-│  ├─ prisma/schema/           thiết kế database, mỗi module một file
-│  └─ test/                    test e2e
-├─ frontend/           ← FRONTEND (React)
-│  └─ src/
-│     ├─ main.tsx, App.tsx     khởi động + định tuyến trang
-│     ├─ features/<màn hình>/  các màn hình nghiệp vụ, copy 1:1 từ bản cũ (không sửa giao diện)
-│     ├─ layouts/              khung giao diện khách hàng (bản cũ) và admin (mới)
-│     ├─ pages/                đăng nhập (bản cũ), 404, admin
-│     ├─ auth/                 phiên đăng nhập, chặn trang theo vai trò
-│     ├─ mocks/                dữ liệu giả chép từ backend cũ, thay dần bằng API thật
-│     └─ lib/api-client.ts     chỗ frontend gọi backend (hoặc mock)
-├─ packages/shared/     ← quy ước dữ liệu chung BE–FE (schema form, mã lỗi, enum)
-├─ infra/               ← Docker: database, Redis, Nginx load balancer, Grafana
-├─ tests/load/          ← script đo tải (k6)
-├─ .github/             ← CI/CD chạy trên GitHub
-├─ docs/                ← tài liệu thiết kế, ADR, spec, phân công, hướng dẫn
-├─ legacy/              ← bản prototype cũ (JS) = bản đặc tả giao diện; không chạy, không import
-└─ .claude/             ← cấu hình Claude Code cho nhóm, không phải code của app
+```mermaid
+flowchart LR
+  app[App khách và thợ\nExpo] --> caddy
+  web[Web quản trị\nReact] --> caddy
+  subgraph server["Máy chủ (Docker Compose)"]
+    caddy[Caddy\nHTTPS] --> nginx[Nginx\nchia tải]
+    nginx --> api["API NestJS × 3"]
+    api --> pg[(PostgreSQL)]
+    api --> redis[(Redis)]
+    api --> minio[(MinIO\nảnh, video)]
+    worker[Worker\nsự kiện, hẹn giờ] --> pg & redis & minio
+  end
+  api <--> vnpay[VNPay sandbox]
+  worker --> ngoai[Email, Expo Push]
+  api --> ai[Gemini]
 ```
 
-`mobile/` là app Expo cho khách và kỹ thuật viên (hướng dẫn chạy: [mobile/README.md](mobile/README.md)). Sẽ thêm: `payment-sandbox/` (cổng VNPay giả lập, TV3).
+| Phần           | Công nghệ                                                                         |
+| -------------- | --------------------------------------------------------------------------------- |
+| Backend        | NestJS 11 (modular monolith), Prisma 7, PostgreSQL 16, Redis 7, BullMQ, Socket.IO |
+| App điện thoại | Expo SDK 58, React Native, Expo Router, NativeWind                                |
+| Web            | React 19, Vite, Tailwind 3.4, TanStack Query                                      |
+| Dùng chung     | `packages/shared`: hợp đồng dữ liệu giữa server và client, viết bằng zod          |
+| Hạ tầng        | Docker Compose, Nginx, Caddy, GitHub Actions, GHCR, AWS EC2, Prometheus, Grafana  |
 
-**Đọc code từ đâu?** Đi theo luồng đăng nhập, đúng thứ tự một request chạy qua:
+Vì sao chọn như vậy: [thiết kế hệ thống](docs/architecture/system-design.md) và [các quyết định kiến trúc](docs/adr). Tiền đi đâu từ lúc khách trả tới lúc hoàn và rút: [kiến trúc thanh toán](docs/architecture/payments.md).
 
-1. `frontend/src/pages/LoginPage.jsx` — form người dùng nhập (giao diện cũ)
-2. `frontend/src/auth/auth-context.tsx` → `frontend/src/lib/api-client.ts` — gửi `POST /api/v1/auth/login`, giữ token trong bộ nhớ
-3. `backend/src/modules/identity/auth.controller.ts` — backend nhận request
-4. `backend/src/modules/identity/auth.service.ts` — kiểm tra mật khẩu, tạo phiên
-5. `backend/src/modules/identity/token.service.ts` — tạo token
-6. `backend/prisma/schema/identity.prisma` — bảng `users`, `sessions`
+## Chạy trên máy
 
-Màn hình nghiệp vụ đi đường khác: ví dụ `features/dashboard/DashboardPage.jsx` gọi `apiFetch('/dashboard')`, và `api-client.ts` trả dữ liệu từ `mocks/legacy-server.js` cho đến khi có API thật.
-
-Mọi module sau này (booking, payments…) đều viết theo đúng khung của identity.
-
-## Yêu cầu
-
-- Node.js ≥ 22 (khuyên dùng 24) và pnpm 10: `corepack enable` (hoặc `npm i -g pnpm@10`)
-- Docker Desktop
-
-## Chạy lần đầu
+Cần có **Node.js 24** (tối thiểu 22.12), **pnpm 10** (`corepack enable`) và **Docker Desktop** đang mở. Đăng video trong Cộng đồng cần thêm `ffmpeg`.
 
 ```bash
 pnpm install
 pnpm infra:up                     # Postgres, Redis, Mailpit, MinIO
-cp .env.example backend/.env     # PowerShell: Copy-Item .env.example backend/.env
+cp .env.example backend/.env      # PowerShell: Copy-Item .env.example backend/.env
 pnpm db:migrate
-pnpm db:seed
-pnpm db:demo                      # nên có: đơn mẫu ở từng chặng, thợ mẫu bật sẵn nhận việc, chợ, cộng đồng
+pnpm db:seed                      # tài khoản mẫu
+pnpm db:demo                      # đơn ở từng chặng, gian hàng, bài viết mẫu
 pnpm dev                          # API + worker + web
 ```
 
-`pnpm dev` chạy cả **worker** (điều phối thợ, thông báo, hết hạn thanh toán). Chỉ chạy `pnpm dev:backend` thì mở thêm `pnpm dev:worker`, nếu không đơn mới đứng mãi ở "Đang điều phối". Đăng video trong Cộng đồng cần cài `ffmpeg`. Thợ phải bật nhận việc **trước** khi khách đặt; đơn đặt lúc không có thợ thì admin phân công trên web.
+Lần sau chỉ cần `pnpm infra:up` rồi `pnpm dev`.
 
-- Web: <http://127.0.0.1:3020>
-- API + Swagger: <http://localhost:4000/api/docs>
-- Mailpit (email dev): <http://localhost:8025>
-- Gọi API từ điện thoại thật qua HTTPS: [scripts/tunnel/README.md](scripts/tunnel/README.md)
-
-Đã clone repo từ trước khi đổi tên thư mục (`apps/api`, `apps/web`)? Chuyển file `apps/api/.env` sang `backend/.env` rồi chạy lại `pnpm install`.
-
-Trợ lý AI cần `AI_API_KEY` trong `backend/.env` (khóa Gemini, tạo ở <https://aistudio.google.com/apikey>); để trống thì trợ lý tắt, phần còn lại vẫn chạy. Với khóa miễn phí, Google có thể dùng nội dung chat để cải thiện sản phẩm, nên chỉ nhập dữ liệu thử nghiệm.
-
-Giao diện giống y hệt bản prototype. Đăng nhập dùng API thật; các màn hình nghiệp vụ tạm dùng **dữ liệu giả** chép từ backend cũ, tải lại trang là dữ liệu về như ban đầu. Tắt mock: chạy với `VITE_USE_MOCKS=false`. Xem [docs/frontend-migration.md](docs/frontend-migration.md).
+| Mở                    | Địa chỉ                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| Web quản trị          | <http://127.0.0.1:3020>                                                               |
+| API và Swagger        | <http://localhost:4000/api/docs>                                                      |
+| Hộp thư thử (Mailpit) | <http://localhost:8025>                                                               |
+| Kho ảnh (MinIO)       | <http://localhost:9001>, tài khoản theo `S3_ACCESS_KEY`, `S3_SECRET_KEY` trong `.env` |
 
 ### Tài khoản mẫu
 
-`pnpm db:seed` tạo các tài khoản test theo biến `SEED_*` trong `backend/.env`. Mật khẩu chung là `SEED_PASSWORD` (mặc định trong `.env.example`: `Homecare@123`). Chạy lại seed sẽ đặt lại tên, số điện thoại và mật khẩu của các tài khoản này. Khi deploy staging, đổi email và mật khẩu riêng; seed từ chối chạy khi `NODE_ENV=production`.
+Mật khẩu chung là `SEED_PASSWORD` trong `backend/.env`, mặc định `Homecare@123`. **Staging dùng mật khẩu khác**, không ghi trong repo.
 
-| Vai trò       | Đăng nhập bằng (mặc định)                                                                            |
-| ------------- | ---------------------------------------------------------------------------------------------------- |
-| Quản trị      | `SEED_ADMIN_EMAIL` = `admin@homecare.test`                                                           |
-| Khách hàng    | `SEED_CUSTOMER_EMAIL`, `SEED_CUSTOMER_2_EMAIL` = `khang.nguyen@example.com`, `linh.tran@example.com` |
-| Kỹ thuật viên | `TECH-088`, `TECH-018`, `TECH-027`, `TECH-041`                                                       |
+| Vai trò                   | Đăng nhập bằng                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| Quản trị (web)            | `admin@homecare.test`                                                                    |
+| Khách hàng (app)          | `khang.nguyen@example.com`, `linh.tran@example.com`                                      |
+| Kỹ thuật viên (app)       | `TECH-088`, `TECH-018`, `TECH-027`, `TECH-041`                                           |
+| Chủ gian hàng (app)       | `shop.nhasach@homecare.test`, `shop.bepxinh@homecare.test`, `shop.namphat@homecare.test` |
+| Người mua, người đăng bài | `anh.tuan@homecare.test`, `gia.han@homecare.test`                                        |
 
-Mọi dữ liệu cá nhân trong seed và mock đều là giả: số điện thoại dải `0900 000 xxx`, email đuôi `example.com` / `homecare.test`.
+Hai dòng cuối chỉ có sau khi chạy `pnpm db:demo`. Mọi thông tin cá nhân trong dữ liệu mẫu đều là giả.
 
-Dữ liệu giả có sẵn cho `khang.nguyen@example.com`, `linh.tran@example.com` và `TECH-088`; tài khoản khác thấy màn hình trống.
+### Bật thêm khi cần
 
-## Quy trình nhánh
+**Thanh toán thẻ.** Mặc định dùng cổng thử của nhóm. Tạo `payment-sandbox/.env` với một dòng `SANDBOX_HASH_SECRET=dev-local-vnpay-secret` (trùng `VNPAY_HASH_SECRET` trong `backend/.env`), rồi mở thêm một terminal:
+
+```bash
+pnpm sandbox:dev                  # http://127.0.0.1:4100
+```
+
+Muốn dùng VNPay sandbox thật thì xem [chọn cổng thanh toán](docs/deploy.md#chọn-cổng-thanh-toán).
+
+**Trợ lý AI.** Tạo khóa Gemini tại <https://aistudio.google.com/apikey>, điền `AI_API_KEY` trong `backend/.env`, rồi chạy `pnpm assistant:index` một lần để bot đọc `docs/policies/`. Để trống thì trợ lý tắt, phần còn lại vẫn chạy. Với khóa miễn phí, Google có thể dùng nội dung chat để cải thiện sản phẩm, nên chỉ nhập dữ liệu thử.
+
+**Chạy giống production** (Nginx, 3 API, worker):
+
+```bash
+pnpm stack:up                     # http://localhost:8080
+pnpm obs:up                       # Prometheus :9090, Grafana :3001
+```
+
+Header `x-served-by` trong mỗi phản hồi cho biết API nào đã xử lý.
+
+### Hay gặp
+
+- **Đơn đứng mãi ở "Đang điều phối":** worker chưa chạy (`pnpm dev` đã gồm worker; `pnpm dev:backend` thì không), hoặc lúc đặt không có thợ nào bật nhận việc.
+- **Đơn mẫu bị quá giờ:** chạy lại `pnpm db:demo`, lệnh này dời giờ về hiện tại.
+- **Cổng 5432, 6379 hoặc 9000 đã bị chiếm:** tắt Postgres, Redis hoặc MinIO khác trên máy.
+
+## Chạy app điện thoại
+
+App cần API đang chạy (`pnpm dev`), điện thoại và máy tính **cùng Wi-Fi**. App tự tìm địa chỉ máy tính và gọi cổng 4000.
+
+```bash
+pnpm --filter @homecare/mobile build:android   # lần đầu: APK bản phát triển cho Android (cần đăng nhập Expo như mục dưới)
+pnpm --filter @homecare/mobile start           # những lần sau: nạp code, sửa là thấy ngay
+pnpm --filter @homecare/mobile start:go        # iPhone: quét mã QR bằng Expo Go
+```
+
+Khác Wi-Fi hoặc cần HTTPS thì dùng [tunnel](scripts/tunnel/README.md). Thanh toán thẻ trên điện thoại thật với cổng thử cũng cần tunnel, vì điện thoại không mở được `127.0.0.1` của máy tính. Chi tiết về app: [mobile/README.md](mobile/README.md).
+
+## Build APK cho Android
+
+APK bản trình bày **chứa sẵn code và gọi thẳng server AWS**, cài xong là dùng, không cần máy tính. Build trên máy chủ của Expo (EAS):
+
+```bash
+cd mobile
+npx eas-cli@28.2.0 login                                          # tài khoản có quyền trong team baonguyenthucs-team
+npx eas-cli@28.2.0 build --platform android --profile preview     # xong sẽ in link tải APK
+```
+
+| Profile trong `mobile/eas.json` | Dùng để                               | Gọi server nào                      |
+| ------------------------------- | ------------------------------------- | ----------------------------------- |
+| `development`                   | Lập trình, nạp code từ máy tính       | Máy tính cùng Wi-Fi                 |
+| `preview`                       | **Trình bày, đưa người khác cài thử** | `https://homecare-demo.duckdns.org` |
+
+Cần nhớ:
+
+- **App và server phải cùng phiên bản.** Khi `packages/shared` đổi, deploy server và build lại APK từ cùng một commit.
+- Địa chỉ server bị đóng cứng lúc build. Đổi tên miền thì sửa `EXPO_PUBLIC_API_URL` trong `eas.json` và build lại.
+- Build từ bản clone sạch của `dev` để không lẫn code chưa commit.
+- Link tải chỉ sống 14 ngày.
+
+## Deploy lên AWS
+
+Staging chạy tại **<https://homecare-demo.duckdns.org>**: một máy EC2 `c7i-flex.large` (2 vCPU, 4 GB RAM) ở Mumbai, IP tĩnh, tên miền DuckDNS, chứng chỉ HTTPS do Caddy tự xin và gia hạn.
+
+```mermaid
+flowchart LR
+  pr[PR] -->|CI xanh| dev[Merge vào dev]
+  dev --> duyet{{Trưởng nhóm duyệt\nstaging-build}}
+  duyet --> test[Kiểm tra lại]
+  test --> image[Build 3 image\nđẩy lên GHCR]
+  image -->|SSH| ec2[Máy EC2\nmigration, thay container]
+  ec2 --> kiem[Gọi thử qua HTTPS]
+```
+
+1. Merge PR vào `dev`.
+2. Vào **Actions**, mở lượt CI mới nhất, bấm **Review deployments → staging-build → Approve**.
+3. Chờ khoảng 11 phút. Hỏng ở bước kiểm tra hoặc build thì server vẫn giữ bản cũ.
+
+Mật khẩu và khóa nằm trong GitHub Environments, không nằm trong repo. `main` dành cho production, đã có sẵn quy trình nhưng chưa bật.
+
+**[docs/deploy.md](docs/deploy.md)** có đủ: dựng máy từ đầu, danh sách biến và secret, tắt bật máy cho đỡ tốn, dọn ổ đĩa, các lỗi đã gặp.
+
+## Cấu trúc repo
 
 ```
-feat/* fix/* ──PR──▶ dev (staging) ──release PR──▶ main (production)
+HomeCare_SE405/
+├─ backend/              API và worker (NestJS)
+│  ├─ src/modules/         nghiệp vụ, mỗi module một thư mục
+│  ├─ src/common, infra/   phần dùng chung: cấu hình, log, lỗi, audit, outbox, queue, Redis, mail, ảnh
+│  ├─ prisma/schema/       database, mỗi module một file
+│  └─ test/                test e2e
+├─ mobile/               app cho khách và thợ (Expo)
+│  ├─ src/app/             đường dẫn màn hình
+│  └─ src/features/        code từng màn
+├─ frontend/             web quản trị (React), màn hình ở src/pages/admin
+├─ packages/shared/      hợp đồng dữ liệu, mã lỗi, sự kiện
+├─ payment-sandbox/      cổng thanh toán thử kiểu VNPay
+├─ infra/                Docker Compose, Nginx, Caddy, Prometheus, Grafana, script deploy
+├─ tests/load/           đo tải bằng k6
+├─ docs/                 thiết kế, ADR, spec, chính sách cho bot hỗ trợ
+├─ .github/              CI/CD
+└─ legacy/               bản prototype cũ, chỉ giữ làm mẫu giao diện, không chạy
 ```
 
-Tách nhánh từ `dev` và mở PR vào `dev`. `main` chỉ nhận release PR từ `dev` hoặc `hotfix/*`. Chi tiết: [docs/team.md](docs/team.md#4-quy-trình-làm-việc), [ADR-0007](docs/adr/0007-branching-strategy.md).
+Màn khách và thợ trong `frontend/src/features` là bản cũ đã đóng băng, dùng dữ liệu giả, chỉ giữ để đối chiếu giao diện.
+
+| Nhóm module trong `backend/src/modules` | Gồm                                                         |
+| --------------------------------------- | ----------------------------------------------------------- |
+| Đặt lịch                                | `catalog`, `booking`, `dispatch`, `technician`, `tracking`  |
+| Tiền                                    | `payments`, `customer-debts`, `wallet`, `orders`            |
+| Chợ và cộng đồng                        | `shop`, `market`, `resale`, `community`, `social`, `people` |
+| Giao tiếp                               | `realtime`, `notifications`, `support`, `assistant`         |
+| Tài khoản và gợi ý                      | `identity`, `profile`, `recommendation`                     |
+| Vận hành                                | `audit-log`, `kpi`, `queue-demo`                            |
+
+**Đọc code từ đâu?** Theo một lần đăng nhập, module nào cũng cùng kiểu:
+
+1. `mobile/src/features/auth` và `mobile/src/lib/api-client.ts`: màn đăng nhập, gửi yêu cầu, giữ token.
+2. `backend/src/modules/identity/auth.controller.ts`: nhận yêu cầu.
+3. `backend/src/modules/identity/auth.service.ts`, `token.service.ts`: kiểm mật khẩu, tạo phiên và token.
+4. `backend/prisma/schema/identity.prisma`: bảng `users`, `sessions`.
 
 ## Kiểm tra chất lượng
 
@@ -193,45 +254,43 @@ Tách nhánh từ `dev` và mở PR vào `dev`. `main` chỉ nhận release PR t
 pnpm lint
 pnpm format:check
 pnpm typecheck
-pnpm test          # unit backend + test mock API của frontend
-pnpm test:e2e      # e2e trên Postgres/Redis thật (DB homecare_test), cần infra:up
+pnpm test          # hơn 1.000 ca unit
+pnpm test:e2e      # hơn 600 ca trên Postgres và Redis thật, cần infra:up
 ```
 
-CI chạy đúng các lệnh này (kèm build và image Docker) cho mọi PR.
+CI chạy lại toàn bộ cho mỗi PR vào `dev` hoặc `main`.
 
-## Chạy như production (load balancer + nhiều replica)
+**Đo tải** ngày 21/12/2026 trên một laptop, 3 API, mỗi API giới hạn 0,5 CPU và 384 MB:
 
-```bash
-pnpm stack:up      # http://localhost:8080 — Nginx + 3 replica API + worker
-pnpm obs:up        # Prometheus :9090, Grafana :3001 (dashboard "HomeCare API — overview")
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.stack.yml --profile stack up -d --scale api=5
-k6 run tests/load/auth-smoke.js
+| Bài đo                                              | Kết quả                                                                           |
+| --------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Chia tải 1.801 lượt đọc                             | 602 / 600 / 599 lượt mỗi API, p95 10,88 ms ([HC-68](docs/testing/hc68/README.md)) |
+| Đặt lịch tới khi có thợ được mời, 20 khách cùng lúc | 180/180 thành công, p95 1,9 giây ([HC-117](docs/testing/hc117/README.md))         |
+| Như trên, 50 khách cùng lúc                         | 240/450 thành công: đây là giới hạn hiện tại, chưa khắc phục                      |
+
+## Quy trình nhánh
+
+```
+feat/* fix/* chore/* ──PR──▶ dev (staging) ──release PR──▶ main (production)
 ```
 
-Mỗi response có header `x-served-by` cho biết replica nào đã xử lý.
+Tách nhánh từ `dev`, mở PR vào `dev`. `main` chỉ nhận release PR từ `dev` hoặc `hotfix/*`. Chi tiết: [docs/team.md](docs/team.md#4-quy-trình-làm-việc), [ADR-0007](docs/adr/0007-branching-strategy.md).
 
-Deploy lên server thật (HTTPS, CD qua SSH): [docs/deploy.md](docs/deploy.md). Staging đang chạy tại <https://homecare-demo.duckdns.org> (máy có thể tắt khi không trình bày).
+## Tài liệu
 
-Dòng tiền từ lúc khách trả tới lúc hoàn và rút: [docs/architecture/payments.md](docs/architecture/payments.md).
+| Muốn biết                 | Đọc                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------- |
+| Thiết kế tổng thể, sơ đồ  | [docs/architecture/system-design.md](docs/architecture/system-design.md)                          |
+| Thanh toán, hoàn tiền, Ví | [docs/architecture/payments.md](docs/architecture/payments.md), [wallet.md](docs/specs/wallet.md) |
+| Deploy, vận hành, APK     | [docs/deploy.md](docs/deploy.md)                                                                  |
+| Luật nghiệp vụ đặt lịch   | [docs/specs/luong-nghiep-vu.md](docs/specs/luong-nghiep-vu.md)                                    |
+| Luật chợ, hoa hồng, đồ cũ | [market.md](docs/specs/market.md), [resale.md](docs/specs/resale.md)                              |
+| Trợ lý AI và MCP          | [docs/specs/assistant.md](docs/specs/assistant.md)                                                |
+| Spec từng tính năng       | [docs/specs](docs/specs)                                                                          |
+| Vì sao chọn công nghệ này | [docs/adr](docs/adr)                                                                              |
+| Ai làm phần nào           | [docs/phan-cong.md](docs/phan-cong.md), [docs/team.md](docs/team.md)                              |
+| Quy tắc code bắt buộc     | [CLAUDE.md](CLAUDE.md)                                                                            |
 
 ## Làm việc với Claude Code
 
-Repo đã khai báo sẵn plugin trong `.claude/settings.json`. Khi mở repo và chọn tin cậy thư mục, Claude Code sẽ hỏi cài các plugin sau:
-
-- **superpowers** — quy trình brainstorm → plan → TDD → review
-- **agent-skills** — spec, API design, security, CI/CD, ADR
-- **feature-dev**, **pr-review-toolkit**, **security-guidance**, **commit-commands**, **typescript-lsp**, **frontend-design** — plugin chính thức của Anthropic (`frontend-design` chỉ dùng cho **màn hình mới**, không dùng để sửa màn hình đã chuyển từ bản cũ)
-- **c4-architecture**, **database-design**, **backend-api-security**, **payment-processing**, **cicd-automation**, **observability-monitoring** — từ wshobson/agents
-- **document-skills** — viết báo cáo đồ án (docx, pptx, pdf)
-
-Ngoài ra repo có skill và agent riêng của dự án trong `.claude/skills` (`homecare-feature-workflow`, `nest-module`, `homecare-review`) và `.claude/agents` (`homecare-architect`, `homecare-reviewer`). Quy trình làm việc chi tiết nằm trong [CLAUDE.md](CLAUDE.md).
-
-Plugin `typescript-lsp` cần cài thêm language server:
-
-```bash
-npm i -g typescript-language-server typescript
-```
-
-## Code cũ (`legacy/`)
-
-Prototype JS ban đầu được giữ trong [`legacy/`](legacy) làm **bản đặc tả giao diện**: mọi màn hình trong `frontend` phải giống y hệt `legacy/web/src` (yêu cầu của khách hàng). Thư mục này không chạy trong app mới và không được import. **Giữ lại** kể cả khi đã nối hết API thật, để còn đối chiếu giao diện ([docs/frontend-migration.md](docs/frontend-migration.md) mục 3).
+Mở repo bằng Claude Code và tin cậy thư mục, nó sẽ hỏi cài các plugin khai báo trong `.claude/settings.json`. Dự án có thêm skill riêng (`homecare-feature-workflow`, `nest-module`, `homecare-review`) và agent riêng (`homecare-architect`, `homecare-reviewer`). Quy trình nằm trong [CLAUDE.md](CLAUDE.md).

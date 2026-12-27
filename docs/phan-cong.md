@@ -26,7 +26,7 @@
 
 ## 3. Tính năng → gói → Jira
 
-Theo mục "Sản phẩm khi hoàn thành" trong [README](../README.md#sản-phẩm-khi-hoàn-thành-cuối-122026--nhóm-bám-theo-phần-này).
+Theo mục "Làm được gì" trong [README](../README.md#làm-được-gì).
 
 | Hành trình      | Tính năng                                                                             | Gói | Jira                                            |
 | --------------- | ------------------------------------------------------------------------------------- | --- | ----------------------------------------------- |
