@@ -48,7 +48,7 @@ Luật phía server: [identity-password-reset.md](identity-password-reset.md). W
 
 ## 5. Giao diện
 
-- Màn mới dùng bộ `@/ui`. Màn đặt lịch cũ giữ theo prototype.
+- Màn mới dùng bộ `@/ui`. Màn đặt lịch cũ giữ theo prototype. Đăng nhập và Đăng ký cũng dùng `@/ui`, chung khung `features/auth/auth-frame.tsx`.
 - Không viết `style={({ pressed }) => …}` cho `Pressable`: NativeWind làm mất hết kiểu trên máy thật mà bản web vẫn đúng. Dùng `Press`; ESLint chặn cách viết cũ.
 - Dữ liệu đọc qua `useLoad` (`src/lib/query.ts`): mở lại màn thấy ngay dữ liệu cũ rồi tải mới. Đăng xuất thì xóa sạch.
 
