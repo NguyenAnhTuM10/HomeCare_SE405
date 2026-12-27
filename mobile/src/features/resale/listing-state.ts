@@ -122,6 +122,37 @@ export function inspectionTotals({ inspectionFee, platformFee, listingFee }: Res
   return { passed: resaleAmount(failed + listingFee), failed: resaleAmount(failed) };
 }
 
+/**
+ * Lối vào kiểm định ở trang Bán hàng: nói luôn việc tiếp theo, vì nằm trong form đăng tin thì người bán không tìm thấy.
+ * Máy đang kiểm thì xem tiến độ; có hồ sơ chờ thì mở thẳng bước chọn giờ; chưa có gì thì tạo hồ sơ máy.
+ */
+export function inspectionEntry(
+  listings:
+    | Pick<ResaleListing, 'id' | 'status' | 'suspended' | 'brand' | 'model' | 'category'>[]
+    | undefined,
+): { title: string; line: string; listingId?: string; inspect?: boolean } {
+  const machines = (listings ?? []).filter((l) => !selfDeclared(l) && !l.suspended);
+  const running = machines.find((l) => l.status === 'INSPECTING');
+  if (running)
+    return {
+      title: 'Đang kiểm định',
+      line: `${running.brand} ${running.model} · xem lịch và phiếu`,
+      listingId: running.id,
+    };
+  const draft = machines.find((l) => l.status === 'DRAFT');
+  if (draft)
+    return {
+      title: 'Đặt thợ kiểm định',
+      line: `${draft.brand} ${draft.model} đang chờ, chọn giờ là thợ tới`,
+      listingId: draft.id,
+      inspect: true,
+    };
+  return {
+    title: 'Đặt thợ kiểm định',
+    line: 'Máy giặt, tủ lạnh, máy lạnh cũ: đạt thì mới được đăng bán',
+  };
+}
+
 export const progressStages = ['Hồ sơ', 'Kiểm định', 'Đặt giá', 'Đang bán'];
 
 // Chặng hiện tại của tin trên thanh 4 chặng (vị trí trong `progressStages`).

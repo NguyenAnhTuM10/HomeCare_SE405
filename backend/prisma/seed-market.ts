@@ -780,6 +780,7 @@ export async function seedMarket(prisma: PrismaClient, khangEmail: string, linhE
   }
   const items = await seedShops(prisma, ids, upload);
   await seedUsed(prisma, ids, upload, items);
+  await seedAwaitingInspection(prisma, ids.khang, upload);
   await seedPosts(prisma, ids, upload, items);
   for (const [follower, following] of follows)
     await prisma.socialFollow.upsert({
@@ -1074,6 +1075,32 @@ async function seedUsed(
       data: { currentInspectionId: inspection.id, serialKey: inspection.serial },
     });
   }
+}
+
+/**
+ * Một máy của Khang luôn ở bước "Chưa kiểm định", để trình bày được cảnh đặt thợ tới kiểm. Kiểm xong máy sang bước khác
+ * thì lần chạy sau tạo hồ sơ mới.
+ */
+async function seedAwaitingInspection(prisma: PrismaClient, sellerId: string, upload: Upload) {
+  const machine = { category: 'AIRCON', brand: 'Daikin', model: 'FTKC25' } as const;
+  if (await prisma.resaleListing.findFirst({ where: { sellerId, ...machine, status: 'DRAFT' } }))
+    return;
+  const photoKeys = await Promise.all(
+    ['main', 'close'].map((view, i) =>
+      upload(`aircon-${view}.jpg`, `resale/listings/${sellerId}/${uuid(26, i + 1)}.jpg`),
+    ),
+  );
+  await prisma.resaleListing.create({
+    data: {
+      sellerId,
+      ...machine,
+      modelKey: modelKey(machine.brand, machine.model),
+      purchaseYear: 2023,
+      hasInvoice: true,
+      description: 'Máy 1 HP, phòng ngủ dùng hai mùa hè. Bán vì chuyển sang máy lớn hơn.',
+      photoKeys,
+    },
+  });
 }
 
 async function seedPosts(

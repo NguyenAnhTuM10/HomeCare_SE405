@@ -10,6 +10,12 @@ import { REDIS } from '../../infra/redis/redis.module';
 
 export const MAP_MAX_ZOOM = 19;
 export const TILE_CACHE_SECONDS = 7 * 24 * 60 * 60;
+/**
+ * Trần dung lượng: Redis này còn giữ phiên đăng nhập và hàng đợi, không được để ô bản đồ lấp đầy. Mỗi tuần nhớ tối đa
+ * chừng này ô; quá thì vẫn trả ảnh nhưng không nhớ. Hai tuần gối nhau: 4.000 ô x 64 KB, xấu nhất 256 MB, thường khoảng 60 MB.
+ */
+export const TILES_PER_WEEK = 2000;
+export const MAX_TILE_BYTES = 64 * 1024;
 const TIMEOUT_MS = 6000;
 // OSM chặn chương trình không xưng tên.
 const USER_AGENT = 'HomeCare-SE405/1.0 (https://github.com/NguyenAnhTuM10/HomeCare_SE405)';
@@ -29,9 +35,18 @@ export class MapTileService {
     const cached = await this.redis.getBuffer(key).catch(() => null);
     if (cached) return cached;
     const image = await this.download(`${z}/${x}/${y}`);
-    // Redis lỗi thì vẫn trả ảnh, lần sau tải lại.
-    await this.redis.set(key, image, 'EX', TILE_CACHE_SECONDS).catch(() => undefined);
+    // Redis lỗi hoặc hết phần thì vẫn trả ảnh, lần sau tải lại.
+    await this.remember(key, image).catch(() => undefined);
     return image;
+  }
+
+  private async remember(key: string, image: Buffer) {
+    if (image.length > MAX_TILE_BYTES) return;
+    // Đếm trước rồi mới ghi, nên nhiều máy chủ cùng lúc cũng không vượt trần.
+    const week = `map:tile:count:${Math.floor(Date.now() / 1000 / TILE_CACHE_SECONDS)}`;
+    const count = await this.redis.incr(week);
+    if (count === 1) await this.redis.expire(week, TILE_CACHE_SECONDS);
+    if (count <= TILES_PER_WEEK) await this.redis.set(key, image, 'EX', TILE_CACHE_SECONDS);
   }
 
   private async download(path: string): Promise<Buffer> {

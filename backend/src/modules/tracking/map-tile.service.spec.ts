@@ -1,15 +1,18 @@
 // Kiểm ba điều dễ sai: chỉ tải một lần, không nhớ ảnh "bị chặn" của OSM, không nhận ô ngoài bản đồ.
 import type Redis from 'ioredis';
-import { MapTileService } from './map-tile.service';
+import { MapTileService, MAX_TILE_BYTES, TILES_PER_WEEK } from './map-tile.service';
 
 const png = Buffer.from('anh-ban-do');
 const reply = (headers: Record<string, string> = {}, status = 200) =>
   new Response(png, { status, headers: { 'content-type': 'image/png', ...headers } });
 
-function setup() {
+function setup(alreadyStored = 0) {
   const store = new Map<string, Buffer>();
+  let count = alreadyStored;
   const redis = {
     getBuffer: jest.fn((key: string) => Promise.resolve(store.get(key) ?? null)),
+    incr: jest.fn(() => Promise.resolve(++count)),
+    expire: jest.fn(() => Promise.resolve(1)),
     set: jest.fn((key: string, value: Buffer) => Promise.resolve(store.set(key, value) && 'OK')),
   };
   return { service: new MapTileService(redis as unknown as Redis), redis };
@@ -42,6 +45,22 @@ describe('MapTileService', () => {
     fetchMock.mockImplementation(answer);
     const { service, redis } = setup();
     await expect(service.tile(16, 1, 1)).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  it('nhớ đủ phần của tuần thì vẫn trả ảnh nhưng không ghi thêm vào Redis', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(reply()));
+    const { service, redis } = setup(TILES_PER_WEEK - 1);
+    await expect(service.tile(16, 1, 1)).resolves.toEqual(png);
+    await expect(service.tile(16, 1, 2)).resolves.toEqual(png);
+    expect(redis.set).toHaveBeenCalledTimes(1);
+  });
+
+  it('không nhớ ảnh to bất thường', async () => {
+    const huge = Buffer.alloc(MAX_TILE_BYTES + 1);
+    fetchMock.mockResolvedValue(new Response(huge, { headers: { 'content-type': 'image/png' } }));
+    const { service, redis } = setup();
+    await expect(service.tile(16, 1, 1)).resolves.toHaveLength(huge.length);
     expect(redis.set).not.toHaveBeenCalled();
   });
 

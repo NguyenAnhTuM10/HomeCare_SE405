@@ -25,6 +25,7 @@ export function useSeller() {
     /** Đơn chờ giao hoặc chờ trả lời yêu cầu trả hàng, của cả đồ mới lẫn đồ cũ. */
     todo: sales.data?.filter(needsAction).length ?? 0,
     unread: resaleUnread + asked.reduce((sum, thread) => sum + thread.unread, 0),
+    listings: listings.data,
     /** Tin đồ cũ người mua đang thấy; `undefined` khi chưa tải xong. */
     listed: listings.data?.filter((l) => l.status === 'PUBLISHED' && !l.suspended).length,
   };
