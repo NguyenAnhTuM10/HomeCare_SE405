@@ -10,7 +10,7 @@ Người dùng đăng bài hoặc video về nhà cửa, gắn món đồ, ngư�
 - **Đồ mới** do shop bán: gian hàng, phân loại, tồn kho, shop tự đặt hoa hồng.
 - **Đồ cũ** do khách bán: mỗi tin một món. Máy giặt, tủ lạnh, máy lạnh phải có phiếu kiểm định; nhóm khác do người bán tự khai.
 
-**Chưa làm:** gọi video, livestream, tiền mặt khi giao, rút tiền về ngân hàng, voucher của shop, trả lẻ từng món trong một đơn con, tìm kiếm bằng ảnh.
+**Chưa làm:** gọi video, livestream, tiền mặt khi giao, voucher của shop, trả lẻ từng món trong một đơn con, tìm kiếm bằng ảnh.
 
 ## 2. Món đồ
 
