@@ -242,9 +242,16 @@ export class ProfileService {
     });
   }
 
-  /** Hàm đọc cho module khác (booking) qua port: trả `null` như "không tìm thấy" để không dò id. */
-  async getOwnedAddress(userId: string, addressId: string): Promise<OwnedAddressSnapshot | null> {
-    const address = await this.repository.findOwnedAddress(userId, addressId);
+  /**
+   * Hàm đọc cho module khác (booking) qua port: trả `null` như "không tìm thấy" để không dò id.
+   * Đang trong giao dịch thì phải truyền `tx`, để không chiếm thêm một kết nối.
+   */
+  async getOwnedAddress(
+    userId: string,
+    addressId: string,
+    tx?: DbClient,
+  ): Promise<OwnedAddressSnapshot | null> {
+    const address = await this.repository.findOwnedAddress(userId, addressId, tx);
     return address ? toOwnedAddressSnapshot(address) : null;
   }
 
@@ -264,8 +271,8 @@ export class ProfileService {
   }
 
   /** HC-50: booking chỉ cần biết thiết bị có thuộc khách hay không. */
-  async isOwnedDevice(userId: string, deviceId: string): Promise<boolean> {
-    return (await this.repository.findOwnedDevice(userId, deviceId)) !== null;
+  async isOwnedDevice(userId: string, deviceId: string, tx?: DbClient): Promise<boolean> {
+    return (await this.repository.findOwnedDevice(userId, deviceId, tx)) !== null;
   }
 
   /**
@@ -644,7 +651,7 @@ export class ProfileService {
       // IDOR: không cho gắn nhắc việc của mình vào booking của khách khác. Chỉ kiểm khi client
       // gửi bookingId mới; bookingId cũ đã được kiểm ở lần đặt lịch trước đó.
       if (input.bookingId) {
-        const owned = await this.bookings.isOwnedByCustomer(input.bookingId, user.id);
+        const owned = await this.bookings.isOwnedByCustomer(input.bookingId, user.id, tx);
         if (!owned) throw AppException.notFound('Không tìm thấy lịch đặt');
       }
       const reminder = await this.repository.updateReminderStatus(

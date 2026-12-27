@@ -318,8 +318,9 @@ export class BookingQueryService {
   }
 
   // HC-36: đọc chi tiết payment chỉ cần xác minh quyền, không cần lấy giá hoặc khóa booking.
-  async isOwnedByCustomer(bookingId: string, customerId: string): Promise<boolean> {
-    return (await this.bookings.findOwnedPaymentContext(bookingId, customerId)) !== null;
+  // Đang trong giao dịch thì phải truyền `tx`, để không chiếm thêm một kết nối.
+  async isOwnedByCustomer(bookingId: string, customerId: string, tx?: DbClient): Promise<boolean> {
+    return (await this.bookings.findOwnedPaymentContext(bookingId, customerId, tx)) !== null;
   }
 
   findIncomeBookings(ids: string[], tx: DbClient) {

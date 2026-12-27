@@ -73,11 +73,12 @@ export class BookingCommandService {
     }
 
     // CLAUDE.md quy tắc 1 và 3: port tra theo chủ sở hữu ở module profile. Null trả 404 để tránh dò địa chỉ.
-    const address = await this.addresses.getOwnedAddress(customerId, input.addressId);
+    // Đọc bằng `tx`: giao dịch đang giữ một kết nối, xin thêm kết nối nữa thì khoảng 10 người đặt cùng lúc là treo.
+    const address = await this.addresses.getOwnedAddress(customerId, input.addressId, tx);
     if (!address) throw AppException.notFound('Không tìm thấy địa chỉ');
 
     // HC-50: thiết bị gắn lịch phải thuộc chính khách; id của người khác trả 404 (IDOR).
-    if (input.deviceId && !(await this.devices.isOwnedDevice(customerId, input.deviceId))) {
+    if (input.deviceId && !(await this.devices.isOwnedDevice(customerId, input.deviceId, tx))) {
       throw AppException.notFound('Không tìm thấy thiết bị');
     }
 
