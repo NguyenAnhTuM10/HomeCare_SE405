@@ -36,6 +36,7 @@
 - Nhận hoặc từ chối việc trong thời hạn; không ai nhận thì hệ thống tự chuyển cho thợ kế tiếp.
 - Chia sẻ GPS khi đang di chuyển, kể cả khi tắt màn hình. GPS giả bị đánh dấu.
 - Chụp ảnh trước và sau, tích danh sách việc, báo xong, ghi nhận tiền mặt.
+- Mất sóng vẫn bấm được "đang di chuyển", "đã đến", "bắt đầu làm"; có mạng lại thì tự gửi.
 - Xem thu nhập, nợ hoa hồng, nạp tiền trả nợ.
 
 **Quản trị viên (web)**
@@ -45,7 +46,7 @@
 - Đối soát thanh toán, hoàn tiền, duyệt rút tiền.
 - Hỗ trợ và khiếu nại, đồ cũ, chợ, cộng đồng, nhật ký thao tác.
 
-**Chưa có:** lưu thẻ để trả một chạm, quét tem QR trên thiết bị bằng app, dùng số dư Ví để mua hàng, gọi thoại trong app, cập nhật việc khi mất mạng.
+**Chưa có:** lưu thẻ để trả một chạm, quét tem QR trên thiết bị bằng app, dùng số dư Ví để mua hàng, gọi thoại trong app.
 
 ### Chủ đề seminar thể hiện ở đâu
 
@@ -274,22 +275,21 @@ CI chạy lại toàn bộ cho mỗi PR vào `dev` hoặc `main`.
 feat/* fix/* chore/* ──PR──▶ dev (staging) ──release PR──▶ main (production)
 ```
 
-Tách nhánh từ `dev`, mở PR vào `dev`. `main` chỉ nhận release PR từ `dev` hoặc `hotfix/*`. Chi tiết: [docs/team.md](docs/team.md#4-quy-trình-làm-việc), [ADR-0007](docs/adr/0007-branching-strategy.md).
+Tách nhánh từ `dev`, mở PR vào `dev`. `main` chỉ nhận release PR từ `dev` hoặc `hotfix/*`. Chi tiết: [docs/team.md](docs/team.md#2-nhánh-và-pr), [ADR-0007](docs/adr/0007-branching-strategy.md).
 
 ## Tài liệu
 
-| Muốn biết                 | Đọc                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------- |
-| Thiết kế tổng thể, sơ đồ  | [docs/architecture/system-design.md](docs/architecture/system-design.md)                          |
-| Thanh toán, hoàn tiền, Ví | [docs/architecture/payments.md](docs/architecture/payments.md), [wallet.md](docs/specs/wallet.md) |
-| Deploy, vận hành, APK     | [docs/deploy.md](docs/deploy.md)                                                                  |
-| Luật nghiệp vụ đặt lịch   | [docs/specs/luong-nghiep-vu.md](docs/specs/luong-nghiep-vu.md)                                    |
-| Luật chợ, hoa hồng, đồ cũ | [market.md](docs/specs/market.md), [resale.md](docs/specs/resale.md)                              |
-| Trợ lý AI và MCP          | [docs/specs/assistant.md](docs/specs/assistant.md)                                                |
-| Spec từng tính năng       | [docs/specs](docs/specs)                                                                          |
-| Vì sao chọn công nghệ này | [docs/adr](docs/adr)                                                                              |
-| Ai làm phần nào           | [docs/phan-cong.md](docs/phan-cong.md), [docs/team.md](docs/team.md)                              |
-| Quy tắc code bắt buộc     | [CLAUDE.md](CLAUDE.md)                                                                            |
+Mục lục đầy đủ: **[docs/README.md](docs/README.md)**. Hay dùng nhất:
+
+| Muốn biết                          | Đọc                                                                                               |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Khách, thợ, admin làm gì ở màn nào | [docs/luong-app.md](docs/luong-app.md)                                                            |
+| Thiết kế tổng thể, sơ đồ           | [docs/architecture/system-design.md](docs/architecture/system-design.md)                          |
+| Thanh toán, hoàn tiền, Ví          | [docs/architecture/payments.md](docs/architecture/payments.md)                                    |
+| Deploy, vận hành, APK              | [docs/deploy.md](docs/deploy.md)                                                                  |
+| Luật nghiệp vụ                     | [docs/specs/luong-nghiep-vu.md](docs/specs/luong-nghiep-vu.md), [market.md](docs/specs/market.md) |
+| Ai làm phần nào, quy trình         | [docs/team.md](docs/team.md)                                                                      |
+| Quy tắc code bắt buộc              | [CLAUDE.md](CLAUDE.md)                                                                            |
 
 ## Làm việc với Claude Code
 

@@ -1,6 +1,6 @@
 # Spec: Sàn đồ cũ có kiểm định (resale)
 
-- Module: `resale` (mới), thêm nhỏ vào `catalog`, `booking`, `technician` · Người phụ trách: **chưa chốt** (câu hỏi 1) · Trạng thái: **Đã duyệt 22/12/2026**
+- Module: `resale` (mới), thêm nhỏ vào `catalog`, `booking`, `technician` · Trạng thái: đang chạy
 - Liên quan: [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 3, 4, 5.6; [queue.md](queue.md); ADR-0005, ADR-0006. [ADR-0011](../adr/0011-san-do-cu-co-kiem-dinh.md).
 - Đối chiếu với `origin/dev` tại `643d0ab` (22/12/2026).
 
@@ -395,20 +395,6 @@ Các màn này không có trong prototype, nên dùng lại màu, thẻ và ch�
 | AC19 | Báo cáo tin: mỗi người một lần; báo "không đúng phiếu" phải có ảnh; báo cáo không tự treo tin                                                                                                                                                   | E2E                                |
 | AC20 | Admin treo tin, vô hiệu phiếu, khóa người dùng: tin biến khỏi trang ngay và không tự đăng lại được; người bị khóa không đăng được, và không nhắn hay trả giá được nếu đã có đợt 3A                                                              | E2E và chạy trên web admin         |
 
-## 13. Thứ tự làm
-
-| Đợt | Nội dung                                      | Xong khi                        |
-| --- | --------------------------------------------- | ------------------------------- |
-| 1   | Nhóm `INSPECTION`, hồ sơ máy, phiếu kiểm định | AC1–AC5, AC7                    |
-| 2   | Trang đồ cũ, chi tiết, gọi, ẩn và hiện tin    | AC6, AC9, AC10 (phần tin), AC14 |
-| 3A  | Chat và trả giá                               | AC8, AC10–AC13                  |
-| 3B  | Sửa cho đạt chuẩn trong lượt kiểm định        | AC15–AC18                       |
-| 3C  | Báo cáo tin, trang admin                      | AC19, AC20                      |
-
-Hết đợt 2 là đã demo được từ kiểm định tới lúc người mua gọi cho người bán. Đợt 3A, 3B, 3C độc lập nên làm song song được, và bỏ đợt nào cũng không hỏng đợt trước.
-
-Mốc đề xuất: tối 23/12 staging chạy và có 2 người rảnh thì mới bắt đầu; tối 24/12 xong đợt 1; tối 26/12 chạy hết luồng trên staging; 27/12 chỉ kiểm thử. Lỡ mốc nào thì dừng ở đợt đã xong. Bản này nhỏ hơn các bản Codex từng ước tính (11–15 ngày công cho bản có đặt mua, chưa gồm chat và bước sửa), nhưng chưa được ước tính lại.
-
 ## 14. Giới hạn cần nói rõ khi bảo vệ
 
 - Phiếu ghi nhận tình trạng tại thời điểm kiểm định, không bảo hành cho máy.
@@ -417,12 +403,3 @@ Mốc đề xuất: tối 23/12 staging chạy và có 2 người rảnh thì m�
 - Giống Chợ Tốt, sàn không giữ máy cho ai, không theo dõi việc giao máy và trả tiền, nên không bảo vệ được người chuyển tiền trước khi xem máy.
 - Máy giá quá thấp thì không đáng kiểm định: phí 175.000đ khi máy đạt có thể cao hơn tiền bán. App hiện phí này trước khi đặt lịch.
 - Vận hành thật cần xác thực danh tính người bán, kiểm duyệt tin và tư vấn pháp lý theo Luật Thương mại điện tử 2025.
-
-## 15. Câu hỏi mở
-
-| #   | Câu hỏi                                                                      | Đề xuất                                                                                                     | Ai chốt      |
-| --- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------ |
-| 1   | Gói nào sở hữu module `resale`?                                              | Gói 1, vì gắn với booking; gói 2 làm màn phiếu của KTV                                                      | Bạn, cả nhóm |
-| 2   | Phí kiểm định và phí đăng tin bao nhiêu?                                     | Kiểm định 150.000đ, đăng tin 10.000đ, cộng phí dịch vụ 15.000đ hiện có; voucher dùng được cho phí kiểm định | Bạn          |
-| 3   | Tìm kiếm tiếng Việt không dấu và gõ sai có làm không?                        | Để sau bản đầu, vì cần thêm extension cho Postgres                                                          | Bạn          |
-| 4   | Tiền sửa trong lượt kiểm định có bảo hành 7 ngày như dịch vụ sửa chữa không? | Bản đầu không; ai cần bảo hành thì đặt dịch vụ sửa chữa riêng                                               | Bạn          |

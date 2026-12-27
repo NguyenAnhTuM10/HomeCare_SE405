@@ -1,6 +1,6 @@
 # Spec: Gợi ý theo ngữ cảnh, có lý do — HC-43 (kèm seed HC-41)
 
-- Module: recommendation (gói 4) · Người phụ trách: TV2 · Trạng thái: **Đã xong API + mục trên app** (2026-12-14)
+- Module: recommendation (gói 4) · Trạng thái: đang chạy
 - Liên quan: HC-41 (seed lịch sử), HC-23 (`DeviceFact`/`ReminderFact`), HC-98 (trang chủ app), HC-48 (push gợi ý)
 - Code: `backend/src/modules/recommendation`, `packages/shared/src/recommendation.ts`,
   `backend/prisma/seed.ts` (phần HC-41), `backend/test/recommendation.e2e-spec.ts`,
@@ -19,16 +19,14 @@
 |                   |                                                                                                                   |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------- |
 | **Trong phạm vi** | `GET /recommendations`, chấm điểm theo luật, lý do tiếng Việt, thời tiết Open-Meteo, seed lịch sử giả lập (HC-41) |
-| **Ngoài phạm vi** | Màn hình “Gợi ý cho bạn” (HC-98), push chủ động (HC-48), bản đồ nhiệt admin (HC-79), học máy                      |
+| **Ngoài phạm vi** | Học máy. Bản đồ nhiệt cho admin ở [admin.md](admin.md) mục 4                                                      |
 
 ## 3. Màn app
 
-- `mobile/src/features/customer/home/index.tsx` (tab Tổng quan) có mục **“Gợi ý cho bạn”** ngay dưới các lối tắt.
+- `mobile/src/features/customer/home/index.tsx` (tab Trang chủ) có mục **"Nên làm cho nhà bạn"** với hai gợi ý kèm lý do.
 - Mỗi thẻ hiển thị dịch vụ, điểm phù hợp, giá/thời lượng và **từng lý do** kèm icon theo mã lý do.
 - Nếu chưa có quyền vị trí, app chỉ gọi API không kèm toạ độ; nút “Dùng vị trí của tôi” mới xin quyền. Khi đã cấp
   quyền trước đó, app lấy vị trí hiện tại và hiển thị quận/thời tiết.
-- Ảnh so sánh: `docs/screenshots/hc43-home.png`, `hc43-recommendations.png` cạnh
-  `docs/screenshots/prototype-dashboard.png`.
 
 ## 4. Luồng người dùng
 
@@ -82,10 +80,14 @@
 - **IDOR:** chỉ đọc thiết bị/nhắc/lịch sử của `@CurrentUser()`; e2e có ca thiết bị nhà khác không xuất hiện.
 - **Không lộ dữ liệu nội bộ:** response không có `userId`, toạ độ thô, số liệu KTV cụ thể.
 
-## 8. Event
+## 8. Gợi ý chủ động qua thông báo
 
-- Chưa phát event; đọc thuần. HC-48 (push chủ động) có thể gọi `RecommendationService` theo job và phát
-  `recommendation.suggested` sau này.
+Mỗi ngày, worker gửi tối đa một gợi ý cho mỗi khách có thiết bị, trong khung 8 giờ tới trước 20 giờ (giờ Việt Nam).
+
+- Khóa Redis theo ngày nên nhiều worker cũng chỉ quét một lượt. Khóa `recommendation:{userId}:{ngày}` trong bảng `notifications` chặn gửi trùng.
+- Chỉ gửi khi gợi ý đầu tiên có **lý do thật** (thiết bị, lịch sử, khu vực, thời tiết). Gợi ý "phổ biến" thì bỏ qua. Số trong câu là số lúc gửi, không bịa.
+- Vị trí lấy từ địa chỉ mặc định. Tắt "Cảnh báo đến hạn bảo trì vật dụng" thì chỉ còn mục trong app, không đẩy.
+- Bấm vào mở màn đặt lịch. Mẫu `recommendation.suggested`. Test: `recommendation-push.e2e`.
 
 ## 9. Kiểm thử
 

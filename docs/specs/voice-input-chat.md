@@ -1,6 +1,6 @@
 # Spec: Nhập bằng giọng nói trong màn chat trợ lý (HC-96)
 
-- Module: assistant (app) · Người phụ trách: Gói 3 · Trạng thái: **Nháp**
+- Module: assistant (app) · Trạng thái: đang chạy, cần bản build riêng (không có trong Expo Go)
 - Liên quan: HC-96; màn trợ lý [mobile-assistant-chat.md](mobile-assistant-chat.md) (HC-58) đã liệt "nhập bằng giọng nói" ở mục "Ngoài phạm vi"; [assistant.md](assistant.md) mục 2 cũng ghi đây là phần chưa làm. Làm sau HC-58 (đã merge #92).
 - Code: `mobile/src/features/assistant` (`voice-input-*.ts(x)`, `use-voice-input.ts`); `components/chat/ChatComposer.tsx` chỉ thêm prop tuỳ chọn `accessory` — xem mục 2.
 
@@ -139,10 +139,3 @@ DoD về zod `.strict()`, `AppException`, transaction/audit/outbox không áp d�
 | 10  | Chế độ nhận dạng                           | Không liên tục (`continuous: false`), `vi-VN`, 1 kết quả, có dấu câu (iOS): chạy được cả Android 12 trở xuống; thư viện tự xong khi khách ngừng nói                                                                                 |
 | 11  | Expo Go / máy không có dịch vụ nhận dạng   | Ẩn nút mic (`requireOptionalNativeModule` + `isRecognitionAvailable()`), không để màn trợ lý sập vì thiếu native module                                                                                                             |
 | 12  | `expo-camera` đang xoá quyền mic của iOS   | Đổi `microphonePermission` của `expo-camera` từ `false` sang chuỗi mô tả (cùng chuỗi với plugin STT)                                                                                                                                |
-
-## 9. Câu hỏi mở
-
-| #   | Câu hỏi                                                                                                    | Đề xuất                                                                            | Ai chốt |
-| --- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------- |
-| 1   | WAIT_TIME 10 giây có hợp lý không?                                                                         | Giữ 10 giây; chỉnh lại sau khi đo thời gian trả kết quả thật của thư viện ở bước 3 | Gói 3   |
-| 2   | iOS có bật `requiresOnDeviceRecognition` (ép nhận dạng hoàn toàn offline, có thể giảm độ chính xác) không? | Để mặc định (ưu tiên độ chính xác); không nhạy cảm hơn mức đã gửi cho Gemini       | Gói 3   |

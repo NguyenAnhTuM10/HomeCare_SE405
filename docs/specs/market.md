@@ -1,7 +1,7 @@
 # Spec: Chợ nhà cửa và mạng xã hội bán hàng
 
 - Module: `shop`, `market`, `social`, `orders`; mở rộng `resale`, `community`, `payments`
-- Hợp đồng: `packages/shared/src/{market,shop,social,orders,community,resale}.ts` · Trạng thái: đợt 2, 24/12/2026
+- Hợp đồng: `packages/shared/src/{market,shop,social,orders,community,resale}.ts` · Trạng thái: đang chạy
 
 ## 1. Mục tiêu
 

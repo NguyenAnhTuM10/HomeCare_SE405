@@ -1,10 +1,8 @@
 # Spec: Thông báo in-app, push (Expo) và email (HC-44)
 
-- Module: notifications · Người phụ trách: Gói 3 · Trạng thái: **Nháp**
+- Module: notifications · Trạng thái: đang chạy
 - Liên quan: HC-44 (đợt 1, kết thúc 06/12/2026), chặn HC-93 (app: [mobile-notifications.md](mobile-notifications.md)); làm sau [HC-24](realtime.md); nền cho HC-48, HC-97 ([technician-offer-push.md](technician-offer-push.md)); [ADR-0006](../adr/0006-transactional-outbox.md)
 - Code: `backend/src/modules/notifications` (chia layer theo [module-layout](../architecture/module-layout.md): `controller/ dto/ service/ domain/ repository/ mapper/ listener/ processor/`), `packages/shared/src/notifications.ts`, `backend/prisma/schema/notifications.prisma`
-
-> Các đề xuất ở mục 9 đã được người làm gói 3 chốt để code (câu 1–10 ngày 04/12/2026, câu 11–17 khi làm PR 2 ngày 08/12/2026), **chưa được Lead và gói 4 xác nhận**.
 
 ## 1. Mục tiêu
 

@@ -352,7 +352,7 @@ flowchart LR
 ## 9. Quan sát (observability)
 
 - **Log:** pino JSON, mỗi dòng có `requestId` (nhận từ Nginx `X-Request-Id`), `instance` (hostname replica), `role`. Header nhạy cảm bị che.
-- **Metrics:** `/metrics` (Prometheus): latency histogram theo route, metric nghiệp vụ (`auth_events_total`, sau này `bookings_created_total`, `payments_succeeded_total`). Prometheus tìm replica qua Docker DNS.
+- **Metrics:** `/metrics` (Prometheus): latency histogram theo route, metric nghiệp vụ (`auth_events_total`). Prometheus tìm replica qua Docker DNS.
 - **Dashboard:** Grafana provision sẵn "HomeCare API — overview".
 - **SLO gợi ý:** 99.5% request `/api` không 5xx; p95 < 300 ms.
 
@@ -383,12 +383,11 @@ flowchart LR
 
 ## 11. Đánh đổi & hướng phát triển
 
-| Quyết định                 | Được                                                              | Mất                                                     | Khi nào xem lại                                                          |
-| -------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Modular monolith           | Phát triển nhanh, transaction ACID giữa module                    | Không scale riêng từng module                           | Khi một module (tracking) cần tài nguyên khác hẳn                        |
-| JWT + Redis denylist       | Stateless, thu hồi tức thì                                        | Phụ thuộc Redis cho mọi request                         | Redis Sentinel/Cluster khi cần HA                                        |
-| Outbox thay message broker | Không thêm hạ tầng                                                | Độ trễ poll ~1 s                                        | Chuyển sang Kafka/RabbitMQ khi tách service                              |
-| Mock VNPay                 | Demo được mọi kịch bản (thất bại, hủy, IPN trễ)                   | Không phải tiền thật                                    | Đã có adapter VNPay sandbox, staging đang dùng (`VNPAY_PROVIDER=vnpay`)  |
-| Giao diện 1:1 + mock API   | Đúng yêu cầu khách hàng; 4 người làm song song, không chờ backend | Màn hình `.jsx` chưa có kiểu; mock có thể lệch API thật | Mỗi lần nối API thật cho một màn hình (xóa route mock, so lại giao diện) |
+| Quyết định                 | Được                                            | Mất                             | Khi nào xem lại                                                         |
+| -------------------------- | ----------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
+| Modular monolith           | Phát triển nhanh, transaction ACID giữa module  | Không scale riêng từng module   | Khi một module (tracking) cần tài nguyên khác hẳn                       |
+| JWT + Redis denylist       | Stateless, thu hồi tức thì                      | Phụ thuộc Redis cho mọi request | Redis Sentinel/Cluster khi cần HA                                       |
+| Outbox thay message broker | Không thêm hạ tầng                              | Độ trễ poll ~1 s                | Chuyển sang Kafka/RabbitMQ khi tách service                             |
+| Mock VNPay                 | Demo được mọi kịch bản (thất bại, hủy, IPN trễ) | Không phải tiền thật            | Đã có adapter VNPay sandbox, staging đang dùng (`VNPAY_PROVIDER=vnpay`) |
 
 **Lộ trình tách microservice:** module `tracking` là ứng viên đầu tiên (tải ghi cao, giao thức WebSocket riêng). Nhờ ranh giới module + event qua outbox, tách bằng cách: (1) chuyển outbox relay sang publish lên broker, (2) chuyển bảng `location_pings` sang DB riêng, (3) Nginx route `/socket.io` sang service mới.

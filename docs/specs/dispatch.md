@@ -1,4 +1,4 @@
-# HC-51 · Chọn KTV cho lượt offer đầu tiên
+# Spec: Điều phối kỹ thuật viên
 
 Worker xử lý `booking.created` ngay khi đặt, kể cả UNPAID (ADR-0009), và `booking.rescheduled` khi `redispatchRequired`. Khóa dòng booking, kiểm tra PENDING_DISPATCH, chưa gán và đúng version (tạo mới là 0). Mỗi cặp booking/version chỉ ra quyết định một lần dựa trên audit bất biến, kể cả khi offer đã bị từ chối.
 
@@ -31,5 +31,3 @@ PUT /admin/dispatch/:id nhận version, offerId (null nếu không có), technic
 
 - offer thu hồi lời mời cũ, phát dispatch.offer_created và giữ nguyên trạng thái đến khi KTV nhận.
 - force yêu cầu reason từ 1 đến 500 ký tự sau khi bỏ khoảng trắng hai đầu. Thu hồi offer và chuyển ASSIGNED qua BookingTransitionService, ghi lý do trong lịch sử và audit cùng transaction với outbox. Không tính ép gán là KTV tự nhận offer.
-
-Ảnh dữ liệu mẫu gồm [màn điều phối](assets/hc60/dispatch.png) và [màn admin tham chiếu](assets/hc60/users.png).

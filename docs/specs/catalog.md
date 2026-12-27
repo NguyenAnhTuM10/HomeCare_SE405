@@ -1,6 +1,6 @@
 # Spec: Catalog — dịch vụ, tùy chọn đặt lịch, tùy chọn sửa chữa
 
-- Module: catalog · Người phụ trách: TV2 (gói A) · Trạng thái: Nháp (HC-17)
+- Module: catalog · Trạng thái: đang chạy
 - Liên quan: [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 3, 5.1, 5.5, 10 · [ADR-0009](../adr/0009-thanh-toan-khi-hoan-thanh-va-so-cai-ktv.md) · HC-29 (công thức báo giá), HC-31 (khung giờ trống)
 - Code: `backend/src/modules/catalog`, `packages/shared/src/catalog.ts`, `backend/prisma/schema/catalog.prisma`, `backend/test/catalog.e2e-spec.ts`
 
@@ -57,8 +57,3 @@ Không phát và không tiêu thụ event (module chỉ đọc).
 
 - Unit: `catalog.policy.spec.ts` (lọc voucher theo thời gian/lượt, inject `now`), `catalog.mapper.spec.ts` (row → DTO, không lộ trường nội bộ, thiếu setting), `catalog.service.spec.ts`.
 - E2E (`backend/test/catalog.e2e-spec.ts`): 401 không token; 200 dữ liệu đúng; 400 (`domain=XYZ`, `?foo=1`, id không phải UUID); 404 (không tồn tại, ngừng bán); voucher hết hạn/chưa bắt đầu/hết lượt không xuất hiện, không lộ `usedCount`/`usageLimit`.
-
-## 9. Câu hỏi mở
-
-- HC-29 có cần `CatalogService` trả riêng một dịch vụ theo `code` để báo giá không? Hiện có `getService(id)` và `getPricingSettings()`.
-- Quản trị (admin) chỉnh phí/voucher: chưa làm; hiện đổi qua seed/migration.

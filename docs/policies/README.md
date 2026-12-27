@@ -2,16 +2,17 @@
 
 Thư mục này là **nguồn duy nhất** của công cụ `search_policies` (RAG, HC-95, [ADR-0010](../adr/0010-tro-ly-ai-mot-agent.md)). Bot hỗ trợ chỉ trả lời câu hỏi chính sách bằng các đoạn trong thư mục này và ghi nguồn; không tìm thấy đoạn phù hợp thì bot nói chưa có thông tin và chuyển nhân viên. Chi tiết kỹ thuật: [assistant.md](../specs/assistant.md) mục 13.
 
-Người soạn: gói 3. Người duyệt câu chữ: gói C; phần tiền và hoàn tiền thêm gói 1 duyệt ([luong-nghiep-vu.md](../specs/luong-nghiep-vu.md) mục cuối).
+Gói 3 giữ thư mục này; phần tiền và hoàn tiền cần gói 1 duyệt.
 
 ## Tài liệu
 
-| File                                                     | Nội dung                                                                                                         |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [huy-va-doi-lich.md](huy-va-doi-lich.md)                 | Hủy lịch, phí hủy, đổi lịch, không tìm được kỹ thuật viên, khách vắng nhà                                        |
-| [thanh-toan-va-hoan-tien.md](thanh-toan-va-hoan-tien.md) | Cách tính tổng tiền, báo giá sửa chữa, thanh toán, mã ưu đãi, khoản cần thanh toán, hoàn tiền                    |
-| [bao-hanh-va-khieu-nai.md](bao-hanh-va-khieu-nai.md)     | Khiếu nại, bảo hành, an toàn, thông tin kỹ thuật viên và quyền riêng tư                                          |
-| [cach-dung-app.md](cach-dung-app.md)                     | Tài khoản, đặt lịch, trợ lý, theo dõi lịch, chat với kỹ thuật viên, thông báo, địa chỉ, thiết bị, liên hệ hỗ trợ |
+| File                                                     | Nội dung                                                                                             |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [huy-va-doi-lich.md](huy-va-doi-lich.md)                 | Hủy lịch, phí hủy, đổi lịch, không tìm được kỹ thuật viên, khách vắng nhà                            |
+| [thanh-toan-va-hoan-tien.md](thanh-toan-va-hoan-tien.md) | Cách tính tổng tiền, báo giá sửa chữa, thanh toán, mã ưu đãi, khoản cần thanh toán, hoàn tiền        |
+| [bao-hanh-va-khieu-nai.md](bao-hanh-va-khieu-nai.md)     | Khiếu nại, bảo hành, an toàn, thông tin kỹ thuật viên và quyền riêng tư                              |
+| [cach-dung-app.md](cach-dung-app.md)                     | Tài khoản, đặt lịch, trợ lý, theo dõi, chat, thông báo, địa chỉ, thiết bị, Cộng đồng, liên hệ hỗ trợ |
+| [cho-va-ban-hang.md](cho-va-ban-hang.md)                 | Mua hàng, giữ tiền, hủy, trả hàng, bán đồ cũ, kiểm định, mở gian hàng, tiếp thị liên kết             |
 
 ## Cách viết
 
@@ -30,6 +31,6 @@ Sửa xong, nạp lại chỉ mục (cần `pnpm infra:up`, `pnpm db:migrate` v�
 pnpm assistant:index
 ```
 
-Lệnh báo số mục đã chỉ mục, hoặc "Không có thay đổi" khi tài liệu giống lần nạp trước. Môi trường khác (stack, production) phải chạy lệnh này với `DATABASE_URL` của môi trường đó.
+Lệnh báo số mục đã chỉ mục, hoặc "Không có thay đổi" khi tài liệu giống lần nạp trước. Trên staging, mỗi lần deploy tự nạp lại.
 
 Đổi các giá trị sau trong cấu hình thì phải sửa tài liệu tương ứng: phí hủy muộn và phí vắng mặt (`BOOKING_LATE_CANCELLATION_FEE_VND`, 30.000đ), giới hạn tin nhắn trợ lý (`ASSISTANT_MAX_MESSAGES_PER_DAY`, 30).

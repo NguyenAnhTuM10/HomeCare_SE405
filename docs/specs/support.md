@@ -1,6 +1,6 @@
 # Spec: Ticket và chat hỗ trợ
 
-- Module: support · Người phụ trách: gói 3 · Trạng thái: Đã xong (server)
+- Module: support · Trạng thái: đang chạy
 - Liên quan: HC-59, HC-95 (bot), HC-99 (màn app), HC-78 (màn admin), HC-63 (khiếu nại), HC-124 (ticket tự mở từ đánh giá), ADR-0010, `luong-nghiep-vu.md` mục 7 và 9
 - Code: `backend/src/modules/support`, `packages/shared/src/support.ts`
 
@@ -27,7 +27,7 @@ Khách mở yêu cầu hỗ trợ trong app và trò chuyện realtime. Bot tr�
 
 ### 3.1 Ticket tự mở từ đánh giá (HC-124)
 
-1. Khách gửi đánh giá ([HC-101](HC-101.md)); booking ghi outbox `booking.review_submitted`.
+1. Khách gửi đánh giá ([HC-101](booking-app.md)); booking ghi outbox `booking.review_submitted`.
 2. Worker của support nghe sự kiện, đọc đánh giá đã lưu qua `BookingQueryService`: `getDisputeContext` cho biết khách, `getOwnedDetail` cho số sao, kết quả nghiệm thu, nhận xét và mã lịch.
 3. Mở ticket khi có ít nhất một điều kiện:
    - Số sao chung (`stars`) ≤ 2.
@@ -154,7 +154,7 @@ Sự kiện support nghe để mở ticket (chỉ ở role `worker`):
   - Giao trùng (lần lượt, song song, sau khi ticket đã đóng): vẫn 1 ticket, 1 tin, không thêm lịch sử, audit hay outbox của việc mở ticket.
   - Lần giao đầu lỗi giữa chừng: không để lại ticket; giao lại thì có đúng 1 ticket, 1 tin.
 
-## 9. Câu hỏi mở
+## 9. Chưa làm
 
 1. Push cho khách khi nhân viên trả lời lúc app đóng (qua `notifications`, cần loại thông báo mới).
 2. Sự kiện cho hàng đợi nhân viên (phòng `staff` hoặc gửi vào phòng `user` của từng ADMIN). Hiện màn admin tải lại danh sách.

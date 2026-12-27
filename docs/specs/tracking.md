@@ -1,11 +1,53 @@
-﻿# HC-47 · Theo dõi thợ đang đến
+# Spec: Theo dõi thợ và GPS
 
-Chỉ TECHNICIAN đang được gán cho booking EN_ROUTE hoặc IN_PROGRESS. Cả hai đường vào dùng cùng khóa hàng booking và cùng hạn mức. Không chuyển trạng thái. HC-52 xử lý geofence, [HC-92](hc92-background-gps.md) điều chỉnh GPS nền theo pin và tốc độ.
+- Module: `tracking` (chạy trong module `technician`) · App: `mobile/src/lib/location`, `mobile/src/features/customer/tracking` · Trạng thái: đang chạy
 
-- Socket.IO /realtime nhận technician.location.update theo locationUpdateSchema (bookingId, lat, lng, recordedAt epoch ms, accuracy mét và mocked tùy chọn). Ack {ok:true} hoặc {ok:false,code,message}.
-- POST /api/v1/technician/jobs/:bookingId/location dùng technicianJobLocationSchema với recordedAt ISO UTC, accuracy có thể null. Giữ phản hồi 201 hiện hành.
-- Giới hạn 10 yêu cầu mỗi 5 giây theo thợ trước khi đọc booking. Bỏ qua điểm trùng/cũ. Giờ đo nhanh hơn server tới 10 giây vẫn nhận và ghi theo giờ server, vì đồng hồ hai máy hiếm khi khớp từng giây. Nhanh hơn 10 giây hoặc cũ quá 120 giây: 400 LOCATION_TIME_INVALID, app nhắc thợ chỉnh giờ điện thoại. Giới hạn một điểm mới mỗi 5 giây theo booking và thợ (429 RATE_LIMITED). Sai vai trò 403, khác thợ 404, sai trạng thái 409.
-- Redis lưu vị trí trực tiếp độc lập với lịch sử lấy mẫu. Nếu PostgreSQL lỗi lúc commit sau khi Redis đã ghi, điểm có thể còn trong Redis đến khi hết TTL dù khách chưa nhận sự kiện.
-- Redis tracking:{bookingId}:{technicianId} TTL 120 giây giữ điểm cuối và mốc tin cậy. PostgreSQL location_pings lưu điểm đầu rồi cách ít nhất 30 giây theo giờ nhận. Đọc mẫu gần nhất nếu cache thiếu.
-- Gắn flagged nếu mocked hoặc vượt 50 m/s so với điểm tin cậy theo khoảng thời gian ngắn hơn giữa đồng hồ máy và server. Điểm bị gắn cờ không dùng xác nhận đến thủ công, không làm mốc và không phát cho khách.
-- Sau commit phát technician.location riêng cho user của khách đặt lịch. Payload gồm bookingId, lat, lng, at (ISO UTC), etaSeconds (làm tròn lên từ khoảng cách Haversine với vận tốc giả định 25 km/h, chưa tính giao thông).
+## 1. Thợ gửi vị trí
+
+Chỉ thợ được gán, khi lịch ở `EN_ROUTE` hoặc `IN_PROGRESS`. Hai đường vào dùng chung một bộ luật: `POST /technician/jobs/:id/location` và sự kiện Socket.IO `technician.location.update`.
+
+- Tối đa 10 yêu cầu mỗi 5 giây, một điểm mới mỗi 5 giây. Điểm trùng hoặc cũ hơn bị bỏ qua.
+- Giờ đo nhanh hơn server quá 10 giây hoặc cũ quá 120 giây: `LOCATION_TIME_INVALID`, app nhắc chỉnh giờ điện thoại.
+- **GPS giả:** máy báo giả lập, hoặc nhảy nhanh hơn 50 m/s so với điểm tin cậy trước. Điểm bị gắn cờ không gửi cho khách, không dùng để báo đến.
+- Redis giữ điểm mới nhất 120 giây; `location_pings` lưu mẫu cách nhau ít nhất 30 giây.
+
+## 2. Tự báo đã đến
+
+Lịch `EN_ROUTE` chuyển sang `ARRIVED` khi có **hai điểm liên tiếp** còn mới, không bị gắn cờ, sai số tối đa 100 m, và điểm mới nhất cách địa chỉ tối đa 100 m. Thợ đứng yên gửi mỗi 15 đến 30 giây nên thường mất khoảng nửa phút. Báo tay chỉ khi sai số GPS trên 100 m, và bị gắn cờ cho admin.
+
+## 3. Khách xem bản đồ
+
+`GET /bookings/:id/tracking`, tải lại mỗi 5 giây khi thợ đang tới. Trả điểm hẹn, vị trí thợ (hoặc `null`) và các mốc thời gian. Giờ dự kiến tới tính theo đường chim bay ở 25 km/h, chưa tính kẹt xe. Thợ đến nơi thì ẩn bản đồ.
+
+Ô bản đồ OpenStreetMap lấy qua `GET /map/tiles/:z/:x/:y` ([demo-place.md](demo-place.md) mục 4).
+
+## 4. GPS chạy nền trên Android
+
+Cần bản build riêng, không chạy trong Expo Go. App chọn một lịch để gửi: `EN_ROUTE` trước, rồi `IN_PROGRESS`.
+
+| Tốc độ                  | Gửi mỗi |
+| ----------------------- | ------- |
+| Từ 5 m/s                | 6 giây  |
+| Từ 1 m/s, hoặc không rõ | 15 giây |
+| Dưới 1 m/s              | 30 giây |
+| Pin từ 20% trở xuống    | 60 giây |
+
+Không lưu tọa độ để gửi bù. Dừng khi hết việc, đăng xuất hoặc mất quyền. Tab Vị trí nói rõ đang thiếu gì: GPS tắt, chưa cấp quyền "Luôn cho phép", mất mạng, hay đang chờ tín hiệu.
+
+## 5. Bản đồ cho admin
+
+`/admin/live`, `GET /admin/live`: vị trí mới nhất của thợ đang đi hoặc đang làm, tải lại mỗi 5 giây. Không trả thông tin khách.
+
+## 6. Giả lập đường đi khi không có điện thoại
+
+Chỉ chạy với API trên `127.0.0.1`. Đặt `DEMO_TOKEN` là access token của thợ, rồi:
+
+```sh
+pnpm --filter @homecare/backend demo:route <bookingId> 10.773,106.702 10.771,106.702 10.77,106.7
+```
+
+Có điện thoại thật thì dùng [Trình bày tại đây](demo-place.md).
+
+## 7. Kiểm thử
+
+Unit `tracking.service.spec.ts`, `map-tile.service.spec.ts`, `mobile/src/lib/location`; `main-flow.e2e`.

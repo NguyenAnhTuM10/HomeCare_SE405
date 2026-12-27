@@ -1,7 +1,7 @@
 # Spec: Bootstrap DB production — admin đầu tiên + danh mục dịch vụ (HC-114)
 
 - Vùng code: `backend/prisma/bootstrap.ts`, `backend/src/common/bootstrap`, `backend/prisma/seed.ts`, `package.json`, `.env.example`
-- Trạng thái: Đã triển khai
+- Trạng thái: đang chạy
 
 ## 1. Mục tiêu
 

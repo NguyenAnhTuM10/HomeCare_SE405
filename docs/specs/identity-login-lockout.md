@@ -1,7 +1,7 @@
 # Spec: Khóa tạm đăng nhập theo (định danh + IP)
 
-- Module: identity · Người phụ trách: TV1 · Trạng thái: **Đã xong** (2026-12-02)
-- Liên quan: [identity.md](identity.md), lỗi kiểm thử 22/11 ([testing/2026-11-22-quan-tri.md](../testing/2026-11-22-quan-tri.md) mục ghi chú)
+- Module: identity · Trạng thái: đang chạy
+- Liên quan: [identity.md](identity.md), lỗi kiểm thử 22/11 (testing/2026-11-22-quan-tri.md mục ghi chú)
 - Code: `backend/src/modules/identity/{auth.service,login-throttle.service,users-admin.service}.ts`, `packages/shared/src/auth.ts`, `frontend/src/pages/admin/AdminUsersPage.tsx`
 
 ## 1. Mục tiêu
