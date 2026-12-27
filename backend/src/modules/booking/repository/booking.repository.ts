@@ -11,6 +11,7 @@ import { Injectable } from '@nestjs/common';
 import type { BookingStatus, TechnicianJobsQuery, UserRole } from '@homecare/shared';
 import { Prisma, type Booking } from '../../../generated/prisma/client';
 import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES, type ActorKind } from '../domain/booking.state';
+import { realBookings } from './dispatch-query';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 
 const detailRelations = {
@@ -516,6 +517,7 @@ export class BookingRepository {
         ...(excludingBookingId ? { id: { not: excludingBookingId } } : {}),
         technicianId: { in: technicianIds },
         status: { in: [...TECHNICIAN_OCCUPYING_BOOKING_STATUSES] },
+        ...realBookings,
         scheduledStart: { lt: scheduledEnd },
         scheduledEnd: { gt: scheduledStart },
       },
@@ -584,7 +586,13 @@ export class BookingRepository {
   findOwnedPaymentContext(id: string, customerId: string, tx?: DbClient) {
     return (tx ?? this.prisma).booking.findUnique({
       where: { id, customerId },
-      select: { status: true, paymentStatus: true, total: true, code: true },
+      select: {
+        status: true,
+        paymentStatus: true,
+        total: true,
+        code: true,
+        service: { select: { domain: true } },
+      },
     });
   }
 
@@ -607,7 +615,17 @@ export class BookingRepository {
   findEarningContext(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).booking.findUnique({
       where: { id },
-      select: { technicianId: true, subtotal: true },
+      select: {
+        technicianId: true,
+        subtotal: true,
+        status: true,
+        statusHistory: {
+          where: { to: 'COMPLETED' },
+          select: { createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
     });
   }
 
@@ -712,6 +730,11 @@ export class BookingRepository {
   // Như findById nhưng ném lỗi nếu không có; dùng sau khi đã chắc chắn tồn tại (đọc lại bản mới sau khi update).
   getById(id: string, tx?: DbClient): Promise<Booking> {
     return (tx ?? this.prisma).booking.findUniqueOrThrow({ where: { id } });
+  }
+
+  /** Khách trả trước: chỉ đổi cờ đã trả, không tăng version. Nơi gọi phải đang giữ khóa dòng booking. */
+  async markPaid(id: string, tx: DbClient): Promise<void> {
+    await tx.booking.update({ where: { id }, data: { paymentStatus: 'PAID' } });
   }
 
   // Dùng updateMany (không phải update) vì WHERE có version không phải khóa duy nhất; updateMany trả count để

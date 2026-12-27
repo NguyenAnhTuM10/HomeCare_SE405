@@ -73,7 +73,6 @@ export interface RepairUrgencyView {
 
 // Dữ liệu cho màn sửa chữa. `rooms` chỉ là nhãn hiển thị, không cần id.
 export interface RepairOptionsResponse {
-  diagnosticFee: number;
   /** Warranty rate in basis points (800 = 8%) — integer to avoid float money maths */
   // Điểm cơ bản (1 bp = 0,01%): lưu số nguyên để tiền không dính sai số số thực.
   warrantyRateBp: number;
@@ -103,7 +102,7 @@ export const quoteRequestSchema = z
 export type QuoteRequest = z.infer<typeof quoteRequestSchema>;
 
 /** Loại dòng trong bảng kê giá; app dựa vào `kind` để chọn icon/kiểu hiển thị. */
-export type QuoteLineKind = 'SERVICE' | 'ADD_ON' | 'DIAGNOSTIC_FEE' | 'PLATFORM_FEE' | 'DISCOUNT';
+export type QuoteLineKind = 'SERVICE' | 'ADD_ON' | 'URGENCY_FEE' | 'PLATFORM_FEE' | 'DISCOUNT';
 
 /** One row of the price breakdown. `amount` is negative only for DISCOUNT. */
 export interface QuoteLine {
@@ -115,7 +114,7 @@ export interface QuoteLine {
 /**
  * Kết quả báo giá. T = G + F - D, toàn bộ là Int VND.
  * `discount` là số dương (không âm tiền); dòng DISCOUNT trong `lines` mới mang dấu âm.
- * `note`: lời nhắc cho REPAIR (giá cuối do thợ báo tại nhà), CLEANING là null.
+ * `note`: lời nhắc kèm báo giá, null khi không có gì cần nhắc.
  */
 export interface QuoteResponse {
   serviceId: string;

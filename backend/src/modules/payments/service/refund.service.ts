@@ -93,6 +93,12 @@ export class RefundService {
     const { payment, refund, requestedAt } = await this.prisma.$transaction(async (tx) => {
       // Khóa booking trước payment như IPN/tiền mặt. Khoản PENDING vẫn chiếm hạn mức qua các replica.
       const booking = await this.bookings.getWorkflowContext(decision.bookingId, tx);
+      // Lịch đã trả trước mà chưa xong: hoàn tay ở đây thì thợ vẫn tới làm mà không ai trả tiền. Hủy lịch là tiền tự về.
+      if (!['WORK_DONE', 'COMPLETED', 'CANCELLED'].includes(booking.status))
+        throw AppException.conflict(
+          'REFUND_NOT_ALLOWED',
+          'Lịch chưa xong. Hãy hủy lịch, tiền sẽ tự về Ví của khách',
+        );
       const candidate = await this.payments.findSettledByBooking(booking.bookingId, tx);
       const payment = candidate && (await this.payments.lockById(candidate.id, tx));
       if (!payment)

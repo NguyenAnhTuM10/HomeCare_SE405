@@ -12,7 +12,7 @@ import {
 import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
-import type { Payment } from '../../../generated/prisma/client';
+import type { CustomerDebt, Payment } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
 import { CustomerDebtService } from '../../customer-debts';
 import { toCustomerDebtDetail } from '../mapper/customer-debt.mapper';
@@ -92,24 +92,42 @@ export class DebtCollectionService {
       throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Giao dịch không khớp khoản nợ');
     }
     if (!(await this.debts.markPaid(debt, payment.id, paidAt, tx))) return 'duplicate';
-    // Khách trả phí hủy muộn thì worker mới ghi có phần của KTV vào sổ cái.
-    if (debt.kind === 'LATE_CANCELLATION' && debt.technicianId && debt.technicianShare > 0) {
-      const payload = paymentCancellationFeeConfirmedSchema.parse({
-        paymentId: payment.id,
-        bookingId: debt.bookingId,
-        amount: debt.amount,
-        technicianId: debt.technicianId,
-        technicianShare: debt.technicianShare,
-        paidAt: paidAt.toISOString(),
-      });
-      await this.outbox.enqueue(tx, {
-        type: 'payment.cancellation_fee_confirmed',
-        aggregateType: 'payment',
-        aggregateId: payment.id,
-        payload,
-      });
-    }
+    await this.announceFee(debt, payment.id, paidAt, tx);
+
     // Phí hủy muộn thuộc lịch đã CANCELLED nên trả xong không được chuyển lịch sang COMPLETED.
     return debt.kind === 'UNPAID_SERVICE' ? 'complete' : 'fee';
+  }
+
+  /**
+   * Hủy muộn lịch đã trả trước: lấy phí ngay từ tiền HomeCare đang giữ, khách không phải mở cổng trả thêm lần nữa.
+   * Trả về số tiền đã giữ lại; 0 khi không có phí, phí đã trả, hoặc trừ phí xong không còn gì để hoàn
+   * (khi đó hoàn đủ và phí vẫn là nợ, vì khoản hoàn chính là dấu chặn sự kiện phát lại).
+   */
+  async settleFeeFromPrepaid(payment: Payment, paidAt: Date, tx: DbClient): Promise<number> {
+    const debt = await this.debts.findCancellationFee(payment.bookingId, tx);
+    if (!debt || debt.amount >= payment.amount) return 0;
+    if (!(await this.debts.markPaid(debt, payment.id, paidAt, tx))) return 0;
+    await this.announceFee(debt, payment.id, paidAt, tx);
+    return debt.amount;
+  }
+
+  /** Khách trả phí hủy muộn thì worker mới ghi có phần của KTV vào sổ cái. */
+  private async announceFee(debt: CustomerDebt, paymentId: string, paidAt: Date, tx: DbClient) {
+    if (debt.kind !== 'LATE_CANCELLATION' || !debt.technicianId || debt.technicianShare <= 0)
+      return;
+    const payload = paymentCancellationFeeConfirmedSchema.parse({
+      paymentId,
+      bookingId: debt.bookingId,
+      amount: debt.amount,
+      technicianId: debt.technicianId,
+      technicianShare: debt.technicianShare,
+      paidAt: paidAt.toISOString(),
+    });
+    await this.outbox.enqueue(tx, {
+      type: 'payment.cancellation_fee_confirmed',
+      aggregateType: 'payment',
+      aggregateId: paymentId,
+      payload,
+    });
   }
 }

@@ -1,3 +1,4 @@
+import type { AppConfig } from '../../../common/config/app-config';
 import type { BookingQueryClient } from '../client/booking-query.client';
 import type { CatalogService } from '../../catalog';
 import type { TechnicianDirectoryService } from './technician-directory.service';
@@ -33,6 +34,7 @@ describe('TechnicianAvailabilityService', () => {
       technician('01936b2f-0000-7000-8000-000000000002', 'Thợ B'),
     ],
     busyIds = ['01936b2f-0000-7000-8000-000000000002'],
+    demo = false,
   ) => {
     const catalog = {
       getService: jest
@@ -46,7 +48,9 @@ describe('TechnicianAvailabilityService', () => {
       findTechnicianIdsWithOverlappingBookings: jest.fn().mockResolvedValue(busyIds),
     } as unknown as BookingQueryClient;
     return {
-      service: new TechnicianAvailabilityService(catalog, bookings, technicians),
+      service: new TechnicianAvailabilityService(catalog, bookings, technicians, {
+        get: () => demo,
+      } as unknown as AppConfig),
       catalog,
       technicians,
       bookings,
@@ -79,6 +83,16 @@ describe('TechnicianAvailabilityService', () => {
     const { service } = makeService(undefined, ids);
     await expect(service.assertCapacity(query, now)).rejects.toMatchObject({
       code: 'TECHNICIAN_AVAILABILITY_NONE',
+    });
+  });
+
+  // Trình bày trên điện thoại: khách bấm "Ngay bây giờ" thì bước xem thợ trống cũng phải cho qua.
+  it('accepts a slot right now only while presenting', async () => {
+    const rightNow = { ...query, scheduledStart: now.toISOString() };
+    const { service } = makeService(undefined, undefined, true);
+    expect(await service.getAvailability(rightNow, now)).toMatchObject({ available: true });
+    await expect(makeService().service.getAvailability(rightNow, now)).rejects.toMatchObject({
+      code: 'BOOKING_TIME_INVALID',
     });
   });
 

@@ -12,7 +12,8 @@ const vietnamTime = new Intl.DateTimeFormat('vi-VN', {
 });
 
 export function shouldPollCollection(collection: TechnicianCollection | null) {
-  return collection?.state !== 'PAID' && collection?.state !== 'DEBT_REPORTED';
+  // Chưa làm xong thì chưa có gì để thu; thẻ tự đọc lại mỗi khi công việc đổi bước.
+  return !['PAID', 'DEBT_REPORTED', 'NOT_READY'].includes(collection?.state ?? '');
 }
 
 type CollectionView = {
@@ -21,7 +22,11 @@ type CollectionView = {
   action?: 'cash' | 'earnings';
 };
 
-export function collectionView(collection: TechnicianCollection): CollectionView | null {
+/** `done`: công việc đã xong. Khách trả trước thì thẻ hiện từ lúc nhận việc để thợ khỏi hỏi thu tiền mặt. */
+export function collectionView(
+  collection: TechnicianCollection,
+  done = true,
+): CollectionView | null {
   // PAY-6 và mục 10: chỉ READY cho báo thu. Lượt cổng còn hạn giữ quyền thanh toán để tránh thu hai lần.
   const expiresAt = collection.expiresAt && vietnamTime.format(new Date(collection.expiresAt));
   const paidAt = collection.paidAt && vietnamTime.format(new Date(collection.paidAt));
@@ -42,6 +47,11 @@ export function collectionView(collection: TechnicianCollection): CollectionView
     case 'DEBT_REPORTED':
       return { title: 'Đã báo chưa thu được tiền' };
     case 'PAID':
+      if (!done)
+        return {
+          title: 'Khách đã trả trước qua app',
+          detail: 'Không thu tiền mặt của khách. Làm xong, phần của bạn vào Thu nhập.',
+        };
       return { title: 'Đã thanh toán', detail: paidAt || undefined, action: 'earnings' };
   }
 }

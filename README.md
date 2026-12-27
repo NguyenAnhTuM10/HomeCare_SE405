@@ -22,8 +22,8 @@
 - Đặt lịch vệ sinh, sửa chữa: chọn dịch vụ, giờ, thợ, mã ưu đãi. Giá do server tính.
 - Đặt lịch bằng cách chat hoặc nói với **trợ lý AI**; thao tác dính tới tiền luôn do khách tự bấm xác nhận.
 - Xem thợ di chuyển trên bản đồ kèm giờ dự kiến tới. Thợ vào trong 100 m thì app tự báo đã đến.
-- Sửa chữa: thợ báo giá tại nhà, khách duyệt rồi mới làm. Bảo hành 7 ngày.
-- Trả tiền **sau khi việc xong**: thẻ qua VNPay hoặc tiền mặt cho thợ.
+- Sửa chữa giá cố định, biết trước khi đặt. Bảo hành 7 ngày. Vệ sinh có combo rẻ hơn đặt lẻ.
+- **Trả ngay hoặc trả sau** khi việc xong: thẻ qua VNPay hoặc tiền mặt cho thợ. Hủy lịch đã trả thì tiền về Ví.
 - Mở khiếu nại kèm ảnh. Tiền hoàn vào **Ví trong app**, rút được về ngân hàng.
 - Quản lý thiết bị trong nhà, nhắc bảo trì, gợi ý theo thời tiết, vị trí và lịch sử.
 - **Chợ:** mua đồ mới của các gian hàng, mua bán đồ cũ đã được thợ HomeCare kiểm định. Trả một lần cho nhiều người bán, tiền được giữ tới khi nhận hàng.

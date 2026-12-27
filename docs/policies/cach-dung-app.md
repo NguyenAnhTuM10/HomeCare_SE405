@@ -38,13 +38,13 @@ Vào tab Tài khoản, bấm Thông tin cá nhân để sửa họ tên và số
 
 ## Đặt lịch trên app
 
-1. Ở Trang chủ, bấm Vệ sinh nhà hoặc Sửa chữa, rồi chọn dịch vụ. Vệ sinh có thể chọn thêm dịch vụ thêm; sửa chữa phải chọn mức độ khẩn.
+1. Ở Trang chủ, bấm Vệ sinh nhà hoặc Sửa chữa, rồi chọn dịch vụ. Vệ sinh có các combo ở đầu danh sách và dịch vụ thêm; sửa chữa hiện giá cố định và phải chọn mức độ khẩn.
 2. Chọn ngày và khung giờ. Khung giờ từ 07:00 đến 20:00 giờ Việt Nam; giờ hẹn phải cách hiện tại ít nhất 2 giờ và tối đa 30 ngày.
 3. Chọn địa chỉ đã lưu hoặc thêm địa chỉ mới.
 4. Chọn "Để HomeCare gán kỹ thuật viên" hoặc ưu tiên một kỹ thuật viên trong danh sách.
 5. Nhập mã ưu đãi và ghi chú nếu có, bấm Xem báo giá, rồi bấm Xác nhận đặt lịch.
 
-Đặt thành công, app hiện mã lịch hẹn và HomeCare bắt đầu tìm kỹ thuật viên. Mất mạng lúc xác nhận thì bấm Thử xác nhận lại; app không tạo lịch trùng.
+Đặt thành công, app hiện mã lịch hẹn và HomeCare bắt đầu tìm kỹ thuật viên. Lúc này bạn chọn Trả ngay qua app hoặc Trả sau. Mất mạng lúc xác nhận thì bấm Thử xác nhận lại; app không tạo lịch trùng.
 
 ## Chọn kỹ thuật viên ưu tiên
 
@@ -71,7 +71,7 @@ Tab Lịch chia lịch thành Sắp tới, Đang làm, Đã xong và Đã hủy.
 - Hoàn tất: đã thanh toán, lịch kết thúc.
 - Đã hủy: lịch đã hủy, không mở lại được.
 
-Bấm vào lịch để xem chi tiết và các nút theo trạng thái: Hủy lịch, Đổi lịch hẹn, Theo dõi kỹ thuật viên, Nhắn tin với kỹ thuật viên, Thanh toán, Xác nhận hài lòng. Với dịch vụ sửa chữa, chi tiết lịch còn có thẻ Báo giá sửa chữa với nút Duyệt báo giá và Từ chối.
+Bấm vào lịch để xem chi tiết và các nút theo trạng thái: Hủy lịch, Đổi lịch hẹn, Theo dõi kỹ thuật viên, Nhắn tin với kỹ thuật viên, Trả trước qua app hoặc Thanh toán, Xác nhận hài lòng. Riêng lịch kiểm định đồ cũ có thẻ Báo giá sửa chữa với nút Duyệt báo giá và Từ chối.
 
 ## Theo dõi vị trí kỹ thuật viên
 
@@ -87,7 +87,7 @@ Mỗi tin tối đa 1000 ký tự, chưa gửi được ảnh. Số điện tho�
 
 ## Thông báo
 
-App gửi thông báo khi lịch hẹn có kỹ thuật viên, kỹ thuật viên đang đến, đã đến, đã làm xong, khi lịch bị hủy và khi có báo giá sửa chữa mới. Xem tất cả ở nút chuông trên Trang chủ.
+App gửi thông báo khi lịch hẹn có kỹ thuật viên, kỹ thuật viên đang đến, đã đến, đã làm xong, khi lịch bị hủy và khi có báo giá sửa trong lịch kiểm định đồ cũ. Xem tất cả ở nút chuông trên Trang chủ.
 
 Ở tab Tài khoản, thẻ Thông báo, bạn bật hoặc tắt được: nhắc lịch trước khi kỹ thuật viên đến, báo giá sau khi kiểm tra, cảnh báo đến hạn bảo trì vật dụng. Tắt thì không nhận thông báo đẩy loại đó nhưng vẫn thấy trong danh sách thông báo. Thông báo về trạng thái lịch hẹn không tắt được.
 

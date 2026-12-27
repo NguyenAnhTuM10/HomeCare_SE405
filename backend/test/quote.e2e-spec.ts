@@ -1,7 +1,7 @@
 /**
  * Kiểm thử e2e báo giá (HC-29): gọi HTTP thật tới POST /quotes. Kiểm tra: bắt buộc đăng nhập (401), schema strict chặn
  * client gửi tiền (400), tính đúng T = G + F - D cho vệ sinh có add-on + voucher, voucher hết hạn bị từ chối
- * (không bỏ qua lặng lẽ), dịch vụ đã tắt 404, sửa chữa chỉ tính phí kiểm tra.
+ * (không bỏ qua lặng lẽ), dịch vụ đã tắt 404, sửa chữa tính giá niêm yết cộng phí khẩn.
  * Dữ liệu test gắn `tag` ngẫu nhiên, không phụ thuộc seed. Cấu hình phí được upsert (cùng cách catalog.e2e-spec).
  */
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -197,16 +197,16 @@ describe('Quote (e2e)', () => {
     expect(res.body).toMatchObject({ statusCode: 404, code: 'CATALOG_SERVICE_NOT_FOUND' });
   });
 
-  // REPAIR: G chỉ là phí kiểm tra 100000 (không basePrice 999000, không phí khẩn 140000); T = 115000.
-  it('prices REPAIR as diagnostic fee + platform fee only', async () => {
+  // REPAIR: G = giá niêm yết 999000 + phí khẩn 140000, chốt lúc đặt; T = 1154000.
+  it('prices REPAIR as the listed price plus the urgency fee', async () => {
     const res = await post({ serviceId: repairId, urgencyId }).expect(200);
     expect(res.body as QuoteResponse).toMatchObject({
       domain: 'REPAIR',
-      serviceAmount: 100_000,
+      serviceAmount: 1_139_000,
       platformFee: 15_000,
       discount: 0,
-      total: 115_000,
-      note: 'Giá cuối do thợ báo tại nhà, bạn duyệt trên app',
+      total: 1_154_000,
+      note: 'Giá cố định, thợ không thu thêm khi tới nhà',
     });
   });
 

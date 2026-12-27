@@ -182,6 +182,7 @@ export const paymentCreatedSchema = z
 export const paymentSucceededSchema = z
   .object({ ...paymentEventFields, paidAt: z.iso.datetime() })
   .strict();
+export type PaymentSucceeded = z.infer<typeof paymentSucceededSchema>;
 
 // ADR-0009 mục 2: số tiền là T nguyên VND; tiền mặt vẫn ghi nhận T = 0 nếu lịch đã chốt giá đó.
 const cashPaymentAmount = z.number().int().nonnegative();

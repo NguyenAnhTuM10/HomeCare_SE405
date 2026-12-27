@@ -18,7 +18,7 @@ import { AppException } from '../../../common/http/app.exception';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Payment } from '../../../generated/prisma/client';
-import { BookingQueryService } from '../../booking';
+import { BookingQueryService, isPayable } from '../../booking';
 import { CustomerDebtService } from '../../customer-debts';
 import { toPaymentDetail } from '../mapper/payment.mapper';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../provider/payment-provider';
@@ -98,13 +98,9 @@ export class PaymentService {
     returnTo?: 'MOBILE',
   ): Promise<CreatePaymentResponse> {
     const { payment, bookingCode } = await this.prisma.$transaction(async (tx) => {
-      // [QUAN TRỌNG] PAY-7 và ADR-0009: chỉ thu tổng đã chốt của booking WORK_DONE chưa trả tiền.
+      // [QUAN TRỌNG] PAY-7 và ADR-0009: chỉ thu tổng đã chốt của lịch chưa trả; trả trước hay sau khi xong đều được.
       const booking = await this.bookings.getPaymentContext(bookingId, customerId, tx);
-      if (
-        booking.status !== 'WORK_DONE' ||
-        booking.paymentStatus === 'PAID' ||
-        booking.total <= 0
-      ) {
+      if (!isPayable(booking)) {
         throw AppException.conflict('PAYMENT_NOT_ALLOWED', 'Lịch đặt chưa đủ điều kiện thanh toán');
       }
 

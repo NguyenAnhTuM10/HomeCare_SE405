@@ -47,6 +47,7 @@ import { RecentPaymentService } from './service/recent-payment.service';
 import { BookingSettlementService } from './service/booking-settlement.service';
 import { TopUpSettlementService } from './service/top-up-settlement.service';
 import { ManualRefundService } from './service/manual-refund.service';
+import { PrepaidBookingService } from './service/prepaid-booking.service';
 import { RefundCompletionService } from './service/refund-completion.service';
 import { ReconcileService } from './service/reconcile.service';
 import { RefundService } from './service/refund.service';
@@ -67,6 +68,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     LedgerRepository,
     DispatchLimitService,
     EarningService,
+    PrepaidBookingService,
   ],
   providers: [
     // HC-57: phần API dùng chung service sổ cái, listener và processor chỉ nạp ở worker.
@@ -80,6 +82,7 @@ import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstra
     RefundService,
     // HC-127: luồng cổng và admin cùng khóa và đóng khoản hoàn qua một service.
     RefundCompletionService,
+    PrepaidBookingService,
     ManualRefundService,
     RecentPaymentService,
     RefundLedgerService,

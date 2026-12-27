@@ -13,6 +13,7 @@ import {
   type Actor,
 } from './resale-fixtures';
 import { AppConfig } from '../src/common/config/app-config';
+import { DispatchHandler } from '../src/modules/dispatch';
 import { ReverseAddressService } from '../src/modules/profile';
 
 // Một chỗ ở Thủ Đức, và một điểm cách đó khoảng 10 m: hai điện thoại đặt cạnh nhau.
@@ -74,6 +75,12 @@ describe('Chỗ trình bày (e2e)', () => {
       },
     });
   };
+  const createdEvent = async (aggregateId: string) =>
+    (
+      await api.prisma.outboxEvent.findFirstOrThrow({
+        where: { aggregateId, type: 'booking.created' },
+      })
+    ).payload;
   const at = (id: string) => api.prisma.booking.findUniqueOrThrow({ where: { id } });
 
   it('hai máy bấm ở cùng chỗ thì thợ đó đứng đầu danh sách điều phối, dù có thợ khác điểm cao hơn', async () => {
@@ -119,6 +126,71 @@ describe('Chỗ trình bày (e2e)', () => {
     const order = ranked.map((row: { id: string }) => row.id);
     expect(order[0]).toBe(technician.id);
     expect(order).toContain(rival.id);
+  });
+
+  it('đặt cho ngay bây giờ: thợ đứng cạnh nhận được dù đang có đơn mẫu trùng giờ; tắt demo thì vẫn cần 2 giờ', async () => {
+    const { app, prisma } = api;
+    const [customer, technician] = await Promise.all([
+      createActor(app, 'CUSTOMER'),
+      createActor(app, 'TECHNICIAN', { area: 'Quận 3', online: false }),
+    ]);
+    await prisma.technicianProfile.update({
+      where: { userId: technician.id },
+      data: { skills: ['CLEANING'] },
+    });
+    const { id: cleaning } = await prisma.service.create({
+      data: {
+        code: `now-${randomUUID()}`,
+        domain: 'CLEANING',
+        title: 'Vệ sinh ngay',
+        description: 'Mô tả',
+        basePrice: 180_000,
+        durationMin: 60,
+      },
+    });
+    const sample = await book(customer, `HC-DEMO-${randomUUID()}`);
+    await prisma.booking.update({
+      where: { id: sample.id },
+      data: {
+        technicianId: technician.id,
+        scheduledStart: new Date(Date.now() - 600_000),
+        scheduledEnd: new Date(Date.now() + 3_600_000),
+      },
+    });
+    await call(customer, 'post', '/demo/place').send(here).expect(200);
+    await call(technician, 'post', '/demo/place').send(nextToMe).expect(200);
+    const [home] = (await call(customer, 'get', '/addresses').expect(200)).body;
+    const free = () =>
+      call(customer, 'get', '/technician-availability').query({
+        serviceId: cleaning,
+        area: home.district,
+        scheduledStart: new Date(Date.now() + 1000).toISOString(),
+      });
+    const bookNow = () =>
+      call(customer, 'post', '/bookings')
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          serviceId: cleaning,
+          addressId: home.id,
+          scheduledStart: new Date(Date.now() + 1000).toISOString(),
+        });
+
+    demo = false;
+    await free().expect(400);
+    expect((await bookNow().expect(400)).body.code).toBe('BOOKING_TIME_INVALID');
+    demo = true;
+    expect((await free().expect(200)).body).toMatchObject({ available: true });
+    const { id } = (await bookNow().expect(201)).body;
+    await app.get(DispatchHandler).created(await createdEvent(id));
+    const offer = await prisma.dispatchOffer.findFirstOrThrow({ where: { bookingId: id } });
+    expect(offer).toMatchObject({ technicianId: technician.id, status: 'PENDING' });
+    expect(offer.expiresAt.getTime()).toBeGreaterThan(Date.now() + 60_000);
+    for (const to of ['ASSIGNED', 'EN_ROUTE'])
+      await request(api.http)
+        .put(`/api/v1/technician/jobs/${id}/status`)
+        .set('Authorization', `Bearer ${technician.token}`)
+        .send({ to })
+        .expect(200);
   });
 
   it('chỉ dời đơn mẫu đang mở của chính khách; bấm lại không đẻ thêm địa chỉ', async () => {

@@ -85,7 +85,7 @@ export class CatalogService {
     );
   }
 
-  // Use case: tùy chọn sửa chữa (phí kiểm tra, bảo hành, mức khẩn cấp, phòng), cũng đọc song song.
+  // Use case: tùy chọn sửa chữa (bảo hành, mức khẩn cấp, phòng), cũng đọc song song.
   async getRepairOptions(): Promise<RepairOptionsResponse> {
     const [settings, urgencies, rooms] = await Promise.all([
       this.getPricingSettings(),

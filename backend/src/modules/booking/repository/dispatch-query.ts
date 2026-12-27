@@ -1,6 +1,12 @@
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES } from '../domain/booking.state';
 
+/**
+ * Đơn mẫu để trình bày (`HC-DEMO-`, do `pnpm db:demo` tạo) không chiếm giờ của thợ. Nếu tính, khách đặt "ngay bây giờ"
+ * lúc trình bày luôn trùng giờ đơn mẫu và lời mời chạy sang thợ khác. Đơn thật không bao giờ mang mã này.
+ */
+export const realBookings = { NOT: { code: { startsWith: 'HC-DEMO-' } } };
+
 export async function lockDispatchBooking(tx: DbClient, id: string, version?: number) {
   await tx.$queryRaw`SELECT id FROM bookings WHERE id=${id}::uuid FOR UPDATE`;
   return tx.booking.findFirst({
@@ -53,6 +59,7 @@ export async function dispatchHistory(
     where: {
       technicianId: { in: ids },
       status: { in: [...TECHNICIAN_OCCUPYING_BOOKING_STATUSES] },
+      ...realBookings,
     },
     select: { technicianId: true, scheduledStart: true, scheduledEnd: true },
   });

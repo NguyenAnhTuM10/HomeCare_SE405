@@ -34,23 +34,32 @@ export class RefundLedgerService {
     const context = await this.bookings.getEarningContext(bookingId, tx);
     if (!context.technicianId) return;
 
+    // Lịch trả trước rồi bị hủy: trên khoản này thợ nhiều nhất chỉ có phần phí hủy muộn đã trừ vào đó.
+    const prepaidCancelled = context.status === 'CANCELLED' && !payment.debtId;
+    const keptFee = prepaidCancelled ? await this.debts.findCancellationFee(bookingId, tx) : null;
+    if (prepaidCancelled && keptFee?.status !== 'PAID') return;
+
+    // Khách trả trước thì 24 giờ chờ tính từ lúc xong việc, không phải từ lúc trả.
+    const { completedAt } = context;
+    const earnedAt = completedAt && completedAt > paidAt ? completedAt : paidAt;
     // Có thể hoàn tiền trước khi Outbox chuyển payment.succeeded tới worker.
     const completed = {
       paymentId,
       bookingId,
-      paidAt: paidAt.toISOString(),
+      paidAt: earnedAt.toISOString(),
       amount: payment.amount,
     };
     // HC-106: hoàn phí hủy muộn. Tiền này không phải thu nhập dịch vụ nên phần thu hồi của KTV tính trên
     // bút toán phí hủy. Hoàn có thể tới trước khi worker ghi có: khi đó ghi bút toán gốc trước (theo
     // sourceKey nên không trùng) rồi mới thu hồi, để sổ cái không âm vô cớ. Không chia phí thì dừng.
-    const debt = payment.debtId ? await this.debts.getById(payment.debtId, tx) : null;
+    const debt = payment.debtId ? await this.debts.getById(payment.debtId, tx) : keptFee;
     let earning;
     if (debt?.kind === 'LATE_CANCELLATION') {
       if (!debt.technicianId || !debt.technicianShare) return;
       earning = await this.earnings.recordCancellationFee(
         {
           ...completed,
+          amount: debt.amount,
           technicianId: debt.technicianId,
           technicianShare: debt.technicianShare,
         },
@@ -65,10 +74,12 @@ export class RefundLedgerService {
       );
     }
     const originalAmount = earning.originalAmount ?? earning.amount;
+    // Phần của thợ tính trên số tiền sinh ra nó. Với lịch trả trước đã hủy đó là tiền phí, phần còn lại đã tự về Ví.
+    const paid = keptFee?.amount ?? payment.amount;
     const amount = technicianRefundShare(
       originalAmount,
-      payment.amount,
-      previouslyRefunded,
+      paid,
+      Math.max(0, previouslyRefunded - (payment.amount - paid)),
       refund.amount,
     );
     if (amount === 0) return;

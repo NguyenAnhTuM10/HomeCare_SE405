@@ -32,34 +32,37 @@ sequenceDiagram
   participant S as Server
   actor T as Thợ
   K->>S: chọn dịch vụ, giờ, địa chỉ, xem báo giá, xác nhận
+  opt trả ngay
+    K->>S: trả thẻ qua VNPay
+  end
   S->>T: mời thợ phù hợp nhất (một người mỗi lượt)
   T->>S: nhận việc
   T->>S: bấm Đang di chuyển, app gửi GPS
   S-->>K: bản đồ và giờ dự kiến tới
   S-->>K: vào trong 100 m thì tự báo đã đến
-  opt sửa chữa
-    T->>K: báo giá tại nhà
-    K->>S: duyệt hoặc từ chối
-  end
   T->>S: ảnh trước và sau, tích việc, báo xong
-  K->>S: trả thẻ qua VNPay, hoặc đưa tiền mặt cho thợ
+  opt chưa trả trước
+    K->>S: trả thẻ qua VNPay, hoặc đưa tiền mặt cho thợ
+  end
   S-->>K: hoàn tất, mời đánh giá
 ```
 
-| Trạng thái         | Khách thấy               | Thợ làm được                                            |
-| ------------------ | ------------------------ | ------------------------------------------------------- |
-| `PENDING_DISPATCH` | Đang tìm thợ             | Nhận hoặc từ chối lời mời                               |
-| `ASSIGNED`         | Đã có thợ, chat được     | Bắt đầu di chuyển (trong 3 giờ trước hẹn), trả việc     |
-| `EN_ROUTE`         | Thợ đang tới, xem bản đồ | App tự gửi GPS                                          |
-| `ARRIVED`          | Thợ đã đến               | Báo giá (sửa chữa), bắt đầu, báo khách vắng sau 15 phút |
-| `IN_PROGRESS`      | Đang làm                 | Báo giá phát sinh, chụp ảnh, báo xong                   |
-| `WORK_DONE`        | Mời trả tiền             | Xác nhận đã thu tiền mặt                                |
-| `COMPLETED`        | Đánh giá, khiếu nại      | Xem thu nhập                                            |
-| `CANCELLED`        | Lý do và phí (nếu có)    |                                                         |
+| Trạng thái         | Khách thấy               | Thợ làm được                                        |
+| ------------------ | ------------------------ | --------------------------------------------------- |
+| `PENDING_DISPATCH` | Đang tìm thợ             | Nhận hoặc từ chối lời mời                           |
+| `ASSIGNED`         | Đã có thợ, chat được     | Bắt đầu di chuyển (trong 3 giờ trước hẹn), trả việc |
+| `EN_ROUTE`         | Thợ đang tới, xem bản đồ | App tự gửi GPS                                      |
+| `ARRIVED`          | Thợ đã đến               | Bắt đầu, báo khách vắng sau 15 phút                 |
+| `IN_PROGRESS`      | Đang làm                 | Chụp ảnh, báo xong                                  |
+| `WORK_DONE`        | Mời trả tiền             | Xác nhận đã thu tiền mặt                            |
+| `COMPLETED`        | Đánh giá, khiếu nại      | Xem thu nhập                                        |
+| `CANCELLED`        | Lý do và phí (nếu có)    |                                                     |
 
+- Giá chốt lúc đặt, kể cả sửa chữa; thợ không thu thêm tại nhà. Có combo vệ sinh rẻ hơn đặt lẻ, một thợ làm một lần.
+- Đặt xong chọn **Trả ngay qua app** hoặc **Trả sau**. Trả trước thì thợ không thu tiền mặt; hủy lịch thì tiền về Ví, trừ phí hủy muộn nếu có.
 - Đặt trước ít nhất 2 giờ, nhiều nhất 30 ngày. Không thợ nào nhận thì admin phân công; còn 1 giờ mà chưa có ai thì hệ thống hủy miễn phí.
 - Đặt bằng **trợ lý AI**: chat hoặc nói, trợ lý đưa thẻ nháp, khách bấm xác nhận mới thành lịch thật.
-- Hủy muộn hoặc vắng nhà mất phí 30.000đ, ghi thành nợ; còn nợ thì chưa đặt lịch mới được.
+- Hủy muộn hoặc vắng nhà mất phí 30.000đ, trừ vào tiền trả trước hoặc ghi thành nợ; còn nợ thì chưa đặt lịch mới được.
 
 Chi tiết: [luật nghiệp vụ](specs/luong-nghiep-vu.md), [màn khách](specs/booking-app.md), [app thợ](specs/technician-app.md), [theo dõi](specs/tracking.md), [điều phối](specs/dispatch.md).
 

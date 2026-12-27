@@ -30,18 +30,19 @@ Không bao giờ trả số điện thoại hay email.
 - `ASSIGNED`: chỉ khi có lời mời `PENDING` còn hạn của chính mình. `PUT …/decline` `{ offerExpiresAt }` để từ chối.
 - `EN_ROUTE`: trong 3 giờ trước giờ hẹn.
 - `ARRIVED`: bình thường server tự chuyển từ GPS. Báo tay chỉ khi GPS yếu, bị gắn cờ `manualArrival` cho admin duyệt.
-- `IN_PROGRESS`: vệ sinh và kiểm định bắt đầu ngay; sửa chữa phải có báo giá đã duyệt hoặc đã bị từ chối.
+- `IN_PROGRESS`: bắt đầu ngay khi đến, mọi loại dịch vụ.
 - Trả việc về `PENDING_DISPATCH` phải có lý do, tính vào tỷ lệ bỏ việc.
 
 ### Khi mất mạng
 
-`EN_ROUTE`, `ARRIVED`, `IN_PROGRESS` bấm được khi mất sóng. App giữ một thao tác chờ cho mỗi việc, gửi lại mỗi 15 giây và khi vào lại khu vực thợ, qua `PUT …/progress` `{ to, expectedScheduledStart }` với cùng `Idempotency-Key`. Server so giờ hẹn để phát hiện khách đã đổi lịch, rồi kiểm lại mọi điều kiện. Nhận việc, báo giá, thu tiền vẫn cần mạng.
+`EN_ROUTE`, `ARRIVED`, `IN_PROGRESS` bấm được khi mất sóng. App giữ một thao tác chờ cho mỗi việc, gửi lại mỗi 15 giây và khi vào lại khu vực thợ, qua `PUT …/progress` `{ to, expectedScheduledStart }` với cùng `Idempotency-Key`. Server so giờ hẹn để phát hiện khách đã đổi lịch, rồi kiểm lại mọi điều kiện. Nhận việc, thu tiền vẫn cần mạng.
 
 ## 4. Tại nhà khách
 
-- **Báo giá sửa chữa:** chọn hạng mục trong khung giá, ghi chú, chụp 1 đến 6 ảnh. Hợp đồng API ở [booking-app.md](booking-app.md) mục 4. `GET …/onsite` cho app biết ngay khi khách duyệt; mất kết nối thì khóa nút và giữ bản nháp.
+- **Giá cố định:** thợ không báo giá thêm cho vệ sinh và sửa chữa, đến nơi là làm.
 - **Khách vắng:** nút chỉ hiện khi đã `ARRIVED` ít nhất 15 phút và thợ đã nhắn khách trong chat. Hủy kèm phí hủy muộn.
-- **Kiểm định đồ cũ:** thay báo giá bằng phiếu kiểm định, xem [resale.md](resale.md) mục 6.2.
+- **Kiểm định đồ cũ:** nộp phiếu kiểm định, máy không đạt thì được báo giá sửa một lần, xem [resale.md](resale.md) mục 6.2.
+- **Khách trả trước:** thẻ Thu tiền hiện từ lúc nhận việc, ghi "Khách đã trả trước qua app, không thu tiền mặt" (`GET /payments/bookings/:id/collection` trả `PAID`). Báo xong là lịch hoàn tất.
 
 ## 5. Ảnh và báo xong
 

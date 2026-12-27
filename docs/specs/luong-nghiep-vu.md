@@ -12,19 +12,19 @@
 
 ## 2. Phạm vi
 
-- **Trong phạm vi:** đặt lịch (bấm và chat), điều phối, theo dõi, báo giá tại chỗ, thanh toán khi hoàn thành (qua app hoặc tiền mặt), sổ cái KTV, hủy, đổi lịch, khách vắng, khiếu nại, hoàn tiền, đặt lại thợ quen, tem QR, trợ lý AI. Đơn Chợ có luật riêng ở [market.md](market.md), Ví và rút tiền ở [wallet.md](wallet.md).
+- **Trong phạm vi:** đặt lịch (bấm và chat), điều phối, theo dõi, trả trước qua app hoặc trả khi hoàn thành (qua app, tiền mặt), sổ cái KTV, hủy, đổi lịch, khách vắng, khiếu nại, hoàn tiền, đặt lại thợ quen, tem QR, trợ lý AI. Đơn Chợ có luật riêng ở [market.md](market.md), Ví và rút tiền ở [wallet.md](wallet.md).
 - **Ngoài phạm vi:** tiền thật, hóa đơn VAT, bảo hiểm, xác minh danh tính KTV (eKYC), phân quyền admin nhiều cấp, chi trả tự động qua ngân hàng.
 
 ## 3. Giá và các con số
 
-| Ký hiệu | Ý nghĩa                                                                                                                      | Ai quyết định                          |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `G`     | Giá dịch vụ: giá gói + add-on (vệ sinh) hoặc phí kiểm tra + hạng mục đã duyệt (sửa chữa), hoặc phí cố định (kiểm định đồ cũ) | Server, từ catalog và báo giá đã duyệt |
-| `F`     | Phí dịch vụ cố định của sàn, hiện ngay từ lúc báo giá                                                                        | Cấu hình                               |
-| `D`     | Giảm giá từ voucher, **do sàn tài trợ**                                                                                      | Server                                 |
-| `T`     | Khách trả: `T = G + F − D` (không cộng phí cổng, không phụ phí theo phương thức)                                             | Server                                 |
-| `c`     | Tỷ lệ hoa hồng (mặc định 20%)                                                                                                | Cấu hình                               |
-| `E`     | Thu nhập KTV: `E = G × (1 − c)`, **không bị trừ bởi voucher**                                                                | Server                                 |
+| Ký hiệu | Ý nghĩa                                                                                                            | Ai quyết định      |
+| ------- | ------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| `G`     | Giá dịch vụ: giá gói + add-on (vệ sinh), giá cố định + phụ phí khẩn (sửa chữa), hoặc phí cố định (kiểm định đồ cũ) | Server, từ catalog |
+| `F`     | Phí dịch vụ cố định của sàn, hiện ngay từ lúc báo giá                                                              | Cấu hình           |
+| `D`     | Giảm giá từ voucher, **do sàn tài trợ**                                                                            | Server             |
+| `T`     | Khách trả: `T = G + F − D` (không cộng phí cổng, không phụ phí theo phương thức)                                   | Server             |
+| `c`     | Tỷ lệ hoa hồng (mặc định 20%)                                                                                      | Cấu hình           |
+| `E`     | Thu nhập KTV: `E = G × (1 − c)`, **không bị trừ bởi voucher**                                                      | Server             |
 
 Client chỉ gửi id (dịch vụ, add-on, địa chỉ, khung giờ, mã voucher, hạng mục báo giá). Mọi số tiền do server tính lại ở mỗi bước (BKG-3, PAY-7).
 
@@ -37,9 +37,9 @@ stateDiagram-v2
     ASSIGNED --> PENDING_DISPATCH: KTV bỏ việc
     ASSIGNED --> EN_ROUTE: KTV bắt đầu đi
     EN_ROUTE --> ARRIVED: Geofence 100 m (server)
-    ARRIVED --> IN_PROGRESS: Bắt đầu làm (sửa chữa: báo giá đã được duyệt hoặc bị từ chối)
+    ARRIVED --> IN_PROGRESS: Bắt đầu làm
     IN_PROGRESS --> WORK_DONE: KTV báo xong, đủ ảnh trước/sau
-    WORK_DONE --> COMPLETED: Đã thanh toán (IPN thành công / KTV xác nhận đã thu tiền mặt)
+    WORK_DONE --> COMPLETED: Đã thanh toán (trả trước / IPN thành công / KTV xác nhận đã thu tiền mặt)
     PENDING_DISPATCH --> CANCELLED: Khách hủy / không có KTV
     ASSIGNED --> CANCELLED: Khách hủy / admin
     EN_ROUTE --> CANCELLED: Khách hủy (có phí)
@@ -55,23 +55,24 @@ stateDiagram-v2
 | `ASSIGNED`         | `PENDING_DISPATCH` | KTV                         | Bỏ việc có lý do; bị tính vào tỷ lệ bỏ việc; điều phối lại ưu tiên cao (BKG-8)        |
 | `ASSIGNED`         | `EN_ROUTE`         | KTV                         | Trong vòng 3 giờ trước giờ hẹn                                                        |
 | `EN_ROUTE`         | `ARRIVED`          | Hệ thống                    | Server thấy vị trí trong bán kính 100 m; báo tay chỉ khi GPS yếu và bị gắn cờ (TEC-2) |
-| `ARRIVED`          | `IN_PROGRESS`      | KTV                         | Vệ sinh: ngay. Sửa chữa: báo giá ở trạng thái đã duyệt hoặc đã bị từ chối (BKG-1)     |
+| `ARRIVED`          | `IN_PROGRESS`      | KTV                         | Ngay khi đến, giá đã chốt từ lúc đặt                                                  |
 | `IN_PROGRESS`      | `WORK_DONE`        | KTV                         | Đủ ảnh trước/sau chụp trong app, tải lên trong khung giờ job (TEC-1)                  |
-| `WORK_DONE`        | `COMPLETED`        | Hệ thống                    | Payment `SUCCEEDED` qua IPN, hoặc KTV được gán xác nhận đã thu tiền mặt (PAY-6)       |
+| `WORK_DONE`        | `COMPLETED`        | Hệ thống                    | Payment `SUCCEEDED` (trả trước thì chuyển ngay), hoặc KTV xác nhận đã thu tiền mặt    |
 | nhiều trạng thái   | `CANCELLED`        | Khách, KTV, admin, hệ thống | Theo chính sách hủy ở mục 6.5; lưu mã lý do                                           |
 
 Mọi lần chuyển: cập nhật trạng thái + ghi lịch sử + `AuditService.record` + `OutboxService.enqueue` trong một transaction, khóa lạc quan bằng `version`.
 
-Lịch kiểm định đồ cũ (`INSPECTION`) dùng đúng bảng này: bắt đầu làm không cần báo giá như vệ sinh, và chỉ báo xong được khi đã nộp phiếu kiểm định, ngoài ảnh trước/sau và ba mục kiểm chung (HC-122) ([resale.md](resale.md) mục 6.1).
+Lịch kiểm định đồ cũ (`INSPECTION`) dùng đúng bảng này, và chỉ báo xong được khi đã nộp phiếu kiểm định, ngoài ảnh trước/sau và ba mục kiểm chung (HC-122) ([resale.md](resale.md) mục 6.1).
 
 ## 5. Hành trình của khách
 
 ### 5.1 Đặt lịch
 
 1. Chọn dịch vụ → (vệ sinh) gói, add-on / (sửa chữa) nhóm sự cố, mức khẩn → ngày giờ → địa chỉ → (tùy chọn) thợ quen → voucher.
-2. Server trả báo giá: `G`, `F`, `D`, `T`. Với sửa chữa, `G` lúc này chỉ là **phí kiểm tra**; màn hình ghi rõ "giá cuối do thợ báo tại nhà, bạn duyệt trên app".
+2. Server trả báo giá: `G`, `F`, `D`, `T`. Giá này là **giá cuối**, sửa chữa cũng vậy: thợ không báo thêm tại nhà. Combo là một dịch vụ vệ sinh có giá riêng, một thợ làm một lần.
 3. Khách bấm **Xác nhận** → `POST /bookings` với `Idempotency-Key` → `PENDING_DISPATCH`. Voucher được giữ lượt ngay trong transaction này (BKG-2).
-4. Chặn: địa chỉ ngoài khu vực phục vụ; giờ hẹn sớm hơn 2 giờ hoặc xa hơn 30 ngày; khung giờ hết năng lực; khách còn nợ chưa trả (tiền dịch vụ hoặc phí hủy muộn).
+4. Đặt xong, khách chọn **Trả ngay qua app** hoặc **Trả sau** (mục 5.6).
+5. Chặn: địa chỉ ngoài khu vực phục vụ; giờ hẹn sớm hơn 2 giờ hoặc xa hơn 30 ngày; khung giờ hết năng lực; khách còn nợ chưa trả (tiền dịch vụ hoặc phí hủy muộn).
 
 ### 5.2 Đặt lịch qua trợ lý AI
 
@@ -90,16 +91,11 @@ Trợ lý dùng **đúng các service** của luồng 5.1 (xem mục 9). Khác b
 - `ARRIVED` do server quyết định từ vị trí; khách nhận thông báo "Thợ đã đến".
 - Chat khách–KTV mở từ `ASSIGNED`; số điện thoại hai bên không bao giờ hiện; tin nhắn có chuỗi giống số điện thoại hoặc link mạng xã hội bị che (TEC-3).
 
-### 5.5 Tại nhà: báo giá
+### 5.5 Tại nhà: giá không đổi
 
-**Lịch sửa chữa**
+Vệ sinh và sửa chữa giữ đúng giá đã chốt lúc đặt. Server từ chối mọi báo giá thêm (`BOOKING_GUARD_FAILED`), nên không có cách nào tăng tiền sau khi khách đặt (BKG-1).
 
-1. KTV kiểm tra, chọn **hạng mục** từ danh mục sửa chữa (mỗi hạng mục có khung giá tối thiểu–tối đa), nhập giá trong khung, kèm ghi chú và ảnh tình trạng.
-2. Khách nhận thông báo, xem từng dòng và tổng mới, bấm **Duyệt** hoặc **Từ chối** trên app.
-3. Duyệt: `G` = phí kiểm tra + các hạng mục. Từ chối: chỉ tính phí kiểm tra, KTV báo xong luôn.
-4. Phát sinh thêm trong lúc làm thì lặp lại bước 1–2; không có cách nào tăng giá mà khách không bấm duyệt (BKG-1).
-
-**Lịch kiểm định đồ cũ**
+**Ngoại lệ: lịch kiểm định đồ cũ**
 
 KTV được báo giá một lần sau khi nộp phiếu `FAILED`. Người bán có 15 phút để trả lời. Hệ thống tự từ chối khi quá hạn. Sau khi được duyệt, KTV phải kiểm lại an toàn và vận hành kèm ảnh rồi mới được báo xong. Máy đạt thì hóa đơn gồm tiền sửa và phí đăng tin. Máy vẫn không đạt thì bỏ tiền sửa khỏi hóa đơn ngay khi nộp phiếu lần hai. Ảnh trước/sau của báo cáo công việc cần tải lên lại nếu phiên bản booking đã thay đổi. Xem [đặc tả kiểm định](resale.md#62-phiếu-kiểm-định).
 
@@ -107,7 +103,7 @@ KTV được báo giá một lần sau khi nộp phiếu `FAILED`. Người bán
 
 1. KTV báo xong (`WORK_DONE`) → khách thấy tổng `T` cuối cùng.
 2. Khách chọn:
-   - **Trả qua app:** server tạo payment từ `T` (khách không gửi số tiền), mở cổng; chỉ kết quả đã xác minh từ cổng (IPN, trang quay về có chữ ký hoặc QueryDR, ADR-0009) mới chuyển payment sang `SUCCEEDED` → booking `COMPLETED`.
+   - **Trả qua app** (từ lúc đặt tới khi thợ làm xong): server tạo payment từ `T` (khách không gửi số tiền), mở cổng; chỉ kết quả đã xác minh từ cổng (IPN, trang quay về có chữ ký hoặc QueryDR, ADR-0009) mới chuyển payment sang `SUCCEEDED`. Đã làm xong thì booking sang `COMPLETED` ngay; trả trước thì booking giữ trạng thái, thợ báo xong là `COMPLETED` và thu nhập của thợ mới được ghi.
    - **Tiền mặt cho KTV (PAY-6, duyệt 20/12/2026).** KTV được gán xác nhận đã nhận đủ T. Hệ thống chuyển lịch ngay sang COMPLETED / PAID, ghi một bút toán CASH_SETTLEMENT = E − T và thông báo cho khách. Chỉ KTV xác nhận khoản thu. Lượt cổng còn hạn chặn thu tiền mặt. Nếu thông tin sai hoặc đã đưa tiền mà bị báo nợ, khách nhắn HomeCare trong Chat hỗ trợ.
 3. Sau `COMPLETED`: khách đánh giá (một lần, chỉ booking đã thanh toán), có thể bấm **Xác nhận hài lòng** để giải ngân sớm. Đánh giá ≤ 2 sao hoặc có mục nghiệm thu "Không đạt" thì hệ thống tự mở ticket hỗ trợ cho nhân viên (HC-124).
 4. 24 giờ sau `WORK_DONE` mà chưa thanh toán: KTV được bấm "chưa thu được"; khoản `T` thành **nợ của khách**, khách không đặt được lịch mới cho đến khi trả (PAY-3). Khi khách đang có phiên thanh toán qua cổng còn hạn (tối đa 15 phút) thì KTV phải chờ phiên đó kết thúc.
@@ -123,7 +119,8 @@ KTV được báo giá một lần sau khi nộp phiếu `FAILED`. Người bán
 | Không có KTV nhận, hoặc KTV bỏ việc mà không thay được    | Miễn phí, trả lượt voucher                                 | —                        |
 | Đổi lịch khi còn ≥ 2 giờ                                  | Miễn phí; giữ nguyên booking, điều phối lại nếu KTV cũ bận | —                        |
 
-Lúc đặt khách chưa trả gì nên phí hủy muộn được ghi thành **nợ của khách** ngay khi hủy. Khách phải trả nợ này (qua cổng) trước khi đặt lịch mới (PAY-3).
+- **Chưa trả trước:** phí hủy muộn ghi thành **nợ của khách** ngay khi hủy. Khách phải trả nợ này (qua cổng) trước khi đặt lịch mới (PAY-3).
+- **Đã trả trước:** phí trừ thẳng vào tiền đã trả, phần còn lại về **Ví** của khách, không để lại nợ. Miễn phí hủy thì về đủ. Lịch do hệ thống hủy vì không có thợ cũng vậy.
 
 ### 5.8 Khiếu nại và bảo hành
 
@@ -149,8 +146,8 @@ Lúc đặt khách chưa trả gì nên phí hủy muộn được ghi thành **
 2. **Ca làm:** bật "nhận việc". Không nhận được offer khi: tắt nhận việc, **tạm ngưng nhận việc** do nợ vượt hạn mức, hoặc bị admin khóa đăng nhập. Tạm ngưng nhận việc **không** chặn đăng nhập, để KTV vẫn nạp tiền trả nợ được (TEC-5).
 3. **Nhận việc:** offer hiện khu vực (quận/phường), khoảng cách, giờ, dịch vụ, thu nhập dự kiến; **không** hiện tên, số nhà khách. Nhận từ push hoặc trong app.
 4. **Đi và đến:** bấm bắt đầu đi; app gửi vị trí chạy nền; server tính ETA và geofence.
-5. **Làm việc:** (sửa chữa) báo giá tại chỗ → chờ khách duyệt; chụp ảnh trước/sau bằng camera trong app; báo xong.
-6. **Thu tiền:** sau khi nhận đủ tiền mặt, xác nhận đã thu để hoàn tất lịch.
+5. **Làm việc:** đến nơi là bắt đầu; chụp ảnh trước/sau bằng camera trong app; báo xong.
+6. **Thu tiền:** khách trả trước thì app ghi rõ "Không thu tiền mặt", báo xong là hoàn tất. Chưa trả thì nhận đủ tiền mặt rồi xác nhận đã thu.
 7. **Thu nhập:** xem từng job (`G`, hoa hồng, `E`), số dư chờ / khả dụng / nợ; nạp tiền trả nợ qua cổng thanh toán.
 
 **Dữ liệu khách KTV được xem (TEC-4):**

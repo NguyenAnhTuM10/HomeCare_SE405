@@ -30,9 +30,13 @@ it('GATEWAY_PENDING có hạn theo giờ Việt Nam và không có thao tác thu
   expect(view).not.toHaveProperty('action');
 });
 
-it('NOT_READY ẩn thẻ, chỉ dừng đọc định kỳ khi đã thanh toán hoặc đã báo nợ', () => {
+it('chưa tới lúc thu thì ẩn thẻ và không đọc định kỳ; khách trả trước thì báo thợ đừng thu tiền mặt', () => {
   expect(collectionView(response('NOT_READY'))).toBeNull();
-  expect(shouldPollCollection(response('NOT_READY'))).toBe(true);
+  expect(shouldPollCollection(response('NOT_READY'))).toBe(false);
+  expect(collectionView(response('NOT_READY'), false)).toBeNull();
+  expect(collectionView(response('PAID'), false)).toMatchObject({
+    title: 'Khách đã trả trước qua app',
+  });
   expect(shouldPollCollection(response('DEBT_REPORTED'))).toBe(false);
   expect(shouldPollCollection(response('PAID'))).toBe(false);
   expect(collectionView(response('DEBT_REPORTED'))).toEqual({ title: 'Đã báo chưa thu được tiền' });

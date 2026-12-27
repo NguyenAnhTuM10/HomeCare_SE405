@@ -9,10 +9,14 @@ import {
   type PaymentViewState,
 } from './payment-state';
 
-const booking: Pick<BookingDetail, 'id' | 'status' | 'paymentStatus'> = {
+const booking: Pick<BookingDetail, 'id' | 'status' | 'paymentStatus' | 'total'> & {
+  service: Pick<BookingDetail['service'], 'domain'>;
+} = {
   id: '019a6123-4567-7abc-8def-0123456789ab',
   status: 'WORK_DONE',
   paymentStatus: 'UNPAID',
+  total: 215_000,
+  service: { domain: 'REPAIR' },
 };
 
 const pending: BookingPayment = {
@@ -33,8 +37,18 @@ it('uses only an individual UUID from the callback to look up a booking', () => 
   }
 });
 
-it('offers payment only for completed work with unpaid bills', () => {
-  expect(paymentState({ ...booking, status: 'IN_PROGRESS' }, null)).toBe('unavailable');
+it('cho trả từ lúc đặt tới lúc thợ làm xong, trừ lịch kiểm định và lịch đã đóng', () => {
+  for (const status of ['PENDING_DISPATCH', 'ASSIGNED', 'IN_PROGRESS'] as const) {
+    expect(paymentState({ ...booking, status }, null)).toBe('ready');
+    // Kiểm định còn cộng tiền sửa trong lúc làm nên đợi xong mới biết đủ số tiền.
+    expect(paymentState({ ...booking, status, service: { domain: 'INSPECTION' } }, null)).toBe(
+      'unavailable',
+    );
+    // Ca làm lại bảo hành 0 đồng: không có gì để trả trước.
+    expect(paymentState({ ...booking, status, total: 0 }, null)).toBe('unavailable');
+  }
+  for (const status of ['CANCELLED', 'COMPLETED'] as const)
+    expect(paymentState({ ...booking, status }, null)).toBe('unavailable');
   // Lịch đã ghi nợ: không mở lại lựa chọn phương thức, nhưng trả xong thì vẫn báo đã thanh toán.
   expect(paymentState({ ...booking, serviceDebt: true }, null)).toBe('debt');
   expect(paymentState({ ...booking, serviceDebt: true, paymentStatus: 'PAID' }, null)).toBe('paid');

@@ -6,6 +6,7 @@
   CustomerDebtListResponse,
 } from '@homecare/shared';
 import { api } from '@/lib/api-client';
+import { canPay } from './payment-state';
 
 /** Các lịch thợ đã báo chưa thu được: chỉ trả qua mục "Khoản cần thanh toán". */
 async function serviceDebtBookings() {
@@ -29,7 +30,8 @@ export async function listPayableBookings(cursor?: string) {
     // Lịch đã thành nợ hiện ở mục nợ phía trên; để cả hai nơi khách sẽ tưởng phải trả hai lần.
     items: result.items.filter(
       (booking) =>
-        booking.status === 'WORK_DONE' &&
+        booking.total > 0 &&
+        canPay(booking) &&
         booking.paymentStatus === 'UNPAID' &&
         !indebted.has(booking.id),
     ),
