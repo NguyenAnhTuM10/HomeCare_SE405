@@ -1,6 +1,6 @@
 # ADR-0011: Sàn đồ cũ là module riêng, lịch kiểm định là một booking
 
-- Trạng thái: Đề xuất, chờ nhóm duyệt cùng PR đầu tiên của HC-132
+- Trạng thái: Đã áp dụng. **Điểm 7 đã được thay từ 24/12/2026:** đồ cũ bán qua giỏ hàng, HomeCare giữ tiền tới khi đơn hoàn tất ([market.md](../specs/market.md) mục 6)
 - Ngày: 2026-12-22
 - Liên quan: [Spec sàn đồ cũ](../specs/resale.md), [Luồng nghiệp vụ](../specs/luong-nghiep-vu.md) mục 3, 4, 5.8; ADR-0001, ADR-0006, ADR-0009; HC-132 đến HC-137
 

@@ -16,6 +16,20 @@ Khi bạn thanh toán đơn hàng trên Chợ, HomeCare giữ tiền và chỉ c
 
 Hãy kiểm tra hàng trước khi bấm Đã nhận đúng hàng. Đừng chuyển tiền riêng cho người bán, vì HomeCare không bảo vệ được giao dịch ngoài app.
 
+## Trả giá và nhắn người bán
+
+Với đồ cũ, bạn mở tin rồi nhắn người bán hoặc bấm Trả giá. Giá đề nghị từ 50% giá đăng trở lên, tối đa 3 lần trong 24 giờ cho mỗi tin. Người bán đồng ý thì khi bạn thêm món vào giỏ, giá tự tính theo giá đã đồng ý, miễn là người bán chưa đổi giá đăng. Đồng ý giá không giữ món cho bạn, nên hãy đặt mua sớm.
+
+Với đồ mới, bấm Nhắn shop ở trang sản phẩm để hỏi gian hàng. Gian hàng bán đúng giá niêm yết, không có trả giá. Xem lại các cuộc trò chuyện ở Hộp thư, mục Mua bán.
+
+## Phí khi mua hàng trên Chợ
+
+Khi mua trên Chợ, bạn trả tiền hàng và phí giao hàng. Phí giao tùy nhóm hàng; đồ cồng kềnh như máy giặt, tủ lạnh, nội thất phí cao hơn và cộng thêm khi giao khác quận. Mua đồ cũ có thêm phí bảo vệ người mua bằng 2% giá món, thấp nhất 3.000đ, cao nhất 100.000đ. Giỏ hàng luôn hiện đủ từng khoản trước khi bạn thanh toán.
+
+## Đánh giá đơn hàng trên Chợ
+
+Đơn hoàn tất thì bạn đánh giá được từ 1 đến 5 sao kèm nhận xét: tab Tài khoản, Đơn mua, chọn đơn rồi bấm Đánh giá đơn. Mỗi đơn đánh giá một lần.
+
 ## Hủy đơn hàng trên Chợ
 
 Trước khi người bán giao hàng, bạn hủy được: tab Tài khoản, Đơn mua, chọn đơn rồi bấm Hủy đơn. Đơn đã thanh toán được hoàn đủ tiền vào Ví trong app. Hủy hàng của một người bán không ảnh hưởng tới hàng của người bán khác trong cùng lần mua.
@@ -54,4 +68,6 @@ Khi có đơn, vào Bán hàng, mục Đơn bán để giao hàng và trả lờ
 
 ## Tiếp thị liên kết
 
-Người có trên 50 người theo dõi trên Cộng đồng được gắn món của gian hàng vào bài viết, video để giới thiệu. Khi có người mua qua lượt giới thiệu và đơn hoàn tất, bạn nhận hoa hồng vào Ví. Đơn bị hủy hoặc trả hàng thì không có hoa hồng. Quản lý ở tab Tài khoản, mục Tiếp thị liên kết.
+Có trên 50 người theo dõi trên Cộng đồng, bạn nhận được hoa hồng khi gắn món của người khác vào bài viết, video hoặc thêm vào Trưng bày trên trang cá nhân. Khi có người mua qua lượt giới thiệu và đơn hoàn tất, bạn nhận hoa hồng vào Ví. Đơn bị hủy hoặc trả hàng thì không có hoa hồng. Lượt giới thiệu được tính khi người xem bấm vào món rồi mua trong 7 ngày. Quản lý ở tab Tài khoản, mục Tiếp thị liên kết.
+
+Chưa đủ 50 người theo dõi thì vẫn gắn được món vào bài để mọi người mua, nhưng không có hoa hồng.

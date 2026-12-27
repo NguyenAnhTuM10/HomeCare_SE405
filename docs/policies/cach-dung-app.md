@@ -115,8 +115,8 @@ App tự tính điểm sức khỏe cho từng thiết bị theo thời gian t�
 
 ## Cộng đồng
 
-Tab Cộng đồng là nơi mọi người chia sẻ chuyện nhà: cẩm nang, khoe nhà, hỏi đáp, ảnh trước và sau, video. Bạn thả tim, bình luận, theo dõi người khác và nhắn tin riêng.
+Tab Cộng đồng là nơi mọi người chia sẻ chuyện nhà: cẩm nang, khoe nhà, hỏi đáp, ảnh trước và sau, video. Bạn thả tim, bình luận, theo dõi người khác. Hai người theo dõi nhau thì nhắn tin riêng được, ở Hộp thư, mục Bạn bè.
 
-Muốn đăng bài, bấm Đăng bài ở Trang chủ hoặc nút tạo bài trong Cộng đồng. Bài có tối đa 4 ảnh hoặc một video. Số điện thoại trong bài được tự động ẩn. Bài không phù hợp thì bấm báo cáo để HomeCare xem xét.
+Muốn đăng bài, bấm Đăng bài ở Trang chủ hoặc nút tạo bài trong Cộng đồng. Bài có tối đa 4 ảnh, hoặc một video dài tối đa 60 giây, 30 MB. Bấm Gắn món đồ để gắn một món trên Chợ, người xem bấm vào là mua được. Số điện thoại trong bài được tự động ẩn. Bài không phù hợp thì bấm báo cáo để HomeCare xem xét.
 
 Tên và ảnh hiện trên Cộng đồng sửa ở tab Tài khoản, mục Trang cá nhân.

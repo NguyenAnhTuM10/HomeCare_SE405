@@ -4,8 +4,9 @@
 
 1. [README ở thư mục gốc](../README.md): app làm gì, cách chạy, build APK, bản đang chạy trên AWS.
 2. [Luồng app](luong-app.md): khách, thợ, admin bấm gì, ở màn nào, tiền và trạng thái đổi ra sao.
-3. [Thiết kế hệ thống](architecture/system-design.md) và [kiến trúc thanh toán](architecture/payments.md).
-4. [Nhóm và quy trình](team.md): ai giữ phần nào, làm việc với nhánh và PR.
+3. [Spec bản phát hành v1.0](releases/v1.0.md): mỗi luồng bảo đảm gì, test nào chứng minh, lỗi đã biết, còn gì trước khi phát hành.
+4. [Thiết kế hệ thống](architecture/system-design.md) và [kiến trúc thanh toán](architecture/payments.md).
+5. [Nhóm và quy trình](team.md): ai giữ phần nào, làm việc với nhánh và PR.
 
 ## Theo chủ đề
 

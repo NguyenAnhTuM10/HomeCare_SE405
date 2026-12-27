@@ -1,19 +1,19 @@
-# Spec: Sàn đồ cũ có kiểm định (resale)
+# Spec: Đồ cũ và kiểm định (resale)
 
 - Module: `resale` (mới), thêm nhỏ vào `catalog`, `booking`, `technician` · Trạng thái: đang chạy
 - Liên quan: [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 3, 4, 5.6; [queue.md](queue.md); ADR-0005, ADR-0006. [ADR-0011](../adr/0011-san-do-cu-co-kiem-dinh.md).
-- Đối chiếu với `origin/dev` tại `643d0ab` (22/12/2026).
+- **Mua, trả tiền, giao hàng, trả hàng đồ cũ** nằm ở [market.md](market.md) mục 6. File này giữ phần kiểm định, tin đăng, chat và trả giá.
 
 ## 1. Mục tiêu
 
-Khách của HomeCare bán lại thiết bị gia dụng đang dùng cho khách khác, **theo cách Chợ Tốt đang làm**: đăng tin, gọi, nhắn, trả giá, hai bên tự hẹn và tự trả tiền. HomeCare khác Chợ Tốt đúng hai điểm:
+Khách bán lại đồ gia dụng đang dùng cho khách khác, ngay trên Chợ. Hai điểm cốt lõi:
 
-1. **Máy phải được KTV HomeCare kiểm định đạt thì mới được đăng.** Tin luôn kèm phiếu kiểm định.
-2. **HomeCare thu phí KTV:** phí kiểm định, và tiền sửa nếu sửa đạt. Ngoài ra có **phí đăng tin nhỏ**, như Chợ Tốt. Không thu gì trên giá bán máy.
+1. **Máy giặt, tủ lạnh, máy lạnh phải được KTV HomeCare kiểm định đạt thì mới được đăng.** Tin luôn kèm phiếu kiểm định. Nhóm khác (nội thất, đồ bếp, điện nhỏ, vệ sinh, trang trí) do người bán tự khai và ghi rõ như vậy.
+2. **HomeCare giữ tiền tới khi người mua nhận đúng hàng.** Bản đầu (22/12/2026) theo cách Chợ Tốt, hai bên tự hẹn và tự trả tiền; từ 24/12/2026 đồ cũ bán qua giỏ hàng chung với đồ mới.
 
 Thành công khi:
 
-- Không tin nào lên sàn mà thiếu phiếu kiểm định còn hạn.
+- Không máy nào thuộc nhóm phải kiểm định lên Chợ mà thiếu phiếu còn hạn.
 - Người mua đọc phiếu là biết tình trạng máy, không phải tin lời người bán.
 - Luồng của ba nhóm dịch vụ hiện có (vệ sinh, sửa chữa, thiết bị) không đổi.
 
@@ -24,38 +24,34 @@ Thành công khi:
 - Nhóm dịch vụ mới `INSPECTION`, giá cố định, do người bán đặt và trả phí.
 - Phiếu kiểm định có cấu trúc, hệ thống tự kết luận, có hạn.
 - Sửa cho đạt chuẩn ngay trong lượt kiểm định, theo báo giá người bán duyệt.
-- Trang đồ cũ, chi tiết máy kèm phiếu, ẩn và hiện tin, đánh dấu đã bán.
-- Gọi, chat, trả giá.
+- Tin đăng, chi tiết máy kèm phiếu, ẩn và hiện tin.
+- Chat, trả giá.
 - Báo cáo tin, admin treo tin và khóa người gian lận.
 
-**Ngoài phạm vi**
+**Nằm ở chỗ khác:** giữ món khi thanh toán, giao hàng, trả hàng, hoàn tiền, phí sàn, hoa hồng giới thiệu ([market.md](market.md) mục 5 và 6).
 
-- Đặt mua, giữ chỗ, đặt cọc, giao hàng, thu hộ, trả hàng, hoàn tiền, hoa hồng trên giá bán. Chợ Tốt cũng không làm những việc này.
-- Đấu giá, AI, giỏ hàng, gian hàng, đẩy tin, tin ưu tiên.
-- Quét tem QR thiết bị (đã bỏ).
-- Tải ảnh hóa đơn, ảnh phiếu bảo hành (chỉ khai thông tin và để KTV đối chiếu, mục 6.3).
+**Không làm:** đấu giá, đẩy tin, tin ưu tiên, tải ảnh hóa đơn hay phiếu bảo hành (chỉ khai thông tin để KTV đối chiếu, mục 6.3).
 
-**Để sau:** lưu tin, đánh giá hai chiều, tỷ lệ phản hồi, số máy đã bán, tìm kiếm không dấu, xác thực danh tính (eKYC).
+**Để sau:** lưu tin, tỷ lệ phản hồi, tìm kiếm không dấu, xác thực danh tính (eKYC).
 
-**Loại máy ở bản đầu:** máy giặt và tủ lạnh.
+**Loại máy phải kiểm định:** máy giặt, tủ lạnh, máy lạnh.
 
 **Đã chốt với chủ đề tài (22/12/2026)**
 
-- Học theo Chợ Tốt; chỉ thêm kiểm định bắt buộc và phí KTV.
 - Có phí đăng tin, mức nhỏ.
 - Người bán trả phí kiểm định, kể cả khi máy không đạt.
 - Máy có lỗi hoạt động hoặc mất an toàn không được đăng. Máy chạy tốt mà xước, móp vỏ thì được đăng, vết xước hiện rõ trên tin.
 - Máy không đạt thì có thể sửa cho đạt chuẩn và trả thêm tiền sửa. Sửa mà vẫn không đạt thì **không thu tiền sửa** và không được đăng.
 - Phiếu có hạn 30 ngày.
-- Số điện thoại người bán hiện trên tin. Có chat và trả giá.
+- Có chat và trả giá trong app.
 
 ## 3. Phương án đã cân nhắc
 
-| Phương án                               | Được                                                        | Mất                                                                | Kết luận                 |
-| --------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------ |
-| **Giống Chợ Tốt, thêm kiểm định**       | Người dùng đã quen; dồn sức vào phần khác biệt là kiểm định | Không biết chắc máy đã bán cho ai, bao nhiêu                       | **Đã chọn (22/12/2026)** |
-| Thêm nút Đặt mua để khóa máy            | Người mua chắc chắn giữ được máy                            | Phải thêm đơn, hạn giờ, hủy, phạt; người ta vẫn gọi nhau mua ngoài | Không làm                |
-| Giao hàng, thu hộ COD hoặc sàn giữ tiền | Người mua ở xa mua được                                     | Phải trả lời ai chịu phí khi giao hỏng, trả hàng, giữ tiền         | Không làm                |
+| Phương án                               | Được                                                        | Mất                                                                | Kết luận                                  |
+| --------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------- |
+| **Giống Chợ Tốt, thêm kiểm định**       | Người dùng đã quen; dồn sức vào phần khác biệt là kiểm định | Không biết chắc máy đã bán cho ai, bao nhiêu                       | Bản đầu, 22/12/2026                       |
+| Thêm nút Đặt mua để khóa máy            | Người mua chắc chắn giữ được máy                            | Phải thêm đơn, hạn giờ, hủy, phạt; người ta vẫn gọi nhau mua ngoài | Không làm riêng                           |
+| Giao hàng, thu hộ COD hoặc sàn giữ tiền | Người mua ở xa mua được                                     | Phải trả lời ai chịu phí khi giao hỏng, trả hàng, giữ tiền         | **Đang dùng từ 24/12/2026**, không thu hộ |
 
 ## 4. Luồng người dùng
 
@@ -65,7 +61,7 @@ Thành công khi:
 2. Người bán chọn địa chỉ đang để máy và giờ, đặt kiểm định. Hệ thống tạo một booking `INSPECTION`: điều phối, theo dõi, thanh toán như hiện nay. Chuyển máy đi nơi khác trước khi bán thì phải kiểm định lại.
 3. KTV đến, bấm bắt đầu, điền phiếu (mục 6.2), chụp ảnh trước và sau như mọi job, rồi báo xong.
 4. Người bán trả phí kiểm định; máy đạt thì hóa đơn có thêm phí đăng tin. Booking `COMPLETED` thì phiếu được phát hành.
-5. Máy đạt: người bán đặt giá, xem lại số điện thoại sẽ hiện trên tin (số của tài khoản), xác nhận máy vẫn như lúc kiểm định và bấm đăng. Máy không đạt: không đăng được, phí kiểm định vẫn phải trả vì KTV đã làm việc.
+5. Máy đạt: người bán đặt giá, xác nhận máy vẫn như lúc kiểm định và bấm đăng. Tài khoản phải có số điện thoại. Máy không đạt: không đăng được, phí kiểm định vẫn phải trả vì KTV đã làm việc.
 
 **Nếu máy không đạt,** KTV có thể báo giá sửa ngay tại chỗ, trước khi báo xong việc:
 
@@ -75,19 +71,24 @@ Thành công khi:
 4. Từ chối, hoặc không sửa được tại chỗ: phiếu giữ kết quả không đạt. Người bán có thể đặt dịch vụ sửa chữa riêng rồi đặt kiểm định lại.
 5. Người bán trả một lần khi xong: phí kiểm định, cộng tiền sửa và phí đăng tin **chỉ khi máy đã đạt**.
 
+**Đồ tự khai** không cần kiểm định: người bán nhập tên, tình trạng, ít nhất 3 ảnh, giá rồi đăng ngay.
+
 ### 4.2 Người mua liên hệ
 
-1. Người mua mở tin: ảnh, giá, phường/quận, phiếu kiểm định, thông tin máy, lúc đăng.
-2. **Gọi:** bấm vào là thấy đủ số và gọi được luôn. Trước khi bấm, số chỉ hiện một phần.
-3. **Nhắn tin:** gõ ngay trên tin hoặc chọn câu hỏi nhanh. Khung chat ghim thẻ máy và giá ở đầu.
-4. **Trả giá:** nhập giá hoặc chọn nhanh giảm 5%, 10%, 15%, kèm một câu ngắn. Đề nghị hiện thành thẻ trong chat, người bán bấm Đồng ý, Từ chối, hoặc nhắn lại.
+1. Người mua mở tin: ảnh, giá, phường/quận, phiếu kiểm định hoặc nhãn "Người bán tự khai", thông tin máy, lúc đăng.
+2. **Nhắn tin:** gõ ngay trên tin hoặc chọn câu hỏi nhanh. Khung chat ghim thẻ máy và giá ở đầu.
+3. **Trả giá:** nhập giá hoặc chọn nhanh giảm 5%, 10%, 15%, kèm một câu ngắn. Đề nghị hiện thành thẻ trong chat, người bán bấm Đồng ý, Từ chối, hoặc nhắn lại.
 
-### 4.3 Hai bên tự giao dịch
+App không hiện số điện thoại người bán và không có nút gọi.
 
-1. Hai bên tự hẹn giờ, địa điểm, tự lo chở máy.
-2. Người mua so serial với phiếu, cắm điện chạy thử, thấy đúng thì trả tiền trực tiếp cho người bán. App nhắc: "Đừng chuyển tiền trước khi xem máy".
-3. Bán xong, người bán bấm **Đã bán** để ẩn tin. Chưa bán nữa thì bấm **Ẩn tin**, sau này hiện lại được.
-4. Máy không đúng phiếu thì người mua không trả tiền và **báo cáo tin** kèm ảnh.
+### 4.3 Mua và bán xong
+
+1. Người mua bấm **Thêm vào giỏ** rồi thanh toán trong app. Đề nghị đã được đồng ý thì giỏ tính theo giá đó, miễn là giá đăng chưa đổi.
+2. Trong 15 phút chờ trả tiền, tin được giữ, người khác không mua được. Quá hạn thì nhả ra.
+3. Trả tiền xong, tin tự ẩn với lý do `SOLD` và mọi đề nghị giá khác đóng lại.
+4. Hủy trước khi giao: tin trở lại Chợ, phiếu giữ nguyên. Trả hàng sau khi giao: tin ẩn và phiếu hết hiệu lực, muốn bán lại phải kiểm định lại.
+5. Người bán vẫn tự ẩn tin được (đã bán ngoài app, hoặc tạm ẩn) và hiện lại sau.
+6. Máy không đúng phiếu: người mua báo lỗi, trả hàng trong đơn, hoặc **báo cáo tin** kèm ảnh.
 
 ## 5. Trạng thái tin đăng (`ResaleListing`)
 
@@ -103,12 +104,14 @@ Tin có hai cột tách biệt: `status` (vòng đời, bảng dưới) và `sus
 | `READY`, `BLOCKED`, `HIDDEN`          | `DRAFT`      | Người bán | Sửa loại, hãng, model hoặc ảnh máy: phiếu bị vô hiệu ngay trong transaction đó                                                |
 | `READY`, `HIDDEN`                     | `PUBLISHED`  | Người bán | Phiếu còn hiệu lực, giá hợp lệ, tài khoản có số điện thoại, không bị treo hay khóa, không có tin `PUBLISHED` khác cùng serial |
 | `PUBLISHED`                           | `HIDDEN`     | Người bán | Lý do `SOLD` (đã bán) hoặc `PAUSED` (tạm ẩn)                                                                                  |
+| `PUBLISHED`                           | `HIDDEN`     | Hệ thống  | Đơn mua đã trả tiền: lý do `SOLD`, ghi `sold_at`                                                                              |
+| `HIDDEN`                              | `PUBLISHED`  | Hệ thống  | Đơn bị hủy trước khi giao và phiếu còn hiệu lực                                                                               |
 | `PUBLISHED`                           | `HIDDEN`     | Hệ thống  | Phiếu hết hạn, bị vô hiệu (`EXPIRED`), hoặc người bán bị khóa (`BLOCKED`)                                                     |
 
-- Tin ẩn vì đã bán vẫn hiện lại được nếu phiếu còn hiệu lực, vì có thể người mua đổi ý. Giống nút "Hiện tin" của Chợ Tốt.
+- Tin người bán tự đánh dấu đã bán thì hiện lại được nếu phiếu còn hiệu lực. Tin đã bán qua đơn hàng, hoặc đang được giữ để thanh toán, thì không sửa và không đăng lại được.
 - Sửa giá được khi `READY`, `PUBLISHED`, `HIDDEN`. Muốn sửa thông tin máy khi đang hiện thì phải ẩn tin trước.
 - Sửa năm mua, bảo hành hay hóa đơn sau kiểm định thì phiếu vẫn còn, nhưng nhãn "KTV đã đối chiếu" trở về "Người bán cung cấp".
-- `SOLD` là lời khai của người bán. HomeCare không biết bán cho ai và bao nhiêu tiền.
+- Đồ tự khai đi thẳng `DRAFT` → `PUBLISHED`, không qua các trạng thái kiểm định.
 
 ## 6. Quy tắc nghiệp vụ và chống bypass
 
@@ -200,23 +203,21 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 - Mức phí là khóa cấu hình mới `RESALE_LISTING_FEE`, không viết cứng trong code. App báo trước ngay lúc đặt kiểm định: "Phí đăng tin 10.000đ, chỉ thu khi máy đạt".
 - Một lần trả dùng cho cả hạn phiếu: ẩn, hiện lại, sửa giá đều không tốn thêm. Kiểm định lại thì trả lại.
 
-- Giá bán là nội dung tin đăng, do người bán nhập: số nguyên VND, từ 100.000đ đến 50.000.000đ. Giá này **không** đi vào `payments`, sổ cái KTV hay hoa hồng. Đây là cách hiểu quy tắc 2 của `CLAUDE.md`: client không gửi số tiền mà sàn tính hoặc thu.
-- HomeCare không lưu số tài khoản và không ghi nhận khoản tiền hai bên trả nhau.
-- Trang tin ghi: "HomeCare kiểm định máy và kết nối hai bên. Hai bên tự hẹn và tự trả tiền. Hãy chạy thử máy trước khi trả tiền."
+- Giá đăng do người bán nhập: số nguyên VND, từ 100.000đ đến 50.000.000đ. Khi mua, server tự đọc giá từ tin hoặc từ đề nghị đã được đồng ý, không nhận giá từ app người mua.
+- Phí sàn 3%, phí bảo vệ người mua 2%, phí giao và hoa hồng: [market.md](market.md) mục 5 và 6. Tiền bán vào Ví của người bán khi đơn hoàn tất.
 
 ### 6.5 Dữ liệu cá nhân
 
-| Dữ liệu                             | Ai thấy                                                                                      |
-| ----------------------------------- | -------------------------------------------------------------------------------------------- |
-| Phường/quận, tên hiển thị người bán | Khách đã đăng nhập                                                                           |
-| Số điện thoại người bán             | Khách đã đăng nhập, khi bấm Gọi trên một tin đang hiện                                       |
-| 5 ký tự cuối của serial             | Khách đã đăng nhập, đủ để so với nhãn máy khi gặp                                            |
-| Serial đầy đủ, ảnh nhãn máy         | Người bán, KTV được gán, admin                                                               |
-| Địa chỉ đầy đủ                      | Người bán, admin, KTV được gán (qua lịch kiểm định như hiện nay). Người bán tự cho người mua |
-| Nội dung chat                       | Hai bên của cuộc trò chuyện; admin không đọc                                                 |
+| Dữ liệu                             | Ai thấy                                                                                |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| Phường/quận, tên hiển thị người bán | Khách đã đăng nhập                                                                     |
+| Số điện thoại người bán             | App không hiện. API `POST /resale/listings/:id/phone` còn đó nhưng chưa màn nào gọi    |
+| 5 ký tự cuối của serial             | Khách đã đăng nhập, đủ để so với nhãn máy khi gặp                                      |
+| Serial đầy đủ, ảnh nhãn máy         | Người bán, KTV được gán, admin                                                         |
+| Địa chỉ đầy đủ                      | Người bán, admin, KTV được gán (qua lịch kiểm định như hiện nay). Người mua không thấy |
+| Nội dung chat                       | Hai bên của cuộc trò chuyện; admin không đọc                                           |
 
-- Số hiện trên tin là **số của tài khoản người bán**, không cho nhập số khác, để không ai đăng số người khác nhằm quấy rối. Số này chưa được xác minh bằng OTP.
-- Lấy số qua một lời gọi riêng, phải đăng nhập, mỗi người tối đa 30 tin mỗi ngày, để không ai quét số hàng loạt.
+- API lấy số trả số của tài khoản người bán, phải đăng nhập, mỗi người tối đa 30 tin mỗi ngày.
 - Người mua không thấy ghi chú của KTV ở mục nhận dạng và giấy tờ; ghi chú ở mục khác được che serial và số điện thoại. Hệ thống không nhận ra được địa chỉ viết trong ghi chú. Người bán sửa năm mua, bảo hành hay hóa đơn sau kiểm định thì kết quả đối chiếu giấy tờ cũ cũng không hiện cho người mua nữa.
 - Ghi chú công khai và lý do kiểm duyệt trong audit được bỏ ký tự vô hình, chuẩn hóa Unicode (NFKC) và che số điện thoại cùng serial của phiếu hiện tại nếu có. Khi xử lý báo cáo, audit che thêm serial của phiếu được báo cáo. Bản gốc được giữ trong dữ liệu nghiệp vụ.
 - Người bán tự gõ số điện thoại hay serial vào hãng, tên máy thì để nguyên, vì đó là lựa chọn của họ và chat đồ cũ cũng không che số (chốt 23/12).
@@ -229,7 +230,7 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 
 ### 6.6 Trách nhiệm và báo cáo tin
 
-- HomeCare chịu trách nhiệm về **phiếu kiểm định**: ghi đúng tình trạng máy lúc KTV kiểm. HomeCare không tham gia việc giao máy, trả tiền và không nhận trả hàng.
+- HomeCare chịu trách nhiệm về **phiếu kiểm định**: ghi đúng tình trạng máy lúc KTV kiểm. Việc giữ tiền, giao hàng và trả hàng theo [market.md](market.md) mục 6.
 - Khách đã đăng nhập báo cáo được một tin, mỗi người một lần cho mỗi tin. Lý do: máy không đúng phiếu, lừa đảo, tin trùng, đã bán rồi, không liên lạc được. Lý do "máy không đúng phiếu" phải kèm ít nhất một ảnh.
 - Báo cáo **không** tự treo tin, vì ai cũng báo được. Admin đối chiếu với phiếu, serial và ảnh của KTV rồi bác, treo tin, hoặc vô hiệu phiếu.
 - Người bán tráo máy hoặc lừa đảo thì bị khóa mục đồ cũ: mọi tin bị ẩn, không đăng, không mở chat, không nhắn, không gửi hay trả lời đề nghị giá được. KTV chấm sai thì xử lý theo khiếu nại phí kiểm định và hoàn phí cho người bán.
@@ -245,9 +246,9 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 ### 6.8 Chat
 
 - Chỉ người mua mở được cuộc trò chuyện, khi tin đang hiện. Mỗi cặp (tin, người mua) có đúng một cuộc trò chuyện.
-- Tin bị ẩn thì hai bên **vẫn nhắn tiếp được** trong cuộc trò chuyện cũ, để hẹn giao hoặc hỏi sau khi mua. Tin bị treo hoặc một bên bị khóa thì chỉ xem lại.
+- Tin bị ẩn thì hai bên **vẫn nhắn tiếp được** trong cuộc trò chuyện cũ, để hỏi thêm sau khi mua. Tin bị treo hoặc một bên bị khóa thì chỉ xem lại.
 - Mọi truy vấn, con trỏ phân trang, dấu đã đọc và người nhận sự kiện đều lọc theo hai bên của cuộc trò chuyện.
-- Chat đồ cũ **không** che số điện thoại hay link, vì số đã hiện trên tin. Chat giữa khách và KTV vẫn che như cũ.
+- Chat đồ cũ **không** che số điện thoại hay link (chốt 23/12/2026). Chat giữa khách và KTV vẫn che như cũ.
 - Có sẵn vài câu hỏi nhanh, ví dụ "Máy còn không bạn?", "Mình qua xem lúc nào được?".
 - Tin nhắn tối đa 1000 ký tự, không gửi ảnh. App gửi kèm `clientMessageId` để bấm gửi lại khi mạng yếu không tạo tin trùng. Phát sự kiện sau khi commit; phát lỗi chỉ ghi log, app tải lại bằng REST.
 
@@ -260,7 +261,7 @@ Bản đầu không nhận ảnh hóa đơn vì hóa đơn chứa tên, số đi
 | `PENDING`, `ACCEPTED` | `CLOSED`               | Người mua, hệ thống | Người mua gửi đề nghị mới; hoặc tin đổi giá, bị ẩn, bị treo                                                        |
 
 - Mỗi người mua chỉ có một đề nghị `PENDING` hoặc `ACCEPTED` cho mỗi tin. Đề nghị không có hạn giờ riêng, tin ẩn thì đóng theo.
-- **Đồng ý giá chỉ là lời hẹn giữa hai người.** Nó không giữ máy, không bắt ai phải mua hay bán, và không đi vào `payments` hay sổ cái. App ghi rõ: "Hãy hẹn gặp để xem máy".
+- **Đồng ý giá không giữ máy và không bắt ai phải mua hay bán.** Người mua đó thanh toán thì đơn tính theo giá đã đồng ý, nếu giá đăng chưa đổi.
 - Sàn 50% và các mức giảm nhanh lấy theo Chợ Tốt. Cách người bán bấm Đồng ý, Từ chối là nhóm tự thiết kế, vì chưa thấy Chợ Tốt công bố phần này.
 - Câu kèm theo tối đa 50 ký tự.
 
@@ -289,7 +290,7 @@ Mọi route dưới `/api/v1`. Sai chủ sở hữu trả 404 giống không t�
 | POST   | `/resale/listings/:id/offers`                                    | CUSTOMER             | `{ amount, message }`, `Idempotency-Key`                                                       | `RESALE_OFFER_TOO_LOW`, `RESALE_OFFER_LIMIT`, `RESALE_OWN_LISTING`                                                                               |
 | POST   | `/resale/offers/:id/accept`, `/decline`                          | CUSTOMER             | Chỉ người bán                                                                                  | `RESALE_OFFER_INVALID`                                                                                                                           |
 | POST   | `/resale/listings/:id/reports`                                   | CUSTOMER             | Báo cáo tin: `{ reason, description, photoKeys? }`                                             | `CONFLICT`, `VALIDATION_FAILED`                                                                                                                  |
-| POST   | `/resale/listings/:id/phone`                                     | CUSTOMER             | Lấy số người bán khi bấm Gọi; đếm theo người, không ghi số vào log                             | `NOT_FOUND`, `RATE_LIMITED`                                                                                                                      |
+| POST   | `/resale/listings/:id/phone`                                     | CUSTOMER             | Lấy số người bán, app chưa dùng; đếm theo người, không ghi số vào log                          | `NOT_FOUND`, `RATE_LIMITED`                                                                                                                      |
 | GET    | `/admin/resale/listings`, `/admin/resale/reports`                | ADMIN                | Lọc theo trạng thái                                                                            | —                                                                                                                                                |
 | GET    | `/admin/resale/listings/:id`, `/admin/resale/reports/:id`        | ADMIN                | Chi tiết tin và báo cáo, gồm phiếu tại thời điểm báo cáo                                       | `NOT_FOUND`                                                                                                                                      |
 | GET    | `/resale/media/report/:reportId/:photoId`                        | ADMIN                | Ảnh bằng chứng của báo cáo                                                                     | `NOT_FOUND`                                                                                                                                      |
@@ -364,7 +365,7 @@ Chat thêm hai sự kiện vào hợp đồng realtime: `resale.message_created`
 
 ## 11. Màn hình
 
-- **App khách:** tab "Đồ cũ" riêng trên thanh tab (lead chốt 24/12/2026) và lối tắt ở Tổng quan; danh sách và bộ lọc; chi tiết kèm phiếu, ô nhắn nhanh, mục trả giá, thanh Gọi và Chat cố định ở dưới; danh sách chat; khung chat ghim thẻ máy; tin của tôi; tạo hồ sơ và đặt kiểm định.
+- **App khách:** đồ cũ nằm trong tab Chợ (lọc Đồ cũ) và lối tắt ở Trang chủ; chi tiết kèm phiếu, ô nhắn nhanh, trả giá, thêm vào giỏ; tin của tôi và đặt kiểm định ở **Tài khoản → Bán hàng**.
 - **App KTV:** phiếu kiểm định trong chi tiết job `INSPECTION`; khi không đạt có nút báo giá sửa (dùng lại màn báo giá) và phiếu kiểm tra lại.
 - **Web admin:** một trang gồm hai bảng, tin đăng (treo, bỏ treo) và báo cáo cần xử lý (bác, treo tin, vô hiệu phiếu, khóa hoặc mở khóa người dùng).
 
@@ -381,8 +382,8 @@ Các màn này không có trong prototype, nên dùng lại màu, thẻ và ch�
 | AC5  | Server tính đúng bốn kết luận; máy lỗi vận hành, lỗi an toàn, chưa đủ căn cứ hoặc thiếu mục đều không đăng được                                                                                                                                 | Unit theo bảng 6.2, e2e            |
 | AC6  | Không đăng và không hiện tin khi thiếu phiếu, phiếu chưa trả phí hoặc quá 30 ngày, kể cả khi job hết hạn chưa chạy                                                                                                                              | E2E                                |
 | AC7  | Sửa loại, hãng, model hoặc ảnh sau kiểm định làm phiếu vô hiệu, sửa năm mua hay giấy tờ thì không; không sửa được khi đang kiểm định; hai tin cùng serial không cùng `PUBLISHED`, kể cả khi bấm đăng cùng lúc                                   | E2E đồng thời                      |
-| AC8  | Hai khách đi hết luồng: đăng tin, gọi, nhắn, trả giá, người bán đồng ý rồi bấm Đã bán, tin biến khỏi trang đồ cũ                                                                                                                                | E2E và chạy trên app               |
-| AC9  | Khách đăng nhập lấy được số khi tin đang hiện; quá 30 tin mỗi ngày, hoặc tin ẩn hay bị treo thì không; người chưa đăng nhập không lấy được                                                                                                      | E2E                                |
+| AC8  | Hai khách đi hết luồng: đăng tin, nhắn, trả giá, người bán đồng ý, người mua trả đúng giá đó qua giỏ hàng, tin biến khỏi Chợ                                                                                                                    | E2E và chạy trên app               |
+| AC9  | API: khách đăng nhập lấy được số khi tin đang hiện; quá 30 tin mỗi ngày, hoặc tin ẩn hay bị treo thì không; người chưa đăng nhập không lấy được                                                                                                 | E2E                                |
 | AC10 | Ẩn rồi hiện lại được khi phiếu còn hạn; tin ẩn không mở được chat mới nhưng cuộc trò chuyện cũ vẫn nhắn được                                                                                                                                    | E2E                                |
 | AC11 | Chat đồ cũ không che nội dung; chat khách và KTV vẫn che như cũ; người thứ ba nhận 404; hai người mua không thấy chat của nhau; gửi lại cùng `clientMessageId` không tạo tin trùng                                                              | E2E                                |
 | AC12 | Trả giá: dưới 50% bị từ chối; quá 3 lần trong 24 giờ bị từ chối; đề nghị mới thay đề nghị cũ; chỉ người bán trả lời được                                                                                                                        | E2E                                |
@@ -400,6 +401,6 @@ Các màn này không có trong prototype, nên dùng lại màu, thẻ và ch�
 - Phiếu ghi nhận tình trạng tại thời điểm kiểm định, không bảo hành cho máy.
 - Máy vẫn ở nhà người bán và có thể vẫn được dùng trong 30 ngày sau kiểm định. Hệ thống chỉ dựa vào lời xác nhận của người bán khi đăng tin.
 - So serial giúp phát hiện tráo máy, không ngăn được việc tráo linh kiện bên trong.
-- Giống Chợ Tốt, sàn không giữ máy cho ai, không theo dõi việc giao máy và trả tiền, nên không bảo vệ được người chuyển tiền trước khi xem máy.
+- Vận chuyển đang là mô phỏng. HomeCare không bảo vệ được người chuyển tiền riêng cho người bán ngoài app.
 - Máy giá quá thấp thì không đáng kiểm định: phí 175.000đ khi máy đạt có thể cao hơn tiền bán. App hiện phí này trước khi đặt lịch.
 - Vận hành thật cần xác thực danh tính người bán, kiểm duyệt tin và tư vấn pháp lý theo Luật Thương mại điện tử 2025.
