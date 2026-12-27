@@ -1,6 +1,6 @@
 # ADR-0005: Nginx load balancer, WebSocket không cần sticky session
 
-- Trạng thái: Đã chấp nhận. Nginx và compose stack đã có; Socket.IO gateway do TV4 làm ở Phase 2.
+- Trạng thái: Đã chấp nhận. Đang chạy trên staging với 3 API.
 - Ngày: 2026-11-13
 
 ## Bối cảnh

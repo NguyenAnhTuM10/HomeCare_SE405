@@ -1,6 +1,6 @@
 # Spec: Trợ lý AI đặt lịch bằng chat (HC-53)
 
-- Module: assistant · Người phụ trách: Gói 3 · Trạng thái: **Nháp** (12/12/2026), chờ người làm gói 3 duyệt
+- Module: assistant · Trạng thái: đang chạy
 - Liên quan: HC-53, HC-95 (bot hỗ trợ, cùng agent), HC-58 (màn chat trên app: [mobile-assistant-chat.md](mobile-assistant-chat.md)), HC-21 (hồ sơ và địa chỉ, đã merge), HC-31 (lịch trống, đã merge). [ADR-0010](../adr/0010-tro-ly-ai-mot-agent.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2 và 9, [rà soát 23/11](../review/2026-11-23-ra-soat-nghiep-vu.md) AI-1
 - Điểm vào Hỗ trợ (HC-95): mục 4.4; tìm chính sách (RAG, `search_policies`): mục 13
 - MCP server (HC-75): mục 12
@@ -319,27 +319,6 @@ Màn Đặt lịch bằng chat không phát và không nhận event (công cụ 
 | Chưa cấu hình khóa (không giả provider)                                                       | 503 `ASSISTANT_NOT_CONFIGURED`, không tính vào hạn mức; các route khác vẫn chạy                                                                                               |
 | Text rỗng, quá 1000 ký tự, thừa field                                                         | 400 `VALIDATION_FAILED`                                                                                                                                                       |
 | Phân trang `before`                                                                           | Không trùng, không sót                                                                                                                                                        |
-
-## 9. Câu hỏi mở
-
-| #   | Câu hỏi                                                                                              | Đề xuất                                                                                                                                                                                         | Ai chốt |
-| --- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| 1   | ADR-0010 còn "Đề xuất, chờ nhóm duyệt"; HC-53 và ADR ghi Claude. Người làm gói 3 đã chốt dùng Gemini | PR này đã sửa câu chữ ADR-0010 sang Gemini (kèm ghi chú chờ nhóm duyệt); mô tả HC-53 trên Jira vẫn ghi Claude, Lead cập nhật. Nhà cung cấp nằm sau `AiProvider` nên đổi sau không sửa nghiệp vụ | Lead    |
-| 2   | Đường xác nhận lịch nháp: endpoint riêng của assistant hay chính `POST /bookings`?                   | **Đã chốt** theo HC-53 ("đi qua POST /bookings như luồng bấm thường"): app gửi `draft.request` tới `POST /bookings`, id nháp làm `Idempotency-Key`                                              | –       |
-| 3   | HC-21 (địa chỉ) chưa có                                                                              | **Đã chốt**: HC-21 đã merge; `get_my_addresses` và lịch nháp dùng `ProfileService`                                                                                                              | –       |
-| 4   | `get_availability` chưa có service                                                                   | **Đã chốt**: HC-31 đã merge; công cụ gọi `TechnicianAvailabilityService` (module technician export thêm)                                                                                        | –       |
-| 5   | Trả lời đồng bộ có thể mất tới 45 giây khi model chậm                                                | Chấp nhận ở HC-53. HC-58 giữ REST đồng bộ, hiện bong bóng chờ và "Trợ lý đang trả lời…"; streaming để sau                                                                                       | Gói 3   |
-| 6   | Hạn mức mặc định 30 tin/ngày và 10 lượt/phút có hợp lý?                                              | Giữ; chỉnh bằng biến môi trường theo hạn mức thật của khóa (xem AI Studio)                                                                                                                      | Gói 3   |
-| 7   | Chạm shared kernel (`common/config`, `packages/shared`, `infra/`) và export của `TechnicianModule`   | Cần 2 reviewer như HC-44 PR 2, trong đó một người của gói sở hữu module technician                                                                                                              | Lead    |
-
-## 10. Kế hoạch triển khai
-
-1. **Bước 0**: spec này và script `backend/scripts/gemini-spike.mjs` kiểm tra khóa, danh sách model và embedding của Gemini.
-2. **HC-53 phần lõi** (PR #68, đã merge): hợp đồng `packages/shared/src/assistant.ts`, biến môi trường, schema và migration, module `assistant` (cổng provider, bốn công cụ chỉ đọc, vòng lặp, bộ giới hạn, controller), test.
-3. **HC-53 lịch nháp**: `get_my_addresses`, `get_availability`, `create_booking_draft`, thẻ `BOOKING_DRAFT`, export `TechnicianAvailabilityService`, các sửa sau review của PR #68 (khai báo công cụ không tham số, chỉ hoàn lượt khi model chưa trả lời, transaction ở service), test.
-4. **HC-95 phần 1**: điểm vào Hỗ trợ (mục 4.4): hàng đợi, `handoff_to_staff`, quy tắc chuyển nhân viên, test.
-5. **HC-95 phần sau** (mục 13): `docs/policies/`, RAG (`search_policies`) cho điểm vào Hỗ trợ, lệnh `pnpm assistant:index`. `handoff_to_staff` và `search_policies` ở màn Đặt lịch bằng chat: chưa làm.
-6. **HC-75**: MCP server qua stdio mở bảy công cụ của màn Đặt lịch bằng chat (mục 12).
 
 ## 11. Kết quả spike Gemini
 

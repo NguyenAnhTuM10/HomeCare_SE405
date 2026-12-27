@@ -153,7 +153,3 @@ Sandbox phát IPN HTTP theo các kịch bản của ADR-0003. HC-36 xử lý ide
 
 - Unit có vector cố định cho HMAC-SHA512, sửa số tiền hoặc chữ ký, và đọc lại TLV VietQR với CRC.
 - Tích hợp HTTP dùng merchant loopback. Các ca bao phủ giao dịch thẻ thành công, từ chối, hủy, OTP sai, VietQR đủ hoặc thiếu tiền, IPN lặp, trễ, sai chữ ký, không gửi IPN và lỗi kết nối; `querydr` và `refund` gồm khởi động lại, hạn mức cộng dồn và gửi lại cùng mã. Backend có thêm một ca gọi thật tới máy chủ này (`provider/mock-gateway.http.spec.ts`).
-
-## 9. Câu hỏi mở
-
-Khi tích hợp HC-36, cấu hình `SANDBOX_IPN_URL` theo đường dẫn callback thực tế của backend.

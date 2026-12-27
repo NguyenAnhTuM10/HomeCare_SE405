@@ -1,6 +1,6 @@
 # Spec: Profile — hồ sơ, địa chỉ có toạ độ và phương thức thanh toán
 
-- Module: profile · Người phụ trách: TV1 · Trạng thái: **Đã xong API** (HC-21, 2026-12-10)
+- Module: profile · Trạng thái: đang chạy
 - Liên quan: HC-33 (port `OwnedAddressPort`), HC-32 (màn hồ sơ/địa chỉ trên app), [HC-23 thiết bị & nhắc bảo trì](devices.md)
 - Code: `backend/src/modules/profile`, `backend/src/modules/identity/account.service.ts`,
   `packages/shared/src/profile.ts`, `backend/prisma/schema/profile.prisma`,

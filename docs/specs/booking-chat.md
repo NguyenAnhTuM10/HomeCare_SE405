@@ -1,6 +1,6 @@
 # Spec: Chat khách–thợ theo booking, ẩn số điện thoại (HC-45)
 
-- Module: support · Người phụ trách: Gói 3 · Trạng thái: **Đã duyệt** (05/12/2026, người làm gói 3), đã triển khai
+- Module: support · Trạng thái: đang chạy
 - Liên quan: HC-45; màn chat trên app: HC-94 ([mobile-booking-chat.md](mobile-booking-chat.md)); sau HC-24 (đã merge). [realtime.md](realtime.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.4 và bảng TEC-4, [rà soát 23/11](../review/2026-11-23-ra-soat-nghiep-vu.md) TEC-3, TEC-4
 - Code: `backend/src/modules/support` (chia layer theo [module-layout.md](../architecture/module-layout.md)), `BookingQueryService.getChatContext` trong `backend/src/modules/booking`, `packages/shared/src/chat.ts`
 
@@ -239,40 +239,6 @@ Một tin có nội dung bị che tính là **một** lần vi phạm của ngư
 | Body rỗng, quá 1000 ký tự, thừa field            | 400 `VALIDATION_FAILED`                                                |
 | Hai client socket khách và KTV                   | Người nhận có `chat.message_created`; người ngoài không có             |
 | Phân trang `before`                              | Không trùng, không sót                                                 |
-
-## 9. Câu hỏi mở
-
-Người làm gói 3 duyệt spec ngày 05/12/2026 và chọn làm theo mọi đề xuất dưới đây. **Lead và gói A chưa xác nhận** câu 1, 2, 3, 6, 8, 11; mô tả HC-45 trên Jira chưa sửa theo câu 2.
-
-| #   | Câu hỏi                                                                                                                                       | Đề xuất                                                                                                                   | Ai chốt      |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| 1   | `booking` chưa có code. Gói 3 được thêm service đọc ở mục 4.4 không?                                                                          | Được, gói A review. Phương án khác: `support` khai báo interface, `booking` cài sau; khi đó chat chỉ chạy được trong test | Lead / gói A |
-| 2   | Khi nào chat chỉ đọc? Ticket và rà soát ghi "sau 7 ngày kể từ `COMPLETED`"; `luong-nghiep-vu.md` ghi mở đến 24 giờ, chỉ đọc đến 7 ngày rồi ẩn | Theo `luong-nghiep-vu.md` (tài liệu chuẩn về nghiệp vụ), rồi sửa mô tả HC-45                                              | Bạn, Lead    |
-| 3   | Booking bị hủy thì chat ra sao? Tài liệu chưa nói                                                                                             | Chỉ đọc ngay, ẩn với KTV sau 7 ngày                                                                                       | Bạn, Lead    |
-| 4   | Sau 7 ngày có ẩn cả với khách không?                                                                                                          | Không, chỉ ẩn với KTV                                                                                                     | Bạn          |
-| 5   | Đổi KTV thì khách có cần đọc lại chat với KTV cũ?                                                                                             | Không                                                                                                                     | Bạn          |
-| 6   | Có lưu nội dung gốc để xử khiếu nại?                                                                                                          | Không lưu                                                                                                                 | Lead         |
-| 7   | Có cần endpoint admin xem số lần vi phạm?                                                                                                     | Để sau, làm cùng màn admin cần nó                                                                                         | Bạn          |
-| 8   | Push khi có tin mới? Không có thì người nhận chỉ biết khi mở app                                                                              | Ticket riêng, sau khi HC-44 PR 2 xong                                                                                     | Lead         |
-| 9   | App gửi lại khi mạng yếu có thể tạo tin trùng. Thêm `clientMessageId` chống trùng?                                                            | Chưa thêm; HC-94 khóa nút gửi khi chờ, tải lại danh sách khi lỗi mạng (mobile-booking-chat.md)                            | Bạn          |
-| 10  | `maxHttpBufferSize` bao nhiêu?                                                                                                                | 16 KB: tin nhắn đi qua REST, client chỉ gửi sự kiện nhỏ qua socket                                                        | Gói 3        |
-| 11  | DoD audit/outbox và ảnh so sánh màn hình có áp dụng?                                                                                          | Không: không đổi trạng thái, không có màn hình                                                                            | Lead         |
-
-## 10. Kế hoạch triển khai
-
-Một PR vào `dev`, nhánh `feat/HC-45-support-booking-chat` tạo từ `dev`.
-
-1. `packages/shared`: schema, sự kiện, mã lỗi.
-2. Hàm che nội dung và hàm tính chế độ, viết test trước.
-3. `support.prisma` và migration.
-4. `BookingQueryService.getChatContext`.
-5. Module `support`: service, controller, phát realtime.
-6. `maxHttpBufferSize` trong `modules/realtime`.
-7. E2E, chạy `homecare-reviewer`.
-
-**Reviewer:** ít nhất 2 người vì chạm `packages/shared`; trong đó có gói A cho `modules/booking`.
-
-**Chú ý:** PR của HC-44 cũng sửa `app.module.ts` và `packages/shared/src/index.ts`, nên PR merge sau sẽ phải giải conflict nhỏ.
 
 ## 11. Thay đổi khi triển khai (05/12/2026, cập nhật 07/12/2026)
 

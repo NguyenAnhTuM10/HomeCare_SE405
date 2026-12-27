@@ -3,6 +3,8 @@
 - Module payments · Gói 1 · HC-36 và HC-105
 - Liên quan [ADR-0003](../adr/0003-mock-vnpay-gateway.md), [ADR-0009](../adr/0009-thanh-toan-khi-hoan-thanh-va-so-cai-ktv.md), [luồng nghiệp vụ mục 5.6, PAY-6 và PAY-7](luong-nghiep-vu.md#56-thanh-toán-và-hoàn-tất) và [hợp đồng cổng thử](payment-sandbox.md)
 
+> Đọc tổng quan trước ở [Kiến trúc thanh toán](../architecture/payments.md). Từ 27/12/2026, khoản trả qua cổng được hoàn vào **Ví trong app** ([wallet.md](wallet.md)). Phần hoàn qua cổng và hoàn thủ công ở mục 12 và 14 chỉ còn áp dụng cho khoản hoàn lập trước đó, hoặc khi đặt `REFUND_TO_WALLET=false`.
+
 ## 1. Mục tiêu
 
 Khách trả tổng tiền đã chốt sau khi công việc hoàn thành. Hệ thống ghi nhận khoản thu một lần và hoàn tất lịch từ IPN, trang quay về hoặc QueryDR đã xác thực hoặc khi KTV được gán xác nhận đã thu tiền mặt theo PAY-6.
@@ -314,3 +316,16 @@ Giới hạn đã biết: ngày 22/12/2026 sandbox chính thức trả QueryDR b
 - Gọi QueryDR ngoài transaction. Kết quả đã thu và cần kiểm tra đi qua cùng quy tắc với IPN. Chưa thu, chưa rõ (gồm mã 99 thiếu chữ ký) hoặc lỗi mạng giữ nguyên trạng thái và tiếp tục lô. Chỉ job hết hạn chuyển sang `EXPIRED`. Log và `payment_reconcile_total` đếm theo kết quả, không chứa query.
 - Bảng `payment_mismatches` lưu lần đầu theo loại sai lệch, loại và ID giao dịch, mã giao dịch cổng. Lưu số tiền dự kiến và nhận được (VND), provider, nguồn và thời điểm. Không lưu chữ ký hoặc payload. Admin xử lý thu trùng thủ công.
 - `GET /api/v1/payments/mismatches?limit=50` trả mảng mới nhất trước. Chỉ ADMIN (401 khi thiếu JWT, 403 nếu sai vai trò). Chỉ nhận `limit` nguyên từ 1 đến 100, mặc định 50. Tham số sai trả 400 `VALIDATION_FAILED`.
+
+## 16. Trên app khách
+
+- Tab Thanh toán liệt kê lịch ở `WORK_DONE` chưa trả. Khách xem tiền dịch vụ, phí, giảm giá và tổng `T` từ server; hai cách trả cùng một giá.
+- **Thẻ:** `POST /payments` với `returnTo: "MOBILE"` rồi mở trang cổng trong trình duyệt của app. Quay về hoặc đóng trình duyệt thì app đọc lại trạng thái từ API; liên kết `homecare://` chỉ để điều hướng, không xác nhận thanh toán. Lượt trả hết hạn, bị hủy hoặc thất bại thì mở lượt mới.
+- **Tiền mặt:** app hiện số tiền cần đưa. Thợ xác nhận xong thì màn tự chuyển sang đã trả (tải lại mỗi 5 giây), có nút "Báo sai thông tin" mở chat hỗ trợ.
+- `GET /payments/booking/:bookingId` trả giao dịch mới nhất của chính chủ, hoặc `null`.
+
+## 17. Công nợ trên app
+
+- **Khách:** đặt lịch mà bị `CUSTOMER_DEBT_OVERDUE` thì app giữ thông tin đã điền, hiện tổng nợ và nút trả ngay. `GET /payments/debts/me`, `POST /payments/debts/:id/checkout`. Trả xong khách tự kiểm lại giá và đặt lại.
+- **Thợ:** cảnh báo từ 80% hạn mức; có bị tạm ngưng hay không lấy từ `dispatchSuspended`. `POST /payments/top-ups`: server tính số cần nạp. `GET /payments/debts/reportable` và `POST /payments/debts/uncollected` để báo chưa thu được sau 24 giờ.
+- App không gửi số tiền. Mỗi lệnh có `Idempotency-Key` riêng, giữ lại khi mất mạng.

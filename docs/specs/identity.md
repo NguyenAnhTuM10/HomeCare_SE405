@@ -1,14 +1,14 @@
 # Spec: Identity — đăng nhập, phiên, phân quyền (spec mẫu)
 
-- Module: identity · Người phụ trách: TV1 · Trạng thái: **Đã xong** (Phase 0, cập nhật 2026-11-15)
-- Liên quan: [ADR-0004](../adr/0004-auth-tokens.md), [ADR-0005](../adr/0005-load-balancing-realtime.md), PR #1 (đã merge), PR #2 (chuẩn hóa định danh, thông báo lỗi tiếng Việt)
+- Module: identity · Trạng thái: đang chạy
+- Liên quan: [ADR-0004](../adr/0004-auth-tokens.md), [ADR-0005](../adr/0005-load-balancing-realtime.md)
 - Code: `backend/src/modules/identity`, `packages/shared/src/auth.ts`, `backend/prisma/schema/identity.prisma`, `frontend/src/auth`, `frontend/src/lib/api-client.ts`, `frontend/src/pages/LoginPage.jsx`
 
 > Đây là **spec mẫu**: module mới viết spec theo đúng khung này ([_template.md](_template.md)).
 
 ## 1. Mục tiêu
 
-Một cơ chế xác thực dùng chung cho web, app di động sau này và mọi replica API:
+Một cơ chế xác thực dùng chung cho web, app và mọi replica API:
 
 - Đăng xuất hoặc khóa tài khoản có hiệu lực **ngay lập tức** trên mọi replica.
 - Phát hiện refresh token bị đánh cắp (dùng lại token cũ) và cắt phiên.
@@ -20,7 +20,6 @@ Một cơ chế xác thực dùng chung cho web, app di động sau này và m�
 |                            |                                                                                                                                                                                                                                                                                                                    |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Trong phạm vi (đã làm)** | Đăng ký khách hàng; đăng nhập bằng email hoặc mã KTV; refresh token xoay vòng; đăng xuất 1 thiết bị / tất cả; `GET /auth/me`; RBAC 3 vai trò; admin liệt kê + khóa/mở khóa người dùng; quên mật khẩu qua email + đổi mật khẩu ([HC-22](identity-password-reset.md)); màn hình đăng nhập/đăng ký giống y hệt bản cũ |
-| **Chưa làm (MVP, TV1)**    | Màn hình quên/đặt lại/đổi mật khẩu trên app (HC-89), admin quản lý KTV, xem audit log                                                                                                                                                                                                                              |
 | **Sau MVP**                | Xác minh email/SĐT bằng OTP, đăng nhập Google, xác thực 2 lớp cho admin, trang "thiết bị đang đăng nhập"                                                                                                                                                                                                           |
 
 ## 3. Luồng người dùng
@@ -101,7 +100,7 @@ Cấu hình: `JWT_ACCESS_TTL_SECONDS` (mặc định 900), `REFRESH_TOKEN_TTL_DA
 ## 7. Event
 
 - Phát: `identity.user_registered { userId, email, fullName }` qua outbox, **cùng transaction** với việc tạo user (worker gửi đi sau, at-least-once).
-- Tiêu thụ: chưa có. Dự kiến notifications (TV4) gửi email chào mừng khi nhận event này.
+- `notifications` nghe sự kiện này để gửi email chào mừng.
 
 ## 8. Kiểm thử
 
@@ -124,12 +123,3 @@ Cấu hình: `JWT_ACCESS_TTL_SECONDS` (mặc định 900), `REFRESH_TOKEN_TTL_DA
   14. Event `identity.user_registered` nằm trong outbox cùng transaction với đăng ký.
 - **Thủ công trên trình duyệt (đã làm):** sai mật khẩu, đăng nhập khách hàng, tải lại trang vẫn giữ phiên, đăng xuất (refresh sau đó trả 401), đăng nhập `TECH-088`, đăng ký với mật khẩu yếu và mạnh; giao diện `/login` trùng HTML với bản cũ.
 - **Tải:** `tests/load/auth-smoke.js` (k6) qua Nginx + 3 replica.
-
-## 9. Câu hỏi mở / việc tiếp theo
-
-- [x] Quên mật khẩu: token một lần qua email (Mailpit ở dev) — [spec riêng](identity-password-reset.md).
-- [x] Đổi mật khẩu → thu hồi các session khác.
-- [ ] HC-89: màn quên/đặt lại/đổi mật khẩu trên app.
-- [ ] Admin quản lý KTV (tạo tài khoản + mã `TECH-xxx`), xem audit log.
-- [ ] Ghép người dùng với dữ liệu mẫu đang theo email/mã KTV trong mock; khi có API thật của profile thì bỏ.
-- [ ] Sau MVP: OTP, Google, 2FA cho admin (xem [team.md](../team.md) mục 2.3).

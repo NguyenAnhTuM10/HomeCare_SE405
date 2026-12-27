@@ -1,6 +1,6 @@
 # Spec: Tem QR thiết bị, gắn booking với thiết bị — HC-50
 
-- Module: profile (thiết bị) + booking (gắn lịch) · Người phụ trách: TV1 · Trạng thái: **Đã xong API + test** (17/12/2026)
+- Module: profile (thiết bị) + booking (gắn lịch) · Trạng thái: API đang chạy, app chưa có màn quét tem
 - Liên quan: HC-23 ([devices.md](devices.md)), HC-33 (booking), HC-55 (màn quét QR trên app), ACC-4 (rà soát 23/11)
 - Code: `backend/src/modules/profile`, `backend/src/modules/booking/client/owned-device.port.ts`,
   `packages/shared/src/profile.ts`, `backend/prisma/schema/profile.prisma`,

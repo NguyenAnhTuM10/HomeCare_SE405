@@ -1,7 +1,7 @@
 # Spec: Push lời mời nhận việc có nút Nhận / Từ chối (HC-97)
 
-- Module: notifications (server + app) · Người phụ trách: Gói 3 · Trạng thái: **Đã triển khai** (19/12/2026), chưa thử trên máy thật
-- Liên quan: HC-97; dựa trên [notifications.md](notifications.md) (HC-44, server), [mobile-notifications.md](mobile-notifications.md) (HC-93, app); lời mời do dispatch tạo (HC-56, [dispatch.md](dispatch.md)); nhận/từ chối dùng lại API của [technician-jobs.md](technician-jobs.md)
+- Module: notifications (server + app) · Trạng thái: đang chạy, chưa thử trên máy thật
+- Liên quan: HC-97; dựa trên [notifications.md](notifications.md) (HC-44, server), [mobile-notifications.md](mobile-notifications.md) (HC-93, app); lời mời do dispatch tạo (HC-56, [dispatch.md](dispatch.md)); nhận/từ chối dùng lại API của [technician-app.md](technician-app.md)
 - Code: `packages/shared/src/notifications.ts`, `backend/src/modules/notifications` (listener, `domain/notification.channels.ts`, `service/notification-sender.service.ts`), `mobile/src/lib/push` (`offer-action.ts`, `index.ts`), `mobile/index.js`
 
 ## 1. Mục tiêu

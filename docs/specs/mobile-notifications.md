@@ -1,6 +1,6 @@
 # Spec: Thông báo trên app — push, màn Chuông, tùy chọn (HC-93)
 
-- Module: notifications (app) · Người phụ trách: Gói 3 · Trạng thái: **Đã triển khai** (18/12/2026), chưa thử trên máy thật
+- Module: notifications (app) · Trạng thái: đang chạy, chưa thử trên máy thật
 - Liên quan: HC-93; dựa trên [notifications.md](notifications.md) (HC-44, server) và [realtime-mobile.md](realtime-mobile.md) (HC-87, socket client); khung app HC-15
 - Code: `mobile/src/lib/push`, `mobile/src/features/notifications`, route `mobile/src/app/(app)/customer/notifications.tsx` và `mobile/src/app/(app)/technician/notifications.tsx`; plugin `expo-notifications` trong `mobile/app.json`
 

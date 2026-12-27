@@ -1,7 +1,7 @@
 # Spec: Màn đặt lịch bằng chat với trợ lý trên app (HC-58)
 
-- Module: assistant (app) · Người phụ trách: Gói 3 · Trạng thái: **Đã triển khai** (16/12/2026)
-- Liên quan: HC-58; server và hợp đồng: [assistant.md](assistant.md) (HC-53), [ADR-0010](../adr/0010-tro-ly-ai-mot-agent.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2 và 9. Dùng lại `components/chat` của HC-94 ([mobile-booking-chat.md](mobile-booking-chat.md)), các nút và hàm ngày giờ của màn đặt lịch HC-37 ([mobile-booking.md](mobile-booking.md)).
+- Module: assistant (app) · Trạng thái: đang chạy
+- Liên quan: HC-58; server và hợp đồng: [assistant.md](assistant.md) (HC-53), [ADR-0010](../adr/0010-tro-ly-ai-mot-agent.md), [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 5.2 và 9. Dùng lại `components/chat` của HC-94 ([mobile-booking-chat.md](mobile-booking-chat.md)), các nút và hàm ngày giờ của màn đặt lịch HC-37 ([booking-app.md](booking-app.md)).
 - Code: `mobile/src/features/assistant`, route `mobile/src/app/(app)/customer/assistant.tsx`; nút mở ở `mobile/src/features/customer/booking/index.tsx`
 
 ## 1. Mục tiêu

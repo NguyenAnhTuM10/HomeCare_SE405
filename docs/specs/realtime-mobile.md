@@ -1,6 +1,6 @@
 # Spec: Socket client dùng chung trên app mobile (HC-87)
 
-- Module: realtime (app) · Người phụ trách: Gói 3 · Trạng thái: **Nháp**
+- Module: realtime (app) · Trạng thái: đang chạy
 - Liên quan: HC-87; dựa trên [realtime.md](realtime.md) (HC-24, phía server); dùng cho HC-49, HC-93, HC-94, HC-99
 - Code: `mobile/src/lib/realtime`, `mobile/src/lib/api-client.ts` (`getAccessToken`), `mobile/src/app/_layout.tsx`
 
@@ -60,10 +60,3 @@ useRealtimeReconnect(() => void reload()); // tải lại qua REST: sự kiện 
 - **Thủ công trên máy thật** (tiêu chí "Xong khi"): đăng nhập, mở màn có `useRealtime`, tắt Wi-Fi/4G vài giây rồi bật lại, gửi sự kiện từ phía server (ví dụ tạo thông báo hoặc gửi tin nhắn chat): app vẫn nhận được.
 
 DoD về zod `.strict()`, `AppException`, transaction/audit/outbox và ảnh so sánh màn hình không áp dụng: ticket không thêm hợp đồng mới, không đổi trạng thái nghiệp vụ, không có màn hình.
-
-## 7. Câu hỏi mở
-
-| #   | Câu hỏi                                                                                  | Đề xuất                                                                                 | Ai chốt |
-| --- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------- |
-| 1   | Ngắt socket khi app vào background?                                                      | Có (đang làm vậy): đỡ pin, iOS cũng tự cắt; thông báo lúc app ở nền đi qua push (HC-93) | Lead    |
-| 2   | Có cần kiểu payload cho từng `ServerEvent` trong `packages/shared` (map sự kiện → kiểu)? | Để sau, khi có 2–3 màn dùng; hiện màn tự khai báo kiểu ở handler                        | Gói 3   |

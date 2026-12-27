@@ -1,6 +1,6 @@
 # Spec: Realtime — Socket.IO gateway + Redis adapter (HC-24)
 
-- Module: realtime · Người phụ trách: Gói 3 · Trạng thái: **Nháp**
+- Module: realtime · Trạng thái: đang chạy
 - Liên quan: HC-24 (hạn 02/12/2026), chặn HC-59; nền cho HC-44, HC-45, HC-47, HC-87; [ADR-0004](../adr/0004-auth-tokens.md), [ADR-0005](../adr/0005-load-balancing-realtime.md)
 - Code: `backend/src/modules/realtime`, `packages/shared/src/realtime.ts`
 

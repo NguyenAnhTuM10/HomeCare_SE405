@@ -50,3 +50,7 @@ Rủi ro còn lại là khách đã đưa tiền mà KTV chưa ghi nhận rồi 
 ## Bổ sung 2026-12-22 (HC-126, HC-128)
 
 Hạn 15 phút chỉ giới hạn thời gian mở checkout. Kết quả thành công đến muộn vẫn được ghi nhận một lần, kể cả sau job hết hạn. Mọi đường xác nhận đều khóa booking trước payment rồi mới khóa khách khi tất toán nợ. Khoản nạp được ghi có dưới khóa KTV. Nếu lịch đã thu tiền mặt, đã trả qua lượt khác hoặc khoản nợ đã tất toán, hệ thống ghi `DOUBLE_PAYMENT` để admin hoàn thủ công. Không hoàn tất lại lịch hay ghi thêm thu nhập. Lượt đã hủy hoặc thất bại giữ nguyên kết quả.
+
+## Bổ sung 2026-12-27 (Ví)
+
+VNPay sandbox không trả lời lệnh hoàn tiền, nên khoản khách trả qua cổng được hoàn vào Ví trong app thay vì về thẻ, và khách rút được về ngân hàng. Đã cân nhắc hai cách khác: admin chuyển khoản tay từng khoản (chậm, khách phải chờ) và chỉ hoàn qua cổng thử của nhóm (không chạy cùng lúc với VNPay trên một môi trường). Đổi lại, HomeCare giữ số dư của khách và cần admin duyệt rút tiền. Luật: [wallet.md](../specs/wallet.md). Sổ cái KTV không đổi: phần thu hồi vẫn tính theo khoản hoàn.
