@@ -600,10 +600,10 @@ describe('Booking API (e2e)', () => {
     const timeout = setTimeout(releaseGate, RACE_GATE_TIMEOUT_MS);
     const lookup = jest
       .spyOn(addresses, 'getOwnedAddress')
-      .mockImplementation(async (userId, addressId) => {
+      .mockImplementation(async (userId, addressId, tx) => {
         if (lookup.mock.calls.length === 2) releaseGate();
         await bothQuoted;
-        return getAddress(userId, addressId);
+        return getAddress(userId, addressId, tx);
       });
 
     try {

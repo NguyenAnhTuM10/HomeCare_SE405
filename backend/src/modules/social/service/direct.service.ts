@@ -129,7 +129,8 @@ export class DirectService {
     tx: DbClient,
   ): Promise<void> {
     if (shopId) {
-      if (!(await this.shops.contacts([shopId])).get(shopId)?.isOpen)
+      // Đọc bằng `tx`, không xin thêm kết nối khi đang giữ giao dịch gửi tin.
+      if (!(await this.shops.contacts([shopId], tx)).get(shopId)?.isOpen)
         throw AppException.conflict('SHOP_SUSPENDED', 'Gian hàng này đang tạm đóng');
       return;
     }

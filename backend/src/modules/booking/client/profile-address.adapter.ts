@@ -4,6 +4,7 @@
  * và luôn lọc theo chủ sở hữu (CLAUDE.md quy tắc 1 và 3).
  */
 import { Injectable } from '@nestjs/common';
+import type { DbClient } from '../../../common/prisma/prisma.service';
 import { ProfileService } from '../../profile';
 import type { OwnedAddress, OwnedAddressPort } from './owned-address.port';
 
@@ -12,7 +13,7 @@ import type { OwnedAddress, OwnedAddressPort } from './owned-address.port';
 export class ProfileAddressAdapter implements OwnedAddressPort {
   constructor(private readonly profiles: ProfileService) {}
 
-  getOwnedAddress(userId: string, addressId: string): Promise<OwnedAddress | null> {
-    return this.profiles.getOwnedAddress(userId, addressId);
+  getOwnedAddress(userId: string, addressId: string, tx: DbClient): Promise<OwnedAddress | null> {
+    return this.profiles.getOwnedAddress(userId, addressId, tx);
   }
 }

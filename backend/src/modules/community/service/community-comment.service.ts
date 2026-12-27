@@ -44,6 +44,10 @@ export class CommunityCommentService {
 
   async create(user: AuthenticatedUser, postId: string, input: CreateCommunityCommentInput) {
     await this.access.assertItem(user, input.item);
+    // Đọc tên trước khi mở giao dịch: lần đọc này dùng kết nối riêng, đọc bên trong thì nhiều người bình luận
+    // cùng lúc sẽ giữ hết kết nối rồi chờ nhau.
+    const { name } = (await this.people.people([user.id])).get(user.id)!;
+    const writer = { id: user.id, name };
     const row = await this.prisma.$transaction(async (tx) => {
       await this.posts.lockUser(user.id, tx);
       // Khóa hàng bài viết nên bình luận gốc không thể bị xóa giữa chừng.
@@ -73,7 +77,7 @@ export class CommunityCommentService {
         },
         tx,
       );
-      await this.notify(user.id, post, created.id, target?.authorId ?? null, tx);
+      await this.notify(writer, post, created.id, target?.authorId ?? null, tx);
       return created;
     });
     const [comment] = await this.presenter.presentComments(user.id, [row]);
@@ -90,24 +94,23 @@ export class CommunityCommentService {
 
   /** Mỗi người chỉ nhận một tin cho một bình luận, không báo cho chính người viết. */
   private async notify(
-    writerId: string,
+    writer: { id: string; name: string },
     post: { id: string; authorId: string },
     commentId: string,
     repliedTo: string | null,
     tx: DbClient,
   ) {
-    const repliedUserId = repliedTo === writerId ? null : repliedTo;
+    const repliedUserId = repliedTo === writer.id ? null : repliedTo;
     const postAuthorId =
-      post.authorId === writerId || post.authorId === repliedUserId ? null : post.authorId;
+      post.authorId === writer.id || post.authorId === repliedUserId ? null : post.authorId;
     if (!repliedUserId && !postAuthorId) return;
-    const people = await this.people.people([writerId]);
     await this.outbox.enqueue(tx, {
       type: COMMUNITY_COMMENTED_EVENT,
       aggregateType: 'community_comment',
       aggregateId: commentId,
       payload: {
         postId: post.id,
-        name: people.get(writerId)!.name,
+        name: writer.name,
         postAuthorId,
         repliedUserId,
       } satisfies CommunityCommentedEvent,
