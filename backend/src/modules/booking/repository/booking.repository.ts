@@ -24,6 +24,16 @@ export type BookingCashPaymentContext = Pick<
   Booking,
   'status' | 'paymentStatus' | 'total' | 'customerId'
 >;
+/** Chỗ trình bày: địa chỉ đầy đủ kèm tọa độ, ghi thẳng vào snapshot của đơn mẫu. */
+export interface DemoPlace {
+  label: string;
+  line1: string;
+  ward: string | null;
+  district: string;
+  city: string;
+  lat: number;
+  lng: number;
+}
 const manualArrivalHistory = { from: 'EN_ROUTE', to: 'ARRIVED', actorRole: 'TECHNICIAN' } as const;
 
 // Repository chỉ chọn trường cho thẻ lịch và serviceId để service tra tên qua catalog.
@@ -515,6 +525,20 @@ export class BookingRepository {
 
     // Prisma vẫn dùng kiểu nullable của cột; bộ lọc `in` chỉ khớp các ID được truyền vào.
     return rows.map(({ technicianId }) => technicianId).filter((id) => id !== null);
+  }
+
+  /** Dời các đơn mẫu (`HC-DEMO-`, do `pnpm db:demo` tạo) đang mở của đúng khách này. Đơn thật không bị đụng tới. */
+  async moveDemoBookings(customerId: string, place: DemoPlace, tx: DbClient): Promise<number> {
+    const { label, line1, ward, district, city, lat, lng } = place;
+    const { count } = await tx.booking.updateMany({
+      where: {
+        customerId,
+        code: { startsWith: 'HC-DEMO-' },
+        status: { notIn: ['COMPLETED', 'CANCELLED'] },
+      },
+      data: { lat, lng, addressSnapshot: { label, line1, ward, district, city } },
+    });
+    return count;
   }
 
   // Khóa bi quan (row lock) dòng booking tới hết transaction của caller: SELECT ... FOR UPDATE.

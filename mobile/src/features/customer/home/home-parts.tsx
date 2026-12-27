@@ -40,6 +40,7 @@ import {
   Spacing,
   T,
   useTheme,
+  Press,
 } from '@/ui';
 import type { TodayItem, TodayKind } from './home-logic';
 
@@ -98,7 +99,7 @@ export function TodayCard({ items }: { items: TodayItem[] }) {
       {items.map((item, index) => {
         const urgent = index === 0 && item.kind !== 'DEVICE';
         return (
-          <Pressable
+          <Press
             key={item.key}
             accessibilityRole="button"
             accessibilityLabel={`${item.title}. ${item.line}. ${item.action}`}
@@ -106,11 +107,7 @@ export function TodayCard({ items }: { items: TodayItem[] }) {
               feel('tap');
               router.push(item.href as Href);
             }}
-            style={({ pressed }) => [
-              styles.todayRow,
-              urgent && { backgroundColor: theme.successSoft },
-              { opacity: pressed ? 0.7 : 1 },
-            ]}
+            style={[styles.todayRow, urgent && { backgroundColor: theme.successSoft }]}
           >
             <View
               style={[styles.badge, { backgroundColor: urgent ? theme.card : theme.primarySoft }]}
@@ -132,7 +129,7 @@ export function TodayCard({ items }: { items: TodayItem[] }) {
             ) : (
               <Icon icon={ChevronRight} color="textSecondary" />
             )}
-          </Pressable>
+          </Press>
         );
       })}
     </View>
@@ -146,7 +143,7 @@ export function Shortcuts({ items }: { items: Shortcut[] }) {
   return (
     <View style={styles.shortcuts}>
       {items.map(({ icon, label, href }) => (
-        <Pressable
+        <Press
           key={label}
           accessibilityRole="button"
           accessibilityLabel={label}
@@ -154,7 +151,7 @@ export function Shortcuts({ items }: { items: Shortcut[] }) {
             feel('tap');
             router.push(href);
           }}
-          style={({ pressed }) => [styles.shortcut, { opacity: pressed ? 0.7 : 1 }]}
+          style={styles.shortcut}
         >
           <View style={[styles.shortcutIcon, { backgroundColor: theme.primarySoft }]}>
             <Icon icon={icon} color="primary" />
@@ -162,7 +159,7 @@ export function Shortcuts({ items }: { items: Shortcut[] }) {
           <T kind="small" style={styles.center} numberOfLines={2}>
             {label}
           </T>
-        </Pressable>
+        </Press>
       ))}
     </View>
   );
@@ -243,11 +240,11 @@ export function ItemStrip({ cards }: { cards: MarketItemCard[] | undefined }) {
 export function TipRow({ post }: { post: CommunityPost }) {
   const photo = post.photos[0];
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={`Đọc bài của ${post.author.name}: ${post.body.slice(0, 80)}`}
       onPress={() => router.push({ pathname: '/customer/community/[id]', params: { id: post.id } })}
-      style={({ pressed }) => [styles.tip, { opacity: pressed ? 0.7 : 1 }]}
+      style={styles.tip}
     >
       <Avatar name={post.author.name} path={post.author.avatarPath} size={40} />
       <View style={styles.flex}>
@@ -262,7 +259,7 @@ export function TipRow({ post }: { post: CommunityPost }) {
       {photo ? (
         <AuthImage source={communityPhotoSource(post.id, photo)} style={styles.tipPhoto} />
       ) : null}
-    </Pressable>
+    </Press>
   );
 }
 

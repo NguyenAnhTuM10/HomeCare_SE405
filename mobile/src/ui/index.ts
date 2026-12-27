@@ -1,6 +1,7 @@
 // Cửa vào của bộ giao diện Sương sớm: màn mới import từ '@/ui'.
 export * from './theme';
 export * from './ui';
+export * from './press';
 export * from './choice';
 export * from './fun';
 export * from './field';

@@ -52,8 +52,9 @@ const stages: Stage[] = [
     status: 'ASSIGNED',
     label: 'Thợ đã nhận, bấm "Đang di chuyển" được ngay',
     technicianCode: 'TECH-088',
-    serviceCode: 'cleaning-deep-home',
-    startsIn: 90,
+    // Ca ngắn và xong trước 2 tiếng: khách đặt sớm nhất là sau 2 tiếng, nên TECH-088 còn rảnh để nhận ngay đơn đó.
+    serviceCode: 'cleaning-bathroom',
+    startsIn: 30,
   },
   {
     status: 'EN_ROUTE',

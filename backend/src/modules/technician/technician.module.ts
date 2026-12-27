@@ -5,7 +5,14 @@
 import { UserDirectoryModule } from '../identity';
 import { RealtimeModule } from '../realtime';
 import { ResaleModule } from '../resale';
-import { TrackingController, LiveController, TrackingService, LocationGateway } from '../tracking';
+import {
+  TrackingController,
+  LiveController,
+  TrackingService,
+  LocationGateway,
+  MapTileController,
+  MapTileService,
+} from '../tracking';
 import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
@@ -15,6 +22,7 @@ import { AdminTechnicianService } from './service/admin-technician.service';
 import { TechnicianAvailabilityController } from './controller/technician-availability.controller';
 import { TechniciansController } from './controller/technicians.controller';
 import { TechnicianController } from './technician.controller';
+import { TechnicianDemoService } from './service/technician-demo.service';
 import { TechnicianAvailabilityService } from './service/technician-availability.service';
 import { TechnicianDirectoryService } from './service/technician-directory.service';
 import { TechnicianRepository } from './repository/technician.repository';
@@ -52,6 +60,7 @@ import { TechnicianApplicationService } from './service/technician-application.s
   controllers: [
     TrackingController,
     LiveController,
+    MapTileController,
     TechnicianController,
     TechniciansController,
     TechnicianAvailabilityController,
@@ -67,15 +76,22 @@ import { TechnicianApplicationService } from './service/technician-application.s
     ApplicationMailProcessor,
     TrackingService,
     LocationGateway,
+    MapTileService,
     TechnicianService,
     TechnicianRepository,
     BookingQueryClient,
     TechnicianDirectoryService,
     TechnicianAvailabilityService,
     TechnicianWorkflowService,
+    TechnicianDemoService,
     TechnicianDispatchEventsHandler,
   ],
   // HC-53: trợ lý AI xem lịch trống qua index.ts như mọi module khác
-  exports: [TechnicianService, TechnicianDirectoryService, TechnicianAvailabilityService],
+  exports: [
+    TechnicianService,
+    TechnicianDirectoryService,
+    TechnicianAvailabilityService,
+    TechnicianDemoService,
+  ],
 })
 export class TechnicianModule {}

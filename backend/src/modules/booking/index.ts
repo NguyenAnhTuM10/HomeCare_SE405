@@ -3,6 +3,8 @@
 export { BookingModule } from './booking.module';
 export { BookingTransitionService } from './service/booking-transition.service';
 // HC-118: Support gọi lệnh tạo ca làm lại qua cổng công khai của Booking.
+// Công cụ trình bày dời đơn mẫu về chỗ đang đứng.
+export { BookingDemoService } from './service/booking-demo.service';
 export { BookingWarrantyService } from './service/booking-warranty.service';
 // Spec resale §9: cổng transaction đặt lịch và cộng phí cho module resale.
 export { BookingInspectionService } from './service/booking-inspection.service';

@@ -1,16 +1,6 @@
 // Controller đơn hàng. purchases/:id là đơn cha khi GET, các thao tác dùng id đơn con.
-import {
-  Controller,
-  Post,
-  Param,
-  ParseUUIDPipe,
-  Body,
-  Injectable,
-  UseGuards,
-  CanActivate,
-} from '@nestjs/common';
-import { AppConfig } from '../../../common/config/app-config';
-import { AppException } from '../../../common/http/app.exception';
+import { Controller, Post, Param, ParseUUIDPipe, Body, UseGuards } from '@nestjs/common';
+import { DemoEnabledGuard } from '../../../common/http/demo-enabled.guard';
 import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
 import { Idempotent } from '../../../common/http/idempotency';
 import { orderDeadlineSchema, advanceShipmentSchema } from '@homecare/shared';
@@ -18,16 +8,6 @@ import { createZodDto } from 'nestjs-zod';
 import { DemoService } from '../service/demo.service';
 class OrderDeadlineDto extends createZodDto(orderDeadlineSchema) {}
 class AdvanceShipmentDto extends createZodDto(advanceShipmentSchema) {}
-
-// Chặn trước interceptor phát lại kết quả cũ theo Idempotency-Key.
-@Injectable()
-class DemoEnabledGuard implements CanActivate {
-  constructor(private readonly config: AppConfig) {}
-  canActivate() {
-    if (!this.config.get('DEMO_TOOLS')) throw AppException.notFound();
-    return true;
-  }
-}
 
 @Roles('ADMIN')
 @UseGuards(DemoEnabledGuard)
