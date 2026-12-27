@@ -2,10 +2,10 @@
 import type { MarketItemCard } from '@homecare/shared';
 import { router } from 'expo-router';
 import { ImageOff } from 'lucide-react-native';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AuthImage } from '@/components/AuthImage';
-import { feel, Icon, Radius, softShadow, Spacing, T, Tag, useTheme } from '@/ui';
+import { feel, Icon, Press, Radius, softShadow, Spacing, T, Tag, useTheme } from '@/ui';
 import { availabilityLabel, badgeLabels, itemHref, priceText } from './market-logic';
 import { mediaSource } from '@/lib/media';
 
@@ -42,7 +42,7 @@ export function ItemTile({ card, onPress }: { card: MarketItemCard; onPress?: ()
   const gone = availabilityLabel(card);
   const price = priceText(card.price, card.priceMax);
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={[card.title ?? 'Món đã ẩn', price, gone].filter(Boolean).join(', ')}
       onPress={() => {
@@ -50,15 +50,15 @@ export function ItemTile({ card, onPress }: { card: MarketItemCard; onPress?: ()
         if (onPress) onPress();
         else router.push(itemHref(card.ref));
       }}
-      style={({ pressed }) => [
+      style={[
         styles.tile,
         {
           backgroundColor: theme.card,
           borderColor: theme.border,
           boxShadow: softShadow(theme.shadow),
-          opacity: pressed ? 0.85 : 1,
         },
       ]}
+      pressedOpacity={0.85}
     >
       <ItemPhoto path={card.photoPath} style={styles.image} />
       {gone ? (
@@ -78,7 +78,7 @@ export function ItemTile({ card, onPress }: { card: MarketItemCard; onPress?: ()
           {card.seller.name}
         </T>
       ) : null}
-    </Pressable>
+    </Press>
   );
 }
 

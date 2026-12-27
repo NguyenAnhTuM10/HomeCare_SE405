@@ -2,13 +2,14 @@
 import type { Href } from 'expo-router';
 import { ChevronLeft, type LucideIcon } from 'lucide-react-native';
 import { useCallback, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { goBackOr } from '@/lib/navigation';
 import { useHardwareBack } from '@/lib/use-hardware-back';
 import { feel } from './motion';
 import { sound } from './sound';
 import { MaxContentWidth, Spacing, useTheme, type ThemeColor } from './theme';
+import { Press } from './press';
 import { Icon, T } from './ui';
 
 /** Nút chỉ có icon; `label` bắt buộc cho trình đọc màn hình, `badge` là số ở góc (giỏ, tin nhắn). */
@@ -29,7 +30,7 @@ export function IconButton({
 }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={badge ? `${label}, ${badge}` : label}
       onPress={() => {
@@ -37,7 +38,8 @@ export function IconButton({
         sound('tap');
         onPress();
       }}
-      style={({ pressed }) => [styles.icon, { opacity: pressed ? 0.6 : 1 }]}
+      style={styles.icon}
+      pressedOpacity={0.6}
     >
       <Icon icon={icon} color={color} fill={fill} />
       {badge ? (
@@ -47,7 +49,7 @@ export function IconButton({
           </T>
         </View>
       ) : null}
-    </Pressable>
+    </Press>
   );
 }
 

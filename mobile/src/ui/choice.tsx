@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Radius, Spacing, useTheme } from './theme';
 
 import { feel } from './motion';
+import { Press } from './press';
 import { Icon, T, type IconName } from './ui';
 
 /** A selectable row (radio-style) with a title and optional helper text. */
@@ -102,17 +103,15 @@ export function BigChoice({
 }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${line}`}
       onPress={() => {
         feel('select');
         onPress();
       }}
-      style={({ pressed }) => [
-        styles.big,
-        { backgroundColor: theme.card, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
-      ]}
+      style={[styles.big, { backgroundColor: theme.card, borderColor: theme.border }]}
+      pressedOpacity={0.85}
     >
       <View style={[styles.bigIcon, { backgroundColor: theme.primarySoft }]}>
         <Icon icon={icon} color="primary" />
@@ -124,7 +123,7 @@ export function BigChoice({
         </T>
       </View>
       <Icon icon={ChevronRight} color="textSecondary" />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -148,17 +147,15 @@ export function IdeaChip({
   const textColor = checked ? 'success' : subtle ? 'primary' : 'text';
 
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={checked ? `${label}, đã chọn` : label}
       onPress={() => {
         feel('select');
         onPress();
       }}
-      style={({ pressed }) => [
-        styles.idea,
-        { backgroundColor: bg, borderColor: border, opacity: pressed ? 0.85 : 1 },
-      ]}
+      style={[styles.idea, { backgroundColor: bg, borderColor: border }]}
+      pressedOpacity={0.85}
     >
       <T kind="bodyBold" color={textColor} style={styles.flex}>
         {label}
@@ -170,7 +167,7 @@ export function IdeaChip({
       ) : (
         <Icon icon={ChevronRight} size="sm" color="textSecondary" />
       )}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -192,16 +189,15 @@ export function SettingRow({
 }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={value ? `${label}: ${value}` : label}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.setting,
         {
           borderBottomColor: theme.border,
           borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-          opacity: pressed ? 0.7 : 1,
         },
       ]}
     >
@@ -215,7 +211,7 @@ export function SettingRow({
         </T>
       ) : null}
       <Icon icon={ChevronRight} size="sm" color="textSecondary" />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -237,7 +233,7 @@ export function LinkRow({
 }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={[title, line, count ? `${count} việc đang chờ` : null]
         .filter(Boolean)
@@ -246,12 +242,11 @@ export function LinkRow({
         feel('select');
         onPress();
       }}
-      style={({ pressed }) => [
+      style={[
         styles.link,
         {
           borderBottomColor: theme.border,
           borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-          opacity: pressed ? 0.7 : 1,
         },
       ]}
     >
@@ -274,7 +269,7 @@ export function LinkRow({
         </View>
       ) : null}
       <Icon icon={ChevronRight} size="sm" color="textSecondary" />
-    </Pressable>
+    </Press>
   );
 }
 

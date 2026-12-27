@@ -141,6 +141,15 @@ export default tseslint.config(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
+      // NativeWind biến style dạng hàm thành {} trên máy thật (bản web vẫn đúng), nên hàng ngang vỡ mà không ai thấy.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "JSXOpeningElement[name.name='Pressable'] > JSXAttribute[name.name='style'] > JSXExpressionContainer > ArrowFunctionExpression",
+          message: "Dùng <Press> trong '@/ui': style dạng hàm mất hết trên Android/iOS.",
+        },
+      ],
     },
   },
   // Metro, Babel and Tailwind load these configs with require(), so they stay CommonJS

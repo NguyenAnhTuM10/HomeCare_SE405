@@ -53,3 +53,4 @@ export * from './market';
 export * from './shop';
 export * from './social';
 export * from './orders';
+export * from './demo';

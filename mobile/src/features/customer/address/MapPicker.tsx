@@ -4,17 +4,10 @@
  */
 import { MapPin } from 'lucide-react-native';
 import { useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Image,
-  Linking,
-  PanResponder,
-  Platform,
-  Pressable,
-  Text,
-  View,
-} from 'react-native';
-import { mapTileSource, shiftMapCenter, tilesAtCenter, type Point } from '../tracking/map';
+import { Animated, Linking, PanResponder, Platform, Pressable, Text, View } from 'react-native';
+import { AuthImage } from '@/components/AuthImage';
+import { mediaSource } from '@/lib/media';
+import { shiftMapCenter, tilesAtCenter, type Point } from '../tracking/map';
 
 const height = 280;
 const minZoom = 12;
@@ -91,15 +84,15 @@ export function MapPicker({
       <View pointerEvents="none" style={{ ...layerStyle, overflow: 'hidden' }}>
         <Animated.View style={{ ...layerStyle, transform: drag.getTranslateTransform() }}>
           {tiles.map((tile) => (
-            <Image
-              key={tile.uri}
-              source={mapTileSource(tile.uri)}
-              onError={() => setFailedTiles((current) => new Set(current).add(tile.uri))}
+            <AuthImage
+              key={tile.path}
+              source={mediaSource(tile.path)}
+              onError={() => setFailedTiles((current) => new Set(current).add(tile.path))}
               onLoad={() =>
                 setFailedTiles((current) => {
-                  if (!current.has(tile.uri)) return current;
+                  if (!current.has(tile.path)) return current;
                   const next = new Set(current);
-                  next.delete(tile.uri);
+                  next.delete(tile.path);
                   return next;
                 })
               }
@@ -123,7 +116,7 @@ export function MapPicker({
       >
         <MapPin color="#fff" fill="#059669" size={32} />
       </View>
-      {tiles.some((tile) => failedTiles.has(tile.uri)) && (
+      {tiles.some((tile) => failedTiles.has(tile.path)) && (
         <Text pointerEvents="none" className="absolute left-2 top-2 bg-white px-2 text-xs">
           Không tải được một phần bản đồ
         </Text>

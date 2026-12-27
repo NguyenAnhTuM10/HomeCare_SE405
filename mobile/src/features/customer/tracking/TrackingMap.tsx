@@ -1,8 +1,10 @@
 import type { CustomerTracking } from '@homecare/shared';
 import { House, Wrench } from 'lucide-react-native';
 import { useState } from 'react';
-import { Image, Linking, Text, View } from 'react-native';
-import { viewport, height, mapTileSource } from './map';
+import { Linking, Text, View } from 'react-native';
+import { AuthImage } from '@/components/AuthImage';
+import { mediaSource } from '@/lib/media';
+import { viewport, height } from './map';
 
 export function TrackingMap({ destination, location }: CustomerTracking) {
   const [width, setWidth] = useState(0);
@@ -17,10 +19,10 @@ export function TrackingMap({ destination, location }: CustomerTracking) {
       {width > 0 && (
         <>
           {view.tiles.map((tile) => (
-            <Image
-              key={tile.uri}
-              source={mapTileSource(tile.uri)}
-              onError={() => setFailed(tile.uri)}
+            <AuthImage
+              key={tile.path}
+              source={mediaSource(tile.path)}
+              onError={() => setFailed(tile.path)}
               style={{
                 position: 'absolute',
                 left: tile.left,
@@ -46,7 +48,7 @@ export function TrackingMap({ destination, location }: CustomerTracking) {
               <Wrench color="white" size={16} />
             </View>
           )}
-          {view.tiles.some((tile) => tile.uri === failed) && (
+          {view.tiles.some((tile) => tile.path === failed) && (
             <Text className="absolute top-2 left-2 bg-white px-2 text-xs">
               Không tải được một phần bản đồ
             </Text>

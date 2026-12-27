@@ -22,6 +22,7 @@ import { BookingCommandService } from './service/booking-command.service';
 import { BookingInspectionService } from './service/booking-inspection.service';
 import { BookingQueryService } from './service/booking-query.service';
 import { BookingTransitionService } from './service/booking-transition.service';
+import { BookingDemoService } from './service/booking-demo.service';
 import { BookingWarrantyService } from './service/booking-warranty.service';
 import { BookingRepository } from './repository/booking.repository';
 @Module({
@@ -46,6 +47,7 @@ import { BookingRepository } from './repository/booking.repository';
     // Spec resale §9: luồng đồ cũ dùng lệnh nội bộ cùng transaction.
     BookingInspectionService,
     BookingWarrantyService,
+    BookingDemoService,
     // HC-21: adapter thật gọi ProfileService.getOwnedAddress qua index của module profile.
     { provide: OWNED_ADDRESS_PORT, useClass: ProfileAddressAdapter },
     // HC-50: adapter thật gọi ProfileService.isOwnedDevice qua index của module profile.
@@ -57,6 +59,7 @@ import { BookingRepository } from './repository/booking.repository';
     BookingTransitionService,
     BookingQueryService,
     BookingWarrantyService,
+    BookingDemoService,
     BookingInspectionService,
     InspectionQuoteGate,
     RepairQuoteService,

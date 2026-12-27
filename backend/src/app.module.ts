@@ -18,6 +18,7 @@ import { AssistantModule } from './modules/assistant';
 import { AuditLogModule } from './modules/audit-log';
 import { CatalogModule } from './modules/catalog';
 import { CommunityModule } from './modules/community';
+import { DemoModule } from './modules/demo';
 import { IdentityModule, JwtAuthGuard, RolesGuard } from './modules/identity';
 import { NotificationsModule } from './modules/notifications';
 import { PaymentsModule } from './modules/payments';
@@ -85,6 +86,7 @@ import { WalletAdminModule } from './modules/wallet';
     AuditLogModule,
     NotificationsModule,
     AssistantModule,
+    DemoModule,
   ],
   controllers: [AdminDispatchController, DispatchController, HealthController, MetricsController],
   providers: [
