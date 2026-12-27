@@ -42,6 +42,11 @@ export const communityVideoUploadSchema = z
   .strict();
 export type CommunityVideoUpload = z.infer<typeof communityVideoUploadSchema>;
 
+/** `GET /community/videos/:id`: chủ video hỏi đã nén xong chưa; `failReason` chỉ có khi hỏng. */
+export const communityVideoStatusSchema = communityVideoUploadSchema.extend({
+  failReason: z.string().optional(),
+});
+
 export const createCommunityPostSchema = z
   .object({
     topic: communityTopicSchema.default('TIP'),

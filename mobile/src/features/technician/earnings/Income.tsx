@@ -2,6 +2,7 @@ import type { MyEarnings } from '@homecare/shared';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { currency, formatPaymentTime } from '../../customer/payment/payment-state';
+import { cashBreakdown } from './cash-breakdown';
 
 const labels = { day: 'Hôm nay', week: 'Tuần này', month: 'Tháng này' };
 
@@ -39,7 +40,7 @@ export function Income({ income }: { income: MyEarnings['income'] }) {
           {currency.format(income.totals[period])}
         </Text>
         <Text className="text-sm text-slate-500">
-          Gồm cả khoản chờ, tạm giữ, phí hủy và thu hồi trong kỳ.
+          Gồm cả tiền mặt bạn đã cầm, khoản chờ, tạm giữ, phí hủy và thu hồi trong kỳ.
         </Text>
       </View>
       {!jobs.length && <Text className="text-slate-500">Chưa có công việc trong kỳ.</Text>}
@@ -49,16 +50,57 @@ export function Income({ income }: { income: MyEarnings['income'] }) {
             {job.code} · {job.cashDebt === null ? 'Trực tuyến' : 'Tiền mặt'}
           </Text>
           <Text className="text-sm text-slate-500">{formatPaymentTime(job.createdAt)}</Text>
-          <Text className="text-slate-600">Giá dịch vụ {currency.format(job.price)}</Text>
-          <Text className="text-slate-600">Hoa hồng {currency.format(job.commission)}</Text>
-          <Text className="font-bold text-emerald-700">Thực nhận {currency.format(job.net)}</Text>
-          {job.cashDebt !== null && (
-            <Text className="font-semibold text-amber-800">
-              Hoa hồng còn nợ {currency.format(job.cashDebt)}
-            </Text>
-          )}
+          {cashBreakdown(job) ? <CashJob job={job} /> : <AppJob job={job} />}
         </View>
       ))}
+    </View>
+  );
+}
+
+type Job = MyEarnings['income']['jobs'][number];
+
+/** Khách trả qua app: HomeCare giữ tiền, thợ nhận phần sau hoa hồng. */
+function AppJob({ job }: { job: Job }) {
+  return (
+    <>
+      <Line label="Giá dịch vụ" value={currency.format(job.price)} />
+      <Line label="Hoa hồng HomeCare" value={currency.format(-job.commission)} />
+      <Line label="Bạn nhận" value={currency.format(job.net)} tone="good" />
+    </>
+  );
+}
+
+/** Khách trả tiền mặt: thợ cầm hết rồi nộp lại hoa hồng và phí dịch vụ. */
+function CashJob({ job }: { job: Job }) {
+  const { collected, payBack, feeAfterVoucher } = cashBreakdown(job)!;
+  return (
+    <>
+      <Line label="Khách đưa bạn" value={currency.format(collected)} />
+      <Line label="Bạn giữ" value={currency.format(job.net)} tone="good" />
+      <Line
+        label={payBack < 0 ? 'HomeCare trả thêm bạn' : 'Nộp lại HomeCare'}
+        value={currency.format(Math.abs(payBack))}
+        tone={payBack < 0 ? 'good' : 'owe'}
+      />
+      <Text className="text-sm leading-5 text-slate-500">
+        Hoa hồng {currency.format(job.commission)}
+        {feeAfterVoucher < 0
+          ? ` trừ mã giảm giá HomeCare chịu ${currency.format(-feeAfterVoucher)}`
+          : ` + phí dịch vụ ${currency.format(feeAfterVoucher)}`}
+        {payBack > 0 &&
+          (job.cashDebt ? ` · còn nợ ${currency.format(job.cashDebt)}` : ' · đã nộp đủ')}
+      </Text>
+    </>
+  );
+}
+
+function Line({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'owe' }) {
+  const color =
+    tone === 'good' ? 'text-emerald-700' : tone === 'owe' ? 'text-amber-800' : 'text-slate-900';
+  return (
+    <View className="flex-row justify-between gap-3">
+      <Text className="flex-1 text-slate-600">{label}</Text>
+      <Text className={`font-bold ${color}`}>{value}</Text>
     </View>
   );
 }

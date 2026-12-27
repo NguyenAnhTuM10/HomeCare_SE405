@@ -14,7 +14,7 @@ import {
 } from '@homecare/shared';
 import { useLocalSearchParams } from 'expo-router';
 import { Tag, X } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { PhotoInput, type LocalPhoto } from '@/components/PhotoInput';
 import {
@@ -35,6 +35,7 @@ import type { CommunityBase } from './base';
 import { communityError, createCommunityPost, uploadCommunityPhoto } from './community-api';
 import { topicHints, topicLabels } from './community-ui';
 import { ItemPicker, pickedFromCard, PickedRow, type PickedItem } from './item-picker';
+import { postQueue } from './post-queue-app';
 import { VideoUpload, type VideoDraft } from './video-upload';
 import { openTab } from '@/lib/navigation';
 
@@ -57,7 +58,6 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
   const sending = useRef(false);
   const creator = useIsCreator();
   const back = useGoBack(base);
-  const onVideo = useCallback((next: VideoDraft | undefined) => setVideo(next), []);
 
   useEffect(() => {
     const ref = itemRefSchema.safeParse({ kind: params.kind, id: params.id });
@@ -79,7 +79,6 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
       topic,
       title: topic === 'TIP' ? title.trim() || undefined : undefined,
       body,
-      videoId: media === 'VIDEO' ? video?.videoId : undefined,
       item: item?.ref,
     });
     if (!input.success) {
@@ -92,6 +91,13 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
     }
     sending.current = true;
     setBusy(true);
+    if (media === 'VIDEO' && video) {
+      // Video tải lên ở nền: về bảng tin ngay, tiến độ hiện ở đó và trên cùng mọi màn.
+      await postQueue.add({ base, uri: video.uri, input: input.data });
+      sound('send');
+      openTab(base);
+      return;
+    }
     try {
       const keys: string[] = [];
       // Ghi lại khóa ngay sau mỗi lần tải thành công để thử lại không tải trùng.
@@ -133,12 +139,11 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
         <Chip label="Video" active={media === 'VIDEO'} onPress={() => setMedia('VIDEO')} />
         <Chip label="Chỉ chữ" active={media === 'TEXT'} onPress={() => setMedia('TEXT')} />
       </View>
-      {/* Giữ ô video khi đổi chế độ để video đã tải không mất. */}
-      <View style={media === 'VIDEO' ? undefined : styles.hidden}>
+      {media === 'VIDEO' && (
         <Card>
-          <VideoUpload onChange={onVideo} onBusy={setPreparing} disabled={busy} />
+          <VideoUpload video={video} onChange={setVideo} disabled={busy} />
         </Card>
-      </View>
+      )}
       {media === 'PHOTO' && (
         <Card>
           <PhotoInput
@@ -222,5 +227,4 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
 
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  hidden: { display: 'none' },
 });

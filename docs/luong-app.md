@@ -166,7 +166,7 @@ Giải thích đầy đủ kèm bút toán: [kiến trúc thanh toán](architect
 ### 6.1 Bài viết và video
 
 - Năm chủ đề: cẩm nang, khoe nhà, chuyện nhà, hỏi đáp, trước và sau. Bài có tối đa 4 ảnh, hoặc một video, hoặc chỉ chữ.
-- **Video** quay ngay trong app hoặc chọn sẵn, tối đa 60 giây, 30 MB. Server nén, bỏ thông tin vị trí và tạo ảnh bìa rồi mới cho người khác xem.
+- **Video** quay ngay trong app hoặc chọn sẵn, tối đa 60 giây, 30 MB. Bấm Đăng là dùng app tiếp, video tự tải lên ở nền và báo khi xong. Server nén, bỏ thông tin vị trí và tạo ảnh bìa rồi mới cho người khác xem.
 - Thả tim, bình luận, trả lời bình luận, chia sẻ, báo cáo. Số điện thoại trong bài và bình luận bị che. Admin ẩn được bài vi phạm.
 - Khách và thợ đều đăng được. Trang cá nhân có bài viết, **Trưng bày** và **Đang bán**.
 

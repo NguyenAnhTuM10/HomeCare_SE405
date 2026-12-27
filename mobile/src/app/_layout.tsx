@@ -8,6 +8,8 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { SplashScreen } from '@/components/SplashScreen';
+import { usePostQueueRunner } from '@/features/community/post-queue-app';
+import { PostQueueLine, PostQueueToast } from '@/features/community/post-queue-notice';
 import { usePushNotifications } from '@/features/notifications/use-push-notifications';
 import { queryClient } from '@/lib/query';
 import { useRealtimeConnection } from '@/lib/realtime';
@@ -33,6 +35,7 @@ function RootNavigator() {
   const fontsReady = useAppFonts();
   useRealtimeConnection(status === 'authenticated');
   usePushNotifications(status === 'authenticated' ? user : null);
+  usePostQueueRunner(status === 'authenticated' ? (user?.id ?? null) : null);
   useEffect(() => {
     if (status === 'loading') return;
     void setTrackingSession(user?.role === 'TECHNICIAN');
@@ -47,16 +50,20 @@ function RootNavigator() {
   if (status === 'loading' || !fontsReady) return <SplashScreen />;
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="index" />
-      {/* HC-89: deep link `homecare://reset-password?token=...` mở màn đặt lại, kể cả khi chưa đăng nhập. */}
-      <Stack.Screen name="reset-password" />
-      <Stack.Protected guard={status === 'authenticated'}>
-        <Stack.Screen name="(app)" />
-      </Stack.Protected>
-      <Stack.Protected guard={status === 'anonymous'}>
-        <Stack.Screen name="(auth)" />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="index" />
+        {/* HC-89: deep link `homecare://reset-password?token=...` mở màn đặt lại, kể cả khi chưa đăng nhập. */}
+        <Stack.Screen name="reset-password" />
+        <Stack.Protected guard={status === 'authenticated'}>
+          <Stack.Screen name="(app)" />
+        </Stack.Protected>
+        <Stack.Protected guard={status === 'anonymous'}>
+          <Stack.Screen name="(auth)" />
+        </Stack.Protected>
+      </Stack>
+      <PostQueueLine />
+      <PostQueueToast />
+    </>
   );
 }

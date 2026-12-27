@@ -9,7 +9,7 @@ import { StyleSheet, View, type TextInputInstance } from 'react-native';
 
 import { homeRouteFor, useAuth } from '@/auth/auth-context';
 import { ApiError, hasStoredRefreshToken } from '@/lib/api-client';
-import { biometricAvailable, isBiometricEnabled } from '@/lib/biometric';
+import { biometricAvailable, enableBiometric, isBiometricEnabled } from '@/lib/biometric';
 import { Button, Field, Fonts, Icon, Press, Spacing, T, useTheme } from '@/ui';
 import { AuthFrame, useAuthFrame } from '../auth-frame';
 import { PasswordEye } from '../password-eye';
@@ -23,6 +23,8 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
   const [canBiometric, setCanBiometric] = useState(false);
+  // Đã bấm nút vân tay khi máy chưa có phiên lưu: đăng nhập mật khẩu xong thì bật luôn cho lần sau.
+  const [enableAfter, setEnableAfter] = useState(false);
   const [message, setMessage] = useState('');
   const frame = useAuthFrame();
   const identifierInput = useRef<TextInputInstance>(null);
@@ -33,16 +35,12 @@ export default function LoginScreen() {
     if (user) router.replace(homeRouteFor(user.role));
   }, [user]);
 
-  // HC-46: còn phiên đã lưu + đã bật vân tay/Face ID thì hiện nút mở khóa nhanh.
+  // Máy có vân tay/Face ID thì nút luôn hiện, vì hộp hỏi tự bật lúc mở app có khi không lên hoặc lỡ bị tắt.
   useEffect(() => {
     let active = true;
-    void (async () => {
-      const ok =
-        (await isBiometricEnabled()) &&
-        (await biometricAvailable()) &&
-        (await hasStoredRefreshToken());
+    void biometricAvailable().then((ok) => {
       if (active) setCanBiometric(ok);
-    })();
+    });
     return () => {
       active = false;
     };
@@ -52,6 +50,15 @@ export default function LoginScreen() {
     setUnlockBusy(true);
     setMessage('');
     try {
+      // Đăng xuất là xóa phiên trên máy, nên vân tay chỉ mở được phiên đã lưu, không thay được mật khẩu.
+      if (!(await isBiometricEnabled()) || !(await hasStoredRefreshToken())) {
+        setEnableAfter(true);
+        setRemember(true);
+        setMessage(
+          'Nhập mật khẩu một lần này. Đăng nhập xong HomeCare bật vân tay cho các lần sau.',
+        );
+        return;
+      }
       const next = await unlockWithBiometric();
       if (!next) setMessage('Chưa mở khóa được. Vui lòng thử lại hoặc đăng nhập bằng mật khẩu.');
     } finally {
@@ -74,6 +81,7 @@ export default function LoginScreen() {
     setMessage('');
     try {
       await signIn({ identifier: cleanIdentifier, password }, { persist: remember });
+      if (enableAfter && remember && !(await isBiometricEnabled())) void enableBiometric();
     } catch (error) {
       setMessage(errorText(error));
     } finally {
@@ -98,7 +106,7 @@ export default function LoginScreen() {
       extraAction={
         canBiometric ? (
           <Button
-            label="Mở khóa bằng vân tay / Face ID"
+            label="Đăng nhập bằng vân tay / Face ID"
             variant="secondary"
             icon={Fingerprint}
             loading={unlockBusy}

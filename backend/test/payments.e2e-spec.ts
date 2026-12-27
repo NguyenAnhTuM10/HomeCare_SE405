@@ -1578,6 +1578,7 @@ describe('Payments API (e2e)', () => {
         price: 200000,
         commission: 40000,
         net: 160000,
+        collected: null,
         cashDebt: null,
       });
       expect(summary.totals).toEqual({

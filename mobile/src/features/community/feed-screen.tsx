@@ -29,6 +29,7 @@ import { communityHref, type CommunityBase } from './base';
 import { listCommunity } from './community-api';
 import { topicLabels } from './community-ui';
 import { CommunityPostCard } from './post-card';
+import { PostQueueCards } from './post-queue-notice';
 import { useCommunityPage } from './use-community-page';
 import { VideoFeed } from './video-feed';
 
@@ -88,6 +89,7 @@ export function CommunityFeed({ base }: { base: CommunityBase }) {
           onPress={() => setFeed('FOLLOWING')}
         />
       </View>
+      <PostQueueCards />
       {mode === 'VIDEO' ? (
         <VideoFeed
           key={`${feed}:${video ?? ''}`}

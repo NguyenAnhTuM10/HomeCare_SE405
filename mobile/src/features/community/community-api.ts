@@ -9,7 +9,7 @@ import {
   communityPhotoUploadSchema,
   communityPostPageSchema,
   communityPostSchema,
-  communityVideoSchema,
+  communityVideoStatusSchema,
   communityVideoUploadSchema,
   type CommunityTopic,
   type CreateCommunityCommentInput,
@@ -49,7 +49,7 @@ export const viewCommunityPost = (id: string) =>
   api<void>(postPath(id) + '/views', { method: 'POST' });
 
 export async function getCommunityVideo(videoId: string, signal?: AbortSignal) {
-  return communityVideoSchema.parse(
+  return communityVideoStatusSchema.parse(
     await api('/community/videos/' + encodeURIComponent(videoId), { signal }),
   );
 }

@@ -23,11 +23,16 @@ it('uses Vietnam midnight and Monday even across months', () => {
     -30,
   );
   expect(incomeReportSchema.parse(report).totals).toEqual({ day: 160, week: 140, month: 160 });
-  expect(report.jobs[0]).toMatchObject({ commission: 40, net: 160, cashDebt: 30 });
+  expect(report.jobs[0]).toMatchObject({
+    commission: 40,
+    net: 160,
+    collected: 215,
+    cashDebt: 30,
+  });
 });
-it('caps outstanding commission and clears paid debt', () => {
+it('owes commission plus the service fee, and clears paid debt', () => {
   for (const [balance, debt] of [
-    [-55, 40],
+    [-55, 55],
     [0, 0],
     [30, 0],
   ] as const) {
