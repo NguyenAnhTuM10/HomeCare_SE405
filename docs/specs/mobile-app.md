@@ -30,7 +30,9 @@ sequenceDiagram
 
 ## 2. Vân tay, Face ID
 
-Bật tắt trong Tài khoản hoặc Hồ sơ. Cần máy có cảm biến đã đăng ký, đang ghi nhớ đăng nhập, và xác thực thành công một lần. Mở app thì hỏi vân tay trước khi gia hạn phiên. Hủy thì về màn đăng nhập, có nút mở khóa lại; token vẫn được giữ. Không chạy trong Expo Go trên iPhone.
+Bật tắt trong Tài khoản hoặc Hồ sơ. Cần máy có cảm biến đã đăng ký, đang ghi nhớ đăng nhập, và xác thực thành công một lần. Mở app thì hỏi vân tay trước khi gia hạn phiên. Hủy thì về màn đăng nhập; token vẫn được giữ.
+
+Máy có vân tay hoặc Face ID thì màn đăng nhập **luôn có nút** này, phòng khi hộp hỏi tự bật không hiện. Vân tay chỉ mở phiên đã lưu, không thay mật khẩu: chưa bật hoặc đã đăng xuất thì app nhắc nhập mật khẩu một lần rồi bật cho lần sau. Không chạy trong Expo Go trên iPhone.
 
 ## 3. Mật khẩu
 

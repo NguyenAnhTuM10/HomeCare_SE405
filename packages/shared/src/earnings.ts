@@ -34,6 +34,9 @@ export const incomeReportSchema = z
           price: z.int(),
           commission: z.int(),
           net: z.int(),
+          /** Tiền mặt thợ đã cầm của khách (giá dịch vụ + phí dịch vụ − mã giảm giá); null khi khách trả qua app. */
+          collected: z.int().nonnegative().nullable(),
+          /** Phần của đơn tiền mặt này thợ còn phải nộp lại HomeCare; null khi khách trả qua app. */
           cashDebt: z.int().nonnegative().nullable(),
           periods: z.array(z.enum(['day', 'week', 'month'])),
         })

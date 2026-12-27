@@ -59,6 +59,8 @@ Không bao giờ trả số điện thoại hay email.
 
 - Tổng gồm cả khoản chờ và đang giữ; không tính tiền nạp và chi trả.
 - Hoa hồng bằng giá dịch vụ trừ phần thợ hưởng.
+- Đơn tiền mặt hiện ba số cộng lại khớp nhau: **khách đưa** = **thợ giữ** + **nộp lại HomeCare**. Phần nộp lại là hoa hồng cộng phí dịch vụ, trừ mã giảm giá HomeCare chịu. Số dư âm hiện là "Bạn đang nợ HomeCare".
+- Lối vào ở Tổng quan và Hồ sơ: **Thu nhập và công nợ** (tiền làm việc, HomeCare chi trả hằng tuần) và **Ví** (hoa hồng giới thiệu, tự rút).
 - Cảnh báo từ 80% hạn mức nợ. Nạp tiền: [technician-top-up.md](technician-top-up.md). Khách chưa trả: [customer-debts.md](customer-debts.md).
 
 ## 7. Danh sách thợ cho khách đặt lịch

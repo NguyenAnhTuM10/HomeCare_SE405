@@ -20,12 +20,12 @@ export function DebtWarning({ earnings }: { earnings: MyEarnings }) {
           ? 'Đã tạm ngưng nhận việc'
           : level === 'near'
             ? 'Sắp chạm hạn mức nợ'
-            : 'Còn nợ hoa hồng'}
+            : 'Còn nợ HomeCare'}
       </Text>
       <Text className="leading-5 text-slate-700">
         Hạn mức nợ {currency.format(Math.abs(debtLimit))}.{' '}
         {level === 'suspended'
-          ? 'Nạp đủ để đưa số dư về 0 và nhận việc trở lại.'
+          ? 'Nạp đủ số nợ để nhận việc trở lại.'
           : 'Khi nợ vượt hạn mức, bạn sẽ tạm ngưng nhận việc mới.'}
       </Text>
     </View>

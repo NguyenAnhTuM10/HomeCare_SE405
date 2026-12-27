@@ -48,7 +48,10 @@ export function buildIncome(
       commission,
       net,
       periods,
-      cashDebt: cash ? Math.min(outstanding, Math.max(0, commission)) : null,
+      // Bút toán tiền mặt là E − T nên T = E − bút toán. Nợ gồm cả hoa hồng lẫn phí dịch vụ khách đã đưa thợ:
+      // chỉ hiện hoa hồng thì cộng các đơn lại không bằng số dư âm.
+      collected: cash ? net - row.amount : null,
+      cashDebt: cash ? outstanding : null,
     });
   }
   return income;
