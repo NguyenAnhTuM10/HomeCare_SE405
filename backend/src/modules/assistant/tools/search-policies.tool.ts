@@ -16,7 +16,7 @@ export const POLICY_MIN_SCORE = 0.6;
 const argsSchema = z.object({ query: z.string().trim().min(1).max(500) }).strict();
 
 /**
- * Searches docs/policies/ (HC-95, RAG): cancellation, rescheduling, payment, refunds, warranty, using the app.
+ * Searches docs/policies/ (HC-95, RAG): cancellation, rescheduling, payment, refunds, warranty, the marketplace, using the app.
  * Returns the closest passages with their source so the answer can cite it; nothing close enough means the bot
  * does not know and hands the ticket to staff. Reads only the index, never the customer's data.
  */
@@ -24,7 +24,7 @@ const argsSchema = z.object({ query: z.string().trim().min(1).max(500) }).strict
 export class SearchPoliciesTool implements AssistantTool<z.infer<typeof argsSchema>> {
   readonly name = 'search_policies';
   readonly description =
-    'Tìm trong tài liệu chính sách của HomeCare: hủy và đổi lịch, phí, thanh toán, hoàn tiền, bảo hành, khiếu nại, cách dùng app. Trả về các đoạn liên quan kèm nguồn (tên tài liệu và mục).';
+    'Tìm trong tài liệu chính sách của HomeCare: hủy và đổi lịch, phí, thanh toán, hoàn tiền, bảo hành, khiếu nại, cách dùng app, mua bán trên Chợ, đồ cũ và kiểm định, gian hàng, Cộng đồng, tiếp thị liên kết, Ví. Trả về các đoạn liên quan kèm nguồn (tên tài liệu và mục).';
   readonly parameters: AiSchema = {
     type: 'object',
     properties: {
