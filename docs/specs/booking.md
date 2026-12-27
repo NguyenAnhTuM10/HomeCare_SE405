@@ -1,6 +1,6 @@
 # Spec: Tạo, xem danh sách, xem chi tiết và chuyển trạng thái booking
 
-- Module: booking · Người phụ trách: Gói A · Ticket: HC-18, HC-33
+- Module: booking · Ticket: HC-18, HC-33
 - Liên quan: [Luồng nghiệp vụ](luong-nghiep-vu.md), [ADR-0009](../adr/0009-thanh-toan-khi-hoan-thanh-va-so-cai-ktv.md), [ADR-0006](../adr/0006-transactional-outbox.md)
 
 ## 1. Mục tiêu
@@ -127,11 +127,3 @@ booking.status_changed qua outbox: bookingId, from, to, actorId nullable, actorR
 - HC-33: unit kiểm hai biên giờ và thời lượng. E2E kiểm giá từ `/quotes`, chống sửa giá, phát lại key, quyền và IDOR, giữ lượt đồng thời, rollback và adapter địa chỉ thật (trả 404 với id không thuộc khách).
 - HC-33 vòng 3: unit kiểm một lần đọc trang và một lần tra catalog theo lô. E2E kiểm đủ trạng thái, thứ tự, cursor khi trùng giờ, quyền truy cập, IDOR và query sai.
 - Lệnh: pnpm lint, pnpm typecheck, pnpm test, pnpm test:e2e.
-
-## 9. Câu hỏi mở
-
-- ~~HC-21 nối `OwnedAddressPort` với `ProfileService.getOwnedAddress`~~ — đã nối (xem [profile.md](profile.md)); `ProfileAddressAdapter` chỉ trả địa chỉ thuộc khách, id khác 404.
-- HC-31 sẽ cung cấp kiểm tra năng lực phục vụ (BKG-4). Cần tích hợp trước khi áp dụng giới hạn số booking cùng khung giờ.
-- BKG-2 còn quy tắc giới hạn voucher theo từng khách và trả lượt khi hủy. Vòng này giữ lượt theo giới hạn tổng của voucher theo phạm vi đã duyệt.
-
-AC3 ghi 9×9 nhưng bảng trạng thái mới có 8 giá trị. Test phủ đúng toàn bộ enum mới (256 tổ hợp). Quy tắc APPLIANCE cần được chốt nếu muốn mở rộng ngoài diễn giải thận trọng hiện tại.

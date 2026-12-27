@@ -1,7 +1,7 @@
 # Spec: Đăng ký và duyệt kỹ thuật viên
 
 - Module: `technician` (tài khoản do `identity` tạo) · App: `(auth)/technician-apply` · Web admin: `/admin/technicians?tab=applications`
-- Hợp đồng: `packages/shared/src/technician-application.ts` · Trạng thái: đợt 1, 24/12/2026
+- Hợp đồng: `packages/shared/src/technician-application.ts` · Trạng thái: đang chạy
 
 ## 1. Luồng
 

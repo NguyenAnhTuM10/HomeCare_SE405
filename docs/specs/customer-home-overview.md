@@ -1,7 +1,7 @@
 # Spec: Trang chủ app khách + API tổng quan (HC-98)
 
 - Vùng code: `mobile/src/features/customer/home/index.tsx`, `backend/src/modules/profile` (`home-overview.*`, `controller/home-overview.controller.ts`, `service/home-overview.service.ts`, `domain/home-alerts.ts`), `backend/src/modules/booking`, `backend/src/modules/payments`, `packages/shared/src/overview.ts`
-- Trạng thái: Đã triển khai
+- Trạng thái: đang chạy
 
 ## 1. Mục tiêu
 
@@ -42,7 +42,7 @@ Lead chốt 24/12/2026: HomeCare là cộng đồng chăm sóc nhà cửa (dịc
 7. Nên làm cho nhà bạn: hai gợi ý dịch vụ của HC-43 kèm lý do. Chỉ hỏi quyền vị trí khi khách bấm "Gợi ý theo nơi tôi ở".
 8. Máy trong nhà: ba máy cần để ý nhất.
 
-Dữ liệu lấy từ `GET /home/overview`, `/orders/purchases`, `/community/posts`, `/market/items`, `/recommendations`, tải lại mỗi khi màn được mở. Mỗi khối tải riêng, khối lỗi thì ẩn; chỉ khi mọi khối lỗi mới hiện màn lỗi kèm nút thử lại. Thanh toán gần đây không còn ở trang chủ, xem ở tab Tôi.
+Dữ liệu lấy từ `GET /home/overview`, `/orders/purchases`, `/community/posts`, `/market/items`, `/recommendations`, tải lại mỗi khi màn được mở. Mỗi khối tải riêng, khối lỗi thì ẩn; chỉ khi mọi khối lỗi mới hiện màn lỗi kèm nút thử lại. Thanh toán gần đây không còn ở trang chủ, xem ở tab Tài khoản.
 
 ## 5. Kiểm thử
 

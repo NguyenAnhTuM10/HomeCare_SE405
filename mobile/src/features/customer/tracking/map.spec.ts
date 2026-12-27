@@ -32,11 +32,11 @@ describe('Web Mercator', () => {
 
   it('chỉ chọn các ô giao với khung và dùng đúng cột ở đường đổi ngày', () => {
     const tiles = tilesAtCenter({ lat: 0, lng: -180 }, 12, 256, 256);
-    expect(tiles.map(({ uri }) => uri.split('/12/')[1])).toEqual([
-      '4095/2047.png',
-      '4095/2048.png',
-      '0/2047.png',
-      '0/2048.png',
+    expect(tiles.map(({ path }) => path.split('/12/')[1])).toEqual([
+      '4095/2047',
+      '4095/2048',
+      '0/2047',
+      '0/2048',
     ]);
   });
 });

@@ -5,6 +5,8 @@
 export { IdentityModule } from './identity.module';
 export { UserDirectoryModule } from './user-directory.module';
 export { UserDirectoryService, type UserContact } from './user-directory.service';
+// Ví: nhập lại mật khẩu trước khi rút tiền.
+export { PasswordConfirmService } from './password-confirm.service';
 // HC-42: tạo tài khoản KTV + liệt kê cho màn quản lý (không kéo JWT/controller vào worker).
 export {
   TechnicianAccountAdminService,

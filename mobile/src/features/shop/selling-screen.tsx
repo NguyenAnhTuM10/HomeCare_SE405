@@ -5,7 +5,16 @@
 import { compactCount, money, ratingText } from '@/features/social/social-logic';
 import { getWallet } from '@/features/social/social-api';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Eye, MessageCircle, Package, Pencil, ShoppingBag, Tag, Wallet } from 'lucide-react-native';
+import {
+  ClipboardCheck,
+  Eye,
+  MessageCircle,
+  Package,
+  Pencil,
+  ShoppingBag,
+  Tag,
+  Wallet,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -26,6 +35,7 @@ import {
 } from '@/ui';
 import { useLoad } from '@/lib/query';
 import { ItemPhoto } from '../market/item-tile';
+import { inspectionEntry } from '../resale/listing-state';
 import { ShopEditSheet } from './shop-edit-sheet';
 import { useSeller } from './use-seller';
 
@@ -58,6 +68,7 @@ export default function SellingScreen() {
     router.push(href);
   };
   const canPostNew = shop?.status === 'ACTIVE';
+  const inspection = inspectionEntry(seller.listings);
   return (
     <Screen
       header={header}
@@ -115,8 +126,21 @@ export default function SellingScreen() {
                 ? `${listed} tin đang đăng`
                 : 'Bán lại món không dùng nữa'
           }
-          last
           onPress={() => router.push('/customer/resale/mine')}
+        />
+        <LinkRow
+          icon={ClipboardCheck}
+          title={inspection.title}
+          line={inspection.line}
+          last
+          onPress={() =>
+            inspection.listingId
+              ? router.push({
+                  pathname: '/customer/resale/[id]',
+                  params: { id: inspection.listingId, ...(inspection.inspect && { inspect: '1' }) },
+                })
+              : router.push('/customer/resale/new')
+          }
         />
       </Card>
 
@@ -145,7 +169,7 @@ export default function SellingScreen() {
         <BigChoice
           icon={Tag}
           title="Đồ cũ"
-          line="Món đang có ở nhà, bán lại một lần"
+          line="Món ở nhà. Máy giặt, tủ lạnh, máy lạnh có thợ tới kiểm định"
           onPress={() => post('/customer/resale/new')}
         />
       </Sheet>

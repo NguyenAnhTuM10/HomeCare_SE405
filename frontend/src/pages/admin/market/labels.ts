@@ -42,6 +42,7 @@ export const shipmentLabels: Record<ShipmentEventView['stage'], string> = {
 /** Tài khoản trong sổ kép, theo enum OrderAccount ở backend. */
 export const accountLabels: Record<string, string> = {
   GATEWAY: 'Tiền tại cổng',
+  WALLET: 'Ví người mua',
   ESCROW: 'Tiền sàn giữ',
   CARRIER: 'Phải trả hãng giao',
   SELLER: 'Phải trả người bán',

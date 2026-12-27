@@ -94,27 +94,58 @@ interface SendOptions {
   idempotencyKey?: string;
 }
 
+/**
+ * Gửi FormData (ảnh) bằng XMLHttpRequest thay cho `fetch`: Expo SDK 58 thay `fetch` toàn cục bằng bản riêng không nhận
+ * tệp dạng `{ uri, name, type }` của React Native, nên trên máy thật mọi lượt tải ảnh hỏng trước khi rời máy.
+ * Trả về `Response` để phần gia hạn phiên và đọc lỗi phía sau dùng chung một đường với `fetch`.
+ */
+function sendForm(
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  body: FormData,
+  signal?: AbortSignal,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    const abort = () => request.abort();
+    const fail = () => {
+      signal?.removeEventListener('abort', abort);
+      reject(new Error('Upload failed'));
+    };
+    if (signal?.aborted) return fail();
+    signal?.addEventListener('abort', abort);
+    request.open(method, url);
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
+    request.onload = () => {
+      signal?.removeEventListener('abort', abort);
+      // Mã 204 không được có thân, chuỗi rỗng cũng bị từ chối.
+      resolve(new Response(request.responseText || null, { status: request.status }));
+    };
+    request.onerror = fail;
+    request.onabort = fail;
+    request.send(body);
+  });
+}
+
 async function send(
   path: string,
   { method = 'GET', body, idempotencyKey, signal }: SendOptions,
   token: string | null,
 ): Promise<Response> {
+  const url = `${API_BASE_URL}${path}`;
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    // ADR-0004: mobile clients get the refresh token in the body (web uses a cookie).
+    'x-client-type': 'mobile',
+    ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
   try {
-    return await fetch(`${API_BASE_URL}${path}`, {
-      method,
-      signal,
-      headers: {
-        Accept: 'application/json',
-        ...(body !== undefined && !(body instanceof FormData)
-          ? { 'Content-Type': 'application/json' }
-          : {}),
-        // ADR-0004: mobile clients get the refresh token in the body (web uses a cookie).
-        'x-client-type': 'mobile',
-        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: body instanceof FormData ? body : JSON.stringify(body),
-    });
+    // Không tự đặt Content-Type cho FormData: hệ thống phải thêm boundary của nó.
+    if (body instanceof FormData) return await sendForm(url, method, headers, body, signal);
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    return await fetch(url, { method, signal, headers, body: JSON.stringify(body) });
   } catch {
     throw new ApiError(0, 'INTERNAL', 'Không thể kết nối máy chủ. Kiểm tra mạng và thử lại.');
   }

@@ -1,6 +1,6 @@
 # Spec: Quên mật khẩu qua email + đổi mật khẩu (HC-22)
 
-- Module: identity · Người phụ trách: TV1 · Trạng thái: **Đã xong** (10/12/2026)
+- Module: identity · Trạng thái: đang chạy
 - Liên quan: [HC-22](../../docs/team.md), [identity.md](identity.md), [ADR-0004](../adr/0004-auth-tokens.md), HC-89 (màn hình app)
 - Code: `backend/src/modules/identity/password-reset.service.ts`, `backend/src/modules/identity/identity-mail.ts` (nội dung email), `backend/src/infra/mail/mail.service.ts` (gửi SMTP, dùng chung với notifications — HC-44), `packages/shared/src/auth.ts`, `backend/prisma/schema/identity.prisma`, `backend/test/auth.e2e-spec.ts`
 
@@ -38,8 +38,8 @@ sequenceDiagram
   A-->>U: 204
   A->>P: thu hồi mọi session + Redis (access token chết ngay)
   U->>A: POST /auth/change-password {currentPassword, newPassword} (Bearer)
-  A->>P: kiểm argon2 mật khẩu hiện tại; transaction: đổi hash, audit, outbox
-  A-->>U: 204; thu hồi các session khác, giữ thiết bị hiện tại
+  A->>P: kiểm argon2 mật khẩu hiện tại, transaction: đổi hash, audit, outbox
+  A-->>U: 204, thu hồi các session khác, giữ thiết bị hiện tại
 ```
 
 1. Người dùng nhập email ở màn quên mật khẩu → nhận email có liên kết `PASSWORD_RESET_URL?token=...`.
@@ -109,9 +109,3 @@ Không thêm phụ thuộc mới: `nodemailer` đã có sẵn từ HC-44 và `Ma
   5. `change-password`: 401 khi chưa đăng nhập, 400 khi sai mật khẩu hiện tại, 204 khi đúng; thiết bị hiện tại vẫn dùng được, thiết bị khác 401.
 - **E2E — `backend/test/password-reset-mail.e2e-spec.ts` (2) và `backend/test/account-mail.e2e-spec.ts` (2), đọc hộp thư Mailpit thật:** link reset tới email, dùng một lần, đổi mật khẩu và thu hồi phiên (`sessions.revoked_at`/`revoke_reason`), link mới thay link cũ; welcome mail tới đúng địa chỉ đăng ký; mail thông báo đổi mật khẩu chỉ gửi khi đổi **thành công** và không chứa mật khẩu.
 - **Kiểm kê route:** hai route `@Public` mới được thêm vào `PUBLIC_ROUTES` trong `route-access.e2e-spec.ts`.
-
-## 9. Câu hỏi mở
-
-- [ ] HC-89: dựng màn quên/đặt lại/đổi mật khẩu trên app, so sánh ≥ 90% với prototype.
-- [ ] Dọn định kỳ `password_reset_tokens` đã hết hạn (job của worker).
-- [ ] Khi có SMTP thật cho production: đặt `SMTP_URL` (`smtps://user:pass@host:465`) và `MAIL_FROM` thật; `MailService` đã có pool + timeout nhưng chưa cấu hình auth/TLS riêng.

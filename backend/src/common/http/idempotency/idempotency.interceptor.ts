@@ -195,7 +195,12 @@ export function canonicalJson(value: unknown): string {
 }
 
 // Dấu vân tay của request (method + path + body chuẩn hóa) để phát hiện key bị dùng lại cho request khác.
+// Mật khẩu xác nhận không vào dấu vân tay: SHA-256 lưu trong DB bị dò ngược dễ hơn nhiều so với Argon2.
 export function computeRequestHash(method: string, path: string, body: unknown): string {
-  const payload = `${method.toUpperCase()}\n${path}\n${canonicalJson(body ?? null)}`;
+  const hashed =
+    typeof body === 'object' && body !== null && 'password' in body
+      ? { ...body, password: undefined }
+      : body;
+  const payload = `${method.toUpperCase()}\n${path}\n${canonicalJson(hashed ?? null)}`;
   return createHash('sha256').update(payload).digest('hex');
 }

@@ -2,6 +2,7 @@
 import { Injectable } from '@nestjs/common';
 import type { MarketQuery } from '@homecare/shared';
 import type { MarketKey, MarketSource, ModelMatch } from '../../../common/market/market-page';
+import type { DbClient } from '../../../common/prisma/prisma.service';
 import { shopPhotoPath } from '../mapper/shop.mapper';
 import { marketEntry } from '../mapper/shop-product.mapper';
 import { ShopProductRepository } from '../repository/shop-product.repository';
@@ -46,8 +47,8 @@ export class ShopCatalogService implements MarketSource {
   }
 
   /** Tên, logo và chủ của các gian hàng, để khung nhắn tin hiện đúng tên shop. */
-  async contacts(shopIds: string[]) {
-    const rows = shopIds.length ? await this.shops.findMany(shopIds) : [];
+  async contacts(shopIds: string[], tx?: DbClient) {
+    const rows = shopIds.length ? await this.shops.findMany(shopIds, tx) : [];
     return new Map(
       rows.map((row): [string, ShopContact] => [
         row.id,

@@ -7,6 +7,7 @@ import { SignOutCard } from '@/components/SignOutCard';
 import { PushPermissionNotice } from '@/features/notifications/preferences-card';
 import { BiometricCard } from '@/features/auth/biometric-card';
 import { ChangePasswordCard } from '@/features/auth/change-password';
+import { DemoPlaceCard } from '@/features/demo/demo-place-card';
 
 /** HC-90 · Hồ sơ kỹ thuật viên. */
 export default function TechnicianProfileScreen() {
@@ -27,6 +28,7 @@ export default function TechnicianProfileScreen() {
             </View>
             <ChevronRight size={18} color="#64748b" />
           </Pressable>
+          <DemoPlaceCard />
           <PushPermissionNotice />
           <BiometricCard />
           <ChangePasswordCard />

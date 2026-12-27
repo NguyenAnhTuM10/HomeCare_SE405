@@ -13,6 +13,7 @@ import {
   requiresReinspection,
   publishInput,
   progressStage,
+  inspectionEntry,
 } from './listing-state';
 
 const inspection = {
@@ -157,5 +158,39 @@ describe('self declared listings', () => {
   });
   it('keeps a suspended one from publishing', () => {
     expect(listingActions({ ...sofa, status: 'HIDDEN', suspended: true })).toEqual(['edit']);
+  });
+});
+
+describe('lối vào kiểm định ở trang Bán hàng', () => {
+  const machine = (id: string, status: 'DRAFT' | 'INSPECTING' | 'PUBLISHED', extra = {}) => ({
+    id,
+    status,
+    suspended: false,
+    brand: 'LG',
+    model: 'FV14',
+    category: 'WASHER' as const,
+    ...extra,
+  });
+
+  it('ưu tiên máy đang kiểm, rồi hồ sơ chờ, cuối cùng mới mời tạo hồ sơ', () => {
+    expect(inspectionEntry([machine('a', 'DRAFT'), machine('b', 'INSPECTING')])).toMatchObject({
+      title: 'Đang kiểm định',
+      listingId: 'b',
+    });
+    expect(inspectionEntry([machine('a', 'DRAFT')])).toMatchObject({
+      listingId: 'a',
+      inspect: true,
+    });
+    expect(inspectionEntry([machine('a', 'PUBLISHED')]).listingId).toBeUndefined();
+    expect(inspectionEntry(undefined).listingId).toBeUndefined();
+  });
+
+  it('bỏ qua món tự khai và tin bị treo', () => {
+    expect(
+      inspectionEntry([
+        machine('a', 'DRAFT', { category: 'DECOR' }),
+        machine('b', 'DRAFT', { suspended: true }),
+      ]).listingId,
+    ).toBeUndefined();
   });
 });

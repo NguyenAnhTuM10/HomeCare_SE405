@@ -27,4 +27,10 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('bấm nút Xác nhận trên thẻ');
     expect(prompt).toContain('+07:00');
   });
+
+  it('knows the marketplace exists and sends detailed questions to support chat', () => {
+    const prompt = buildSystemPrompt(new Date('2026-12-11T01:05:00Z'));
+    expect(prompt).toContain('Chợ mua bán đồ gia dụng mới và đồ cũ');
+    expect(prompt).toContain('Chat hỗ trợ trong tab Tài khoản');
+  });
 });

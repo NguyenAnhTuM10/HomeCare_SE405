@@ -2,10 +2,6 @@ export type Point = { lat: number; lng: number };
 export const height = 260;
 const tileSize = 256;
 const maxLatitude = 85.0511287798066;
-const tileHeaders = {
-  'User-Agent': 'HomeCare-SE405/1.0 (https://github.com/NguyenAnhTuM10/HomeCare_SE405)',
-};
-export const mapTileSource = (uri: string) => ({ uri, headers: tileHeaders });
 
 // Giới hạn vĩ độ để phép chiếu Web Mercator không tiến ra vô cực ở hai cực.
 function project(point: Point) {
@@ -79,7 +75,8 @@ function visibleTiles(zoom: number, left: number, top: number, width: number, ma
       tiles.push({
         left: x * tileSize - left,
         top: y * tileSize - top,
-        uri: `https://tile.openstreetmap.org/${zoom}/${wrappedX}/${y}.png`,
+        // Ô bản đồ đi qua API: có mạng di động không mở được thẳng máy chủ OpenStreetMap.
+        path: `/map/tiles/${zoom}/${wrappedX}/${y}`,
       });
     }
   }

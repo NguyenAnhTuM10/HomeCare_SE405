@@ -11,6 +11,8 @@ import type { DbClient } from '../../../common/prisma/prisma.service';
 import type { Payment, Refund } from '../../../generated/prisma/client';
 import { BookingQueryService } from '../../booking';
 import { CatalogService } from '../../catalog';
+import { WalletLedgerService } from '../../wallet';
+import { refundDestination } from '../domain/refund.policy';
 import { toRefundResult } from '../mapper/refund.mapper';
 import { PaymentRepository } from '../repository/payment.repository';
 import { RefundRepository } from '../repository/refund.repository';
@@ -21,6 +23,7 @@ const REFUND_FAILED = 'refund.failed';
 
 export interface LockedRefund {
   customerId: string;
+  bookingCode: string;
   payment: Payment;
   refund: Refund;
 }
@@ -33,6 +36,7 @@ export class RefundCompletionService {
     private readonly payments: PaymentRepository,
     private readonly refunds: RefundRepository,
     private readonly ledger: RefundLedgerService,
+    private readonly wallet: WalletLedgerService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
   ) {}
@@ -44,19 +48,20 @@ export class RefundCompletionService {
     const found = await this.refunds.findOptional(refundId, tx);
     const target = found && (await this.payments.findById(found.paymentId, tx));
     if (!target) throw AppException.notFound('Không tìm thấy khoản hoàn');
-    const { customerId } = await this.bookings.getWorkflowContext(target.bookingId, tx);
+    const { customerId, code } = await this.bookings.getWorkflowContext(target.bookingId, tx);
     const payment = await this.payments.lockById(target.id, tx);
     if (!payment) throw AppException.notFound('Không tìm thấy khoản hoàn');
-    return { customerId, payment, refund: await this.refunds.findById(refundId, tx) };
+    const refund = await this.refunds.findById(refundId, tx);
+    return { customerId, bookingCode: code, payment, refund };
   }
 
-  // Một đường đóng khoản hoàn để voucher, sổ cái, audit và outbox luôn cùng commit.
+  // Một đường đóng khoản hoàn để voucher, tiền vào ví, sổ cái, audit và outbox luôn cùng commit.
   async complete(
     locked: LockedRefund,
     providerRefundRef: string | null,
     tx: DbClient,
   ): Promise<Refund> {
-    const { payment, refund, customerId } = locked;
+    const { payment, refund, customerId, bookingCode } = locked;
     const succeededAt = new Date();
     const voucherCode =
       payment.method === 'CASH'
@@ -68,6 +73,17 @@ export class RefundCompletionService {
             tx,
           )
         : null;
+    if (refundDestination(payment.method, providerRefundRef) === 'WALLET') {
+      await this.wallet.creditRefund(
+        {
+          refundId: refund.id,
+          ownerId: customerId,
+          amount: refund.amount,
+          title: `Hoàn tiền lịch ${bookingCode}`,
+        },
+        tx,
+      );
+    }
     const previous = await this.refunds.sum(
       payment.id,
       { status: 'SUCCEEDED', recoverTechnician: true },

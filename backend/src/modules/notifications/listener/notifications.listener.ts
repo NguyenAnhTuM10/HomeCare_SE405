@@ -3,8 +3,11 @@ import { OnEvent } from '@nestjs/event-emitter';
 import {
   COMMUNITY_COMMENTED_EVENT,
   ORDER_NOTIFICATION_EVENT,
+  WITHDRAWAL_DECIDED_EVENT,
   deviceMaintenanceDueSchema,
   paymentCashCollectedSchema,
+  refundSucceededSchema,
+  withdrawalDecidedSchema,
   type BookingStatusChanged,
   type DispatchOfferCreated,
   type NotificationAudience,
@@ -108,6 +111,33 @@ export class NotificationsListener {
       'payment.cash_collected',
       { bookingId, amount },
       { dedupeKey: `${eventId}:${customerId}` },
+    );
+  }
+
+  // Luật ví: báo khách khi tiền hoàn đã vào Ví. Các đích hoàn khác giữ cách báo hiện có.
+  @OnEvent('refund.succeeded', { suppressErrors: false })
+  async onRefunded(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { bookingId, customerId, amount, destination } = refundSucceededSchema.parse(event);
+    if (destination !== 'WALLET') return;
+    await this.notifications.send(
+      customerId,
+      'payment.refunded',
+      { bookingId, amount },
+      { dedupeKey: `${eventId}:${customerId}` },
+    );
+  }
+
+  // Ví: báo chủ ví khi admin đã chuyển khoản hoặc từ chối yêu cầu rút.
+  @OnEvent(WITHDRAWAL_DECIDED_EVENT, { suppressErrors: false })
+  async onWithdrawalDecided(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { ownerId, amount, status } = withdrawalDecidedSchema.parse(event);
+    const template =
+      status === 'PAID' ? 'wallet.withdrawal_paid' : ('wallet.withdrawal_rejected' as const);
+    await this.notifications.send(
+      ownerId,
+      template,
+      { amount },
+      { dedupeKey: `${eventId}:${ownerId}` },
     );
   }
 

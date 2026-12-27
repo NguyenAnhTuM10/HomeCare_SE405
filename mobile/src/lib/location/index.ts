@@ -24,7 +24,7 @@ type TrackingSnapshot = Readonly<{
     accuracy: number | null;
     mocked: boolean;
   }> | null;
-  lastError: Readonly<{ bookingId: string; kind: 'network' | 'other' }> | null;
+  lastError: Readonly<{ bookingId: string; kind: 'network' | 'clock' | 'other' }> | null;
 }>;
 
 const emptySnapshot: TrackingSnapshot = { bookingId: null, lastSent: null, lastError: null };
@@ -93,7 +93,8 @@ export async function activeTrackingJob(signal?: AbortSignal) {
 }
 
 async function deliver(fix: Location.LocationObject) {
-  if (!enabled || Date.now() - fix.timestamp > 120000 || fix.timestamp > Date.now()) return;
+  // Giờ đo có thể lấy từ vệ tinh nên nhanh hơn đồng hồ điện thoại; server quyết định lệch bao nhiêu là quá.
+  if (!enabled || Date.now() - fix.timestamp > 120000) return;
   const { latitude, longitude, accuracy, speed } = fix.coords;
   const level = await Battery.getBatteryLevelAsync().catch(() => -1);
   if (Date.now() - lastSent < intervalMs(speed, level)) return;
@@ -133,7 +134,13 @@ async function deliver(fix: Location.LocationObject) {
   } catch (error) {
     const bookingId = id ?? current;
     if (bookingId && enabled && session === attemptSession) {
-      const kind = error instanceof ApiError && error.status === 0 ? 'network' : 'other';
+      const failure = error instanceof ApiError ? error : undefined;
+      const kind =
+        failure?.status === 0
+          ? 'network'
+          : failure?.code === 'LOCATION_TIME_INVALID'
+            ? 'clock'
+            : 'other';
       publish({ ...snapshot, lastError: { bookingId, kind } });
     }
     throw error;

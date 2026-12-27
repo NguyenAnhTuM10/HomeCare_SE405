@@ -37,12 +37,9 @@ Lịch chuyển sang Hoàn tất khi cổng thanh toán xác nhận giao dịch.
 
 ## Thanh toán tiền mặt
 
-Bạn trả tiền mặt trực tiếp cho kỹ thuật viên. Khi kỹ thuật viên báo đã thu, app hỏi "Bạn đã trả tiền cho kỹ thuật viên chưa?" với hai nút:
+Bạn trả tiền mặt trực tiếp cho kỹ thuật viên. Kỹ thuật viên nhận đủ tiền rồi bấm Đã thu tiền mặt trong app của họ; lịch chuyển ngay sang Hoàn tất và bạn nhận được thông báo. Bạn không phải bấm xác nhận gì.
 
-- Xác nhận đã trả tiền: lịch chuyển sang Hoàn tất.
-- Tôi chưa trả tiền: lịch quay về chờ thanh toán và từ đó chỉ còn trả qua app.
-
-Nếu bạn không trả lời trong 24 giờ kể từ khi kỹ thuật viên báo đã thu, hệ thống tự xác nhận là bạn đã trả. App hiện giờ tự xác nhận ngay dưới câu hỏi.
+Nếu app ghi đã thu tiền mặt mà bạn chưa trả, bấm Báo sai thông tin ở màn thanh toán của lịch đó để nhắn HomeCare trong Chat hỗ trợ. Đã đưa tiền mà vẫn bị báo còn nợ thì cũng nhắn Chat hỗ trợ.
 
 ## Hóa đơn và biên lai
 
@@ -78,7 +75,15 @@ Hoàn tiền do nhân viên HomeCare xem xét và thực hiện. App không có 
 
 Nhân viên báo kết quả cho bạn qua chính kênh bạn đã liên hệ.
 
+## Rút tiền từ Ví
+
+Mở tab Tài khoản, mục Ví, bấm Rút tiền về ngân hàng: nhập số tiền, chọn ngân hàng, nhập số tài khoản, tên chủ tài khoản và mật khẩu đăng nhập. Quy định:
+
+- Rút ít nhất 10.000đ, miễn phí. Chỉ rút được số dư đã về, khoản đang chờ thì chưa.
+- Mỗi lần một yêu cầu; yêu cầu trước xong mới gửi tiếp được. Đã gửi thì không hủy được, nên hãy kiểm tra kỹ số tài khoản.
+- Tiền được trừ khỏi Ví ngay khi gửi. HomeCare chuyển khoản xong thì app báo; nếu bị từ chối, tiền trở lại Ví và app hiện lý do.
+
 ## Tiền hoàn về đâu
 
-- Đã trả qua app: tiền hoàn về cổng thanh toán bạn đã dùng.
+- Đã trả qua app: tiền hoàn vào Ví trong app ngay khi nhân viên duyệt. Mở tab Tài khoản, mục Ví để xem khoản Tiền hoàn.
 - Đã trả tiền mặt: bạn nhận mã ưu đãi hoàn tiền (bắt đầu bằng REFUND-) có giá trị đúng bằng số tiền hoàn. Mã chỉ tài khoản của bạn dùng được, dùng một lần, không hết hạn, áp cho lịch hẹn có tiền dịch vụ từ giá trị của mã trở lên. Mã hiện trong danh sách mã ưu đãi khi bạn đặt lịch.

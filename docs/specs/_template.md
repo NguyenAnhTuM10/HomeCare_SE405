@@ -1,6 +1,6 @@
 # Spec: <Tên tính năng>
 
-- Module: <booking | payments | ...> · Người phụ trách: <TVx> · Trạng thái: Nháp / Đã duyệt / Đã xong
+- Module: <booking | payments | ...> · Trạng thái: đang làm / đang chạy
 - Liên quan: <ADR, issue, PR>
 
 ## 1. Mục tiêu

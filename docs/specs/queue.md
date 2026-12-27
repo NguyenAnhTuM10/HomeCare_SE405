@@ -1,6 +1,6 @@
 # Spec: Hàng đợi job dùng chung — BullMQ trên Redis (HC-86)
 
-- Module: `infra/queue` (shared kernel) · Người phụ trách: Lead · Trạng thái: **Nháp**
+- Module: `infra/queue` (shared kernel) · Trạng thái: đang chạy
 - **Shared kernel: thay đổi cần 2 reviewer** (`backend/src/infra/queue`, `common/core.module.ts`, `worker.module.ts`).
 - Liên quan: nền cho HC-36 (giao dịch hết hạn 15 phút), HC-56 (offer hết hạn), HC-57 (tự xác nhận sau 24 giờ), HC-63 (SLA khiếu nại), HC-70 (nhắc bảo trì định kỳ); [ADR-0006](../adr/0006-transactional-outbox.md)
 - Code: `backend/src/infra/queue`, ví dụ `backend/src/modules/queue-demo`, test `backend/test/queue.e2e-spec.ts`

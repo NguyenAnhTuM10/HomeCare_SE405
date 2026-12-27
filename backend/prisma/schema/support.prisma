@@ -138,7 +138,7 @@ model SupportTicket {
   /// One of the customer's bookings, checked when the ticket is created
   bookingId     String?               @map("booking_id") @db.Uuid
   status        SupportTicketStatus
-  /// Set when the ticket goes to staff
+  /// Set when the ticket goes to staff; null when a review opened it (HC-124)
   handoffReason SupportHandoffReason? @map("handoff_reason")
   /// Staff member (user id) who answered first
   assigneeId    String?               @map("assignee_id") @db.Uuid
@@ -146,6 +146,10 @@ model SupportTicket {
   resolvedAt    DateTime?             @map("resolved_at") @db.Timestamptz(3)
   createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  /// HC-124: booking whose review opened this ticket, null for every other ticket. Unique, so a
+  /// redelivered event cannot open a second one
+  sourceReviewBookingId String? @unique @map("source_review_booking_id") @db.Uuid
 
   messages SupportMessage[]
   history  SupportTicketHistory[]

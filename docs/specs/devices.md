@@ -1,6 +1,6 @@
 # Spec: Thiết bị & nhắc bảo trì (/devices, /reminders) — HC-23
 
-- Module: profile (gói 4) · Người phụ trách: TV1 · Trạng thái: **Đã xong API + màn app** (2026-12-14)
+- Module: profile (gói 4) · Trạng thái: đang chạy
 - Liên quan: HC-21 (hồ sơ, địa chỉ), ACC-5 (sức khỏe thiết bị do server tính), HC-43 (gợi ý dùng `DeviceFact`), HC-41 (seed lịch sử)
 - Code: `backend/src/modules/profile`, `packages/shared/src/profile.ts`, `backend/prisma/schema/profile.prisma`,
   `backend/test/profile-devices.e2e-spec.ts`, `mobile/src/features/customer/devices`
@@ -19,7 +19,7 @@
 |                   |                                                                                                                      |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------- |
 | **Trong phạm vi** | CRUD thiết bị (GET/POST/PUT), CRUD nhắc (GET/POST/PATCH), bảng chu kỳ theo loại, lịch sử bảo trì, lịch sử trạng thái |
-| **Ngoài phạm vi** | Màn hình app (HC-32/HC-98), đăng ký thiết bị bằng tem QR (HC-50/HC-55), job cron nhắc tự động (HC-70), xoá thiết bị  |
+| **Ngoài phạm vi** | đăng ký thiết bị bằng tem QR ([device-qr.md](device-qr.md)), xoá thiết bị                                            |
 
 ## 3. Màn app
 
@@ -27,8 +27,6 @@
   ở Tổng quan. Màn nằm ngoài thanh tab để giữ đúng 5 tab như prototype.
 - Có danh sách thiết bị, lọc theo phòng/tìm kiếm, thẻ sức khỏe, thêm/sửa thiết bị, tạo nhắc, hoàn tất nhắc và
   chuyển sang Booking. Form dùng bottom sheet, ngày nhập `YYYY-MM-DD` theo hợp đồng API.
-- Ảnh so sánh: `docs/screenshots/hc23-devices.png`, `hc23-reminders.png`, `hc23-add-device.png` cạnh
-  `docs/screenshots/prototype-appliance.png`, `prototype-appliance-reminders.png`.
 
 ## 4. Luồng người dùng
 
@@ -118,9 +116,10 @@ Audit action tương ứng: `profile.device_created`, `profile.device_updated`, 
 - **Seed:** 4 thiết bị của khách mẫu có `lastServicedAt` thật (không còn `healthScore` nhập tay), một nhắc `DONE`
   có hạn ở quá khứ để kiểm tra `isOverdue = false`.
 
-## 10. Câu hỏi mở
+## 10. Nhắc bảo trì tự động
 
-1. Khi booking hoàn tất (`booking.status_changed` → `COMPLETED`) có tự ghi `device_maintenances` không? Hiện luồng
-   đánh dấu nhắc DONE làm việc này; cần nối event ở HC-70 để không phụ thuộc thao tác tay.
-2. Có cần endpoint xoá thiết bị (kèm quy tắc với booking đang chạy) không?
-3. Có cần chu kỳ riêng theo hãng/model thay vì chỉ theo loại không?
+Worker quét mỗi giờ (`MAINTENANCE_REMINDER_POLL_MS`) và tạo nhắc khi thiết bị tới hạn.
+
+- Hạn = lần bảo trì cuối (chưa có thì ngày tạo) cộng chu kỳ của loại thiết bị, mặc định 180 ngày. Lịch có gắn thiết bị hoàn tất thì server tự ghi một lần bảo trì.
+- Khóa `source_key = auto:<deviceId>:<ngày hạn>` là duy nhất, nên chạy lại hay nhiều worker cũng không tạo trùng. Thiết bị đang có nhắc mở thì bỏ qua.
+- Nhắc, lịch sử, audit và sự kiện `device.maintenance_due` cùng một transaction. Test: `maintenance-reminder-job.e2e`.

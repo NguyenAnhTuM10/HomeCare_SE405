@@ -24,6 +24,7 @@ import { HotlineCard } from '@/components/HotlineCard';
 import { SignOutCard } from '@/components/SignOutCard';
 import { BiometricCard } from '@/features/auth/biometric-card';
 import { ChangePasswordCard } from '@/features/auth/change-password';
+import { DemoPlaceCard } from '@/features/demo/demo-place-card';
 import { NotificationPreferencesCard } from '@/features/notifications/preferences-card';
 import { sellerLine, useSeller } from '@/features/shop/use-seller';
 import { Avatar } from '@/features/social/avatar';
@@ -102,7 +103,7 @@ export default function CustomerProfileScreen() {
         <LinkRow
           icon={Wallet}
           title="Ví"
-          line="Tiền bán hàng và hoa hồng"
+          line="Tiền bán, hoa hồng, tiền hoàn và rút tiền"
           onPress={() => router.push('/customer/community/wallet')}
         />
         <LinkRow
@@ -157,6 +158,7 @@ export default function CustomerProfileScreen() {
           onPress={() => router.push('/customer/disputes')}
         />
       </Group>
+      <DemoPlaceCard />
       <NotificationPreferencesCard />
       <BiometricCard />
       <ChangePasswordCard />

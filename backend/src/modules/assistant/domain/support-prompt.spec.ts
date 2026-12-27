@@ -10,6 +10,15 @@ describe('buildSupportSystemPrompt', () => {
     expect(buildSupportSystemPrompt(now, { bookingId: 'b-1' })).toContain('lịch hẹn có id b-1');
   });
 
+  // Bot từng trả lời "HomeCare không có mua bán đồ cũ" vì lời dặn viết từ trước khi có Chợ.
+  it('knows the marketplace exists and looks it up before saying a feature is missing', () => {
+    const prompt = buildSupportSystemPrompt(now, { bookingId: null });
+    for (const topic of ['Chợ', 'đồ cũ', 'trả giá', 'kiểm định', 'Cộng đồng', 'Ví']) {
+      expect(prompt).toContain(topic);
+    }
+    expect(prompt).toContain('Chưa tra thì không được nói app không có một tính năng');
+  });
+
   it('answers policy questions only from search_policies with the source, and lists every handoff reason', () => {
     const prompt = buildSupportSystemPrompt(now, { bookingId: null });
     expect(prompt).toContain('gọi search_policies trước');

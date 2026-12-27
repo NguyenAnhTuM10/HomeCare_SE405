@@ -296,7 +296,9 @@ export default function TechnicianLocationScreen() {
               </Text>
               <Text className="text-slate-300">
                 {status === 'waiting' && lastError
-                  ? 'Lần gửi vị trí gần nhất chưa thành công.'
+                  ? lastError.kind === 'clock'
+                    ? 'Giờ trên điện thoại đang sai nên vị trí chưa gửi được. Hãy bật tự động đặt ngày giờ trong Cài đặt.'
+                    : 'Lần gửi vị trí gần nhất chưa thành công.'
                   : statusCopy[status][1]}
               </Text>
               {status === 'sending' && sent && <LastUpdate key={sent.at} sent={sent} />}

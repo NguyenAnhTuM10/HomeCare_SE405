@@ -108,6 +108,8 @@ export const envSchema = z
       httpUrl.optional(),
     ),
     VNPAY_RETURN_URL: httpUrl.default('http://127.0.0.1:3020/'),
+    /** Khoản trả qua cổng được hoàn vào Ví trong app (docs/specs/wallet.md). `false`: hoàn qua API của cổng như HC-127. */
+    REFUND_TO_WALLET: bool.default(true),
 
     BOOKING_LATE_CANCELLATION_FEE_VND: z.coerce
       .number()

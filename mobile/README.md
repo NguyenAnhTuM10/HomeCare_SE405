@@ -1,8 +1,6 @@
 # HomeCare mobile (Expo)
 
-App cho **khách hàng và kỹ thuật viên** (quản trị dùng web). Đã có khung: đăng nhập thật qua API
-identity, phiên lưu bằng SecureStore, tab riêng cho từng vai trò và một thư mục cho mỗi màn để mỗi
-người chỉ sửa phần của mình.
+App cho **khách hàng và kỹ thuật viên**; quản trị dùng web. Các luồng và màn hình: [docs/luong-app.md](../docs/luong-app.md). Khung app, phiên đăng nhập, điều hướng: [docs/specs/mobile-app.md](../docs/specs/mobile-app.md).
 
 | Thành phần | Phiên bản                                      |
 | ---------- | ---------------------------------------------- |
@@ -22,6 +20,8 @@ pnpm --filter @homecare/mobile start:go       # iPhone chạy Expo Go (không c�
 
 - **Android:** bản dev build (EAS): `pnpm --filter @homecare/mobile build:android`
   (cần đăng nhập `eas login`; cài APK trả về, sau đó `start` để nạp JS).
+- **Android, bản demo:** `npx eas-cli@28.2.0 build --platform android --profile preview` (chạy trong
+  `mobile/`). APK chứa sẵn JS và gọi thẳng server staging ghi trong `eas.json`, không cần bật máy tính.
 - **iPhone:** Expo Go quét mã QR với `start:go` (hoặc bấm `s` trong terminal để đổi chế độ).
 - Máy thật và máy tính phải **cùng mạng Wi-Fi**. App tự lấy IP LAN của máy chạy Expo và gọi API ở
   cổng `4000`; nếu API ở chỗ khác, đặt biến môi trường:
@@ -37,16 +37,15 @@ app — quản trị dùng web.
 ## Cấu trúc
 
 ```
-src/app/                     route (mỏng, chỉ re-export màn trong src/features)
-  (auth)/login.tsx           đăng nhập (chưa đăng nhập)
-  (auth)/register.tsx        HC-88
-  (auth)/forgot-password.tsx HC-89
-  (app)/customer/            tab khách: home, booking, tracking, payment, profile
-  (app)/technician/          tab thợ: dashboard, jobs, location, reports, profile
-src/features/<vai trò>/<màn>/index.tsx   ← mỗi người sửa đúng thư mục của màn mình
-src/auth/                    AuthProvider, `homeRouteFor`
-src/lib/api-client.ts        fetch + refresh token + SecureStore
-src/components/              khung màn hình, splash, thẻ đăng xuất
+src/app/                     đường dẫn màn hình (mỏng, chỉ gọi màn trong src/features)
+  (auth)/                    đăng nhập, đăng ký, quên mật khẩu, xin làm thợ
+  (app)/customer/(tabs)/     Trang chủ, Lịch, Cộng đồng, Chợ, Tài khoản; đặt lịch, thanh toán, theo dõi
+  (app)/customer/            màn con xếp chồng lên trên: chợ, bán hàng, đồ cũ, cộng đồng, ví, chat
+  (app)/technician/          Tổng quan, Công việc, Vị trí, Báo cáo, Hồ sơ, Thu nhập
+src/features/<phần>/         code từng màn
+src/ui/                      bộ giao diện dùng chung (Press, Card, Button, Screen…)
+src/auth/                    phiên đăng nhập, khu vực theo vai trò
+src/lib/                     gọi API, dữ liệu (useLoad), realtime, vị trí, thông báo, điều hướng
 ```
 
 Luồng: mở app → đổi refresh token trong SecureStore lấy access token mới → vào tab theo vai trò.
@@ -57,7 +56,8 @@ không tự kích hoạt phát hiện đánh cắp token, ADR-0004). Phiên bị
 
 - Phía khách, chỉ năm màn trên thanh tab (và Đặt lịch, Thanh toán, Theo dõi…) nằm trong `customer/(tabs)/`. Màn con đặt cạnh thư mục đó để xếp chồng lên trên, nhờ vậy Quay lại luôn về màn vừa rời. Đi tới một tab dùng `openTab`, nút Quay lại dùng `useGoBack` hoặc `goBackOr` (`src/lib/navigation.ts`), không gọi thẳng `router.dismissTo` sang tab khác.
 - Chỉ cài thư viện bằng `npx expo install <tên>` (chạy trong `mobile/`) để lấy đúng phiên bản hợp với SDK.
-- Giao diện giống ≥ 90% prototype: dùng lại màu, font, icon, câu chữ; bố cục theo điện thoại.
+- Màn mới dùng `@/ui`; màn đặt lịch cũ giữ theo prototype ([chi tiết](../docs/frontend-migration.md)).
+- Không truyền hàm vào `style` của `Pressable`: trên máy thật mất hết kiểu. Dùng `Press`.
 - `react-native-css-interop` được khai báo trực tiếp vì pnpm cài thư viện tách biệt: NativeWind cần nó ở cấp app. Khi nâng NativeWind phải nâng cả gói này cho khớp.
 - Trước khi mở PR: `pnpm --filter @homecare/mobile lint` và `pnpm --filter @homecare/mobile typecheck`
   (CI chạy hai lệnh này trong job **Mobile · Lint · Typecheck**).

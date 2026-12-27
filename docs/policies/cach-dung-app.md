@@ -1,14 +1,14 @@
 # Hướng dẫn dùng app HomeCare
 
-HomeCare là nền tảng đặt dịch vụ tại nhà: vệ sinh, sửa chữa và bảo trì thiết bị. Khách hàng dùng app HomeCare trên điện thoại.
+HomeCare là app chăm sóc nhà cửa: đặt thợ vệ sinh, sửa chữa, mua bán đồ gia dụng mới và cũ, và chia sẻ chuyện nhà với mọi người.
 
 ## Các tab của app
 
-App có 5 tab: Trang chủ, Lịch, Cộng đồng, Chợ, Tôi. Từ Trang chủ bạn mở được Thông báo (nút chuông), Hộp thư, và các lối tắt: vệ sinh nhà, sửa chữa, mua đồ mới, đồ cũ, đăng bài, bán đồ, thiết bị, hỏi trợ lý.
+App có 5 tab: Trang chủ, Lịch, Cộng đồng, Chợ, Tài khoản. Từ Trang chủ bạn mở được Thông báo (nút chuông), Hộp thư, và các lối tắt: vệ sinh nhà, sửa chữa, mua đồ mới, đồ cũ, đăng bài, bán đồ, thiết bị, hỏi trợ lý.
 
 ## Đăng ký tài khoản
 
-App chưa có màn đăng ký. Bạn đăng ký trên trang web HomeCare, tab Đăng ký: nhập họ tên, email, mật khẩu, xác nhận mật khẩu, đồng ý điều khoản rồi bấm Tạo tài khoản. Sau đó đăng nhập app bằng email và mật khẩu này.
+Mở app, ở màn đăng nhập chọn tab Đăng ký: nhập họ tên, email, số điện thoại (không bắt buộc), mật khẩu, xác nhận mật khẩu rồi bấm Tạo tài khoản.
 
 Mật khẩu cần ít nhất 8 ký tự, có cả chữ cái và chữ số. Mỗi email chỉ đăng ký được một tài khoản.
 
@@ -26,15 +26,19 @@ Nếu app báo "Tài khoản đã bị khóa. Vui lòng liên hệ hỗ trợ", 
 
 ## Quên mật khẩu
 
-Chức năng tự đặt lại mật khẩu trong app đang được hoàn thiện. Trong lúc này, hãy gọi hotline HomeCare để được hỗ trợ lấy lại tài khoản.
+Ở màn đăng nhập, bấm Quên mật khẩu?, nhập email rồi bấm Gửi liên kết. HomeCare gửi email có liên kết đặt lại mật khẩu, dùng một lần và có hạn 30 phút. Mở email **trên điện thoại đã cài app HomeCare** rồi bấm liên kết, nhập mật khẩu mới hai lần.
+
+Đặt lại xong, mọi thiết bị đang đăng nhập bị đăng xuất. Vì lý do bảo mật, app luôn báo "Kiểm tra email của bạn" kể cả khi email chưa đăng ký. Không thấy email thì xem mục thư rác, hoặc gọi hotline HomeCare.
+
+Muốn đổi mật khẩu khi vẫn nhớ mật khẩu cũ: tab Tài khoản, thẻ Đổi mật khẩu.
 
 ## Thay đổi thông tin cá nhân
 
-Màn chỉnh sửa hồ sơ (họ tên, số điện thoại) trong app đang được hoàn thiện. Email đăng nhập không đổi được. Cần đổi thông tin gấp, hãy liên hệ hỗ trợ.
+Vào tab Tài khoản, bấm Thông tin cá nhân để sửa họ tên và số điện thoại, rồi lưu. Email dùng để đăng nhập nên không đổi được.
 
 ## Đặt lịch trên app
 
-1. Vào tab Đặt lịch, chọn Vệ sinh hoặc Sửa chữa, rồi chọn dịch vụ. Vệ sinh có thể chọn thêm dịch vụ thêm; sửa chữa phải chọn mức độ khẩn.
+1. Ở Trang chủ, bấm Vệ sinh nhà hoặc Sửa chữa, rồi chọn dịch vụ. Vệ sinh có thể chọn thêm dịch vụ thêm; sửa chữa phải chọn mức độ khẩn.
 2. Chọn ngày và khung giờ. Khung giờ từ 07:00 đến 20:00 giờ Việt Nam; giờ hẹn phải cách hiện tại ít nhất 2 giờ và tối đa 30 ngày.
 3. Chọn địa chỉ đã lưu hoặc thêm địa chỉ mới.
 4. Chọn "Để HomeCare gán kỹ thuật viên" hoặc ưu tiên một kỹ thuật viên trong danh sách.
@@ -48,7 +52,7 @@ Khi đặt lịch, bạn có thể chọn ưu tiên một kỹ thuật viên cò
 
 ## Đặt lịch bằng trợ lý AI
 
-Ở tab Đặt lịch, bấm nút Trợ lý để đặt lịch bằng tin nhắn, ví dụ "Đặt vệ sinh máy lạnh sáng thứ 7 ở nhà". Trợ lý tìm dịch vụ, báo giá, xem giờ trống và chuẩn bị lịch nháp.
+Ở Trang chủ, bấm Hỏi trợ lý, hoặc bấm Trợ lý trong màn đặt lịch, rồi nhắn hay nói, ví dụ "Đặt vệ sinh máy lạnh sáng thứ 7 ở nhà". Trợ lý tìm dịch vụ, báo giá, xem giờ trống và chuẩn bị lịch nháp.
 
 Trợ lý không tự đặt lịch: lịch chỉ được đặt khi bạn bấm Xác nhận đặt lịch trên thẻ lịch nháp. Lịch nháp có hạn 15 phút; hết hạn thì nhắn trợ lý để chuẩn bị lịch mới. Giá chốt do HomeCare tính lại khi bạn xác nhận.
 
@@ -56,7 +60,7 @@ Mỗi tài khoản gửi được 30 tin nhắn cho trợ lý mỗi ngày (theo 
 
 ## Trạng thái lịch hẹn
 
-Tab Lịch của tôi chia lịch thành Sắp tới, Đang làm, Đã xong và Đã hủy. Ý nghĩa các trạng thái:
+Tab Lịch chia lịch thành Sắp tới, Đang làm, Đã xong và Đã hủy. Ý nghĩa các trạng thái:
 
 - Đang điều phối: đã đặt, HomeCare đang tìm kỹ thuật viên.
 - Đã có kỹ thuật viên: đã có người nhận, chưa xuất phát.
@@ -83,7 +87,7 @@ Mỗi tin tối đa 1000 ký tự, chưa gửi được ảnh. Số điện tho�
 
 ## Thông báo
 
-App gửi thông báo khi lịch hẹn có kỹ thuật viên, kỹ thuật viên đang đến, đã đến, đã làm xong, khi lịch bị hủy và khi có báo giá sửa chữa mới. Xem tất cả ở nút chuông trên tab Tổng quan.
+App gửi thông báo khi lịch hẹn có kỹ thuật viên, kỹ thuật viên đang đến, đã đến, đã làm xong, khi lịch bị hủy và khi có báo giá sửa chữa mới. Xem tất cả ở nút chuông trên Trang chủ.
 
 Ở tab Tài khoản, thẻ Thông báo, bạn bật hoặc tắt được: nhắc lịch trước khi kỹ thuật viên đến, báo giá sau khi kiểm tra, cảnh báo đến hạn bảo trì vật dụng. Tắt thì không nhận thông báo đẩy loại đó nhưng vẫn thấy trong danh sách thông báo. Thông báo về trạng thái lịch hẹn không tắt được.
 
@@ -91,9 +95,11 @@ Nếu điện thoại đang chặn thông báo của HomeCare, thẻ Thông báo
 
 ## Địa chỉ
 
-Bạn thêm địa chỉ ở bước chọn địa chỉ khi đặt lịch: nhập tên gợi nhớ (ví dụ Nhà), số nhà và tên đường, phường/xã, quận/huyện, tỉnh/thành phố, rồi bấm Dùng vị trí hiện tại hoặc nhập tọa độ trước khi bấm Lưu địa chỉ. Địa chỉ cần có tọa độ để HomeCare tìm kỹ thuật viên gần bạn. Địa chỉ đầu tiên tự thành địa chỉ mặc định.
+Vào tab Tài khoản, bấm Địa chỉ sử dụng dịch vụ để thêm, sửa, xóa địa chỉ hoặc đặt địa chỉ mặc định. Bạn cũng thêm được địa chỉ ngay khi đặt lịch.
 
-Sửa hoặc xóa địa chỉ trong app đang được hoàn thiện. Sửa địa chỉ không làm thay đổi các lịch đã đặt.
+Khi thêm địa chỉ, kéo bản đồ hoặc chạm để đặt ghim đúng cổng nhà, hoặc bấm Dùng vị trí hiện tại để app điền giúp; hãy kiểm tra lại phường, quận trước khi lưu. Địa chỉ cần có ghim để HomeCare tìm kỹ thuật viên gần bạn. Địa chỉ đầu tiên tự thành địa chỉ mặc định.
+
+Sửa hoặc xóa địa chỉ không làm thay đổi các lịch đã đặt.
 
 ## Quản lý vật dụng trong nhà
 
@@ -103,5 +109,14 @@ App tự tính điểm sức khỏe cho từng thiết bị theo thời gian t�
 
 ## Liên hệ hỗ trợ
 
-- Chat hỗ trợ: màn chat hỗ trợ trong app đang được hoàn thiện. Khi chat, trợ lý AI trả lời trước, dựa trên tài liệu chính sách của HomeCare và lịch hẹn của bạn. Trợ lý chuyển cho nhân viên khi bạn muốn gặp nhân viên, khi việc liên quan đến tiền hoặc an toàn, hoặc khi trợ lý chưa giải quyết được sau 2 lần trả lời. Mỗi tin tối đa 2000 ký tự. Yêu cầu đã đóng chỉ xem lại được; cần hỏi tiếp thì mở yêu cầu mới.
+- Chat hỗ trợ: tab Tài khoản, bấm Chat hỗ trợ. Trợ lý AI trả lời trước, dựa trên chính sách của HomeCare và lịch hẹn của bạn. Trợ lý chuyển cho nhân viên khi bạn bấm Gặp nhân viên, khi việc liên quan đến tiền hoặc an toàn, hoặc khi trợ lý chưa giải quyết được sau 2 lần trả lời. Mỗi tin tối đa 2000 ký tự. Yêu cầu đã đóng chỉ xem lại được; cần hỏi tiếp thì mở yêu cầu mới.
+- Khiếu nại đã gửi: tab Tài khoản, bấm Khiếu nại của tôi.
 - Hotline: ở tab Tài khoản, thẻ Hỗ trợ khách hàng, bấm Gọi hotline để gọi tổng đài HomeCare.
+
+## Cộng đồng
+
+Tab Cộng đồng là nơi mọi người chia sẻ chuyện nhà: cẩm nang, khoe nhà, hỏi đáp, ảnh trước và sau, video. Bạn thả tim, bình luận, theo dõi người khác. Hai người theo dõi nhau thì nhắn tin riêng được, ở Hộp thư, mục Bạn bè.
+
+Muốn đăng bài, bấm Đăng bài ở Trang chủ hoặc nút tạo bài trong Cộng đồng. Bài có tối đa 4 ảnh, hoặc một video dài tối đa 60 giây, 30 MB. Bấm Gắn món đồ để gắn một món trên Chợ, người xem bấm vào là mua được. Số điện thoại trong bài được tự động ẩn. Bài không phù hợp thì bấm báo cáo để HomeCare xem xét.
+
+Tên và ảnh hiện trên Cộng đồng sửa ở tab Tài khoản, mục Trang cá nhân.

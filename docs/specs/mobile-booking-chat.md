@@ -1,6 +1,6 @@
 # Spec: Màn chat khách–thợ trên app (HC-94)
 
-- Module: support (app) · Người phụ trách: Gói 3 · Trạng thái: **Đã triển khai** (16/12/2026)
+- Module: support (app) · Trạng thái: đang chạy
 - Liên quan: HC-94; dựa trên [booking-chat.md](booking-chat.md) (HC-45, server) và [realtime-mobile.md](realtime-mobile.md) (HC-87, socket client). HC-58 (màn chat với trợ lý) dùng lại `components/chat`. Mở khóa luồng "Báo khách vắng mặt" trên app (HC-104, mục 6).
 - Code: `mobile/src/features/chat`, `mobile/src/components/chat`, route `mobile/src/app/(app)/customer/chat/[bookingId].tsx` và `mobile/src/app/(app)/technician/chat/[bookingId].tsx`; `servedBy` trong `mobile/src/lib/realtime`
 

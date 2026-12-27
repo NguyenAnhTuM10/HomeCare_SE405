@@ -69,6 +69,21 @@ export class SupportTicketRepository {
     return tx.supportTicket.create({ data });
   }
 
+  /**
+   * HC-124: the ticket opened from a booking's review, straight in the staff queue. Returns null when that
+   * review already opened one: ON CONFLICT DO NOTHING, because a unique violation aborts the transaction.
+   */
+  async createFromReviewIfNew(
+    data: { customerId: string; bookingId: string; lastMessageAt: Date },
+    tx: DbClient,
+  ): Promise<SupportTicket | null> {
+    const [created] = await tx.supportTicket.createManyAndReturn({
+      data: { ...data, status: 'WAITING_STAFF', sourceReviewBookingId: data.bookingId },
+      skipDuplicates: true,
+    });
+    return created ?? null;
+  }
+
   update(
     id: string,
     data: Prisma.SupportTicketUncheckedUpdateInput,

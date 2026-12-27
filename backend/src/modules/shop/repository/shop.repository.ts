@@ -46,8 +46,8 @@ export class ShopRepository {
     return this.db.shop.findUnique({ where: { id }, select: { ownerId: true } });
   }
 
-  findMany(ids: string[]) {
-    return this.db.shop.findMany({ where: { id: { in: ids } } });
+  findMany(ids: string[], tx: DbClient = this.db) {
+    return tx.shop.findMany({ where: { id: { in: ids } } });
   }
 
   /** Ảnh có đang được dùng công khai ở gian hàng này không: logo, ảnh bìa hoặc sản phẩm đang bán. */

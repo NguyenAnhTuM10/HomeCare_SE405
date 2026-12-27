@@ -555,19 +555,21 @@ export async function seedDailyLife(
 
   for (const [i, post] of posts.entries()) {
     const id = uuid(22, i + 1);
+    const videoId = post.clip ? uuid(23, i + 1) : undefined;
+    // Tải clip trước khi xét bài đã có, để thay file mẫu rồi chạy lại là điện thoại nhận bản mới.
+    const clip = (kind: 'mp4' | 'jpg') =>
+      upload(`nha/${post.clip}.${kind}`, `community-video/ready/${videoId}.${kind}`);
+    const video = videoId && { playKey: await clip('mp4'), posterKey: await clip('jpg') };
     if (await prisma.communityPost.findUnique({ where: { id } })) continue;
     const authorId = ids[post.who];
     const createdAt = new Date(Date.now() - post.hoursAgo * HOUR);
-    let videoId: string | undefined;
-    if (post.clip) {
-      videoId = uuid(23, i + 1);
+    if (video) {
       await prisma.communityVideo.create({
         data: {
           id: videoId,
           ownerId: authorId,
           status: 'READY',
-          playKey: await upload(`nha/${post.clip}.mp4`, `community-video/ready/${videoId}.mp4`),
-          posterKey: await upload(`nha/${post.clip}.jpg`, `community-video/ready/${videoId}.jpg`),
+          ...video,
           durationSeconds: 9,
           width: 540,
           height: 960,

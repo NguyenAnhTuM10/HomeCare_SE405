@@ -1,6 +1,6 @@
 # Spec: Báo giá phía server (một công thức cho mọi kênh)
 
-- Module: catalog · Người phụ trách: TV2 (gói A) · Trạng thái: Nháp (HC-29)
+- Module: catalog · Trạng thái: đang chạy
 - Liên quan: [luong-nghiep-vu.md](luong-nghiep-vu.md) mục 3 và 5.1 bước 2 · [catalog.md](catalog.md) · HC-33 (tạo booking, dùng lại `CatalogService.quote`), HC-37 (màn app)
 - Code: `backend/src/modules/catalog/domain/quote.calculator.ts`, `backend/src/modules/catalog/service/catalog.service.ts` (`quote`), `packages/shared/src/catalog.ts`, `backend/test/quote.e2e-spec.ts`
 
@@ -49,7 +49,7 @@ Không phát và không tiêu thụ event.
 - Unit: `quote.calculator.spec.ts` (công thức, voucher PERCENT/FIXED/trần/floor/không âm, các lỗi), `catalog.service.spec.ts` (điều phối, 404, đổi lỗi domain sang 400).
 - E2E (`backend/test/quote.e2e-spec.ts`): 401 không token; 400 khi gửi `total`/`price`; 200 vệ sinh + add-on + voucher FIXED đúng số; 400 `VOUCHER_INVALID` voucher hết hạn; 404 dịch vụ tắt; 200 sửa chữa; 400 sửa chữa thiếu mức khẩn.
 
-## 9. Câu hỏi mở
+## 9. Giới hạn đã biết, cần chốt
 
 1. **Phí mức khẩn của sửa chữa tính vào đâu?** Spec 5.1 bước 2 chỉ nói báo giá = phí kiểm tra; `RepairUrgency.fee` (0 / 65.000 / 140.000) hiện chưa được cộng vào `T`. Cần chốt: cộng vào giá thợ báo sau khi kiểm tra, hay một dòng riêng khi đặt lịch.
 2. **Giá `APPLIANCE`:** spec chưa có công thức nên đang từ chối `QUOTE_DOMAIN_UNSUPPORTED`. Cần chốt khi bật nhóm này.

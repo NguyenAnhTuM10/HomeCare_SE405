@@ -27,6 +27,6 @@ import { ReverseAddressService } from './service/reverse-address.service';
     ReminderController,
   ],
   providers: [ProfileRepository, ProfileService, MaintenanceReminderService, ReverseAddressService],
-  exports: [ProfileService, MaintenanceReminderService],
+  exports: [ProfileService, MaintenanceReminderService, ReverseAddressService],
 })
 export class ProfileModule {}

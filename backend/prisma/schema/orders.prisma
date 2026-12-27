@@ -63,6 +63,8 @@ enum OrderAccount {
   REFUND_PAYABLE
   PLATFORM_EXPENSE
   CARRIER_RECEIVABLE
+  /// Tiền hoàn đã chuyển vào Ví của người mua (module wallet).
+  WALLET
 }
 
 enum OrderRefundStatus {
@@ -206,6 +208,9 @@ model OrderRefund {
   amount            Int
   reason            String
   status            OrderRefundStatus
+  /// Chốt lúc lập khoản hoàn: true thì tiền vào Ví, false thì hoàn qua cổng. Đổi cấu hình không đổi khoản đã lập,
+  /// nên một khoản đã gửi sang cổng không bao giờ được trả thêm vào ví.
+  toWallet          Boolean           @default(false) @map("to_wallet")
   providerRefundRef String?           @map("provider_refund_ref")
   succeededAt       DateTime?         @map("succeeded_at") @db.Timestamptz(3)
   nextAttemptAt     DateTime          @map("next_attempt_at") @db.Timestamptz(3)

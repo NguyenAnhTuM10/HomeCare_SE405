@@ -32,7 +32,8 @@ export const refundResultSchema = z
   .object({
     ...refundFields,
     // HC-127: BANK_TRANSFER là khoản admin tự chuyển khoản trả khách khi cổng không xác nhận.
-    destination: z.enum(['GATEWAY', 'VOUCHER', 'BANK_TRANSFER']),
+    // WALLET: tiền vào Ví trong app của khách, không đi qua cổng (docs/specs/wallet.md).
+    destination: z.enum(['GATEWAY', 'VOUCHER', 'BANK_TRANSFER', 'WALLET']),
   })
   .strict();
 

@@ -4,6 +4,8 @@
 
 Các video `.mp4` và ảnh bìa cùng tên do nhóm tự vẽ. Ảnh của bài viết ở `nha/`.
 
+Video phải là H.264 `yuv420p`: nhiều điện thoại Android không giải mã được `yuv444p` và hiện hình vỡ, dù trình duyệt vẫn phát bình thường. Kiểm tra bằng `ffprobe -show_entries stream=pix_fmt <file>`, chuyển bằng `ffmpeg -i <file> -vf "scale=out_range=tv,format=yuv420p" -c:v libx264 -crf 26 -movflags +faststart <file mới>`.
+
 | Ảnh              | Người chụp                                                  | Giấy phép     | Nguồn                                                                                                                                                                                           |
 | ---------------- | ----------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `robot-*.jpg`    | Stimpack                                                    | CC0           | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Iclebo_smart_face.jpg)                                                                                                              |

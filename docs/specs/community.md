@@ -1,7 +1,7 @@
 # Spec: Cộng đồng HomeCare
 
 - Module: `community` · App: `mobile/src/features/community` · Web admin: `/admin/community`
-- Hợp đồng: `packages/shared/src/community.ts` · Trạng thái: đợt 2, 24/12/2026
+- Hợp đồng: `packages/shared/src/community.ts` · Trạng thái: đang chạy
 
 ## 1. Mục tiêu
 

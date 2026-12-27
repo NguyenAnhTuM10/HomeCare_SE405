@@ -36,6 +36,8 @@ x-api-env: &api-env
   # HC-127/HC-128: API và worker gọi cổng từ trong container. Khi cổng mock chạy trên máy host, đặt
   # http://host.docker.internal:4100/merchant_webapi/api/transaction; để trống thì lấy máy chủ của VNPAY_PAYMENT_URL.
   VNPAY_REFUND_URL: ${VNPAY_REFUND_URL:-}
+  # Tiền hoàn vào Ví trong app (docs/specs/wallet.md); `false` để hoàn qua API của cổng.
+  REFUND_TO_WALLET: ${REFUND_TO_WALLET:-true}
   TECHNICIAN_DEBT_LIMIT_VND: ${TECHNICIAN_DEBT_LIMIT_VND:-300000}
   # Browsers treat http://localhost as a secure context, so Secure cookies still work in the demo
   COOKIE_SECURE: 'true'

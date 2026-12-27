@@ -37,6 +37,8 @@ export interface BookingWorkflowContext {
   lat: number;
   lng: number;
   bookingId: string;
+  /** Mã lịch khách nhìn thấy, ví dụ trong lịch sử ví. */
+  code: string;
   status: BookingStatus;
   technicianId: string | null;
   customerId: string;
@@ -316,8 +318,9 @@ export class BookingQueryService {
   }
 
   // HC-36: đọc chi tiết payment chỉ cần xác minh quyền, không cần lấy giá hoặc khóa booking.
-  async isOwnedByCustomer(bookingId: string, customerId: string): Promise<boolean> {
-    return (await this.bookings.findOwnedPaymentContext(bookingId, customerId)) !== null;
+  // Đang trong giao dịch thì phải truyền `tx`, để không chiếm thêm một kết nối.
+  async isOwnedByCustomer(bookingId: string, customerId: string, tx?: DbClient): Promise<boolean> {
+    return (await this.bookings.findOwnedPaymentContext(bookingId, customerId, tx)) !== null;
   }
 
   findIncomeBookings(ids: string[], tx: DbClient) {
@@ -530,6 +533,7 @@ export class BookingQueryService {
     // Trả object phẳng thay vì row Prisma: caller không phụ thuộc vào cấu trúc bảng của module booking.
     return {
       bookingId: row.id,
+      code: row.code,
       lat: row.lat,
       lng: row.lng,
       status: row.status,

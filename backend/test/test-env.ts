@@ -33,6 +33,8 @@ export function applyTestEnv(): void {
   process.env.VNPAY_PAYMENT_URL = 'http://127.0.0.1:4100/paymentv2/vpcpay.html';
   process.env.VNPAY_REFUND_URL = 'http://127.0.0.1:4100/merchant_webapi/api/transaction';
   process.env.VNPAY_RETURN_URL = 'http://localhost:3020/';
+  // Các bộ e2e HC-62/HC-127 kiểm đường hoàn qua cổng; refund-wallet.e2e-spec.ts tự bật hoàn vào Ví.
+  process.env.REFUND_TO_WALLET = 'false';
   // HC-53: the assistant e2e never reaches a real model (a scripted one replaces it) and needs a small daily
   // allowance to hit it, with the system-wide per-minute ceiling out of the way. Forced, so a developer's .env cannot change them.
   process.env.AI_API_KEY = '';

@@ -9,6 +9,7 @@ import { BookingModule } from '../booking';
 import { CatalogModule } from '../catalog';
 import { CustomerDebtsModule } from '../customer-debts';
 import { UserDirectoryModule } from '../identity';
+import { WalletModule } from '../wallet';
 import { AdminReconciliationController } from './controller/admin-reconciliation.controller';
 import { PaymentsController } from './controller/payments.controller';
 import { EarningEventsListener } from './listener/earning-events.listener';
@@ -55,7 +56,7 @@ import { TopUpService } from './service/top-up.service';
 import { DispatchLimitBootstrapService } from './service/dispatch-limit-bootstrap.service';
 
 @Module({
-  imports: [BookingModule, CatalogModule, CustomerDebtsModule, UserDirectoryModule],
+  imports: [BookingModule, CatalogModule, CustomerDebtsModule, UserDirectoryModule, WalletModule],
   controllers: [PaymentsController, AdminReconciliationController],
   exports: [
     PAYMENT_PROVIDER,

@@ -3,6 +3,8 @@
  * `ApiErrorBody`; clients branch on `code`, never on the (Vietnamese) message.
  */
 export const ErrorCode = {
+  /** Giờ đo GPS lệch quá xa giờ server: giờ điện thoại sai, hoặc vị trí đã cũ. */
+  LOCATION_TIME_INVALID: 'LOCATION_TIME_INVALID',
   BOOKING_INVALID_TRANSITION: 'BOOKING_INVALID_TRANSITION',
   // HC-118, mục 5.8: bảo hành chỉ áp dụng cho ca đã hoàn tất và luôn miễn phí.
   BOOKING_REDO_PARENT_INVALID: 'BOOKING_REDO_PARENT_INVALID',
@@ -64,6 +66,9 @@ export const ErrorCode = {
   CUSTOMER_DEBT_OVERDUE: 'CUSTOMER_DEBT_OVERDUE',
   REFUND_NOT_ALLOWED: 'REFUND_NOT_ALLOWED',
   REFUND_AMOUNT_EXCEEDED: 'REFUND_AMOUNT_EXCEEDED',
+  // Ví: yêu cầu rút đã xong hoặc đang có yêu cầu khác chờ; số tiền rút vượt số dư.
+  WITHDRAWAL_NOT_ALLOWED: 'WITHDRAWAL_NOT_ALLOWED',
+  WITHDRAWAL_INSUFFICIENT: 'WITHDRAWAL_INSUFFICIENT',
   TECHNICIAN_AVAILABILITY_NONE: 'TECHNICIAN_AVAILABILITY_NONE',
   // HC-57: app xử lý riêng trường hợp chưa có thu nhập và trường hợp bị giữ vì khiếu nại.
   EARNING_NOT_READY: 'EARNING_NOT_READY',

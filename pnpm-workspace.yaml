@@ -6,3 +6,8 @@ packages:
   # HC-19 chạy cổng giả lập riêng theo ADR-0003.
   - payment-sandbox
   - packages/*
+
+# Bản release của app gọi Metro thẳng bằng `node` (Gradle), không qua lệnh `expo` của pnpm, nên chỉ thấy gói
+# nằm ở node_modules gốc. Babel lại tìm preset và plugin theo tên, vì vậy phải đưa các gói babel ra đó.
+publicHoistPattern:
+  - '*babel*'
