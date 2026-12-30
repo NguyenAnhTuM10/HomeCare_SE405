@@ -190,12 +190,16 @@ function scoreOf(
   const priceGap = match
     ? Math.abs(Math.log(Math.max(1, item.price) / Math.max(1, match.price))) / Math.log(4)
     : 1;
+  // Có nồi trong giỏ thì chảo, dao không được cộng điểm nhờ cùng là đồ bếp.
+  const sideItem =
+    cartRank < 0 &&
+    viewer.touched.some(({ inCart, category }) => inCart && category === item.category);
   const parts: Record<ForYouReason, number> = {
     SIMILAR: match
       ? (cartRank >= 0 ? POINTS.cartType : POINTS.viewedType) +
         POINTS.price * Math.max(0, 1 - priceGap)
       : 0,
-    INTEREST: interest ? POINTS.interest * interest.share : 0,
+    INTEREST: interest && !sideItem ? POINTS.interest * interest.share : 0,
     FOLLOWING: viewer.followingIds.has(item.ownerId) ? POINTS.following : 0,
     NEARBY: viewer.district !== null && viewer.district === item.district ? POINTS.nearby : 0,
     POPULAR: POINTS.popular * Math.min(1, Math.log1p(item.soldCount) / Math.log1p(POPULAR_AT)),

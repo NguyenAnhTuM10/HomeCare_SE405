@@ -127,6 +127,10 @@ describe('rankForYou', () => {
     expect(picks.slice(2).every(({ reason }) => !['SIMILAR', 'INTEREST'].includes(reason))).toBe(
       true,
     );
+    // Dao, chảo không đứng trước sofa bán chạy ngang nhau chỉ vì cùng là đồ bếp.
+    const [knife, sofa] = ['dao', 'sofa'].map((id) => item(id, 'KITCHEN', { title: id }));
+    const fair = [knife, { ...sofa, category: 'FURNITURE' as const, soldCount: 5 }];
+    expect(ids(fair, who)[0]).toBe('sofa');
     // Món đã trong giỏ thì không mời lại.
     expect(picks.map(({ ref }) => ref.id)).not.toContain('noi-gang');
   });

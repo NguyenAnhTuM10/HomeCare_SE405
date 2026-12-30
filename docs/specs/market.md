@@ -117,7 +117,7 @@ Admin kéo hạn của đúng một đơn con về hiện tại rồi chạy ch�
 | ----------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
 | **Cùng loại món trong giỏ** (nồi với nồi) | 100    | Đọc loại món từ tên (`common/market/item-type.ts`). Cả nhóm lên đầu, món thêm giỏ sau cùng đứng trước |
 | Cùng loại món vừa xem, thích              | 40     | Như trên, với 10 món gần nhất                                                                         |
-| Cùng nhóm hàng ("đồ bếp")                 | 5      | Cố ý thấp để gợi ý không bị rộng                                                                      |
+| Cùng nhóm hàng ("đồ bếp")                 | 5      | Cố ý thấp để gợi ý không bị rộng; nhóm hàng của món trong giỏ thì không cộng                          |
 | Đúng tầm giá                              | 15     | So với món cùng loại trong giỏ hoặc vừa xem, lệch 4 lần thì hết                                       |
 | Người bán đang theo dõi                   | 15     | Có hoặc không                                                                                         |
 | Cùng quận                                 | 10     | Theo địa chỉ mặc định                                                                                 |
