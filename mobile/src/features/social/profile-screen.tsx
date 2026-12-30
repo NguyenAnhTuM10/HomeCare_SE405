@@ -97,12 +97,22 @@ function Loaded({ profile, back }: { profile: SocialProfile; back: () => void })
     ) : (
       <Button label="Đăng bài" icon={Plus} onPress={() => go('new')} />
     )
+  ) : isFollowing(follow.relation) ? (
+    // Theo dõi rồi thì nhắn được ngay; bên kia chưa theo dõi lại thì tin đi như lời mời.
+    <View style={styles.pair}>
+      <View style={styles.half}>
+        <Button label="Nhắn tin" icon={MessageCircle} onPress={() => void message()} />
+      </View>
+      <View style={styles.half}>
+        <Button
+          label={relationLabel(follow.relation)}
+          variant="secondary"
+          onPress={follow.toggle}
+        />
+      </View>
+    </View>
   ) : (
-    <Button
-      label={relationLabel(follow.relation)}
-      variant={isFollowing(follow.relation) ? 'secondary' : 'primary'}
-      onPress={follow.toggle}
-    />
+    <Button label={relationLabel(follow.relation)} onPress={follow.toggle} />
   );
 
   return (
@@ -117,13 +127,6 @@ function Loaded({ profile, back }: { profile: SocialProfile; back: () => void })
                 <IconButton icon={Wallet} label="Ví" onPress={() => go('wallet')} />
                 <IconButton icon={Pencil} label="Sửa trang" onPress={() => go('edit')} />
               </View>
-            ) : isFollowing(follow.relation) ? (
-              <IconButton
-                icon={MessageCircle}
-                label="Nhắn tin"
-                color="primary"
-                onPress={() => void message()}
-              />
             ) : undefined
           }
         />
@@ -427,6 +430,8 @@ function PageFoot({
 }
 
 const styles = StyleSheet.create({
+  pair: { flexDirection: 'row', gap: Spacing.two },
+  half: { flex: 1 },
   actions: { flexDirection: 'row' },
   cover: { height: 140, borderRadius: Radius.lg, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, marginTop: -44 },
