@@ -49,6 +49,8 @@ export const ServerEvent = {
   RESALE_OFFER_UPDATED: 'resale.offer_updated',
   /** Tin nhắn riêng mới (`DirectMessageEvent`), gửi tới phòng `user` của cả hai bên */
   DIRECT_MESSAGE_CREATED: 'direct.message_created',
+  /** Lời mời nhắn tin được chấp nhận (`DirectThreadEvent`), gửi tới phòng `user` của cả hai bên */
+  DIRECT_THREAD_UPDATED: 'direct.thread_updated',
   /** Đơn con đổi trạng thái (`{ sellerOrderId }`), gửi tới phòng `user` của người mua và người bán */
   ORDER_UPDATED: 'order.updated',
 } as const;

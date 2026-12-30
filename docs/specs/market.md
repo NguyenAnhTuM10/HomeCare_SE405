@@ -29,7 +29,15 @@ Người dùng đăng bài hoặc video về nhà cửa, gắn món đồ, ngư�
 ## 4. Mạng xã hội
 
 1. Trang cá nhân công khai với người đã đăng nhập: tên hiển thị tự đặt, giới thiệu, ảnh, số theo dõi, bài và video, **Trưng bày**, Đang bán. Định danh là `publicId` ngẫu nhiên. Không trả id tài khoản, email, số điện thoại, địa chỉ, thiết bị.
-2. Chỉ có nút Theo dõi. Theo dõi nhau là bạn bè. Chỉ bạn bè nhắn tin riêng được; bỏ theo dõi thì vẫn đọc được lịch sử, không gửi thêm được. **Khách nhắn gian hàng thì không cần kết bạn**: mở bằng `shopId` từ trang món, trang shop hoặc đơn hàng, tin đầu kèm món đang hỏi. Cuộc này tách khỏi chat bạn bè của cùng hai người và nằm ở mục Mua bán; gian hàng bị treo thì chỉ đọc (409 `SHOP_SUSPENDED`).
+2. Chỉ có nút Theo dõi. Theo dõi nhau là bạn bè. **Theo dõi là nhắn được**, bên kia chấp nhận thì thành bạn bè:
+   - Đang theo dõi thì mở được cuộc trò chuyện; khi người kia chưa theo dõi lại, tin gửi đi là **lời mời nhắn tin**, tối đa 3 tin (`MESSAGE_REQUEST_MAX`), tin thứ 4 trả 409 `SOCIAL_REQUEST_LIMIT`. Chưa theo dõi thì 409 `SOCIAL_NOT_FRIENDS`.
+   - Người nhận thấy cuộc này ở **Lời mời nhắn tin**, đọc được nhưng chưa trả lời được (409 `SOCIAL_REQUEST_PENDING`). **Chấp nhận** (`POST /social/threads/:id/accept`) là theo dõi lại người gửi; bấm "Theo dõi lại" ở trang cá nhân cũng vậy. Người gửi đã bỏ theo dõi thì lời mời hết hiệu lực (409 `CONFLICT`).
+   - **Từ chối** (`POST /social/threads/:id/decline`): cuộc biến khỏi danh sách và số chưa đọc của người nhận, kể cả khi người gửi nhắn thêm; người gửi không được biết, vẫn thấy đang chờ. Người nhận theo dõi lại thì cuộc hiện lại.
+   - Từng là bạn rồi thôi: người còn theo dõi gửi thì thành lời mời mới, đếm lại từ đầu; người không theo dõi chỉ đọc lịch sử.
+   - Thông báo: người theo dõi mới (trong app, mỗi cặp một lần), lời mời ở tin đầu và lời mời được chấp nhận (có push).
+
+   **Khách nhắn gian hàng thì không cần kết bạn**: mở bằng `shopId` từ trang món, trang shop hoặc đơn hàng, tin đầu kèm món đang hỏi. Cuộc này tách khỏi chat bạn bè của cùng hai người và nằm ở mục Mua bán; gian hàng bị treo thì chỉ đọc (409 `SHOP_SUSPENDED`).
+
 3. **Trưng bày** chứa món của người khác mà mình muốn giới thiệu, tối đa 100 món, gồm cả đồ mới và đồ cũ. Món của chính mình nằm ở Đang bán.
 4. Bài gắn tối đa một món. Bài video dài tối đa 60 giây, 30 MB, MP4 H.264; server bỏ metadata (có thể chứa GPS) và tạo ảnh bìa trước khi cho người khác xem. Bài có hoa hồng ghi nhãn "Quảng cáo" (mục 5).
 5. Lượt xem video tính sau 3 giây, mỗi người một lượt mỗi ngày cho mỗi bài, không tính chủ bài.

@@ -120,9 +120,12 @@ export const ErrorCode = {
   SELLER_IN_DEBT: 'SELLER_IN_DEBT',
   // Chưa đủ người theo dõi để giới thiệu món và nhận hoa hồng.
   CREATOR_REQUIRED: 'CREATOR_REQUIRED',
-  // Mạng xã hội: Trưng bày đầy, chưa là bạn bè nên chưa nhắn được.
+  // Mạng xã hội: Trưng bày đầy, chưa theo dõi nên chưa nhắn được.
   SHOWCASE_FULL: 'SHOWCASE_FULL',
   SOCIAL_NOT_FRIENDS: 'SOCIAL_NOT_FRIENDS',
+  // Lời mời nhắn tin: đã gửi đủ số tin cho phép; hoặc người nhận chưa chấp nhận nên chưa trả lời được.
+  SOCIAL_REQUEST_LIMIT: 'SOCIAL_REQUEST_LIMIT',
+  SOCIAL_REQUEST_PENDING: 'SOCIAL_REQUEST_PENDING',
   SOCIAL_PHOTO_INVALID: 'SOCIAL_PHOTO_INVALID',
   // Đơn đăng ký KTV đã được duyệt hoặc từ chối trước đó.
   TECHNICIAN_APPLICATION_DECIDED: 'TECHNICIAN_APPLICATION_DECIDED',

@@ -27,6 +27,7 @@ export function useDirectThreads() {
   );
   useRealtimeReconnect(() => void load());
   useRealtime(ServerEvent.DIRECT_MESSAGE_CREATED, () => void load());
+  useRealtime(ServerEvent.DIRECT_THREAD_UPDATED, () => void load());
   return {
     threads,
     error,

@@ -158,7 +158,128 @@ describe('Social (e2e)', () => {
     await call(a, 'post', thread + '/messages')
       .send({ ...dto, clientMessageId: randomUUID() })
       .expect(409);
-    expect((await call(a, 'get', thread).expect(200)).body.canSend).toBe(false);
+    expect((await call(a, 'get', thread).expect(200)).body).toMatchObject({
+      canSend: false,
+      status: 'READ_ONLY',
+    });
+    // Người lạ không mở được cuộc mới.
+    const refused = await call(stranger, 'post', path + '/threads')
+      .send({ publicId: a.publicId })
+      .expect(409);
+    expect(refused.body.code).toBe('SOCIAL_NOT_FRIENDS');
+    // Người còn theo dõi gửi tiếp thì thành lời mời mới, đếm lại từ đầu.
+    await call(b, 'post', thread + '/messages')
+      .send({ clientMessageId: randomUUID(), body: 'Còn đó không?' })
+      .expect(200);
+    expect((await call(b, 'get', thread).expect(200)).body).toMatchObject({
+      status: 'REQUEST_SENT',
+      requestLeft: 2,
+    });
+    expect((await call(a, 'get', thread).expect(200)).body.status).toBe('REQUEST_RECEIVED');
+  });
+
+  /** A theo dõi B rồi mở cuộc trò chuyện: trạng thái ban đầu của mọi lời mời. */
+  async function invite() {
+    const a = await actor();
+    const b = await actor();
+    await call(a, 'put', path + '/follows/' + b.publicId).expect(200);
+    const opened = directThreadSchema.parse(
+      (
+        await call(a, 'post', path + '/threads')
+          .send({ publicId: b.publicId })
+          .expect(200)
+      ).body,
+    );
+    expect(opened).toMatchObject({ status: 'REQUEST_SENT', requestLeft: 3, canSend: true });
+    const url = path + '/threads/' + opened.id;
+    const say = (user: Actor) =>
+      call(user, 'post', url + '/messages').send({
+        clientMessageId: randomUUID(),
+        body: 'Xin chào',
+      });
+    const view = async (user: Actor) =>
+      directThreadSchema.parse((await call(user, 'get', url).expect(200)).body);
+    const inbox = async (user: Actor) =>
+      (await call(user, 'get', path + '/threads').expect(200)).body as unknown[];
+    const events = (type: string) =>
+      api.prisma.outboxEvent.count({ where: { type, aggregateId: opened.id } });
+    return { a, b, id: opened.id, url, say, view, inbox, events };
+  }
+
+  it('lời mời: tối đa 3 tin, chấp nhận thì thành bạn bè và nhắn được cả hai chiều', async () => {
+    const { a, b, url, say, view, inbox, events } = await invite();
+    // Chưa có tin nào thì người kia chưa thấy gì.
+    expect(await inbox(b)).toHaveLength(0);
+    for (let i = 0; i < 3; i++) await say(a).expect(200);
+    expect((await say(a).expect(409)).body.code).toBe('SOCIAL_REQUEST_LIMIT');
+    expect(await view(a)).toMatchObject({ requestLeft: 0, canSend: false });
+    expect(await inbox(b)).toMatchObject([{ status: 'REQUEST_RECEIVED', unread: 3 }]);
+    expect((await say(b).expect(409)).body.code).toBe('SOCIAL_REQUEST_PENDING');
+    expect(await events('social.message_request')).toBe(1);
+
+    const stranger = await actor();
+    await call(stranger, 'post', url + '/accept').expect(404);
+    await call(stranger, 'post', url + '/decline').expect(404);
+    await call(a, 'post', url + '/accept').expect(404);
+    await call(a, 'post', url + '/decline').expect(404);
+
+    const accepted = await call(b, 'post', url + '/accept').expect(200);
+    expect(directThreadSchema.parse(accepted.body)).toMatchObject({
+      status: 'OPEN',
+      requestLeft: null,
+      canSend: true,
+    });
+    await call(b, 'post', url + '/accept').expect(200);
+    await say(a).expect(200);
+    await say(b).expect(200);
+    const profile = await call(b, 'get', path + '/profiles/' + a.publicId).expect(200);
+    expect(profile.body).toMatchObject({ relation: 'FRIENDS', followerCount: 1 });
+    expect(await events('social.request_accepted')).toBe(1);
+  });
+
+  it('theo dõi lại từ trang cá nhân cũng là chấp nhận; người gửi đã bỏ theo dõi thì hết hiệu lực', async () => {
+    const first = await invite();
+    await first.say(first.a).expect(200);
+    await call(first.b, 'put', path + '/follows/' + first.a.publicId).expect(200);
+    expect((await first.view(first.b)).status).toBe('OPEN');
+    expect(await first.events('social.request_accepted')).toBe(1);
+
+    const second = await invite();
+    await second.say(second.a).expect(200);
+    await call(second.a, 'delete', path + '/follows/' + second.b.publicId).expect(200);
+    const stale = await call(second.b, 'post', second.url + '/accept').expect(409);
+    expect(stale.body.code).toBe('CONFLICT');
+    expect((await second.view(second.b)).status).toBe('READ_ONLY');
+  });
+
+  it('từ chối: cuộc mất khỏi danh sách người nhận, người gửi vẫn thấy đang chờ', async () => {
+    const { a, b, url, say, view, inbox } = await invite();
+    await say(a).expect(200);
+    await call(b, 'post', url + '/decline').expect(204);
+    await call(b, 'post', url + '/decline').expect(204);
+    expect(await inbox(b)).toHaveLength(0);
+    await say(a).expect(200);
+    expect(await inbox(b)).toHaveLength(0);
+    expect(await view(a)).toMatchObject({ status: 'REQUEST_SENT', requestLeft: 1 });
+    expect(await inbox(a)).toHaveLength(1);
+    await say(a).expect(200);
+    expect((await say(a).expect(409)).body.code).toBe('SOCIAL_REQUEST_LIMIT');
+    await call(b, 'put', path + '/follows/' + a.publicId).expect(200);
+    expect(await inbox(b)).toMatchObject([{ status: 'OPEN', unread: 3 }]);
+  });
+
+  it('gửi 4 tin đồng thời chỉ lưu 3; chấp nhận hai lần đồng thời chỉ một thông báo', async () => {
+    const { a, b, id, url, say, events } = await invite();
+    const sends = await Promise.all([say(a), say(a), say(a), say(a)]);
+    expect(sends.map((r) => r.status).sort()).toEqual([200, 200, 200, 409]);
+    expect(await api.prisma.directMessage.count({ where: { threadId: id } })).toBe(3);
+    expect(await events('social.message_request')).toBe(1);
+    const accepts = await Promise.all([
+      call(b, 'post', url + '/accept'),
+      call(b, 'post', url + '/accept'),
+    ]);
+    expect(accepts.map((r) => r.status)).toEqual([200, 200]);
+    expect(await events('social.request_accepted')).toBe(1);
   });
 
   it('đúng 50 người theo dõi thì chưa có Trưng bày, thêm một người là mở', async () => {

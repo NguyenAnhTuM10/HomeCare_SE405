@@ -154,6 +154,18 @@ const TEMPLATES: {
     title: `${name} đã trả lời bình luận của bạn`,
     body: 'Mở bài viết để đọc tiếp cuộc trò chuyện.',
   }),
+  'social.followed': ({ name }) => ({
+    title: `${name} đã theo dõi bạn`,
+    body: 'Mở trang cá nhân để xem và theo dõi lại.',
+  }),
+  'social.message_request': ({ name }) => ({
+    title: `${name} muốn nhắn tin với bạn`,
+    body: 'Mở lời mời để đọc rồi chấp nhận hoặc từ chối.',
+  }),
+  'social.request_accepted': ({ name }) => ({
+    title: `${name} đã chấp nhận lời mời`,
+    body: 'Hai bạn nhắn tin cho nhau được rồi.',
+  }),
   'device.maintenance_due': ({ deviceName }) => ({
     title: 'Đến hạn bảo trì',
     body: `${deviceName} đã đến hạn bảo trì.`,

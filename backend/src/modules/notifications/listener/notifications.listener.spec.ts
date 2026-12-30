@@ -56,6 +56,29 @@ describe('NotificationsListener', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('mạng xã hội: theo dõi chống trùng theo cặp, lời mời và chấp nhận theo sự kiện', async () => {
+    const [followerId, followedId, id] = [1, 2, 3].map(
+      (n) => `00000000-0000-7000-8000-00000000000${n}`,
+    );
+    const name = 'Hà T.';
+    await listener.onSocialFollowed({ followerId, followedId, publicId: id, name });
+    const event = { recipientId: followedId, threadId: id, name };
+    await listener.onMessageRequest(event, meta);
+    await listener.onRequestAccepted(event, meta);
+    const key = { dedupeKey: `e1:${followedId}` };
+    const data = { threadId: id, name };
+    expect(send.mock.calls).toEqual([
+      [
+        followedId,
+        'social.followed',
+        { publicId: id, name },
+        { dedupeKey: `social.followed:${followerId}:${followedId}` },
+      ],
+      [followedId, 'social.message_request', data, key],
+      [followedId, 'social.request_accepted', data, key],
+    ]);
+  });
+
   it('welcomes a new user once per event', async () => {
     await listener.onUserRegistered({ userId: 'u1', fullName: 'Bảo' }, meta);
     expect(send).toHaveBeenCalledWith(

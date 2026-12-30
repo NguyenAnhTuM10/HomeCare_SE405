@@ -117,7 +117,7 @@ function Loaded({ profile, back }: { profile: SocialProfile; back: () => void })
                 <IconButton icon={Wallet} label="Ví" onPress={() => go('wallet')} />
                 <IconButton icon={Pencil} label="Sửa trang" onPress={() => go('edit')} />
               </View>
-            ) : follow.relation === 'FRIENDS' ? (
+            ) : isFollowing(follow.relation) ? (
               <IconButton
                 icon={MessageCircle}
                 label="Nhắn tin"

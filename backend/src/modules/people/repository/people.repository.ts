@@ -53,12 +53,18 @@ export class PeopleRepository {
     });
   }
 
+  /** Trả true khi đây là lượt theo dõi mới, không phải bấm lại. */
   async follow(followerId: string, followingId: string, tx: DbClient) {
-    await tx.socialFollow.createMany({ data: { followerId, followingId }, skipDuplicates: true });
+    const { count } = await tx.socialFollow.createMany({
+      data: { followerId, followingId },
+      skipDuplicates: true,
+    });
+    return count > 0;
   }
 
   async unfollow(followerId: string, followingId: string, tx: DbClient) {
     await tx.socialFollow.deleteMany({ where: { followerId, followingId } });
+    return false;
   }
 
   async findFollowingIds(followerId: string) {

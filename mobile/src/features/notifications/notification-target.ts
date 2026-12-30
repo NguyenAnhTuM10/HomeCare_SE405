@@ -10,6 +10,14 @@ export type NotificationTarget =
   | { pathname: '/customer/schedule'; params: { bookingId: string } }
   | { pathname: '/customer/booking' }
   | { pathname: '/customer/community/[id]' | '/technician/community/[id]'; params: { id: string } }
+  | {
+      pathname: '/customer/community/u/[publicId]' | '/technician/community/u/[publicId]';
+      params: { publicId: string };
+    }
+  | {
+      pathname: '/customer/community/chat/[id]' | '/technician/community/chat/[id]';
+      params: { id: string };
+    }
   | { pathname: '/customer/market/orders/[id]'; params: { id: string } }
   | { pathname: '/customer/market/selling/sales' }
   | { pathname: '/customer/community/wallet' | '/technician/community/wallet' }
@@ -82,6 +90,28 @@ export function notificationTarget(
       return {
         pathname: role === 'CUSTOMER' ? '/customer/community/[id]' : '/technician/community/[id]',
         params: { id: postId },
+      };
+    }
+    // Người theo dõi mới: mở trang cá nhân của họ ở nhánh của vai trò đang dùng.
+    case NotificationTemplate.SOCIAL_FOLLOWED: {
+      const { publicId } = data;
+      if (typeof publicId !== 'string' || !publicId) return null;
+      return {
+        pathname:
+          role === 'CUSTOMER'
+            ? '/customer/community/u/[publicId]'
+            : '/technician/community/u/[publicId]',
+        params: { publicId },
+      };
+    }
+    case NotificationTemplate.SOCIAL_MESSAGE_REQUEST:
+    case NotificationTemplate.SOCIAL_REQUEST_ACCEPTED: {
+      const { threadId } = data;
+      if (typeof threadId !== 'string' || !threadId) return null;
+      return {
+        pathname:
+          role === 'CUSTOMER' ? '/customer/community/chat/[id]' : '/technician/community/chat/[id]',
+        params: { id: threadId },
       };
     }
     // Chợ (spec market mục 6): người bán tới đơn bán, người mua tới đơn mua, tiền về thì mở ví.

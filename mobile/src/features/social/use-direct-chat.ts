@@ -4,6 +4,7 @@
  */
 import {
   directMessageEventSchema,
+  directThreadEventSchema,
   ServerEvent,
   type DirectMessage,
   type DirectThread,
@@ -29,6 +30,7 @@ export function useDirectChat(threadId: string) {
   const [failure, setFailure] = useState<'gone' | 'error' | null>(null);
   const [error, setError] = useState('');
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [answering, setAnswering] = useState<'accept' | 'decline'>();
   const [focused, setFocused] = useState(false);
   const request = useRef(0);
   const olderLock = useRef(false);
@@ -73,6 +75,10 @@ export function useDirectChat(threadId: string) {
     const event = directMessageEventSchema.safeParse(payload);
     if (event.success && event.data.threadId === threadId) void load();
   });
+  useRealtime(ServerEvent.DIRECT_THREAD_UPDATED, (payload: unknown) => {
+    const event = directThreadEventSchema.safeParse(payload);
+    if (event.success && event.data.threadId === threadId) void load();
+  });
 
   const newestOther = data.messages.find((message) => !message.isMine);
   const unreadId = newestOther && !newestOther.readAt ? newestOther.id : null;
@@ -98,6 +104,8 @@ export function useDirectChat(threadId: string) {
         messages: mergeDirect(old.messages, [message]),
         pending: old.pending.filter((p) => p.clientMessageId !== item.clientMessageId),
       }));
+      // Lời mời còn mấy tin do server đếm, nên tải lại cả khi socket đang rớt.
+      if (data.thread?.status === 'REQUEST_SENT') void load();
     } catch (cause) {
       setData((old) => ({
         ...old,
@@ -106,8 +114,11 @@ export function useDirectChat(threadId: string) {
         ),
       }));
       setError(socialApi.socialError(cause));
-      // Hết là bạn bè thì ô nhập phải chuyển sang chỉ đọc.
-      if (cause instanceof ApiError && cause.status === 403) void load();
+      // Hết lượt hay hết được nhắn thì ô nhập phải đổi theo; giữ nguyên câu báo lỗi.
+      if (cause instanceof ApiError && cause.status === 409) {
+        await load();
+        setError(socialApi.socialError(cause));
+      }
     }
   }
 
@@ -135,6 +146,29 @@ export function useDirectChat(threadId: string) {
       ),
     }));
     void post(item);
+  }
+
+  /** Chấp nhận trả cuộc đã mở nên ô nhập hiện ngay; từ chối thì màn gọi tự quay lại. */
+  async function answer(accept: boolean, done?: () => void) {
+    if (answering) return;
+    setAnswering(accept ? 'accept' : 'decline');
+    setError('');
+    try {
+      if (accept) {
+        const thread = await socialApi.acceptThread(threadId);
+        // Bỏ kết quả của lần tải đang chạy dở, nó còn mang trạng thái cũ.
+        request.current++;
+        setData((old) => ({ ...old, thread }));
+      } else {
+        await socialApi.declineThread(threadId);
+        done?.();
+      }
+    } catch (cause) {
+      await load();
+      setError(socialApi.socialError(cause));
+    } finally {
+      setAnswering(undefined);
+    }
   }
 
   async function loadOlder() {
@@ -167,5 +201,8 @@ export function useDirectChat(threadId: string) {
     loadOlder: () => void loadOlder(),
     send,
     resend,
+    answering,
+    accept: () => void answer(true),
+    decline: (done: () => void) => void answer(false, done),
   };
 }

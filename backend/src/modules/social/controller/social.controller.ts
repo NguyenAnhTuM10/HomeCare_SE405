@@ -173,6 +173,18 @@ export class SocialController {
     return this.direct.send(user.id, id, input);
   }
 
+  @Post('threads/:id/accept')
+  @HttpCode(200)
+  accept(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
+    return this.direct.accept(user.id, id);
+  }
+
+  @Post('threads/:id/decline')
+  @HttpCode(204)
+  decline(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
+    return this.direct.decline(user.id, id);
+  }
+
   @Post('threads/:id/read')
   @HttpCode(204)
   read(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
