@@ -74,7 +74,8 @@ export function notificationTarget(
         ? { pathname: '/customer/resale/chat/[id]', params: { id: threadId } }
         : null;
     }
-    // Có người bình luận hoặc trả lời: mở đúng bài viết, ở nhánh của vai trò đang dùng.
+    // Có người bình luận, trả lời, hoặc có kết quả kiểm duyệt: mở đúng bài viết, ở nhánh của vai trò đang dùng.
+    case NotificationTemplate.COMMUNITY_MODERATED:
     case NotificationTemplate.COMMUNITY_COMMENTED:
     case NotificationTemplate.COMMUNITY_REPLIED: {
       const { postId } = data;

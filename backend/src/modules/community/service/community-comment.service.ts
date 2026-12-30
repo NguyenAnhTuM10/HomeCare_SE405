@@ -1,4 +1,7 @@
-/** Service bình luận: trả lời một tầng, gắn món cho nhau xem, báo cho người được trả lời và chủ bài. */
+/**
+ * Service bình luận: trả lời một tầng, gắn món cho nhau xem, báo cáo, báo tin cho người được trả lời và chủ bài.
+ * Nội dung đi qua cùng bộ lọc và hàng chờ duyệt với bài viết (docs/specs/community.md mục 5).
+ */
 import { Injectable } from '@nestjs/common';
 import {
   COMMUNITY_COMMENTED_EVENT,
@@ -6,17 +9,21 @@ import {
   type CommunityCommentedEvent,
   type CommunityCommentsQuery,
   type CreateCommunityCommentInput,
+  type ReportCommunityPostInput,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import { itemColumns } from '../../../common/market/item-ref';
 import { OutboxService } from '../../../common/outbox/outbox.service';
+import { assertContentAllowed } from '../../../common/text/content-check';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { AuthenticatedUser } from '../../identity';
 import { PeopleDirectoryService } from '../../people';
 import { hourBefore, pageOf, positionOf } from '../domain/community-policy';
+import { CommunityModerationRepository } from '../repository/community-moderation.repository';
 import { CommunityRepository } from '../repository/community.repository';
 import { CommunityAccessService } from './community-access.service';
 import { CommunityPresenter } from './community-presenter.service';
+import { CommunityScreeningService } from './community-screening.service';
 
 @Injectable()
 export class CommunityCommentService {
@@ -27,6 +34,8 @@ export class CommunityCommentService {
     private readonly presenter: CommunityPresenter,
     private readonly people: PeopleDirectoryService,
     private readonly outbox: OutboxService,
+    private readonly moderation: CommunityModerationRepository,
+    private readonly screening: CommunityScreeningService,
   ) {}
 
   async list(user: AuthenticatedUser, postId: string, query: CommunityCommentsQuery) {
@@ -34,7 +43,13 @@ export class CommunityCommentService {
     const rows = await this.prisma.$transaction(
       async (tx) => {
         await this.access.requireVisible(user, postId, 'read', tx);
-        return this.posts.listComments(postId, query.limit + 1, positionOf(query.cursor), tx);
+        return this.posts.listComments(
+          postId,
+          user.id,
+          query.limit + 1,
+          positionOf(query.cursor),
+          tx,
+        );
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -43,6 +58,8 @@ export class CommunityCommentService {
   }
 
   async create(user: AuthenticatedUser, postId: string, input: CreateCommunityCommentInput) {
+    const body = input.body ?? '';
+    const flags = assertContentAllowed(body);
     await this.access.assertItem(user, input.item);
     // Đọc tên trước khi mở giao dịch: lần đọc này dùng kết nối riêng, đọc bên trong thì nhiều người bình luận
     // cùng lúc sẽ giữ hết kết nối rồi chờ nhau.
@@ -63,12 +80,14 @@ export class CommunityCommentService {
           'Bạn đã gửi 30 bình luận trong một giờ. Vui lòng thử lại sau.',
           429,
         );
+      const checked = { authorId: user.id, body, flags, now };
       const created = await this.posts.createComment(
         {
           postId,
           authorId: user.id,
           authorRole: user.role,
-          body: input.body ?? '',
+          body,
+          ...(await this.screening.screen('COMMENT', checked, tx)),
           ...itemColumns(input.item),
           // Một tầng: trả lời một câu trả lời thì vẫn vào nhánh của bình luận gốc.
           parentId: target?.parentId ?? target?.id,
@@ -77,7 +96,9 @@ export class CommunityCommentService {
         },
         tx,
       );
-      await this.notify(writer, post, created.id, target?.authorId ?? null, tx);
+      // Đang chờ duyệt thì chưa báo ai; admin duyệt xong mới báo.
+      if (!created.hiddenAt)
+        await this.announce(writer, post, created.id, target?.authorId ?? null, tx);
       return created;
     });
     const [comment] = await this.presenter.presentComments(user.id, [row]);
@@ -92,8 +113,28 @@ export class CommunityCommentService {
     });
   }
 
+  async report(
+    user: AuthenticatedUser,
+    postId: string,
+    commentId: string,
+    { reason }: ReportCommunityPostInput,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.access.requireVisible(user, postId, 'write', tx);
+      const comment = await this.posts.findComment(postId, commentId, tx);
+      if (!comment) throw AppException.notFound('Không tìm thấy bình luận');
+      const { count } = await this.moderation.createCommentReport(commentId, user.id, reason, tx);
+      if (!count)
+        throw AppException.conflict(
+          'COMMUNITY_COMMENT_REPORT_EXISTS',
+          'Bạn đã báo cáo bình luận này',
+        );
+      await this.screening.holdIfReported('COMMENT', comment, tx);
+    });
+  }
+
   /** Mỗi người chỉ nhận một tin cho một bình luận, không báo cho chính người viết. */
-  private async notify(
+  async announce(
     writer: { id: string; name: string },
     post: { id: string; authorId: string },
     commentId: string,

@@ -16,7 +16,7 @@ Một mạng xã hội về nhà cửa, nơi người với người nói chuy�
 3. Số điện thoại trong bài, bình luận và tên hiển thị bị che bằng `common/text/phone-spans.ts` (cùng lý do với TEC-3).
 4. Mỗi người thích một lần, báo cáo một lần cho mỗi bài; khóa duy nhất nằm ở database.
 5. Chủ bài xóa được bài và bình luận của mình. Bài đã xóa: mọi người nhận 404.
-6. Admin ẩn hoặc hiện lại bài kèm lý do, có audit. Bài bị ẩn: chủ bài vẫn thấy và biết bị ẩn; người khác nhận 404 ở mọi đường: chi tiết, ảnh, bình luận, thích, báo cáo.
+6. Kiểm duyệt tự động và của admin: mục 5. Admin ẩn hoặc hiện lại bài kèm lý do, có audit. Bài bị ẩn: chủ bài vẫn thấy và biết bị ẩn; người khác nhận 404 ở mọi đường: chi tiết, ảnh, bình luận, thích, báo cáo.
    Admin gửi kèm trạng thái đang nhìn thấy (`wasHidden`); lệch với database thì nhận 409. Admin xem được ảnh của bài đã ẩn.
 7. Giới hạn mỗi người mỗi giờ: 5 bài, 30 bình luận (đếm cả bài đã xóa).
 8. Trả lời bình luận: chỉ một tầng. Trả lời một câu trả lời thì vẫn nằm dưới bình luận gốc và ghi tên người được trả lời (`replyToName`). App gửi `replyTo`, server tự xác định nhánh; bình luận của bài khác hoặc đã xóa trả 404. Xóa bình luận gốc thì cả nhánh ẩn theo.
@@ -25,21 +25,23 @@ Một mạng xã hội về nhà cửa, nơi người với người nói chuy�
 
 ## 3. API (`/api/v1`)
 
-| Method | Path                                  | Vai trò           | Ghi chú                                                                     |
-| ------ | ------------------------------------- | ----------------- | --------------------------------------------------------------------------- |
-| POST   | `/community/photos`                   | Khách, KTV        | multipart `photo`; `COMMUNITY_PHOTO_INVALID`                                |
-| GET    | `/community/posts`                    | Khách, KTV        | mới nhất trước, lọc `topic`, `kind`, `author` và `feed`, phân trang con trỏ |
-| POST   | `/community/posts`                    | Khách, KTV        | `RATE_LIMITED`, `COMMUNITY_PHOTO_INVALID`                                   |
-| GET    | `/community/posts/:id`                | Khách, KTV        | `NOT_FOUND`                                                                 |
-| DELETE | `/community/posts/:id`                | Chủ bài           | người khác 404                                                              |
-| GET    | `/community/posts/:id/comments`       | Khách, KTV        | cũ nhất trước, danh sách phẳng có `parentId`                                |
-| POST   | `/community/posts/:id/comments`       | Khách, KTV        | `body`, `replyTo`, `item`; `RATE_LIMITED`, `ITEM_UNAVAILABLE`               |
-| DELETE | `/community/posts/:id/comments/:cid`  | Chủ bình luận     | người khác 404                                                              |
-| PUT    | `/community/posts/:id/like`           | Khách, KTV        | gọi lại vẫn một lượt; `DELETE` để bỏ                                        |
-| POST   | `/community/posts/:id/reports`        | Khách, KTV        | `COMMUNITY_REPORT_EXISTS`                                                   |
-| GET    | `/community/media/:postId/:photoId`   | Khách, KTV, admin | `private, max-age=3600`, `Vary: Authorization`                              |
-| GET    | `/admin/community/posts`              | Admin             | lọc bị báo cáo, đã ẩn, tất cả                                               |
-| POST   | `/admin/community/posts/:id/moderate` | Admin             | ẩn, hiện lại hoặc bác báo cáo; xử lý xong mọi báo cáo đang mở               |
+| Method | Path                                                  | Vai trò           | Ghi chú                                                                     |
+| ------ | ----------------------------------------------------- | ----------------- | --------------------------------------------------------------------------- |
+| POST   | `/community/photos`                                   | Khách, KTV        | multipart `photo`; `COMMUNITY_PHOTO_INVALID`                                |
+| GET    | `/community/posts`                                    | Khách, KTV        | mới nhất trước, lọc `topic`, `kind`, `author` và `feed`, phân trang con trỏ |
+| POST   | `/community/posts`                                    | Khách, KTV        | `RATE_LIMITED`, `COMMUNITY_PHOTO_INVALID`                                   |
+| GET    | `/community/posts/:id`                                | Khách, KTV        | `NOT_FOUND`                                                                 |
+| DELETE | `/community/posts/:id`                                | Chủ bài           | người khác 404                                                              |
+| GET    | `/community/posts/:id/comments`                       | Khách, KTV        | cũ nhất trước, danh sách phẳng có `parentId`                                |
+| POST   | `/community/posts/:id/comments`                       | Khách, KTV        | `body`, `replyTo`, `item`; `RATE_LIMITED`, `ITEM_UNAVAILABLE`               |
+| DELETE | `/community/posts/:id/comments/:cid`                  | Chủ bình luận     | người khác 404                                                              |
+| PUT    | `/community/posts/:id/like`                           | Khách, KTV        | gọi lại vẫn một lượt; `DELETE` để bỏ                                        |
+| POST   | `/community/posts/:id/reports`                        | Khách, KTV        | `COMMUNITY_REPORT_EXISTS`                                                   |
+| GET    | `/community/media/:postId/:photoId`                   | Khách, KTV, admin | `private, max-age=3600`, `Vary: Authorization`                              |
+| POST   | `/community/posts/:id/comments/:cid/reports`          | Khách, KTV        | `COMMUNITY_COMMENT_REPORT_EXISTS`                                           |
+| GET    | `/admin/community/posts`, `/admin/community/comments` | Admin             | lọc chờ duyệt, bị báo cáo, đã ẩn, tất cả                                    |
+| POST   | `/admin/community/comments/:id/moderate`              | Admin             | như bài viết                                                                |
+| POST   | `/admin/community/posts/:id/moderate`                 | Admin             | ẩn, hiện lại hoặc bác báo cáo; xử lý xong mọi báo cáo đang mở               |
 
 ## 4. Video và món đồ
 
@@ -49,3 +51,24 @@ Một mạng xã hội về nhà cửa, nơi người với người nói chuy�
 - **App đăng video ở nền:** bấm Đăng là rời màn được ngay. Hàng đợi (`mobile/src/features/community/post-queue.ts`) lần lượt tải lên, tạo bài, chờ server nén xong rồi báo. Mỗi bước xong là lưu xuống máy theo từng tài khoản: mất mạng hoặc tắt hẳn app thì lần mở sau làm tiếp, không tải lại từ đầu, không đăng trùng.
 - Chủ bài có thể đăng khi video đang xử lý. Người khác chỉ thấy bài video ở trạng thái `READY`. Link phát và ảnh bìa ký trong một giờ. API kiểm lại bài chưa ẩn hoặc xóa trong mỗi lần đọc. API phát hỗ trợ HTTP byte range.
 - App gọi `POST /community/posts/:id/views` sau ba giây xem video. Máy chủ đếm mỗi người mỗi bài tối đa một lượt trong ngày theo giờ Việt Nam và bỏ qua lượt của chủ bài.
+
+## 5. Kiểm duyệt nội dung
+
+Ba lớp, dùng chung cho bài viết và bình luận: bộ lọc lúc gửi, báo cáo của người dùng, quyết định của admin.
+
+| Lớp         | Khi nào                                                                                                                                                             | Kết quả                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Từ chối     | Chửi tục và chửi cha mẹ nặng, mời gọi tình dục, cờ bạc online, rao bán hàng cấm, bẫy lừa đảo, **nhắc tên nền tảng khác** (Shopee, Zalo, Facebook, TikTok, Chợ Tốt…) | 422 `CONTENT_BLOCKED` kèm lý do, không lưu            |
+| Chờ duyệt   | Lời xúc phạm còn tùy ngữ cảnh ("làm ăn láo", "thằng ngu", "kệ mẹ mày"), liên kết hoặc rủ giao dịch ngoài app, spam, gửi lặp, tài khoản tái phạm                     | Lưu nhưng chỉ người viết thấy, vào hàng chờ của admin |
+| Tự tạm ẩn   | 3 người khác nhau báo cáo (`COMMUNITY_REPORTS_TO_HOLD`)                                                                                                             | Như chờ duyệt, báo cho tác giả                        |
+| Admin quyết | Duyệt, từ chối, ẩn, hiện lại, bác báo cáo                                                                                                                           | Bắt buộc ghi lý do, có audit, tác giả nhận thông báo  |
+
+1. Bộ lọc (`backend/src/common/text/content-check.ts`) giữ nguyên dấu tiếng Việt khi so, nên "lớn", "buổi", "gỗ óc chó" không bị chặn nhầm. Nó nhận ra chữ chen dấu ("l.ồ.n"), viết rời ("đ ị t"), kéo dài ("vclll") và ký tự ẩn. Câu gõ không dấu ("to cha nha may", "lam an lao") có danh sách riêng, chỉ gồm cụm không trùng nghĩa khác khi mất dấu.
+2. **Gửi lặp:** cùng một đoạn từ 20 ký tự gửi lần thứ ba trong một giờ. **Tái phạm:** bị admin ẩn từ 3 nội dung trong 30 ngày thì mọi bài mới đều phải chờ duyệt.
+3. Trạng thái suy ra từ hai cột: `hidden_at` trống là đang hiện; có `hidden_at` mà `hidden_by` trống là chờ duyệt; có cả hai là admin đã ẩn. Mọi đường đọc chỉ lọc `hidden_at` nên bài chờ duyệt được giấu đúng như bài bị ẩn.
+4. Admin đã quyết định một lần (`reviewed_at`) thì báo cáo thêm chỉ vào hàng chờ, không tự ẩn nữa, để một nhóm không thể hùa nhau dìm bài hợp lệ.
+5. Bình luận chờ duyệt chưa báo cho ai và chưa tính vào số bình luận; được duyệt lần đầu thì mới báo cho người được trả lời và chủ bài. Bình luận gốc bị ẩn thì nhánh trả lời ẩn theo.
+6. Admin gửi kèm trạng thái đang thấy (`wasHidden`, `wasPending`); lệch thì 409. Tác giả không bao giờ biết ai đã báo cáo.
+7. Sản phẩm của shop, tin đồ cũ, tên hiển thị và lời giới thiệu cũng qua bộ lọc nhưng chỉ có mức từ chối, vì các chỗ này không có hàng chờ.
+
+**Giới hạn:** bộ lọc chỉ đọc chữ. Ảnh, video và cách nói bóng gió dựa vào báo cáo của người dùng và admin. Danh sách từ nằm trong code, đổi thì phải triển khai lại.

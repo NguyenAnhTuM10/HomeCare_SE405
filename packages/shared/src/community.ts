@@ -28,6 +28,39 @@ export const COMMUNITY_VIDEO_MAX_BYTES = 30 * 1024 * 1024;
 export const COMMUNITY_POSTS_PER_HOUR = 5;
 export const COMMUNITY_COMMENTS_PER_HOUR = 30;
 
+// ---- Kiểm duyệt (docs/specs/community.md mục 5) ----
+/** Vì sao bộ lọc tự động nghi ngờ một nội dung. Admin thấy nhãn này trong hàng chờ duyệt. */
+export const CONTENT_FLAGS = [
+  'PROFANITY',
+  'ADULT',
+  'GAMBLING',
+  'BANNED_GOODS',
+  'SCAM',
+  'PLATFORM',
+  'LINK',
+  'SPAM',
+  'REPEAT_OFFENDER',
+] as const;
+export const contentFlagSchema = z.enum(CONTENT_FLAGS);
+export type ContentFlag = z.infer<typeof contentFlagSchema>;
+export const CONTENT_FLAG_LABELS: Record<ContentFlag, string> = {
+  PROFANITY: 'từ ngữ thô tục, xúc phạm',
+  ADULT: 'nội dung người lớn',
+  GAMBLING: 'cờ bạc, cá cược',
+  BANNED_GOODS: 'hàng cấm, hàng giả',
+  SCAM: 'dấu hiệu lừa đảo, vay nóng',
+  PLATFORM: 'tên nền tảng khác',
+  LINK: 'liên kết ngoài app hoặc rủ giao dịch riêng',
+  SPAM: 'nội dung lặp lại, spam',
+  REPEAT_OFFENDER: 'tài khoản từng bị ẩn nhiều nội dung',
+};
+/** VISIBLE: mọi người thấy. PENDING: chờ admin duyệt. HIDDEN: admin đã ẩn. Hai trạng thái sau chỉ tác giả còn thấy. */
+export const MODERATION_STATES = ['VISIBLE', 'PENDING', 'HIDDEN'] as const;
+export const moderationStateSchema = z.enum(MODERATION_STATES);
+export type ModerationState = z.infer<typeof moderationStateSchema>;
+/** Đủ số người này báo cáo thì nội dung tự tạm ẩn cho tới khi admin quyết định. */
+export const COMMUNITY_REPORTS_TO_HOLD = 3;
+
 // `POST /community/photos` (multipart, trường `photo`): server tự đặt khóa theo người tải.
 export const communityPhotoUploadSchema = z.object({ photoKey: z.string() }).strict();
 export type CommunityPhotoUpload = z.infer<typeof communityPhotoUploadSchema>;
@@ -139,6 +172,9 @@ export const communityPostSchema = z
     relation: relationSchema,
     // Chỉ chủ bài mới nhận được bài có `hidden: true`; người khác nhận 404.
     hidden: z.boolean(),
+    // Vì sao bài chưa hiện: đang chờ duyệt hay đã bị ẩn. `moderationNote` là lý do, null khi bài đang hiện.
+    moderation: moderationStateSchema,
+    moderationNote: z.string().nullable(),
   })
   .strict();
 export type CommunityPost = z.infer<typeof communityPostSchema>;
@@ -171,6 +207,9 @@ export const communityCommentSchema = z
     replyToName: z.string().nullable(),
     item: marketItemCardSchema.nullable(),
     isMine: z.boolean(),
+    // Khác VISIBLE thì chỉ chính người viết còn thấy bình luận này.
+    moderation: moderationStateSchema,
+    moderationNote: z.string().nullable(),
     createdAt: z.iso.datetime(),
   })
   .strict();
@@ -190,9 +229,10 @@ export const reportCommunityPostSchema = z
   .object({ reason: z.string().trim().min(3, 'Vui lòng ghi lý do').max(300) })
   .strict();
 export type ReportCommunityPostInput = z.infer<typeof reportCommunityPostSchema>;
+// `POST /community/posts/:id/comments/:cid/reports` dùng cùng thân với báo cáo bài.
 
-// ---- Admin: `/admin/community/posts` ----
-export const COMMUNITY_ADMIN_FILTERS = ['REPORTED', 'HIDDEN', 'ALL'] as const;
+// ---- Admin: `/admin/community/posts` và `/admin/community/comments` ----
+export const COMMUNITY_ADMIN_FILTERS = ['PENDING', 'REPORTED', 'HIDDEN', 'ALL'] as const;
 export const adminCommunityQuerySchema = z
   .object({
     filter: z.enum(COMMUNITY_ADMIN_FILTERS).default('REPORTED'),
@@ -202,13 +242,19 @@ export const adminCommunityQuerySchema = z
   .strict();
 export type AdminCommunityQuery = z.infer<typeof adminCommunityQuerySchema>;
 
+const reviewFields = {
+  hidden: z.boolean(),
+  hiddenReason: z.string().nullable(),
+  moderation: moderationStateSchema,
+  // Bộ lọc tự động nghi vì lý do gì; rỗng khi nội dung chỉ bị người dùng báo cáo.
+  flags: z.array(contentFlagSchema),
+  // Báo cáo chưa xử lý; không nêu tên người báo.
+  openReports: z.array(z.object({ reason: z.string(), createdAt: z.iso.datetime() }).strict()),
+};
 export const adminCommunityPostSchema = z
   .object({
     ...postFields,
-    hidden: z.boolean(),
-    hiddenReason: z.string().nullable(),
-    // Báo cáo chưa xử lý; không nêu tên người báo.
-    openReports: z.array(z.object({ reason: z.string(), createdAt: z.iso.datetime() }).strict()),
+    ...reviewFields,
   })
   .strict();
 export type AdminCommunityPost = z.infer<typeof adminCommunityPostSchema>;
@@ -222,8 +268,26 @@ export const adminCommunityPageSchema = z
   .strict();
 export type AdminCommunityPage = z.infer<typeof adminCommunityPageSchema>;
 
+export const adminCommunityCommentSchema = z
+  .object({
+    id: z.uuid(),
+    postId: z.uuid(),
+    // Vài chữ đầu của bài, để admin biết bình luận đang nói về chuyện gì.
+    postExcerpt: z.string(),
+    body: z.string(),
+    author: authorSchema,
+    createdAt: z.iso.datetime(),
+    ...reviewFields,
+  })
+  .strict();
+export type AdminCommunityComment = z.infer<typeof adminCommunityCommentSchema>;
+export const adminCommunityCommentPageSchema = adminCommunityPageSchema.extend({
+  items: z.array(adminCommunityCommentSchema),
+});
+export type AdminCommunityCommentPage = z.infer<typeof adminCommunityCommentPageSchema>;
+
 /**
- * `POST /admin/community/posts/:id/moderate`. `hidden: false` khi bài đang hiện là bác báo cáo.
+ * `POST /admin/community/posts/:id/moderate` và `/admin/community/comments/:id/moderate`. `hidden: false` khi bài đang hiện là bác báo cáo.
  * `wasHidden` là trạng thái admin đang nhìn thấy: lệch với database thì server trả 409, để người bác báo cáo
  * trên màn hình cũ không vô tình cho hiện lại bài mà admin khác vừa ẩn.
  */
@@ -231,6 +295,8 @@ export const moderateCommunityPostSchema = z
   .object({
     hidden: z.boolean(),
     wasHidden: z.boolean(),
+    // Đang chờ duyệt hay đã ẩn hẳn: gửi kèm thì server cũng so, để không mở lại thứ admin khác vừa quyết ẩn.
+    wasPending: z.boolean().optional(),
     reason: z.string().trim().min(3, 'Vui lòng ghi lý do').max(300),
   })
   .strict();

@@ -30,6 +30,10 @@ import { AppConfig } from '../src/common/config/app-config';
 import { PrismaService } from '../src/common/prisma/prisma.service';
 import { StorageService } from '../src/infra/storage';
 import { TokenService } from '../src/modules/identity';
+import { MarketInterestService } from '../src/modules/market';
+import { OrderEventsListener } from '../src/modules/orders/listener/order-events.listener';
+import { OrderPaymentRepository } from '../src/modules/orders/repository/order-payment.repository';
+import type { RealtimeEmitter } from '../src/modules/realtime';
 import { addFollowers } from './creator-fixture';
 
 type Actor = { id: string; token: string };
@@ -126,6 +130,11 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
         variants: [{ label: 'Trắng', price: 2_490_000, stock }],
       })
       .expect(201);
+    // Cùng bộ lọc với Cộng đồng: sửa tên thành hàng cấm bị từ chối.
+    const banned = await call(shopOwner, 'patch', `/shops/my/products/${body.id}`)
+      .send({ title: 'Bán pháo nổ dịp Tết' })
+      .expect(422);
+    expect(banned.body.code).toBe('CONTENT_BLOCKED');
     await call(shopOwner, 'patch', `/shops/my/products/${body.id}/status`)
       .send({ status: 'ACTIVE' })
       .expect(200);
@@ -182,6 +191,27 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
     expect(back.text).toContain(`homecare://customer/market/orders/${order.id}`);
   }
 
+  /** Worker nghe đúng sự kiện mà luồng tiền vừa ghi; thêm giỏ và mua đều thành tín hiệu gợi ý của người mua. */
+  async function expectBuyerSignals(orderId: string, line: CartLine) {
+    const event = await db.outboxEvent.findFirstOrThrow({
+      where: { type: 'orders.paid', payload: { path: ['orderId'], equals: orderId } },
+    });
+    const listener = new OrderEventsListener(
+      {} as RealtimeEmitter,
+      app.get(OrderPaymentRepository),
+      app.get(MarketInterestService),
+    );
+    await listener.onPaid(event.payload);
+    const signals = await db.marketSignal.findMany({
+      where: { userId: buyer.id, itemId: line.ref.id },
+      orderBy: { type: 'asc' },
+    });
+    expect(signals).toMatchObject([
+      { type: 'CART', category: 'SMALL_ELECTRIC', price: 2_490_000 },
+      { type: 'PURCHASE', category: 'SMALL_ELECTRIC', price: 2_490_000 },
+    ]);
+  }
+
   /** Bàn giao, lấy hàng, trên đường, tới nơi: bốn lần bấm tua nhanh. */
   async function deliver(sellerOrderId: string) {
     for (let step = 0; step < 4; step++)
@@ -203,6 +233,7 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
     expect(first.groups[0].seller).toMatchObject({ name: 'Nhà Sạch' });
     expect(JSON.stringify(first)).not.toContain(shopOwner.id);
     expect((await walletOf(creator)).commission).toEqual({ available: 0, pending: 199_200 });
+    await expectBuyerSignals(first.id, robot);
 
     const id = first.groups[0].id;
     await call(stranger, 'get', `/orders/sales/${id}`).expect(404);

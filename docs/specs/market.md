@@ -106,3 +106,27 @@ Lead chốt 24/12/2026: **chỉ người làm nội dung, tức trên 50 ngườ
 ## 7. Tua nhanh khi demo
 
 Admin kéo hạn của đúng một đơn con về hiện tại rồi chạy chính service xử lý hạn; hoặc đẩy vận đơn giả lập sang chặng kế tiếp. Có audit. Chỉ bật bằng `DEMO_TOOLS=true` ở máy dev hoặc server có `DEPLOY_ENV=staging`; production, server quên đặt `DEPLOY_ENV`, hoặc cổng thu tiền thật thì từ chối khởi động (sandbox của VNPay thì được, vì chỉ có thẻ thử).
+
+## 8. Dành cho bạn (gợi ý theo từng người)
+
+`GET /market/for-you` xếp món riêng cho người đang đăng nhập. Chợ mở ra là danh sách này, trang chủ lấy 8 món đầu. Khi tìm chữ, lọc giá hoặc chọn cách xếp khác thì app dùng danh sách chung.
+
+**Tín hiệu** (bảng `market_signals`, mỗi người, mỗi món, mỗi loại một dòng): mở trang món 1 điểm, thích bài có gắn món 2, thêm giỏ 4, mua 5. Lặp lại tính tối đa 3 lần, giảm một nửa sau mỗi 14 ngày, quá 90 ngày thì xóa. Loại hàng và giá do server lấy. Ghi hỏng thì chỉ ghi log, không ảnh hưởng việc mua.
+
+| Phần điểm               | Tối đa | Cách tính                                                     |
+| ----------------------- | ------ | ------------------------------------------------------------- |
+| Loại hàng đang quan tâm | 40     | Theo tỷ lệ so với loại được quan tâm nhất                     |
+| Đúng tầm giá            | 15     | So với giá trung bình hay xem của loại đó, lệch 4 lần thì hết |
+| Người bán đang theo dõi | 15     | Có hoặc không                                                 |
+| Cùng quận               | 10     | Theo địa chỉ mặc định                                         |
+| Bán chạy                | 10     | Thang log, đủ điểm ở 50 món đã bán                            |
+| Mới đăng                | 10     | Giảm một nửa sau mỗi 14 ngày                                  |
+
+1. Người mới chưa có tín hiệu vẫn có danh sách: bán chạy, mới đăng, gần nhà, người đang theo dõi.
+2. Mỗi món kèm lý do là phần góp nhiều điểm nhất, ví dụ "Vì bạn quan tâm đồ bếp".
+3. **Trộn cho đa dạng:** trong 4 món liền nhau tối đa 2 món cùng loại; cứ 5 món có 1 món ngoài sở thích.
+4. Đã mua máy giặt, tủ lạnh, máy lạnh thì thôi gợi ý loại đó. Món đã mua không hiện lại; xem từ 3 lần mà chưa mua thì trừ 10 điểm.
+5. Không gợi ý món của chính mình, món hết hàng hoặc đang có người giữ.
+6. Thứ tự được chụp vào Redis 15 phút để cuộn trang không lặp, không nhảy; bản chụp chỉ có mã món. Giá và tình trạng luôn đọc lại.
+
+**Giới hạn:** ứng viên là 100 món mới nhất của mỗi nguồn, cộng 30 món mỗi nguồn cho 3 loại được quan tâm nhất. Chưa lọc cộng tác ("người giống bạn cũng mua") vì cần nhiều người dùng mới có nghĩa. Khách chưa có nút tắt gợi ý.

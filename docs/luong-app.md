@@ -197,7 +197,13 @@ flowchart LR
 
 **Hộp thư** có hai mục: **Bạn bè** (hai người theo dõi nhau mới nhắn được) và **Mua bán** (hỏi gian hàng, hỏi người bán đồ cũ, trả giá). Chat với thợ nằm riêng trong từng lịch hẹn.
 
-Chi tiết: [community](specs/community.md), [market](specs/market.md) mục 4 và 5.
+### 6.5 Kiểm duyệt và gợi ý
+
+- Bài và bình luận vi phạm rõ thì bị từ chối ngay, kèm lý do. Nội dung đáng ngờ được giữ lại, chỉ người viết thấy, tới khi admin duyệt. Đủ 3 người báo cáo thì tự tạm ẩn. Người viết luôn nhận thông báo kết quả.
+- Admin xử lý ở **Cộng đồng**, hai mục Bài viết và Bình luận, mở ra là hàng chờ duyệt.
+- **Chợ** và trang chủ xếp món riêng cho từng người theo những gì họ xem, thích, thêm giỏ, mua, theo dõi và nơi ở; mỗi món ghi rõ vì sao được gợi ý.
+
+Chi tiết: [community](specs/community.md) mục 5, [market](specs/market.md) mục 4, 5 và 8.
 
 ## 7. Khi có vấn đề
 

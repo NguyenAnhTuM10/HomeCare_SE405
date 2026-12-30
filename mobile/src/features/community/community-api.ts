@@ -152,6 +152,12 @@ export async function likeCommunityPost(id: string, liked: boolean) {
 export const reportCommunityPost = (id: string, reason: string) =>
   api<void>(postPath(id) + '/reports', { method: 'POST', body: { reason } });
 
+export const reportCommunityComment = (id: string, commentId: string, reason: string) =>
+  api<void>(postPath(id) + '/comments/' + encodeURIComponent(commentId) + '/reports', {
+    method: 'POST',
+    body: { reason },
+  });
+
 export function communityPhotoSource(id: string, photoId: string) {
   const token = getAccessToken();
   return {

@@ -52,7 +52,10 @@ export const postQueue = createPostQueue({
     if (status === 'FAILED') throw new Error('Video này xử lý không được. Hãy chọn video khác.');
     return videoId;
   },
-  create: async (input) => (await createCommunityPost(input)).id,
+  async create(input) {
+    const { id, hidden } = await createCommunityPost(input);
+    return { id, held: hidden };
+  },
   videoStatus: async (videoId) => (await getCommunityVideo(videoId)).status,
   explain(error) {
     if (!(error instanceof ApiError))

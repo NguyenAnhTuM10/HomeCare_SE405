@@ -150,6 +150,14 @@ const TEMPLATES: {
     title: `${name} đã bình luận bài của bạn`,
     body: 'Mở bài viết để đọc và trả lời.',
   }),
+  'community.moderated': ({ target, outcome, reason }) => {
+    const what = target === 'POST' ? 'Bài viết' : 'Bình luận';
+    if (outcome === 'APPROVED')
+      return { title: `${what} đã được duyệt`, body: `${what} của bạn đang hiện với mọi người.` };
+    return outcome === 'HELD'
+      ? { title: `${what} đang được xem lại`, body: `Tạm thời chỉ mình bạn thấy. Lý do: ${reason}` }
+      : { title: `${what} đã bị ẩn`, body: `Lý do: ${reason}` };
+  },
   'community.replied': ({ name }) => ({
     title: `${name} đã trả lời bình luận của bạn`,
     body: 'Mở bài viết để đọc tiếp cuộc trò chuyện.',

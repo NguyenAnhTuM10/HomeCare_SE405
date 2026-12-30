@@ -1,10 +1,5 @@
 /** Các khối của trang chủ: việc hôm nay, ô lối tắt, dải video, dải món, mẹo, gợi ý dịch vụ, máy trong nhà. */
-import type {
-  CommunityPost,
-  HomeOverviewDevice,
-  MarketItemCard,
-  RecommendationItem,
-} from '@homecare/shared';
+import type { CommunityPost, HomeOverviewDevice, RecommendationItem } from '@homecare/shared';
 import { router, type Href } from 'expo-router';
 import {
   CalendarClock,
@@ -23,7 +18,8 @@ import { AuthImage } from '@/components/AuthImage';
 import { communityPhotoSource } from '@/features/community/community-api';
 import { relativeTime } from '@/features/community/community-ui';
 import { ItemTile } from '@/features/market/item-tile';
-import { vnd } from '@/features/market/market-logic';
+import type { FeedItem } from '@/features/market/market-api';
+import { reasonText, vnd } from '@/features/market/market-logic';
 import { Avatar } from '@/features/social/avatar';
 import { mediaSource } from '@/lib/media';
 import { compactCount } from '@/features/social/social-logic';
@@ -222,13 +218,13 @@ export function VideoStrip({ posts }: { posts: CommunityPost[] | undefined }) {
   );
 }
 
-export function ItemStrip({ cards }: { cards: MarketItemCard[] | undefined }) {
+export function ItemStrip({ items }: { items: FeedItem[] | undefined }) {
   return (
     <Strip>
-      {cards
-        ? cards.map((card) => (
+      {items
+        ? items.map(({ card, reason }) => (
             <View key={card.ref.id} style={styles.item}>
-              <ItemTile card={card} />
+              <ItemTile card={card} note={reason && reasonText(reason, card.category)} />
             </View>
           ))
         : [0, 1, 2].map((i) => <Skeleton key={i} width={168} height={248} />)}

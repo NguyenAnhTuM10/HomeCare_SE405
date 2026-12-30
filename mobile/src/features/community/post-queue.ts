@@ -18,6 +18,8 @@ export type QueuedPost = {
   progress: number;
   videoId?: string;
   postId?: string;
+  /** Bộ lọc giữ bài lại chờ duyệt, nên không báo là đã lên Cộng đồng. */
+  held?: boolean;
   /** Đã gửi lệnh tạo bài ít nhất một lần; mất câu trả lời thì lần gửi lại bị từ chối vì video đã có bài. */
   sent?: boolean;
   error?: string;
@@ -30,7 +32,7 @@ export type QueueDeps = {
   keep(id: string, uri: string): Promise<string>;
   drop(uri: string): Promise<void>;
   upload(uri: string, onProgress: (ratio: number) => void, signal: AbortSignal): Promise<string>;
-  create(input: CreateCommunityPostInput): Promise<string>;
+  create(input: CreateCommunityPostInput): Promise<{ id: string; held: boolean }>;
   videoStatus(videoId: string): Promise<'PROCESSING' | 'READY' | 'FAILED'>;
   wait(ms: number): Promise<void>;
   newId(): string;
@@ -85,9 +87,9 @@ export function createPostQueue(deps: QueueDeps) {
         const resent = find(id)!.sent;
         await step({ status: 'PROCESSING', sent: true, error: undefined });
         try {
-          const postId = await deps.create({ ...find(id)!.input, videoId });
+          const { id: postId, held } = await deps.create({ ...find(id)!.input, videoId });
           if (!live()) return;
-          await step({ postId });
+          await step({ postId, held });
         } catch (error) {
           if (!resent || !deps.explain(error).alreadyPosted) throw error;
         }

@@ -22,7 +22,7 @@ function phone(over: Partial<QueueDeps> = {}, disk = new Map<string, QueuedPost[
     },
     create: async (body) => {
       calls.create.push(body);
-      return 'post-' + calls.create.length;
+      return { id: 'post-' + calls.create.length, held: false };
     },
     videoStatus: async () => 'READY',
     wait: async () => undefined,
@@ -47,6 +47,14 @@ it('uploads, posts, then clears the file and the saved job', async () => {
   expect(queue.snapshot()).toMatchObject([{ status: 'DONE', postId: 'post-1' }]);
   expect(calls.drop).toEqual(['kept/job1.mp4']);
   expect(disk.get('an')).toEqual([]);
+});
+
+it('remembers that a post is waiting for review', async () => {
+  const { queue } = phone({ create: async () => ({ id: 'p1', held: true }) });
+  await queue.use('an');
+  await queue.add(draft);
+  await settle();
+  expect(queue.snapshot()).toMatchObject([{ status: 'DONE', postId: 'p1', held: true }]);
 });
 
 it('returns to the user right away and reports progress while uploading', async () => {
@@ -122,7 +130,7 @@ it('stops at a real refusal and lets the user retry or drop it', async () => {
   const { queue, calls } = phone({
     create: async () => {
       if (refuse) throw new Error('Bạn đã đăng 5 bài trong một giờ');
-      return 'p1';
+      return { id: 'p1', held: false };
     },
   });
   await queue.use('an');
