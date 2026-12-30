@@ -2,11 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
   COMMUNITY_COMMENTED_EVENT,
+  COMMUNITY_MODERATED_EVENT,
   ORDER_NOTIFICATION_EVENT,
   SOCIAL_FOLLOWED_EVENT,
   SOCIAL_MESSAGE_REQUEST_EVENT,
   SOCIAL_REQUEST_ACCEPTED_EVENT,
   WITHDRAWAL_DECIDED_EVENT,
+  communityModeratedSchema,
   deviceMaintenanceDueSchema,
   paymentCashCollectedSchema,
   refundSucceededSchema,
@@ -138,6 +140,15 @@ export class NotificationsListener {
       { threadId, name },
       { dedupeKey: `${eventId}:${recipientId}` },
     );
+  }
+
+  // Kiểm duyệt: tác giả biết bài hoặc bình luận được duyệt, bị ẩn hay đang bị xem lại, và vì sao.
+  @OnEvent(COMMUNITY_MODERATED_EVENT, { suppressErrors: false })
+  async onCommunityModerated(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { userId, ...data } = communityModeratedSchema.parse(event);
+    await this.notifications.send(userId, 'community.moderated', data, {
+      dedupeKey: `${eventId}:${userId}`,
+    });
   }
 
   // PAY-6: khách nhận kết quả khoản đã thu. Cùng eventId chỉ lưu một thông báo khi Outbox phát lại.

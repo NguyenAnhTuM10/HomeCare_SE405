@@ -21,6 +21,7 @@ import type {
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import { assertContentAllowed } from '../../../common/text/content-check';
 import { Prisma } from '../../../generated/prisma/client';
 import { CatalogService } from '../../catalog';
 import { IdentityAccountService } from '../../identity';
@@ -84,6 +85,8 @@ export class ResaleListingService {
   }
 
   async create(sellerId: string, input: CreateResaleListingInput): Promise<ResaleListing> {
+    // Cùng bộ lọc với Cộng đồng: hàng cấm, lời thô tục không lên Chợ được (community.md mục 5).
+    assertContentAllowed(input.title, input.description, input.brand, input.model);
     await this.photos.assertPhotosUploaded(sellerId, input.photoKeys);
     return this.prisma.$transaction(async (tx) => {
       await this.access.assertAllowed(sellerId, tx);
@@ -121,6 +124,7 @@ export class ResaleListingService {
     id: string,
     input: UpdateResaleListingInput,
   ): Promise<ResaleListing> {
+    assertContentAllowed(input.title, input.description, input.brand, input.model);
     const prepare = async (tx: DbClient) => {
       await this.access.assertAllowed(sellerId, tx);
       const current = await this.lockOwnedListing(id, sellerId, tx);

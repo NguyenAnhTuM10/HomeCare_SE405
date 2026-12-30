@@ -37,14 +37,23 @@ export function ItemPhoto({
   );
 }
 
-export function ItemTile({ card, onPress }: { card: MarketItemCard; onPress?: () => void }) {
+export function ItemTile({
+  card,
+  note,
+  onPress,
+}: {
+  card: MarketItemCard;
+  /** Lý do gợi ý, ví dụ "Ở gần bạn". */
+  note?: string;
+  onPress?: () => void;
+}) {
   const theme = useTheme();
   const gone = availabilityLabel(card);
   const price = priceText(card.price, card.priceMax);
   return (
     <Press
       accessibilityRole="button"
-      accessibilityLabel={[card.title ?? 'Món đã ẩn', price, gone].filter(Boolean).join(', ')}
+      accessibilityLabel={[card.title ?? 'Món đã ẩn', price, gone, note].filter(Boolean).join(', ')}
       onPress={() => {
         feel('select');
         if (onPress) onPress();
@@ -76,6 +85,11 @@ export function ItemTile({ card, onPress }: { card: MarketItemCard; onPress?: ()
       {card.seller ? (
         <T kind="small" color="textSecondary" numberOfLines={1}>
           {card.seller.name}
+        </T>
+      ) : null}
+      {note ? (
+        <T kind="small" color="primary" numberOfLines={2}>
+          {note}
         </T>
       ) : null}
     </Press>

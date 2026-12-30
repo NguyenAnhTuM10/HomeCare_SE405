@@ -37,6 +37,8 @@ export const NotificationTemplate = {
   SOCIAL_FOLLOWED: 'social.followed',
   SOCIAL_MESSAGE_REQUEST: 'social.message_request',
   SOCIAL_REQUEST_ACCEPTED: 'social.request_accepted',
+  /** Kiểm duyệt: báo tác giả khi nội dung được duyệt, bị ẩn hoặc bị giữ lại để xem. */
+  COMMUNITY_MODERATED: 'community.moderated',
   /** HC-48: gợi ý chủ động (push + in-app), nội dung dựng từ dữ liệu thật lúc gửi. */
   RECOMMENDATION_SUGGESTED: 'recommendation.suggested',
 } as const;
@@ -87,6 +89,7 @@ export type NotificationData = {
   'social.followed': { publicId: string; name: string };
   'social.message_request': { threadId: string; name: string };
   'social.request_accepted': { threadId: string; name: string };
+  'community.moderated': Omit<CommunityModeratedEvent, 'userId'>;
   /** HC-48: gợi ý dịch vụ kèm lý do; `message` chứa số liệu thật tại thời điểm gửi. */
   'recommendation.suggested': {
     serviceId: string;
@@ -121,6 +124,19 @@ export const socialMessageRequestSchema = socialThreadEventSchema;
 export const SOCIAL_REQUEST_ACCEPTED_EVENT = 'social.request_accepted';
 export const socialRequestAcceptedSchema = socialThreadEventSchema;
 export type SocialThreadEvent = z.infer<typeof socialThreadEventSchema>;
+/** Kết quả kiểm duyệt gửi cho tác giả; không bao giờ nêu ai đã báo cáo. */
+export const COMMUNITY_MODERATED_EVENT = 'community.moderated';
+export const communityModeratedSchema = z
+  .object({
+    userId: z.uuid(),
+    postId: z.uuid(),
+    target: z.enum(['POST', 'COMMENT']),
+    // HELD: đủ báo cáo nên tạm ẩn; APPROVED: đã duyệt hoặc hiện lại; REMOVED: admin ẩn.
+    outcome: z.enum(['HELD', 'APPROVED', 'REMOVED']),
+    reason: z.string(),
+  })
+  .strict();
+export type CommunityModeratedEvent = z.infer<typeof communityModeratedSchema>;
 
 /** Thông báo của đơn hàng đi qua một sự kiện outbox duy nhất, mỗi sự kiện một người nhận. */
 export const ORDER_NOTIFICATION_EVENT = 'order.notification';

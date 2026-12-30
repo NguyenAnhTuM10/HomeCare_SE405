@@ -2,6 +2,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   itemRefKey,
+  type AdminCommunityCommentPage,
   type AdminCommunityPage,
   type CommunityComment,
   type CommunityPost,
@@ -12,8 +13,14 @@ import { promotedPercent } from '../../../common/market/commission';
 import { refOf } from '../../../common/market/item-ref';
 import { MarketItemService } from '../../market';
 import { PeopleDirectoryService } from '../../people';
-import { maskCommunityText } from '../domain/community-policy';
-import { commentFields, postFields } from '../mapper/community.mapper';
+import {
+  adminCommentFields,
+  commentFields,
+  moderationNote,
+  postFields,
+  reviewFields,
+} from '../mapper/community.mapper';
+import type { AdminCommentRow } from '../repository/community-moderation.repository';
 import {
   CommunityRepository,
   type AdminPostRow,
@@ -45,6 +52,7 @@ export class CommunityPresenter {
     ]);
     return rows.map((row) => ({
       ...postFields(row, people, stats.counts.get(row.id), ...items(row), this.video(row)),
+      moderationNote: moderationNote(row),
       likedByMe: stats.liked.has(row.id),
       isMine: row.authorId === viewerId,
       relation: relations.get(row.authorId)!,
@@ -58,12 +66,13 @@ export class CommunityPresenter {
     ]);
     return rows.map((row) => ({
       ...postFields(row, people, row._count, ...items(row), this.video(row)),
-      hiddenReason: row.hiddenReason === null ? null : maskCommunityText(row.hiddenReason),
-      openReports: row.reports.map(({ reason, createdAt }) => ({
-        reason: maskCommunityText(reason),
-        createdAt: createdAt.toISOString(),
-      })),
+      ...reviewFields(row),
     }));
+  }
+
+  async presentAdminComments(rows: AdminCommentRow[]): Promise<AdminCommunityCommentPage['items']> {
+    const people = await this.people.people(rows.map((row) => row.authorId));
+    return rows.map((row) => adminCommentFields(row, people));
   }
 
   async presentComments(viewerId: string, rows: CommentRow[]): Promise<CommunityComment[]> {

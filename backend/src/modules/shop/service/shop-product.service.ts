@@ -18,6 +18,7 @@ import {
 } from '../../../common/market/seller-balance';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import { assertContentAllowed } from '../../../common/text/content-check';
 import type { ShopProduct } from '../../../generated/prisma/client';
 import { PeopleDirectoryService } from '../../people';
 import { assertNewLabel, priceBounds } from '../domain/product-policy';
@@ -69,6 +70,8 @@ export class ShopProductService {
   }
 
   async create(ownerId: string, { variants, ...data }: CreateShopProductInput) {
+    // Cùng bộ lọc với Cộng đồng: hàng cấm, lời thô tục không lên Chợ được (community.md mục 5).
+    assertContentAllowed(data.title, data.description, data.brand, ...variants.map((v) => v.label));
     await this.photos.assertUploaded(ownerId, data.photoKeys);
     return this.db.$transaction(async (tx) => {
       const shop = await this.products.lockShopOf(ownerId, tx);
@@ -97,6 +100,7 @@ export class ShopProductService {
   }
 
   async update(ownerId: string, id: string, data: UpdateShopProductInput) {
+    assertContentAllowed(data.title, data.description, data.brand);
     if (data.photoKeys) await this.photos.assertUploaded(ownerId, data.photoKeys);
     return this.db.$transaction(async (tx) => {
       const current = await this.lock(ownerId, id, tx);
@@ -121,6 +125,7 @@ export class ShopProductService {
   }
 
   async addVariant(ownerId: string, id: string, { label, price, stock }: AddShopVariantInput) {
+    assertContentAllowed(label);
     return this.db.$transaction(async (tx) => {
       const { variants } = await this.lock(ownerId, id, tx);
       if (variants.length >= SHOP_VARIANTS_MAX)
@@ -141,6 +146,7 @@ export class ShopProductService {
     id: string,
     { version, label, price }: UpdateShopVariantInput,
   ) {
+    assertContentAllowed(label);
     return this.db.$transaction(async (tx) => {
       const { variants } = await this.lock(ownerId, productId, tx);
       const others = variants.filter((variant) => variant.id !== id);

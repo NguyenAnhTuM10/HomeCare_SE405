@@ -15,6 +15,8 @@ import { commentThreads } from './comment-logic';
 import { relativeTime } from './community-ui';
 import { ItemChip } from './item-chip';
 import { ItemPicker, PickedRow } from './item-picker';
+import { ModerationNotice } from './moderation-notice';
+import { ReportCommunityForm } from './report-form';
 import type { Comments } from './use-comments';
 
 export function CommentList({
@@ -29,19 +31,31 @@ export function CommentList({
   /** Sheet phải đóng trước khi sang màn khác. */
   onLeave?: () => void;
 }) {
-  const { page } = comments;
+  const { page, postId } = comments;
+  const [reporting, setReporting] = useState<string>();
+  const [notice, setNotice] = useState('');
   const row = (comment: CommunityComment, reply = false) => (
     <CommentRow
       key={comment.id}
       comment={comment}
       reply={reply}
-      onReply={readOnly ? undefined : () => comments.setReplyTo(comment)}
+      onReply={
+        readOnly || comment.moderation !== 'VISIBLE'
+          ? undefined
+          : () => comments.setReplyTo(comment)
+      }
+      onReport={readOnly || comment.isMine ? undefined : () => setReporting(comment.id)}
       onDelete={onDelete && comment.isMine && !readOnly ? () => onDelete(comment.id) : undefined}
       onLeave={onLeave}
     />
   );
   return (
     <View style={styles.list}>
+      {!!notice && (
+        <T kind="small" color="success" accessibilityLiveRegion="polite">
+          {notice}
+        </T>
+      )}
       {commentThreads(page.items).map(({ root, replies }) => (
         <View key={root.id} style={styles.thread}>
           {row(root)}
@@ -60,6 +74,14 @@ export function CommentList({
       ) : page.hasMore ? (
         <Button variant="ghost" label="Xem thêm bình luận" onPress={page.more} />
       ) : null}
+      {reporting && (
+        <ReportCommunityForm
+          id={postId}
+          commentId={reporting}
+          close={() => setReporting(undefined)}
+          onResult={setNotice}
+        />
+      )}
     </View>
   );
 }
@@ -68,12 +90,14 @@ function CommentRow({
   comment,
   reply,
   onReply,
+  onReport,
   onDelete,
   onLeave,
 }: {
   comment: CommunityComment;
   reply: boolean;
   onReply?: () => void;
+  onReport?: () => void;
   onDelete?: () => void;
   onLeave?: () => void;
 }) {
@@ -117,11 +141,19 @@ function CommentRow({
             }
           />
         )}
+        <ModerationNotice
+          what="Bình luận này"
+          state={comment.moderation}
+          note={comment.moderationNote}
+        />
         <View style={styles.actions}>
           <T kind="small" color="textSecondary">
             {relativeTime(comment.createdAt)}
           </T>
           {onReply && <TextAction label="Trả lời" name={author.name} onPress={onReply} />}
+          {onReport && (
+            <TextAction label="Báo cáo" name={`bình luận của ${author.name}`} onPress={onReport} />
+          )}
           {onDelete && <TextAction label="Xóa" name="bình luận của bạn" onPress={onDelete} />}
         </View>
       </View>

@@ -38,6 +38,20 @@ export class OrderPaymentRepository {
     return tx.orderPayment.findUniqueOrThrow({ where: { orderId } });
   }
 
+  /** Người mua và các món của một giỏ, để ghi nhận sở thích sau khi trả tiền. */
+  async boughtItems(orderId: string) {
+    const { buyerId, sellerOrders } = await this.db.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: {
+        buyerId: true,
+        sellerOrders: {
+          select: { orderItems: { select: { productId: true, listingId: true } } },
+        },
+      },
+    });
+    return { buyerId, items: sellerOrders.flatMap(({ orderItems }) => orderItems) };
+  }
+
   async create(data: Prisma.OrderPaymentUncheckedCreateInput, tx: DbClient) {
     await tx.orderPayment.create({ data });
   }

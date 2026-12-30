@@ -127,7 +127,7 @@ describe('thông báo cộng đồng và chợ', () => {
 
   it('bình luận và trả lời mở đúng bài ở nhánh của vai trò', () => {
     const data = { postId: BOOKING, name: 'Hà T.' };
-    for (const type of ['community.commented', 'community.replied']) {
+    for (const type of ['community.commented', 'community.replied', 'community.moderated']) {
       const params = { id: BOOKING };
       expect(customer(type, data)).toEqual({ pathname: '/customer/community/[id]', params });
       expect(notificationTarget('TECHNICIAN', { type, data })).toEqual({

@@ -97,6 +97,16 @@ export class MarketService implements MarketItemService {
     };
   }
 
+  /** Món mới nhất của cả hai nguồn, chưa kèm tên người bán: đầu vào của phần gợi ý. */
+  async newest(query: MarketQuery, viewerId: string): Promise<MarketEntry[]> {
+    const found = await Promise.all(
+      this.sources
+        .filter(({ kind }) => conditionKinds[query.condition].includes(kind))
+        .map((source) => source.search({ ...query, sort: 'NEWEST' }, null, viewerId)),
+    );
+    return found.flat();
+  }
+
   async alternatives(ref: ItemRef, viewerId: string): Promise<MarketAlternatives> {
     const row = (await this.entries([ref], viewerId)).get(
       itemRefKey({ ...ref, id: ref.id.toLowerCase() }),

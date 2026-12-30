@@ -44,6 +44,7 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   'social.followed': { outbound: [] },
   'social.message_request': { outbound: ['PUSH'] },
   'social.request_accepted': { outbound: ['PUSH'] },
+  'community.moderated': { outbound: ['PUSH'] },
   'resale.offer_created': { outbound: ['PUSH'] },
   'resale.offer_answered': { outbound: ['PUSH'] },
   'device.maintenance_due': { outbound: ['PUSH'], preference: 'maintenanceDue' },

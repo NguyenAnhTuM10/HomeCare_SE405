@@ -4,8 +4,10 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
+  adminCommunityCommentPageSchema,
   adminCommunityPageSchema,
   COMMUNITY_COMMENTED_EVENT,
+  COMMUNITY_MODERATED_EVENT,
   communityCommentPageSchema,
   communityCommentSchema,
   communityPostPageSchema,
@@ -52,7 +54,15 @@ describe('Community (e2e)', () => {
       select: { id: true },
     });
     await prisma.outboxEvent.deleteMany({
-      where: { type: COMMUNITY_COMMENTED_EVENT, aggregateId: { in: comments.map((c) => c.id) } },
+      where: {
+        type: { in: [COMMUNITY_COMMENTED_EVENT, COMMUNITY_MODERATED_EVENT] },
+        aggregateId: { in: [...comments, ...rows].map(({ id }) => id) },
+      },
+    });
+    const inComments = { in: comments.map(({ id }) => id) };
+    await prisma.communityCommentReport.deleteMany({ where: { commentId: inComments } });
+    await prisma.auditLog.deleteMany({
+      where: { entityType: 'community_comment', entityId: inComments },
     });
     await prisma.communityComment.deleteMany({ where: { postId: inPosts } });
     await prisma.auditLog.deleteMany({
@@ -273,6 +283,126 @@ describe('Community (e2e)', () => {
     expect(left.items).toEqual([]);
     const detail = await call(owner, 'get', posts + '/' + post.id).expect(200);
     expect(detail.body.commentCount).toBe(0);
+  });
+
+  it('từ chối nội dung vi phạm rõ, giữ bài đáng ngờ tới khi admin duyệt', async () => {
+    const owner = await actor('CUSTOMER');
+    const reader = await actor('CUSTOMER');
+    const admin = await actor('ADMIN');
+    const refused = await call(owner, 'post', posts)
+      .send({ ...valid, title: 'Chơi nổ hũ', body: 'Nhận thưởng mỗi ngày tại nhà' })
+      .expect(422);
+    expect(refused.body).toMatchObject({ code: 'CONTENT_BLOCKED' });
+    expect(refused.body.message).toContain('cờ bạc');
+    expect(await api.prisma.communityPost.count({ where: { authorId: owner.id } })).toBe(0);
+
+    const post = communityPostSchema.parse(
+      (
+        await call(owner, 'post', posts)
+          .send({ ...valid, body: 'Ghé shopcuatoi.com để xem thêm mẹo dọn nhà' })
+          .expect(201)
+      ).body,
+    );
+    expect(post).toMatchObject({ hidden: true, moderation: 'PENDING' });
+    expect(post.moderationNote).toContain('liên kết');
+    const url = posts + '/' + post.id;
+    await call(reader, 'get', url).expect(404);
+    const feed = async () =>
+      communityPostPageSchema
+        .parse((await call(reader, 'get', posts).query({ author: post.author.publicId })).body)
+        .items.map(({ id }) => id);
+    expect(await feed()).toEqual([]);
+
+    const pending = adminCommunityPageSchema.parse(
+      (await call(admin, 'get', adminPosts).query({ filter: 'PENDING' }).expect(200)).body,
+    );
+    expect(pending.items.find(({ id }) => id === post.id)).toMatchObject({
+      moderation: 'PENDING',
+      flags: ['LINK'],
+    });
+    const moderation = `${adminPosts}/${post.id}/moderate`;
+    const decide = (hidden: boolean, wasHidden: boolean, wasPending: boolean) =>
+      call(admin, 'post', moderation).send({ hidden, wasHidden, wasPending, reason: 'Đã xem' });
+    await call(owner, 'post', moderation).send({ hidden: false }).expect(403);
+    await decide(true, true, true).expect(204);
+    // Admin khác vẫn đang nhìn thấy "chờ duyệt": không được mở lại bài vừa bị ẩn.
+    await decide(false, true, true).expect(409);
+    await decide(false, true, false).expect(204);
+    expect(await feed()).toEqual([post.id]);
+    const told = await api.prisma.outboxEvent.findMany({
+      where: { type: COMMUNITY_MODERATED_EVENT, aggregateId: post.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    const about = { userId: owner.id, postId: post.id, target: 'POST', reason: 'Đã xem' };
+    expect(told.map(({ payload }) => payload)).toEqual([
+      { ...about, outcome: 'REMOVED' },
+      { ...about, outcome: 'APPROVED' },
+    ]);
+  });
+
+  it('bình luận: chờ duyệt thì chỉ người viết thấy và chưa báo ai, đủ ba báo cáo thì tự ẩn một lần', async () => {
+    const owner = await actor('CUSTOMER');
+    const writer = await actor('CUSTOMER');
+    const admin = await actor('ADMIN');
+    const readers = await Promise.all([1, 2, 3, 4].map(() => actor('CUSTOMER')));
+    const post = communityPostSchema.parse(
+      (await call(owner, 'post', posts).send(valid).expect(201)).body,
+    );
+    const url = `${posts}/${post.id}/comments`;
+    const say = async (user: Actor, body: object) =>
+      communityCommentSchema.parse((await call(user, 'post', url).send(body).expect(201)).body);
+    const seenBy = async (user: Actor) =>
+      communityCommentPageSchema
+        .parse((await call(user, 'get', url).expect(200)).body)
+        .items.map(({ id }) => id);
+    const announced = (id: string) =>
+      api.prisma.outboxEvent.count({ where: { type: COMMUNITY_COMMENTED_EVENT, aggregateId: id } });
+
+    await call(writer, 'post', url).send({ body: 'l.ồ.n gì vậy' }).expect(422);
+    const held = await say(writer, { body: 'Làm ăn vcl' });
+    expect(held.moderation).toBe('PENDING');
+    expect(await seenBy(writer)).toEqual([held.id]);
+    expect(await seenBy(readers[0])).toEqual([]);
+    expect(await announced(held.id)).toBe(0);
+    expect((await call(owner, 'get', posts + '/' + post.id)).body.commentCount).toBe(0);
+    await call(readers[0], 'post', url).send({ body: 'Đáp lại', replyTo: held.id }).expect(404);
+
+    const queue = '/api/v1/admin/community/comments';
+    await call(writer, 'get', queue).expect(403);
+    const listed = adminCommunityCommentPageSchema.parse(
+      (await call(admin, 'get', queue).query({ filter: 'PENDING' }).expect(200)).body,
+    );
+    expect(listed.items.find(({ id }) => id === held.id)).toMatchObject({
+      postId: post.id,
+      flags: ['PROFANITY'],
+    });
+    const decide = (id: string, body: object) =>
+      call(admin, 'post', `${queue}/${id}/moderate`).send({ reason: 'Đã xem', ...body });
+    await decide(held.id, { hidden: false, wasHidden: true, wasPending: true }).expect(204);
+    expect(await seenBy(readers[0])).toEqual([held.id]);
+    expect(await announced(held.id)).toBe(1);
+
+    const calm = await say(writer, { body: 'Mình thấy bình thường mà' });
+    const reply = await say(owner, { body: 'Cảm ơn bạn nhé', replyTo: calm.id });
+    const report = (user: Actor, status = 204) =>
+      call(user, 'post', `${url}/${calm.id}/reports`)
+        .send({ reason: 'Không phù hợp' })
+        .expect(status);
+    await report(readers[0]);
+    expect((await report(readers[0], 409)).body.code).toBe('COMMUNITY_COMMENT_REPORT_EXISTS');
+    await report(readers[1]);
+    expect(await seenBy(readers[3])).toContain(calm.id);
+    await report(readers[2]);
+    // Gốc bị tạm ẩn thì nhánh trả lời cũng khuất với người khác.
+    expect(await seenBy(readers[3])).toEqual([held.id]);
+    expect(await seenBy(writer)).toEqual([held.id, calm.id, reply.id]);
+    await decide(calm.id, { hidden: false, wasHidden: true, wasPending: true }).expect(204);
+    // Đã được admin duyệt: báo cáo thêm vào hàng chờ nhưng không tự ẩn nữa.
+    await report(readers[3]);
+    await report(owner);
+    await report(admin, 403);
+    expect(await seenBy(readers[3])).toEqual([held.id, calm.id, reply.id]);
+    expect(await announced(calm.id)).toBe(1);
   });
 
   it('giấu bài chưa xử lý, lọc bảng tin và kiểm chữ ký, Range, lượt xem', async () => {

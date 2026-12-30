@@ -18,10 +18,16 @@ const TAB_BAR = 76;
 const isRunning = ({ status }: QueuedPost) =>
   status === 'UPLOADING' || status === 'PROCESSING' || status === 'WAITING';
 
-function lineOf({ status, progress, error }: QueuedPost): string {
+function lineOf({ status, progress, error, held }: QueuedPost): string {
   if (status === 'UPLOADING') return `Đang tải video lên ${Math.round(progress * 100)}%`;
   if (status === 'PROCESSING') return 'Đã đăng, video đang được xử lý';
-  if (status === 'DONE') return error ?? 'Video của bạn đã lên Cộng đồng';
+  if (status === 'DONE')
+    return (
+      error ??
+      (held
+        ? 'Đã gửi video. HomeCare duyệt xong thì mọi người sẽ thấy'
+        : 'Video của bạn đã lên Cộng đồng')
+    );
   if (status === 'FAILED') return error ?? 'Chưa đăng được video';
   return error ? 'Chờ có mạng rồi đăng tiếp' : 'Đang chờ tới lượt đăng';
 }
