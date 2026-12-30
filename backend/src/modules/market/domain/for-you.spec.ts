@@ -6,6 +6,7 @@ const now = new Date('2026-12-30T00:00:00Z');
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
 const item = (id: string, category: HomeCategory, more: Partial<Candidate> = {}): Candidate => ({
   ref: { kind: 'PRODUCT', id },
+  title: id,
   ownerId: 'shop',
   category,
   price: 500_000,
@@ -25,6 +26,7 @@ const signal = (type: Signal['type'], category: HomeCategory, more: Partial<Sign
 });
 const viewer = (signals: Signal[] = [], more: Partial<Viewer> = {}): Viewer => ({
   signals,
+  recentTitles: [],
   followingIds: new Set(),
   district: null,
   ...more,
@@ -38,6 +40,7 @@ describe('rankForYou', () => {
     expect(rankForYou(items, viewer([signal('VIEW', 'KITCHEN')]), now)[0]).toEqual({
       ref: { kind: 'PRODUCT', id: 'bep' },
       reason: 'INTEREST',
+      about: null,
     });
     expect(ids(items, viewer([signal('LIKE', 'DECOR')]))[0]).toBe('trang-tri');
   });
@@ -45,7 +48,7 @@ describe('rankForYou', () => {
   it('người mới chưa có tín hiệu: món bán chạy và mới đăng lên trước', () => {
     const items = [
       item('thuong', 'DECOR'),
-      item('ban-chay', 'KITCHEN', { soldCount: 60 }),
+      item('ban-chay', 'KITCHEN', { soldCount: 3000 }),
       item('moi', 'CLEANING', { publishedAt: now.getTime() }),
     ];
     const picks = rankForYou(items, viewer(), now);
@@ -75,8 +78,36 @@ describe('rankForYou', () => {
     const signals = [signal('VIEW', 'WASHER', { count: 3 }), signal('PURCHASE', 'WASHER')];
     expect(interestsOf(signals, now).size).toBe(0);
     expect(interestsOf([signal('PURCHASE', 'KITCHEN')], now).get('KITCHEN')?.share).toBe(1);
-    const { ref } = signals[1];
-    expect(ids([item(ref.id, 'WASHER')], viewer(signals))).toEqual([]);
+    const bought = item(signals[1].ref.id, 'WASHER');
+    expect(ids([bought], viewer(signals))).toEqual([]);
+  });
+
+  it('món giống món vừa xem đứng trước món cùng loại khác, nói rõ giống món nào', () => {
+    const items = [
+      item('a', 'SMALL_ELECTRIC', { title: 'Quạt đứng DC 7 cánh' }),
+      item('b', 'SMALL_ELECTRIC', { title: 'Máy hút bụi cầm tay Lumi V1' }),
+    ];
+    const who = viewer([signal('VIEW', 'SMALL_ELECTRIC')], {
+      recentTitles: ['Robot hút bụi lau nhà Lumi R2'],
+    });
+    expect(rankForYou(items, who, now)[0]).toMatchObject({
+      ref: { id: 'b' },
+      reason: 'SIMILAR',
+      about: 'Robot hút bụi lau nhà Lumi R2',
+    });
+  });
+
+  it('bấm không quan tâm thì mất món đó và loại đó tụt xuống', () => {
+    const items = [item('bep-1', 'KITCHEN'), item('bep-2', 'KITCHEN'), item('den', 'DECOR')];
+    const views = [signal('VIEW', 'KITCHEN', { count: 2 }), signal('VIEW', 'DECOR')];
+    expect(ids(items, viewer(views))[0]).toBe('bep-1');
+    const hide = signal('HIDE', 'KITCHEN', { ref: items[0].ref });
+    expect(ids(items, viewer([...views, hide]))).toEqual(['den', 'bep-2']);
+  });
+
+  it('thích bài viết về cây cảnh cũng làm Chợ đưa đồ trang trí lên', () => {
+    const liked = signal('LIKE', 'DECOR', { ref: { kind: 'POST', id: 'bai' }, price: 0 });
+    expect(ids([item('bep', 'KITCHEN'), item('den', 'DECOR')], viewer([liked]))[0]).toBe('den');
   });
 
   it('sở thích cũ nhạt dần', () => {

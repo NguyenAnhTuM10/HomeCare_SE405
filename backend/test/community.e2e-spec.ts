@@ -340,6 +340,60 @@ describe('Community (e2e)', () => {
     ]);
   });
 
+  it('Dành cho bạn: theo bạn bè và sở thích, bài đã xem lùi lại, không quan tâm thì mất, bài ẩn không lọt', async () => {
+    const [friend, cook, planter, me, other] = await Promise.all(
+      [1, 2, 3, 4, 5].map(() => actor('CUSTOMER')),
+    );
+    const write = async (who: Actor, body: string) =>
+      communityPostSchema.parse(
+        (await call(who, 'post', posts).send({ topic: 'DAILY', body }).expect(201)).body,
+      );
+    const fromFriend = await write(friend, 'Hôm nay cả nhà đi chơi về muộn quá');
+    const kitchen = await write(cook, 'Mẹo rửa nồi chảo cháy mà không trầy');
+    const plants = await write(planter, 'Chậu cây cạnh cửa sổ lớn nhanh ghê');
+    const held = await write(cook, 'Xem mẹo bếp ở trangla.com nha mọi người');
+    const follow = (who: Actor, publicId: string) =>
+      call(who, 'put', '/api/v1/social/follows/' + publicId).expect(200);
+    const mine = await call(me, 'get', '/api/v1/social/me').expect(200);
+    await follow(me, fromFriend.author.publicId);
+    await follow(friend, mine.body.publicId);
+    await call(me, 'put', `${posts}/${plants.id}/like`).expect(200);
+    await call(me, 'delete', `${posts}/${plants.id}/like`).expect(200);
+    await call(me, 'post', `${posts}/${kitchen.id}/comments`)
+      .send({ body: 'Nồi nhà mình cũng cháy hoài' })
+      .expect(201);
+    const secondKitchen = await write(cook, 'Dao cùn thì mài lại, đừng cố cắt đồ trong bếp');
+
+    const known = [fromFriend, kitchen, plants, held, secondKitchen].map(({ id }) => id);
+    const forYou = async (who: Actor) =>
+      communityPostPageSchema
+        .parse(
+          (await call(who, 'get', posts).query({ feed: 'FOR_YOU', limit: 50 }).expect(200)).body,
+        )
+        .items.filter(({ id }) => known.includes(id));
+    const first = await forYou(me);
+    // Sở thích đứng trên bạn bè, bạn bè đứng trên bài lạ.
+    expect(first[0]).toMatchObject({
+      id: secondKitchen.id,
+      reason: { code: 'INTEREST', category: 'KITCHEN' },
+    });
+    expect(first[1]).toMatchObject({ id: fromFriend.id, reason: { code: 'FRIEND' } });
+    // Bài đang chờ duyệt không lọt vào bảng tin của người khác; bỏ thích thì không còn tính là quan tâm.
+    expect(first.map(({ id }) => id)).not.toContain(held.id);
+    expect((await forYou(other)).every(({ reason }) => reason === null)).toBe(true);
+    const signals = await api.prisma.marketSignal.findMany({ where: { userId: me.id } });
+    expect(signals).toMatchObject([{ type: 'COMMENT', kind: 'POST', category: 'KITCHEN' }]);
+
+    // Đọc bài hợp sở thích rồi thì bài khác lên trước; lượt đọc bài chữ không làm tăng lượt xem.
+    await call(me, 'post', `${posts}/${secondKitchen.id}/views`).expect(200, { viewCount: 0 });
+    expect((await forYou(me))[0].id).toBe(fromFriend.id);
+    await call(me, 'post', `${posts}/${secondKitchen.id}/dismiss`).expect(204);
+    expect((await forYou(me)).map(({ id }) => id)).not.toContain(secondKitchen.id);
+    await call(me, 'get', `${posts}/${secondKitchen.id}`).expect(200);
+    await call(me, 'post', `${posts}/${held.id}/dismiss`).expect(404);
+    await api.prisma.marketSignal.deleteMany({ where: { userId: { in: users } } });
+  });
+
   it('bình luận: chờ duyệt thì chỉ người viết thấy và chưa báo ai, đủ ba báo cáo thì tự ẩn một lần', async () => {
     const owner = await actor('CUSTOMER');
     const writer = await actor('CUSTOMER');

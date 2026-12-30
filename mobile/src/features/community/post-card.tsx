@@ -4,7 +4,7 @@
  */
 import type { CommunityLike, CommunityPost } from '@homecare/shared';
 import { router } from 'expo-router';
-import { Heart, MessageCircle, Play, Share2 } from 'lucide-react-native';
+import { Heart, MessageCircle, Play, Share2, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
@@ -17,24 +17,49 @@ import { useFollow } from '@/features/social/use-follow';
 import { communityHref, useCommunityBase } from './base';
 import { communityPhotoSource } from './community-api';
 import { relativeTime, topicLabels } from './community-ui';
+import { postReasonText } from './feed-logic';
 import { InlineVideo } from './inline-video';
 import { ItemChip, OwnItemTag } from './item-chip';
 import { ModerationNotice } from './moderation-notice';
 import { ShareSheet } from './share-sheet';
 import { useLike } from './use-like';
 
-type Props = { post: CommunityPost; open?: () => void; onLike: (like: CommunityLike) => void };
+type Props = {
+  post: CommunityPost;
+  open?: () => void;
+  /** Có thì hiện nút "Không quan tâm". */
+  onDismiss?: () => void;
+  onLike: (like: CommunityLike) => void;
+};
 
-export function CommunityPostCard({ post, open, onLike }: Props) {
+export function CommunityPostCard({ post, open, onDismiss, onLike }: Props) {
   const theme = useTheme();
   const base = useCommunityBase();
   const like = useLike(post, onLike);
   const follow = useFollow(post.author.publicId, post.author.name, post.relation);
   const [sharing, setSharing] = useState(false);
   const item = post.item;
+  const reason = postReasonText(post.reason);
 
   return (
     <Card>
+      {(!!reason || onDismiss) && (
+        <View style={styles.why}>
+          <T kind="small" color="primary" style={styles.flex} numberOfLines={1}>
+            {reason}
+          </T>
+          {onDismiss && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Không quan tâm bài của ${post.author.name}`}
+              onPress={onDismiss}
+              hitSlop={12}
+            >
+              <Icon icon={X} size="sm" color="textSecondary" />
+            </Pressable>
+          )}
+        </View>
+      )}
       <View style={styles.who}>
         <Pressable
           accessibilityRole="button"
@@ -189,6 +214,7 @@ function Action({
 }
 
 const styles = StyleSheet.create({
+  why: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   who: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   author: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
   flex: { flex: 1 },

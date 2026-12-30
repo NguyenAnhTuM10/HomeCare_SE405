@@ -21,6 +21,7 @@ import { hourBefore, pageOf, positionOf } from '../domain/community-policy';
 import { vietnamDay } from '../domain/video-policy';
 import { CommunityRepository } from '../repository/community.repository';
 import { CommunityAccessService, missingPost } from './community-access.service';
+import { CommunityFeedService } from './community-feed.service';
 import { CommunityPhotoService } from './community-photo.service';
 import { CommunityPresenter } from './community-presenter.service';
 import { CommunityScreeningService } from './community-screening.service';
@@ -38,9 +39,12 @@ export class CommunityService {
     private readonly videos: CommunityVideoService,
     private readonly screening: CommunityScreeningService,
     private readonly interest: MarketInterestService,
+    private readonly feed: CommunityFeedService,
   ) {}
 
   async list(user: AuthenticatedUser, query: CommunityPostsQuery) {
+    // Trang của một người luôn theo thời gian, không xếp theo sở thích người xem.
+    if (query.feed === 'FOR_YOU' && !query.author) return this.feed.page(user, query);
     const authorIds = await this.authorFilter(user.id, query);
     const rows = await this.posts.listPosts(user.id, query, positionOf(query.cursor), authorIds);
     const { page, nextCursor } = pageOf(rows, query.limit);
@@ -133,19 +137,34 @@ export class CommunityService {
     // Thích một bài có gắn món là dấu hiệu quan tâm món đó, Chợ dùng để gợi ý (market.md mục 8).
     const item = refOf(post);
     if (liked && item) await this.interest.record(user.id, 'LIKE', [item]);
+    // Bài không gắn món vẫn cho biết họ thích chuyện bếp núc, cây cảnh hay dọn dẹp.
+    if (liked && !item) await this.interest.recordPost(user.id, 'LIKE', post);
+    if (!liked) await this.interest.forgetPost(user.id, 'LIKE', id);
     return { liked, likeCount };
   }
 
+  /** Bài này thôi hiện trong "Dành cho bạn", và người đăng cũng ít hiện hơn. Bài vẫn đọc được ở chỗ khác. */
+  async dismiss(user: AuthenticatedUser, id: string) {
+    const post = await this.access.requireVisible(user, id);
+    await this.interest.recordPost(user.id, 'HIDE', { ...post, item: refOf(post) });
+  }
+
   async view(user: AuthenticatedUser, id: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const { post, viewCount } = await this.prisma.$transaction(async (tx) => {
       await this.posts.lockPost(id, tx);
       const post = await this.access.requireVisible(user, id, 'read', tx);
-      const counts = post.videoId !== null && post.authorId !== user.id;
-      const viewCount = counts
-        ? await this.posts.addView(id, user.id, vietnamDay(new Date()), tx)
-        : null;
-      return { viewCount: viewCount ?? post.viewCount };
+      const today = vietnamDay(new Date());
+      if (post.authorId === user.id) return { post, viewCount: post.viewCount };
+      if (post.videoId === null) {
+        await this.posts.markRead(id, user.id, today, tx);
+        return { post, viewCount: post.viewCount };
+      }
+      const viewCount = await this.posts.addView(id, user.id, today, tx);
+      return { post, viewCount: viewCount ?? post.viewCount };
     });
+    if (post.authorId !== user.id)
+      await this.interest.recordPost(user.id, 'VIEW', { ...post, item: refOf(post) });
+    return { viewCount };
   }
 
   async report(user: AuthenticatedUser, id: string, { reason }: ReportCommunityPostInput) {

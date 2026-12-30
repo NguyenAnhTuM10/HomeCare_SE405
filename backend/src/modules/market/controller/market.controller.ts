@@ -1,7 +1,12 @@
 /** Layer HTTP: danh sách, thẻ và món cùng model trên chợ. */
 import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { createZodDto } from 'nestjs-zod';
-import { forYouQuerySchema, itemRefSchema, marketQuerySchema } from '@homecare/shared';
+import {
+  forYouQuerySchema,
+  itemRefSchema,
+  marketQuerySchema,
+  type MarketItemCard,
+} from '@homecare/shared';
 import { Authenticated, CurrentUser, type AuthenticatedUser } from '../../identity';
 import { ForYouService } from '../service/for-you.service';
 import { MarketInterestService } from '../service/market-interest.service';
@@ -22,8 +27,10 @@ export class MarketController {
 
   /** Món xếp riêng cho người đang đăng nhập, kèm lý do. */
   @Get('for-you')
-  forYou(@CurrentUser() user: AuthenticatedUser, @Query() query: ForYouQueryDto) {
-    return this.suggestions.page(user, query);
+  async forYou(@CurrentUser() user: AuthenticatedUser, @Query() query: ForYouQueryDto) {
+    const page = await this.suggestions.page(user, query);
+    if (query.category && !query.cursor) await this.searched(user, page.items);
+    return page;
   }
 
   /** App gọi khi mở trang món; món không còn thì bỏ qua, không báo lỗi. */
@@ -33,9 +40,29 @@ export class MarketController {
     return this.interest.record(user.id, 'VIEW', [ref]);
   }
 
+  /** "Không quan tâm": món này thôi hiện trong gợi ý và loại hàng đó bớt điểm. */
+  @Post('items/:kind/:id/dismiss')
+  @HttpCode(204)
+  dismiss(@CurrentUser() user: AuthenticatedUser, @Param() ref: ItemRefDto) {
+    return this.interest.record(user.id, 'HIDE', [ref]);
+  }
+
   @Get('items')
-  list(@CurrentUser() user: AuthenticatedUser, @Query() query: MarketQueryDto) {
-    return this.market.list(query, user.id);
+  async list(@CurrentUser() user: AuthenticatedUser, @Query() query: MarketQueryDto) {
+    const page = await this.market.list(query, user.id);
+    const browsing = !query.cursor && !query.seller && !query.affiliateOnly;
+    if (browsing && (query.category || (query.q?.length ?? 0) >= 3))
+      await this.searched(
+        user,
+        page.items.map((card) => ({ card })),
+      );
+    return page;
+  }
+
+  /** Tìm chữ hoặc mở một nhóm hàng cũng là quan tâm, dù nhẹ: ghi vào ba món đầu của kết quả. */
+  private searched(user: AuthenticatedUser, items: { card: MarketItemCard }[]) {
+    const refs = items.slice(0, 3).map(({ card }) => card.ref);
+    return this.interest.record(user.id, 'SEARCH', refs);
   }
 
   @Get('items/:kind/:id')

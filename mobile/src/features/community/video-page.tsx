@@ -25,6 +25,7 @@ import { compactCount, isFollowing } from '@/features/social/social-logic';
 import { useFollow } from '@/features/social/use-follow';
 import { communityHref, useCommunityBase } from './base';
 import { viewCommunityPost } from './community-api';
+import { postReasonText } from './feed-logic';
 import { ItemChip, OwnItemTag } from './item-chip';
 import { setVideoMuted, useVideoMuted } from './mute';
 import { useLike } from './use-like';
@@ -110,6 +111,7 @@ export function VideoPage({
   }
 
   const item = post.item;
+  const reason = postReasonText(post.reason);
   return (
     <View style={[styles.page, { height, backgroundColor: theme.backgroundSelected }]}>
       {video?.posterPath && (
@@ -193,6 +195,11 @@ export function VideoPage({
         </View>
         <View style={[styles.info, { backgroundColor: theme.card + 'E6' }]}>
           {item?.isMine && <OwnItemTag />}
+          {reason ? (
+            <T kind="small" color="primary" numberOfLines={1}>
+              {reason}
+            </T>
+          ) : null}
           <T kind="bodyBold" numberOfLines={1}>
             {post.author.name}
           </T>

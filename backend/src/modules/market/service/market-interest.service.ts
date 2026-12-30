@@ -4,11 +4,14 @@
  */
 import { Injectable, Logger } from '@nestjs/common';
 import type { ItemRef } from '@homecare/shared';
-import { SIGNAL_DAYS, type SignalType } from '../domain/for-you';
+import { categoryOfText } from '../../../common/market/category-words';
+import { interestsOf, SIGNAL_DAYS, type SignalType } from '../domain/for-you';
 import { MarketSignalRepository } from '../repository/market-signal.repository';
 import { MarketItemService } from './market-item.service';
 
 export const signalsSince = (now: Date) => new Date(now.getTime() - SIGNAL_DAYS * 86_400_000);
+
+export type PostTopic = { id: string; title: string | null; body: string; item?: ItemRef };
 
 @Injectable()
 export class MarketInterestService {
@@ -20,13 +23,45 @@ export class MarketInterestService {
   ) {}
 
   async record(userId: string, type: SignalType, refs: ItemRef[]): Promise<void> {
-    try {
+    await this.quietly(type, async () => {
       const now = new Date();
       // Loại hàng và giá lấy từ thẻ do server dựng, không tin app. Món đã ẩn hoặc của chính mình thì không tính.
       for (const { ref, category, price, isMine } of await this.market.cards(refs, userId))
         if (category && price !== null && !isMine)
           await this.signals.record(userId, type, { ref, category, price }, now);
       await this.signals.forgetOlder(userId, signalsSince(now));
+    });
+  }
+
+  /** Người này đọc, thích hoặc bình luận một bài: Chợ biết thêm loại hàng họ quan tâm. Bài không nói về đồ đạc thì bỏ qua. */
+  async recordPost(userId: string, type: SignalType, post: PostTopic): Promise<void> {
+    await this.quietly(type, async () => {
+      const ref = { kind: 'POST', id: post.id } as const;
+      const [card] = post.item ? await this.market.cards([post.item], userId) : [];
+      const category = card?.category ?? categoryOfText(post.title, post.body);
+      if (!category && type !== 'HIDE') return;
+      await this.signals.record(userId, type, { ref, category, price: 0 }, new Date());
+    });
+  }
+
+  async forgetPost(userId: string, type: SignalType, id: string): Promise<void> {
+    await this.quietly(type, () => this.signals.remove(userId, type, { kind: 'POST', id }));
+  }
+
+  /** Cho bảng tin Cộng đồng: mức quan tâm từng loại hàng từ 0 tới 1, và các bài đã bấm không quan tâm. */
+  async profileOf(userId: string, now: Date) {
+    const signals = await this.signals.recent(userId, signalsSince(now));
+    return {
+      interests: new Map([...interestsOf(signals, now)].map(([key, { share }]) => [key, share])),
+      hiddenPosts: signals
+        .filter(({ type, ref }) => type === 'HIDE' && ref.kind === 'POST')
+        .map(({ ref }) => ref.id),
+    };
+  }
+
+  private async quietly(type: SignalType, work: () => Promise<void>) {
+    try {
+      await work();
     } catch (error) {
       this.logger.warn(`Không ghi được tín hiệu ${type}: ${String(error)}`);
     }

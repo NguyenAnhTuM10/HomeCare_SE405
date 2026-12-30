@@ -18,6 +18,7 @@ import {
 } from '@homecare/shared';
 import { Platform } from 'react-native';
 import { api, API_BASE_URL, ApiError, getAccessToken, refreshSession } from '@/lib/api-client';
+import type { Feed } from './feed-logic';
 import { photoForm } from '@/features/technician/reports/report';
 
 const posts = '/community/posts';
@@ -33,7 +34,7 @@ function search(values: Record<string, string | undefined>) {
 
 export type FeedOptions = {
   kind?: 'POST' | 'VIDEO';
-  feed?: 'ALL' | 'FOLLOWING';
+  feed?: 'ALL' | Feed;
   author?: string;
   topic?: CommunityTopic;
 };
@@ -44,7 +45,11 @@ export async function listCommunity(options: FeedOptions, cursor?: string, signa
   );
 }
 
-// Lượt xem video tính sau 3 giây; server tự bỏ trùng trong ngày và bỏ chủ bài.
+/** Bài này và người đăng bớt hiện trong "Dành cho bạn". */
+export const dismissCommunityPost = (id: string) =>
+  api<void>(postPath(id) + '/dismiss', { method: 'POST' });
+
+// Lượt xem video tính sau 3 giây, bài viết thì khi mở đọc; server tự bỏ trùng trong ngày và bỏ chủ bài.
 export const viewCommunityPost = (id: string) =>
   api<void>(postPath(id) + '/views', { method: 'POST' });
 

@@ -1,5 +1,5 @@
 // Màn Chợ: ô tìm, nhóm hàng, Tất cả / Đồ mới / Đồ cũ, lọc và sắp xếp, lưới thẻ cuộn vô hạn, nút giỏ có số.
-import { itemRefKey } from '@homecare/shared';
+import { itemRefKey, type ItemRef } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Package, ShoppingCart, SlidersHorizontal, Store } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
@@ -23,7 +23,7 @@ import {
 import { CategoryTiles } from './category-tiles';
 import { FilterSheet } from './filter-sheet';
 import { ItemTile } from './item-tile';
-import { listMarket, type FeedItem } from './market-api';
+import { dismissItem, listMarket, type FeedItem } from './market-api';
 import {
   conditionLabels,
   emptyFilters,
@@ -63,6 +63,12 @@ export default function MarketScreen() {
   const feed = useFeed(filters);
   const cart = useLoad('cart', getCart);
   const count = cart.data?.length ?? 0;
+  // Cất ngay món vừa bấm "Không quan tâm"; server nhớ nên lần xếp sau cũng không đưa lại.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const dismiss = (ref: ItemRef) => {
+    setGone((keys) => new Set(keys).add(itemRefKey(ref)));
+    return dismissItem(ref);
+  };
 
   const header = (
     <View style={styles.header}>
@@ -134,14 +140,18 @@ export default function MarketScreen() {
           />
         </View>
         <FlatList
-          data={feed.page?.items ?? []}
+          data={(feed.page?.items ?? []).filter(({ card }) => !gone.has(itemRefKey(card.ref)))}
           keyExtractor={({ card }) => itemRefKey(card.ref)}
           numColumns={2}
           columnWrapperStyle={styles.column}
           contentContainerStyle={styles.list}
           ListHeaderComponent={header}
-          renderItem={({ item: { card, reason } }) => (
-            <ItemTile card={card} note={reason && reasonText(reason, card.category)} />
+          renderItem={({ item: { card, reason, about } }) => (
+            <ItemTile
+              card={card}
+              note={reason && reasonText(reason, card.category, about)}
+              onDismiss={reason && (() => void dismiss(card.ref))}
+            />
           )}
           onEndReachedThreshold={0.4}
           onEndReached={feed.more}

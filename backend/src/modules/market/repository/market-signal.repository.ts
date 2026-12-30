@@ -1,8 +1,7 @@
 /** Repository tín hiệu quan tâm (docs/specs/market.md mục 8). Mỗi người chỉ đọc và ghi hàng của chính mình. */
 import { Injectable } from '@nestjs/common';
-import type { ItemRef } from '@homecare/shared';
 import { PrismaService } from '../../../common/prisma/prisma.service';
-import type { Signal, SignalType } from '../domain/for-you';
+import type { Signal, SignalRef, SignalType } from '../domain/for-you';
 
 /** Đủ để biết sở thích gần đây; người hoạt động nhiều cũng không làm câu truy vấn phình ra. */
 const SIGNALS_MAX = 300;
@@ -26,6 +25,11 @@ export class MarketSignalRepository {
     });
   }
 
+  /** Bỏ thích thì thôi tính là quan tâm. */
+  async remove(userId: string, type: SignalType, { kind, id: itemId }: SignalRef) {
+    await this.db.marketSignal.deleteMany({ where: { userId, type, kind, itemId } });
+  }
+
   async recent(userId: string, since: Date): Promise<Signal[]> {
     const rows = await this.db.marketSignal.findMany({
       where: { userId, lastAt: { gte: since } },
@@ -33,7 +37,7 @@ export class MarketSignalRepository {
       take: SIGNALS_MAX,
     });
     return rows.map(({ type, kind, itemId, category, price, count, lastAt }) => ({
-      ref: { kind: kind as ItemRef['kind'], id: itemId },
+      ref: { kind: kind as SignalRef['kind'], id: itemId },
       type,
       category,
       price,

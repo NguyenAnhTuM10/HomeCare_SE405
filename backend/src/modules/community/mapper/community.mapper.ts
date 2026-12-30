@@ -31,7 +31,7 @@ export function postFields(
   item: MarketItemCard | null = null,
   affiliate = false,
   video: CommunityVideo | null = null,
-): Omit<CommunityPost, 'isMine' | 'likedByMe' | 'relation' | 'moderationNote'> {
+): Omit<CommunityPost, 'isMine' | 'likedByMe' | 'relation' | 'moderationNote' | 'reason'> {
   return {
     id: row.id,
     topic: row.topic,

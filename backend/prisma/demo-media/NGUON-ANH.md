@@ -2,7 +2,7 @@
 
 Ảnh chụp thật từ Wikimedia Commons, đã cắt khung vuông 800 px, thu nhỏ và bỏ metadata. Ảnh CC BY và CC BY-SA phải ghi tên người chụp khi dùng lại; ảnh đã cắt từ CC BY-SA giữ nguyên giấy phép đó. Nhãn hiệu trong ảnh thuộc chủ sở hữu của chúng, tên món và giá là dữ liệu mẫu.
 
-Các video `.mp4` và ảnh bìa cùng tên do nhóm tự vẽ. Ảnh của bài viết ở `nha/`.
+Các video `.mp4` và ảnh bìa cùng tên do nhóm tự vẽ; riêng `*-clip.mp4` ghép từ ảnh món đồ ở bảng dưới. Ảnh của bài viết ở `nha/`.
 
 Video phải là H.264 `yuv420p`: nhiều điện thoại Android không giải mã được `yuv444p` và hiện hình vỡ, dù trình duyệt vẫn phát bình thường. Kiểm tra bằng `ffprobe -show_entries stream=pix_fmt <file>`, chuyển bằng `ffmpeg -i <file> -vf "scale=out_range=tv,format=yuv420p" -c:v libx264 -crf 26 -movflags +faststart <file mới>`.
 

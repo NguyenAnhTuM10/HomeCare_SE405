@@ -3,9 +3,9 @@
  * "Dành cho bạn / Đang theo dõi". Đầu màn gom một hàng để chừa chỗ cho video.
  */
 import { COMMUNITY_TOPICS, type CommunityTopic } from '@homecare/shared';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, MessageCircle, Plus, UserRound } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -23,31 +23,34 @@ import {
 } from '@/ui';
 import { Avatar } from '@/features/social/avatar';
 import { getMe, listPeople } from '@/features/social/social-api';
+import { ApiError } from '@/lib/api-client';
 import { useLoad } from '@/lib/query';
 import { useDirectThreads } from '@/features/social/use-threads';
 import { communityHref, type CommunityBase } from './base';
-import { listCommunity } from './community-api';
+import { dismissCommunityPost, getCommunityPost, listCommunity } from './community-api';
 import { topicLabels } from './community-ui';
+import type { Feed } from './feed-logic';
 import { CommunityPostCard } from './post-card';
 import { PostQueueCards } from './post-queue-notice';
 import { useCommunityPage } from './use-community-page';
 import { VideoFeed } from './video-feed';
 
 type Mode = 'VIDEO' | 'POSTS';
-type Feed = 'ALL' | 'FOLLOWING';
+/** Đang đọc dở thì giữ nguyên thứ tự; lâu hơn mới xếp lại. */
+const KEEP_MS = 10 * 60_000;
 
 export function CommunityFeed({ base }: { base: CommunityBase }) {
   const theme = useTheme();
   const { posted, video } = useLocalSearchParams<{ posted?: string; video?: string }>();
   const [mode, setMode] = useState<Mode>('VIDEO');
-  const [feed, setFeed] = useState<Feed>('ALL');
+  const [feed, setFeed] = useState<Feed>('FOR_YOU');
   // Trang chủ mở một video cụ thể: chuyển về mục Video dù đang xem mục khác.
   const [opened, setOpened] = useState(video);
   if (video !== opened) {
     setOpened(video);
     if (video) {
       setMode('VIDEO');
-      setFeed('ALL');
+      setFeed('FOR_YOU');
     }
   }
   const { unread } = useDirectThreads();
@@ -82,7 +85,11 @@ export function CommunityFeed({ base }: { base: CommunityBase }) {
         />
       </View>
       <View style={styles.filters}>
-        <Filter label="Dành cho bạn" active={feed === 'ALL'} onPress={() => setFeed('ALL')} />
+        <Filter
+          label="Dành cho bạn"
+          active={feed === 'FOR_YOU'}
+          onPress={() => setFeed('FOR_YOU')}
+        />
         <Filter
           label="Đang theo dõi"
           active={feed === 'FOLLOWING'}
@@ -94,7 +101,7 @@ export function CommunityFeed({ base }: { base: CommunityBase }) {
         <VideoFeed
           key={`${feed}:${video ?? ''}`}
           feed={feed}
-          first={feed === 'ALL' ? video : undefined}
+          first={feed === 'FOR_YOU' ? video : undefined}
           refreshKey={posted ?? ''}
           compose={compose}
         />
@@ -130,7 +137,31 @@ function PostList({
       listCommunity({ kind: 'POST', feed, topic }, cursor, signal),
     [feed, topic],
   );
-  const page = useCommunityPage(`post:${feed}:${topic ?? ''}:${refreshKey}`, load);
+  const page = useCommunityPage(`post:${feed}:${topic ?? ''}:${refreshKey}`, load, true, KEEP_MS);
+  const { changeItems } = page;
+  // Danh sách không tải lại khi quay về, nên chỉ cập nhật đúng bài vừa mở: số thích, bình luận, hoặc đã bị gỡ.
+  const opened = useRef<string>(undefined);
+  const update = useRef(changeItems);
+  useEffect(() => {
+    update.current = changeItems;
+  });
+  useFocusEffect(
+    useCallback(() => {
+      const id = opened.current;
+      opened.current = undefined;
+      if (!id) return;
+      void getCommunityPost(id)
+        .then((next) =>
+          update.current((items) =>
+            items.map((post) => (post.id === id ? { ...next, reason: post.reason } : post)),
+          ),
+        )
+        .catch((cause: unknown) => {
+          if (cause instanceof ApiError && cause.code === 'NOT_FOUND')
+            update.current((items) => items.filter((post) => post.id !== id));
+        });
+    }, []),
+  );
   return (
     <FlatList
       data={page.items}
@@ -162,7 +193,19 @@ function PostList({
       renderItem={({ item }) => (
         <CommunityPostCard
           post={item}
-          open={() => router.push({ pathname: `${base}/[id]`, params: { id: item.id } })}
+          open={() => {
+            opened.current = item.id;
+            router.push({ pathname: `${base}/[id]`, params: { id: item.id } });
+          }}
+          onDismiss={
+            feed === 'FOR_YOU' && !item.isMine
+              ? () => {
+                  // Cất bài ngay; mất mạng thì lần xếp hạng sau nó lại hiện, không cần báo lỗi.
+                  changeItems((items) => items.filter((post) => post.id !== item.id));
+                  void dismissCommunityPost(item.id).catch(() => undefined);
+                }
+              : undefined
+          }
           onLike={(like) =>
             page.changeItems((items) =>
               items.map((post) =>

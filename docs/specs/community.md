@@ -7,7 +7,7 @@
 
 Một mạng xã hội về nhà cửa, nơi người với người nói chuyện: cẩm nang, khoe nhà, chuyện nhà, hỏi đáp, trước và sau. Phần lớn bài chỉ là chia sẻ. Bài gắn món đồ là một phần của bảng tin, không phải mặc định; app không chèn lời mời đặt dịch vụ vào bài.
 
-**Chưa làm:** gợi ý bài, sửa bài, thích bình luận, nhắc tên (@).
+**Chưa làm:** sửa bài, thích bình luận, nhắc tên (@).
 
 ## 2. Quy tắc
 
@@ -72,3 +72,30 @@ Ba lớp, dùng chung cho bài viết và bình luận: bộ lọc lúc gửi, b
 7. Sản phẩm của shop, tin đồ cũ, tên hiển thị và lời giới thiệu cũng qua bộ lọc nhưng chỉ có mức từ chối, vì các chỗ này không có hàng chờ.
 
 **Giới hạn:** bộ lọc chỉ đọc chữ. Ảnh, video và cách nói bóng gió dựa vào báo cáo của người dùng và admin. Danh sách từ nằm trong code, đổi thì phải triển khai lại.
+
+## 6. Bảng tin "Dành cho bạn"
+
+`GET /community/posts?feed=FOR_YOU` xếp riêng cho người xem, dùng cho cả Video, Bài viết và trang chủ. `feed=FOLLOWING` và trang của một người vẫn theo thời gian. Toàn bộ là luật chấm điểm, không dùng AI (`backend/src/modules/community/domain/feed-policy.ts`).
+
+| Phần điểm                          | Tối đa | Lý do hiện trên bài             |
+| ---------------------------------- | ------ | ------------------------------- |
+| Chủ đề đồ đạc đang quan tâm        | 50     | Vì bạn quan tâm đồ bếp          |
+| Bạn bè (theo dõi nhau)             | 28     | Bạn bè của bạn                  |
+| Người mình theo dõi                | 20     | Người bạn theo dõi              |
+| Được người mình theo dõi thích     | 14     | Người bạn theo dõi đã thích     |
+| Hay thích, bình luận bài người này | 12     | Bạn hay tương tác với người này |
+| Loại bài hay đọc                   | 8      | Loại bài bạn hay đọc            |
+| Nhiều tim, bình luận               | 14     | Không ghi                       |
+| Mới đăng, giảm một nửa sau 48 giờ  | 16     | Không ghi                       |
+
+Lead chốt: **sở thích đứng trên bạn bè**. Loại nào được quan tâm từ một phần năm loại đứng đầu trở lên đều tính là sở thích, được 38 tới 50 điểm. Các điểm quan hệ (bạn bè, đang theo dõi, người quen đã thích, hay tương tác) chỉ lấy mức cao nhất, không cộng dồn.
+
+1. **Chủ đề quan tâm dùng chung với Chợ.** Bài gắn món thì lấy loại của món, bài thường thì đoán từ chữ (`common/market/category-words.ts`). Xem, thích, bình luận bài về bếp thì Chợ đưa đồ bếp lên, và ngược lại.
+2. **Đã xem thì lùi lại** (trừ 45 điểm): video xem đủ 3 giây, bài đã mở đọc, đã thích hoặc bình luận. Kéo làm mới là thấy bài khác.
+3. **Bài bán hàng rải đều:** hai bài đầu không bao giờ là bài bán; bốn bài liền nhau tối đa một bài bán; qua bốn bài thường thì tới bài bán hợp người xem nhất. Hàng không liên quan sở thích bị trừ 20 điểm, và không dồn thành một tràng ở cuối.
+4. **Trộn:** ba bài liền nhau không trùng tác giả; bốn bài liền nhau tối đa hai bài của người quen và hai bài cùng loại hàng; cứ năm bài có một bài ngoài vòng quen thuộc.
+5. **Không quan tâm** (`POST /community/posts/:id/dismiss`): bài biến mất, người đăng trừ 25 điểm, loại hàng đó cũng bớt điểm.
+6. Bài mình vừa đăng ghim đầu trong một giờ. Bài ẩn hoặc chờ duyệt không bao giờ vào danh sách của người khác.
+7. App giữ nguyên danh sách khi quay lại từ bài chi tiết (tối đa 10 phút), chỉ cập nhật đúng bài vừa mở.
+
+**Giới hạn:** ứng viên là 200 bài mới nhất, cộng 60 bài mới nhất của người đang theo dõi.

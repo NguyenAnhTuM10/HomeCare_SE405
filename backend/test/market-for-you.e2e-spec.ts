@@ -95,6 +95,17 @@ describe('Market for you (e2e)', () => {
     expect(keys.filter((key) => mine.has(key.split(':')[1]))).toHaveLength(5);
     await call(cook, 'get', '/market/for-you?cursor=sai').expect(400);
 
+    // Tìm chữ và mở nhóm hàng cũng là tín hiệu; "Không quan tâm" thì món đó mất hẳn.
+    await call(decorator, 'get', '/market/items?category=KITCHEN&condition=NEW').expect(200);
+    await call(decorator, 'post', `/market/items/PRODUCT/${decor[2].id}/dismiss`).expect(204);
+    const types = await prisma.marketSignal.findMany({
+      where: { userId: decorator.id },
+      select: { type: true },
+    });
+    expect(new Set(types.map(({ type }) => type))).toEqual(new Set(['SEARCH', 'VIEW', 'HIDE']));
+    const left = await page(decorator, { limit: 40 });
+    expect(left.items.map(({ card }) => card.ref.id)).not.toContain(decor[2].id);
+
     // Đã mua thì món đó không xuất hiện lại.
     await app
       .get(MarketInterestService)

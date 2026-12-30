@@ -23,6 +23,7 @@ describe('market logic', () => {
 
   it('explains why an item is suggested', () => {
     expect(reasonText('INTEREST', 'KITCHEN')).toBe('Vì bạn quan tâm đồ bếp');
+    expect(reasonText('SIMILAR', 'KITCHEN', 'Nồi gang')).toBe('Giống Nồi gang');
     expect(reasonText('NEARBY', 'KITCHEN')).toBe('Ở gần bạn');
   });
 

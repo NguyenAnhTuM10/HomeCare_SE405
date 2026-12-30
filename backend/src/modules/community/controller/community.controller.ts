@@ -166,6 +166,13 @@ export class CommunityController {
     return this.community.view(user, id);
   }
 
+  @Post('posts/:id/dismiss')
+  @HttpCode(204)
+  @Roles('CUSTOMER', 'TECHNICIAN')
+  dismiss(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
+    return this.community.dismiss(user, id);
+  }
+
   @Post('posts/:id/reports')
   @Roles('CUSTOMER', 'TECHNICIAN')
   @HttpCode(204)

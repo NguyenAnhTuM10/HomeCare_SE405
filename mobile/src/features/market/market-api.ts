@@ -17,7 +17,7 @@ import { api } from '@/lib/api-client';
 const path = (ref: ItemRef) => `${ref.kind}/${encodeURIComponent(ref.id)}`;
 
 /** Món trong lưới Chợ, kèm lý do khi danh sách được xếp riêng cho người xem. */
-export type FeedItem = { card: MarketItemCard; reason?: ForYouReason };
+export type FeedItem = { card: MarketItemCard; reason?: ForYouReason; about?: string | null };
 
 /** `path` dựng bằng `marketSearch`. */
 export async function listMarket(
@@ -28,6 +28,9 @@ export async function listMarket(
   const { items, nextCursor } = marketPageSchema.parse(page);
   return { items: items.map((card) => ({ card })), nextCursor };
 }
+/** Món này thôi hiện trong gợi ý, loại hàng đó cũng bớt đi. */
+export const dismissItem = (ref: ItemRef) =>
+  api<void>('/market/items/' + path(ref) + '/dismiss', { method: 'POST' }).catch(() => undefined);
 /** Báo đã mở trang món để lần sau gợi ý sát hơn. Lỗi thì thôi, người mua không cần biết. */
 export const recordItemView = (ref: ItemRef) =>
   api<void>('/market/items/' + path(ref) + '/views', { method: 'POST' }).catch(() => undefined);

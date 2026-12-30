@@ -15,7 +15,7 @@ const postOrder = [
   { id: 'desc' },
 ] satisfies Prisma.CommunityPostOrderByWithRelationInput[];
 /** Bình luận gốc bị ẩn thì cả nhánh trả lời ẩn theo. */
-const shownComment = {
+export const shownComment = {
   deletedAt: null,
   hiddenAt: null,
   OR: [{ parentId: null }, { parent: { hiddenAt: null } }],
@@ -47,7 +47,7 @@ export type PostRow = Prisma.CommunityPostGetPayload<{ include: typeof withVideo
 export type AdminPostRow = Prisma.CommunityPostGetPayload<{ include: typeof forAdmin }>;
 export type CommentRow = Prisma.CommunityCommentGetPayload<{ include: typeof withReplyTo }>;
 
-function visibleTo(viewerId: string) {
+export function visibleTo(viewerId: string) {
   return { OR: [{ hiddenAt: null, ...publiclyReady }, { authorId: viewerId }], deletedAt: null };
 }
 
@@ -104,6 +104,13 @@ export class CommunityRepository {
   visiblePosts(ids: string[], viewerId: string) {
     return this.prisma.communityPost.findMany({
       where: { id: { in: ids }, ...visibleTo(viewerId) },
+    });
+  }
+
+  listByIds(ids: string[], viewerId: string) {
+    return this.prisma.communityPost.findMany({
+      where: { id: { in: ids }, ...visibleTo(viewerId) },
+      include: withVideo,
     });
   }
 
@@ -270,6 +277,11 @@ export class CommunityRepository {
       select: { viewCount: true },
     });
     return post.viewCount;
+  }
+
+  /** Đã mở đọc một bài không phải video: chỉ để bảng tin biết là xem rồi, không tính vào lượt xem. */
+  async markRead(postId: string, viewerId: string, day: Date, tx: DbClient) {
+    await tx.communityView.createMany({ data: { postId, viewerId, day }, skipDuplicates: true });
   }
 
   createReport(postId: string, reporterId: string, reason: string, tx: DbClient) {

@@ -111,22 +111,23 @@ Admin kéo hạn của đúng một đơn con về hiện tại rồi chạy ch�
 
 `GET /market/for-you` xếp món riêng cho người đang đăng nhập. Chợ mở ra là danh sách này, trang chủ lấy 8 món đầu. Khi tìm chữ, lọc giá hoặc chọn cách xếp khác thì app dùng danh sách chung.
 
-**Tín hiệu** (bảng `market_signals`, mỗi người, mỗi món, mỗi loại một dòng): mở trang món 1 điểm, thích bài có gắn món 2, thêm giỏ 4, mua 5. Lặp lại tính tối đa 3 lần, giảm một nửa sau mỗi 14 ngày, quá 90 ngày thì xóa. Loại hàng và giá do server lấy. Ghi hỏng thì chỉ ghi log, không ảnh hưởng việc mua.
+**Tín hiệu** (bảng `market_signals`, mỗi người, mỗi món hoặc bài, mỗi loại một dòng): tìm chữ hoặc mở một nhóm hàng 0,5 điểm (ghi vào ba món đầu), mở trang món 1, thích bài 2, bình luận 2, thêm giỏ 4, mua 5, bấm "Không quan tâm" trừ 3. Đọc, thích, bình luận **bài viết** ở Cộng đồng cũng tính cho loại hàng mà bài nói tới. Lặp lại tính tối đa 3 lần, giảm một nửa sau mỗi 14 ngày, quá 90 ngày thì xóa. Loại hàng và giá do server lấy. Ghi hỏng thì chỉ ghi log, không ảnh hưởng việc mua.
 
-| Phần điểm               | Tối đa | Cách tính                                                     |
-| ----------------------- | ------ | ------------------------------------------------------------- |
-| Loại hàng đang quan tâm | 40     | Theo tỷ lệ so với loại được quan tâm nhất                     |
-| Đúng tầm giá            | 15     | So với giá trung bình hay xem của loại đó, lệch 4 lần thì hết |
-| Người bán đang theo dõi | 15     | Có hoặc không                                                 |
-| Cùng quận               | 10     | Theo địa chỉ mặc định                                         |
-| Bán chạy                | 10     | Thang log, đủ điểm ở 50 món đã bán                            |
-| Mới đăng                | 10     | Giảm một nửa sau mỗi 14 ngày                                  |
+| Phần điểm               | Tối đa | Cách tính                                                                   |
+| ----------------------- | ------ | --------------------------------------------------------------------------- |
+| Loại hàng đang quan tâm | 40     | Theo tỷ lệ so với loại được quan tâm nhất                                   |
+| Giống món vừa xem       | 20     | Tên trùng từ hai chữ có nghĩa với 10 món vừa mở; ghi "Giống Robot hút bụi…" |
+| Đúng tầm giá            | 15     | So với giá trung bình hay xem của loại đó, lệch 4 lần thì hết               |
+| Người bán đang theo dõi | 15     | Có hoặc không                                                               |
+| Cùng quận               | 10     | Theo địa chỉ mặc định                                                       |
+| Bán chạy                | 10     | Thang log, đủ điểm ở 2.000 món đã bán                                       |
+| Mới đăng                | 10     | Giảm một nửa sau mỗi 14 ngày                                                |
 
 1. Người mới chưa có tín hiệu vẫn có danh sách: bán chạy, mới đăng, gần nhà, người đang theo dõi.
 2. Mỗi món kèm lý do là phần góp nhiều điểm nhất, ví dụ "Vì bạn quan tâm đồ bếp".
 3. **Trộn cho đa dạng:** trong 4 món liền nhau tối đa 2 món cùng loại; cứ 5 món có 1 món ngoài sở thích.
 4. Đã mua máy giặt, tủ lạnh, máy lạnh thì thôi gợi ý loại đó. Món đã mua không hiện lại; xem từ 3 lần mà chưa mua thì trừ 10 điểm.
-5. Không gợi ý món của chính mình, món hết hàng hoặc đang có người giữ.
+5. Bấm X trên ô món là "Không quan tâm" (`POST /market/items/:kind/:id/dismiss`): món đó thôi hiện và cả loại hàng bớt điểm. Không gợi ý món của chính mình, món hết hàng hoặc đang có người giữ.
 6. Thứ tự được chụp vào Redis 15 phút để cuộn trang không lặp, không nhảy; bản chụp chỉ có mã món. Giá và tình trạng luôn đọc lại.
 
-**Giới hạn:** ứng viên là 100 món mới nhất của mỗi nguồn, cộng 30 món mỗi nguồn cho 3 loại được quan tâm nhất. Chưa lọc cộng tác ("người giống bạn cũng mua") vì cần nhiều người dùng mới có nghĩa. Khách chưa có nút tắt gợi ý.
+**Giới hạn:** ứng viên là 100 món mới nhất của mỗi nguồn, cộng 30 món mỗi nguồn cho 3 loại được quan tâm nhất. Chưa lọc cộng tác ("người giống bạn cũng mua") vì cần nhiều người dùng mới có nghĩa.

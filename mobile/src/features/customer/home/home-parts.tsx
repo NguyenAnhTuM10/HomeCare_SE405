@@ -19,6 +19,7 @@ import { communityPhotoSource } from '@/features/community/community-api';
 import { relativeTime } from '@/features/community/community-ui';
 import { ItemTile } from '@/features/market/item-tile';
 import type { FeedItem } from '@/features/market/market-api';
+import { postReasonText } from '@/features/community/feed-logic';
 import { reasonText, vnd } from '@/features/market/market-logic';
 import { Avatar } from '@/features/social/avatar';
 import { mediaSource } from '@/lib/media';
@@ -222,9 +223,9 @@ export function ItemStrip({ items }: { items: FeedItem[] | undefined }) {
   return (
     <Strip>
       {items
-        ? items.map(({ card, reason }) => (
+        ? items.map(({ card, reason, about }) => (
             <View key={card.ref.id} style={styles.item}>
-              <ItemTile card={card} note={reason && reasonText(reason, card.category)} />
+              <ItemTile card={card} note={reason && reasonText(reason, card.category, about)} />
             </View>
           ))
         : [0, 1, 2].map((i) => <Skeleton key={i} width={168} height={248} />)}
@@ -245,7 +246,7 @@ export function TipRow({ post }: { post: CommunityPost }) {
       <Avatar name={post.author.name} path={post.author.avatarPath} size={40} />
       <View style={styles.flex}>
         <T kind="small" color="textSecondary" numberOfLines={1}>
-          {post.author.name} · {relativeTime(post.createdAt)}
+          {post.author.name} · {postReasonText(post.reason) || relativeTime(post.createdAt)}
         </T>
         <T numberOfLines={2}>{post.body}</T>
         <T kind="small" color="textSecondary">

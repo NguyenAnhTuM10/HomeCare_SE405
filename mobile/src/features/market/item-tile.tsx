@@ -1,8 +1,8 @@
 // Ô món trong lưới chợ, gian hàng và "món cùng loại": ảnh, nhãn, giá, tên, người bán.
 import type { MarketItemCard } from '@homecare/shared';
 import { router } from 'expo-router';
-import { ImageOff } from 'lucide-react-native';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ImageOff, X } from 'lucide-react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AuthImage } from '@/components/AuthImage';
 import { feel, Icon, Press, Radius, softShadow, Spacing, T, Tag, useTheme } from '@/ui';
@@ -40,17 +40,20 @@ export function ItemPhoto({
 export function ItemTile({
   card,
   note,
+  onDismiss,
   onPress,
 }: {
   card: MarketItemCard;
   /** Lý do gợi ý, ví dụ "Ở gần bạn". */
   note?: string;
+  /** Có thì hiện nút "Không quan tâm" ở góc ảnh. */
+  onDismiss?: () => void;
   onPress?: () => void;
 }) {
   const theme = useTheme();
   const gone = availabilityLabel(card);
   const price = priceText(card.price, card.priceMax);
-  return (
+  const tile = (
     <Press
       accessibilityRole="button"
       accessibilityLabel={[card.title ?? 'Món đã ẩn', price, gone, note].filter(Boolean).join(', ')}
@@ -94,6 +97,21 @@ export function ItemTile({
       ) : null}
     </Press>
   );
+  if (!onDismiss) return tile;
+  return (
+    <View style={styles.holder}>
+      {tile}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Không quan tâm ${card.title ?? 'món này'}`}
+        onPress={onDismiss}
+        hitSlop={8}
+        style={[styles.dismiss, { backgroundColor: theme.card }]}
+      >
+        <Icon icon={X} size="sm" color="textSecondary" />
+      </Pressable>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -109,6 +127,17 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     padding: Spacing.two,
     gap: Spacing.one,
+  },
+  holder: { flex: 1 },
+  dismiss: {
+    position: 'absolute',
+    top: Spacing.two + 4,
+    right: Spacing.two + 4,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   image: { width: '100%', aspectRatio: 1.2, marginBottom: Spacing.one },
 });

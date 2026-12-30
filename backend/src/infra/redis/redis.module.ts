@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import type { Env } from '../../common/config/env.schema';
 import { JsonCache } from './json-cache';
+import { RankedFeed } from './ranked-feed';
 import { REDIS } from './redis.token';
 
 export { REDIS };
@@ -31,7 +32,8 @@ class RedisLifecycle implements OnApplicationShutdown {
     },
     RedisLifecycle,
     JsonCache,
+    RankedFeed,
   ],
-  exports: [REDIS, JsonCache],
+  exports: [REDIS, JsonCache, RankedFeed],
 })
 export class RedisModule {}
