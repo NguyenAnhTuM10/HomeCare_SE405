@@ -30,6 +30,8 @@ describe('checkContent', () => {
     ['Nhận làm giấy tờ giả giao tận nơi', 'BANNED_GOODS'],
     ['Tổ cha nhà mày', 'PROFANITY'],
     ['to cha nha may', 'PROFANITY'],
+    ['to cha nha may 😡', 'PROFANITY'],
+    ['Thợ này làm chậm quá. to cha nha may', 'PROFANITY'],
     ['Mua bên Shopee rẻ hơn nhiều', 'PLATFORM'],
     ['ib z.a.l.o mình nhé', 'PLATFORM'],
     ['Xem thêm trên face book, fb của shop', 'PLATFORM'],
@@ -51,9 +53,16 @@ describe('checkContent', () => {
     ['Đi bán hàng gặp tiền giả thì làm sao', 'BANNED_GOODS'],
     ['Mua ở https://vi-du.example/abc', 'LINK'],
     ['Vào shopcuatoi.com xem nhé', 'LINK'],
+    ['Vào login.evil.com xem nhé', 'LINK'],
+    ['Vào a.b.evil.vn xem nhé', 'LINK'],
+    ['Thợ tệ thật… lam an lao 😤', 'PROFANITY'],
     ['mua mua mua mua mua mua mua mua mua mua ngay đi', 'SPAM'],
   ])('giữ lại chờ duyệt: %s', (text, flag) => {
     expect(checkContent(text)).toEqual({ verdict: 'REVIEW', flags: [flag] });
+  });
+
+  it('không ghép hai câu không dấu thành một cụm cấm', () => {
+    expect(checkContent('Nha minh rat to\ncha minh xay').verdict).toBe('ALLOW');
   });
 
   it('nêu lý do cho người viết khi từ chối', () => {
@@ -62,7 +71,7 @@ describe('checkContent', () => {
 
   it('không treo với chuỗi dài cố ý gây khó', () => {
     const started = Date.now();
-    for (const piece of ['đ', 'l.', 'v c ', 'a-', 'bán ', 'l*ồ_'])
+    for (const piece of ['đ', 'a.b-', 'to ', 'l.', 'v c ', 'a-', 'bán ', 'l*ồ_'])
       checkContent(piece.repeat(Math.floor(2100 / piece.length)));
     expect(Date.now() - started).toBeLessThan(500);
   });

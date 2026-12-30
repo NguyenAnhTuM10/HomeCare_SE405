@@ -112,7 +112,7 @@ const BANNED_SALE = new RegExp(
   'u',
 );
 const LINK =
-  /https?:\/\/|www\.|(?<![\p{L}\p{N}.@-])[a-z0-9][a-z0-9-]*\.(?:com|net|org|vn|info|xyz|top|club|shop|online|site|me|ly)(?![\p{L}\p{N}])/u;
+  /https?:\/\/|www\.|(?<![\p{L}\p{N}.@-])(?:[a-z0-9][a-z0-9-]*\.)+(?:com|net|org|vn|info|xyz|top|club|shop|online|site|me|ly)(?![\p{L}\p{N}])/u;
 
 /** Từ đứng riêng, cho phép chen dấu và kéo dài chữ để lách: "l.ồ.n", "vclllll", "nổ-hũ". */
 function phrase(words: string): string {
@@ -153,16 +153,22 @@ function looksLikeSpam(text: string): boolean {
   return Math.max(...seen.values()) > words.length / 2;
 }
 
+/** Các câu gõ không dấu. Xét từng câu và chỉ nhìn chữ cái, để một emoji hay một câu có dấu không tắt được phép so này. */
+const plainSentences = (text: string) =>
+  text
+    .split(/[\n!?;…]|[.,]\s/u)
+    .filter((sentence) => !/(?![a-z])\p{L}/u.test(sentence))
+    .join(' | ');
+
 export function checkContent(...parts: (string | null | undefined)[]): ContentCheck {
   const text = normalize(parts.filter(Boolean).join('\n'));
   const stopped = blocked.filter(([, words]) => words.test(text)).map(([flag]) => flag);
   if (BANNED_SALE.test(text)) stopped.push('BANNED_GOODS');
-  // Chữ có dấu tiếng Việt nằm ngoài ASCII; câu toàn ASCII là đang gõ không dấu.
-  const plain = !/\P{ASCII}/u.test(text);
-  if (plain && blockedPlain.test(text) && !stopped.includes('PROFANITY')) stopped.push('PROFANITY');
+  const plain = plainSentences(text);
+  if (blockedPlain.test(plain) && !stopped.includes('PROFANITY')) stopped.push('PROFANITY');
   if (stopped.length) return { verdict: 'BLOCK', flags: stopped };
   const flags = new Set(suspect.filter(([, words]) => words.test(text)).map(([flag]) => flag));
-  if (INSULTS.test(text) || (plain && suspectPlain.test(text))) flags.add('PROFANITY');
+  if (INSULTS.test(text) || suspectPlain.test(plain)) flags.add('PROFANITY');
   if (LINK.test(text)) flags.add('LINK');
   if (looksLikeSpam(text)) flags.add('SPAM');
   return { verdict: flags.size ? 'REVIEW' : 'ALLOW', flags: [...flags] };
