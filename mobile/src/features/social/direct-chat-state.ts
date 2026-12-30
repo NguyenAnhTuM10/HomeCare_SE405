@@ -12,7 +12,8 @@ export type PendingDirect = {
 
 export type DirectTimelineItem =
   | { kind: 'message'; key: string; message: DirectMessage }
-  | { kind: 'pending'; key: string; pending: PendingDirect };
+  | { kind: 'pending'; key: string; pending: PendingDirect }
+  | { kind: 'keyChanged'; key: string };
 
 export function mergeDirect(current: DirectMessage[], incoming: DirectMessage[]): DirectMessage[] {
   const byId = new Map(current.map((message) => [message.id, message]));
@@ -26,12 +27,13 @@ export function mergeDirect(current: DirectMessage[], incoming: DirectMessage[])
 export function directTimeline(
   messages: DirectMessage[],
   pending: PendingDirect[],
+  keyChangedAt?: string,
 ): DirectTimelineItem[] {
   const arrived = new Set(messages.map((message) => message.clientMessageId));
   const waiting = pending
     .filter((item) => !arrived.has(item.clientMessageId))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return [
+  const items: DirectTimelineItem[] = [
     ...waiting.map((item) => ({
       kind: 'pending' as const,
       key: item.clientMessageId,
@@ -43,6 +45,15 @@ export function directTimeline(
       message,
     })),
   ];
+  if (keyChangedAt) {
+    // Dòng báo nằm giữa tin theo khóa cũ và tin theo khóa mới.
+    const older = items.findIndex(
+      (item) => item.kind === 'message' && item.message.createdAt < keyChangedAt,
+    );
+    const at = older < 0 ? items.length : older;
+    items.splice(at, 0, { kind: 'keyChanged', key: 'key-changed' });
+  }
+  return items;
 }
 
 export const totalUnread = (threads: DirectThread[]) =>

@@ -60,6 +60,7 @@ describe('chat bạn bè', () => {
       clientMessageId: id,
       isMine: true,
       body: 'Chào',
+      cipher: null,
       item: null,
       post: null,
       readAt: null,
@@ -76,6 +77,17 @@ describe('chat bạn bè', () => {
       },
     ];
     expect(directTimeline(merged, pending).map((item) => item.kind)).toEqual(['message']);
+    // Dòng báo đổi mã nằm giữa tin mới (đứng trước trong danh sách đảo) và tin cũ.
+    const later = {
+      ...message,
+      id: 'b',
+      clientMessageId: 'b',
+      createdAt: '2026-12-26T00:00:00.000Z',
+    };
+    const kinds = (changedAt: string) =>
+      directTimeline([later, message], [], changedAt).map((item) => item.kind);
+    expect(kinds('2026-12-25T00:00:00.000Z')).toEqual(['message', 'keyChanged', 'message']);
+    expect(kinds('2026-12-01T00:00:00.000Z')).toEqual(['message', 'message', 'keyChanged']);
   });
 });
 

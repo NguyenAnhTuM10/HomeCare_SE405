@@ -1,7 +1,13 @@
 /** E2E hồ sơ, bạn bè, Trưng bày và giới thiệu qua API. */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { directMessageSchema, directThreadSchema, socialProfileSchema } from '@homecare/shared';
+import {
+  directKeysSchema,
+  directMessageSchema,
+  directThreadSchema,
+  socialProfileSchema,
+  type DirectCipher,
+} from '@homecare/shared';
 import { ReferralService } from '../src/modules/social';
 import { addFollowers } from './creator-fixture';
 import { startM4Api } from './m4-fixtures';
@@ -22,6 +28,7 @@ describe('Social (e2e)', () => {
     const db = api.prisma;
     const ids = { in: users.splice(0) };
     await db.directMessage.deleteMany({ where: { senderId: ids } });
+    await db.directKey.deleteMany({ where: { userId: ids } });
     await db.directThread.deleteMany({ where: { OR: [{ userA: ids }, { userB: ids }] } });
     await db.socialFollow.deleteMany({
       where: { OR: [{ followerId: ids }, { followingId: ids }] },
@@ -280,6 +287,139 @@ describe('Social (e2e)', () => {
     ]);
     expect(accepts.map((r) => r.status)).toEqual([200, 200]);
     expect(await events('social.request_accepted')).toBe(1);
+  });
+
+  /** Server không giải mã được nên ca e2e chỉ cần phong bì đúng hình dạng. */
+  const envelope = (senderKeyId: string, recipientKeyId: string): DirectCipher => ({
+    v: 1,
+    senderKeyId,
+    recipientKeyId,
+    nonce: randomBytes(24).toString('base64url'),
+    ciphertext: randomBytes(80).toString('base64url'),
+  });
+  const newKey = async (user: Actor) =>
+    (
+      await call(user, 'put', path + '/keys')
+        .send({ publicKey: randomBytes(32).toString('base64url') })
+        .expect(200)
+    ).body as { keyId: string; publicKey: string };
+
+  it('mã hóa đầu cuối: server chỉ giữ phong bì, chặn khóa sai và chữ thường', async () => {
+    const { a, b, id, url, view } = await invite();
+    const send = (user: Actor, body: object) =>
+      call(user, 'post', url + '/messages').send({ clientMessageId: randomUUID(), ...body });
+    // Một bên chưa có khóa thì vẫn gửi chữ thường được.
+    const mine = await newKey(a);
+    await send(a, { body: 'Tin cũ chữ thường' }).expect(200);
+    const theirs = await newKey(b);
+    await call(a, 'put', path + '/keys')
+      .send({ publicKey: mine.publicKey })
+      .expect(200);
+    expect(await api.prisma.directKey.count({ where: { userId: a.id } })).toBe(1);
+    await call(a, 'put', path + '/keys')
+      .send({ publicKey: Buffer.alloc(32).toString('base64url') })
+      .expect(400);
+
+    const keys = directKeysSchema.parse((await call(a, 'get', url + '/keys').expect(200)).body);
+    expect(keys.mine.map((key) => key.keyId)).toEqual([mine.keyId]);
+    expect(keys.peer.map((key) => key.keyId)).toEqual([theirs.keyId]);
+    const stranger = await actor();
+    await call(stranger, 'get', url + '/keys').expect(404);
+
+    const plain = await send(a, { body: 'Bí mật của tôi' }).expect(409);
+    expect(plain.body.code).toBe('DIRECT_ENCRYPTION_REQUIRED');
+    const other = await newKey(stranger);
+    for (const wrong of [envelope(other.keyId, theirs.keyId), envelope(mine.keyId, other.keyId)]) {
+      const refused = await send(a, { cipher: wrong }).expect(409);
+      expect(refused.body.code).toBe('DIRECT_KEY_CHANGED');
+    }
+    await send(a, { body: 'kèm chữ', cipher: envelope(mine.keyId, theirs.keyId) }).expect(400);
+
+    const dto = { clientMessageId: randomUUID(), cipher: envelope(mine.keyId, theirs.keyId) };
+    const post = () =>
+      call(a, 'post', url + '/messages')
+        .send(dto)
+        .expect(200);
+    const first = directMessageSchema.parse((await post()).body);
+    expect(first).toMatchObject({ body: '', cipher: dto.cipher });
+    expect((await post()).body.id).toBe(first.id);
+    const stored = await api.prisma.$queryRaw<{ body: string; row: string }[]>`
+      SELECT body, row_to_json(m)::text AS row FROM direct_messages m WHERE id = ${first.id}::uuid`;
+    expect(stored).toHaveLength(1);
+    expect(stored[0]!.body).toBe('');
+    expect(stored[0]!.row).not.toContain('Bí mật');
+    expect(await view(b)).toMatchObject({
+      lastMessage: null,
+      lastMessageCipher: {
+        cipher: dto.cipher,
+        clientMessageId: dto.clientMessageId,
+        isMine: false,
+      },
+    });
+    // Lời mời vẫn tối đa 3 tin: một tin chữ thường, một tin mã hóa, thêm một là hết.
+    await send(a, { cipher: envelope(mine.keyId, theirs.keyId) }).expect(200);
+    const over = await send(a, { cipher: envelope(mine.keyId, theirs.keyId) }).expect(409);
+    expect(over.body.code).toBe('SOCIAL_REQUEST_LIMIT');
+    expect(await api.prisma.directMessage.count({ where: { threadId: id } })).toBe(3);
+
+    // Người nhận đổi khóa: phong bì theo khóa cũ bị từ chối, khóa cũ vẫn còn để đọc tin cũ.
+    await call(b, 'post', url + '/accept').expect(200);
+    await newKey(b);
+    const stale = await send(a, { cipher: envelope(mine.keyId, theirs.keyId) }).expect(409);
+    expect(stale.body.code).toBe('DIRECT_KEY_CHANGED');
+    const after = directKeysSchema.parse((await call(a, 'get', url + '/keys').expect(200)).body);
+    expect(after.peer).toHaveLength(2);
+  });
+
+  it('mỗi người chỉ đăng ký được 10 khóa mới một ngày', async () => {
+    const a = await actor();
+    for (let i = 0; i < 10; i++) await newKey(a);
+    await call(a, 'put', path + '/keys')
+      .send({ publicKey: randomBytes(32).toString('base64url') })
+      .expect(429);
+  });
+
+  it('lời mời: người gửi không thấy đã đọc cho tới khi được chấp nhận', async () => {
+    const { a, b, url, say } = await invite();
+    await say(a).expect(200);
+    await call(b, 'post', url + '/read').expect(204);
+    const readAt = async (user: Actor) =>
+      (await call(user, 'get', url + '/messages').expect(200)).body.items[0].readAt;
+    expect(await readAt(a)).toBeNull();
+    expect(await readAt(b)).not.toBeNull();
+    await call(b, 'post', url + '/accept').expect(200);
+    expect(await readAt(a)).not.toBeNull();
+  });
+
+  it('cuộc gian hàng không mã hóa: không có khóa, chữ thường vẫn gửi được', async () => {
+    const seller = await actor();
+    const buyer = await actor();
+    const { id: shopId } = await api.prisma.shop.create({
+      data: {
+        ownerId: seller.id,
+        name: 'Nhà Gọn',
+        description: 'Đồ dọn nhà',
+        pickup: { line: '12 Lê Lợi', district: 'Quận 1', city: 'TP.HCM' },
+        district: 'Quận 1',
+      },
+    });
+    const mine = await newKey(buyer);
+    const theirs = await newKey(seller);
+    const thread = directThreadSchema.parse(
+      (
+        await call(buyer, 'post', path + '/threads')
+          .send({ shopId })
+          .expect(200)
+      ).body,
+    );
+    const url = path + '/threads/' + thread.id;
+    await call(buyer, 'get', url + '/keys').expect(404);
+    await call(buyer, 'post', url + '/messages')
+      .send({ clientMessageId: randomUUID(), cipher: envelope(mine.keyId, theirs.keyId) })
+      .expect(400);
+    await call(buyer, 'post', url + '/messages')
+      .send({ clientMessageId: randomUUID(), body: 'Còn hàng không shop?' })
+      .expect(200);
   });
 
   it('đúng 50 người theo dõi thì chưa có Trưng bày, thêm một người là mở', async () => {

@@ -38,6 +38,8 @@ Người dùng đăng bài hoặc video về nhà cửa, gắn món đồ, ngư�
 
    **Khách nhắn gian hàng thì không cần kết bạn**: mở bằng `shopId` từ trang món, trang shop hoặc đơn hàng, tin đầu kèm món đang hỏi. Cuộc này tách khỏi chat bạn bè của cùng hai người và nằm ở mục Mua bán; gian hàng bị treo thì chỉ đọc (409 `SHOP_SUSPENDED`).
 
+   **Mã hóa đầu cuối:** cuộc riêng (gồm cả lời mời) được mã hóa trên máy, cuộc gian hàng thì không. Lời mời chưa chấp nhận thì người gửi không thấy "Đã xem". Xem [direct-e2ee](direct-e2ee.md).
+
 3. **Trưng bày** chứa món của người khác mà mình muốn giới thiệu, tối đa 100 món, gồm cả đồ mới và đồ cũ. Món của chính mình nằm ở Đang bán.
 4. Bài gắn tối đa một món. Bài video dài tối đa 60 giây, 30 MB, MP4 H.264; server bỏ metadata (có thể chứa GPS) và tạo ảnh bìa trước khi cho người khác xem. Bài có hoa hồng ghi nhãn "Quảng cáo" (mục 5).
 5. Lượt xem video tính sau 3 giây, mỗi người một lượt mỗi ngày cho mỗi bài, không tính chủ bài.

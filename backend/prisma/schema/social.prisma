@@ -87,6 +87,8 @@ model DirectMessage {
   senderId        String    @map("sender_id") @db.Uuid
   clientMessageId String    @map("client_message_id") @db.Uuid
   body            String    @default("") @db.VarChar(1000)
+  // Phong bì mã hóa đầu cuối (chỉ cuộc riêng); có giá trị thì `body` rỗng.
+  cipher          Json?     @db.JsonB
   productId       String?   @map("product_id") @db.Uuid
   listingId       String?   @map("listing_id") @db.Uuid
   postId          String?   @map("post_id") @db.Uuid
@@ -98,4 +100,15 @@ model DirectMessage {
   @@unique([threadId, senderId, clientMessageId])
   @@index([threadId, createdAt(sort: Desc), id(sort: Desc)])
   @@map("direct_messages")
+}
+
+/// Khóa công khai X25519 của người dùng; khóa mới nhất là khóa hiện hành, khóa cũ giữ để đọc tin cũ.
+model DirectKey {
+  userId    String   @map("user_id") @db.Uuid
+  keyId     String   @map("key_id") @db.VarChar(16)
+  publicKey String   @map("public_key") @db.VarChar(43)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([userId, keyId])
+  @@map("direct_keys")
 }

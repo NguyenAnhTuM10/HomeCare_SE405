@@ -8,9 +8,11 @@ import { PeopleModule } from '../people';
 import { RealtimeEmitterModule } from '../realtime';
 import { ShopCoreModule } from '../shop';
 import { SocialController } from './controller/social.controller';
+import { DirectKeyRepository } from './repository/direct-key.repository';
 import { DirectRepository } from './repository/direct.repository';
 import { ReferralRepository } from './repository/referral.repository';
 import { ShowcaseRepository } from './repository/showcase.repository';
+import { DirectKeyService } from './service/direct-key.service';
 import { DirectService } from './service/direct.service';
 import { ReferralService, StoredReferralService } from './service/referral.service';
 import { ShowcaseService } from './service/showcase.service';
@@ -40,6 +42,13 @@ export class ReferralModule {}
     ReferralModule,
   ],
   controllers: [SocialController],
-  providers: [DirectRepository, SocialService, ShowcaseService, DirectService],
+  providers: [
+    DirectRepository,
+    DirectKeyRepository,
+    SocialService,
+    ShowcaseService,
+    DirectService,
+    DirectKeyService,
+  ],
 })
 export class SocialModule {}

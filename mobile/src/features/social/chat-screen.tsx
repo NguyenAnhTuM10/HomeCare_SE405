@@ -3,7 +3,7 @@
  * bài viết gửi từ nút Chia sẻ. Mở từ trang món thì tin đầu tiên tự kèm món đang hỏi.
  */
 import { router } from 'expo-router';
-import { Tag, X } from 'lucide-react-native';
+import { Lock, Tag, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import {
   FlatList,
@@ -40,7 +40,9 @@ import {
 import { ApiError } from '@/lib/api-client';
 import { DIRECT_MESSAGE_MAX, type ItemRef } from '@homecare/shared';
 import type { DirectTimelineItem } from './direct-chat-state';
+import type { ThreadSession } from './direct-e2ee';
 import { openItem } from './open-item';
+import { SafetySheet } from './safety-sheet';
 import { getItemCard } from './social-api';
 import { useDirectChat } from './use-direct-chat';
 
@@ -59,10 +61,12 @@ export function DirectChatScreen({ id, about }: { id: string; about?: ItemRef })
   const [body, setBody] = useState('');
   const [picker, setPicker] = useState(false);
   const [asking, setAsking] = useState<PickedItem>();
+  const [safety, setSafety] = useState(false);
   const person = chat.thread?.person;
   const shop = chat.thread?.shop;
   // Khách thấy tên gian hàng, chủ shop thấy tên khách.
   const title = shop && !shop.isMine ? shop.name : person?.name;
+  const direct = !!chat.thread && !shop;
 
   const { kind, id: itemId } = about ?? {};
   useEffect(() => {
@@ -88,7 +92,15 @@ export function DirectChatScreen({ id, about }: { id: string; about?: ItemRef })
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScreenHeader title={title ?? 'Tin nhắn'} onBack={back} />
+        <ScreenHeader
+          title={title ?? 'Tin nhắn'}
+          onBack={back}
+          right={
+            direct ? (
+              <IconButton icon={Lock} label="Mã bảo mật" onPress={() => setSafety(true)} />
+            ) : undefined
+          }
+        />
         {!chat.thread ? (
           chat.status === 'loading' ? (
             <View style={styles.pad}>
@@ -105,13 +117,21 @@ export function DirectChatScreen({ id, about }: { id: string; about?: ItemRef })
                 <Button variant="ghost" label="Thử lại" onPress={chat.reload} />
               </View>
             )}
+            {direct && <SecureLine name={person!.name} session={chat.session} />}
             <FlatList
               inverted={chat.items.length > 0}
               style={styles.flex}
               contentContainerStyle={styles.list}
               data={chat.items}
               keyExtractor={(item) => item.key}
-              renderItem={({ item }) => <Line item={item} resend={chat.resend} />}
+              renderItem={({ item }) => (
+                <Line
+                  item={item}
+                  name={person!.name}
+                  encrypted={!!chat.session?.peerKey}
+                  resend={chat.resend}
+                />
+              )}
               ListEmptyComponent={<T color="textSecondary">Chào một câu để bắt đầu nhé.</T>}
               ListFooterComponent={
                 chat.hasOlder ? (
@@ -205,6 +225,13 @@ export function DirectChatScreen({ id, about }: { id: string; about?: ItemRef })
             )}
           </>
         )}
+        {safety && person && (
+          <SafetySheet
+            name={person.name}
+            safety={chat.session?.safety}
+            onClose={() => setSafety(false)}
+          />
+        )}
         {picker && (
           <ItemPicker
             commission={false}
@@ -221,8 +248,42 @@ export function DirectChatScreen({ id, about }: { id: string; about?: ItemRef })
   );
 }
 
-function Line({ item, resend }: { item: DirectTimelineItem; resend: (id: string) => void }) {
+/** Dòng nhỏ đầu cuộc: cuộc này đang được bảo vệ tới đâu. */
+function SecureLine({ name, session }: { name: string; session?: ThreadSession | null }) {
+  if (session === undefined) return null;
+  const [color, text] = session?.peerKey
+    ? (['textSecondary', `Tin nhắn được mã hóa đầu cuối. Chỉ bạn và ${name} đọc được.`] as const)
+    : session && !session.lostPeerKey
+      ? (['textSecondary', `Chưa mã hóa: ${name} cần mở bản app mới.`] as const)
+      : ([
+          'warning',
+          'Chưa thiết lập được mã hóa nên tin chữ chưa gửi đi. Hãy thử lại sau.',
+        ] as const);
+  return (
+    <T kind="small" color={color} style={styles.waiting}>
+      {text}
+    </T>
+  );
+}
+
+function Line({
+  item,
+  name,
+  encrypted,
+  resend,
+}: {
+  item: DirectTimelineItem;
+  name: string;
+  encrypted: boolean;
+  resend: (id: string) => void;
+}) {
   const base = useCommunityBase();
+  if (item.kind === 'keyChanged')
+    return (
+      <T kind="small" color="warning" style={styles.waiting}>
+        Mã bảo mật của {name} đã thay đổi. Có thể họ vừa đổi máy.
+      </T>
+    );
   if (item.kind === 'pending') {
     const { pending } = item;
     return (
@@ -253,6 +314,12 @@ function Line({ item, resend }: { item: DirectTimelineItem; resend: (id: string)
   return (
     <View style={styles.message}>
       {!!message.body && <ChatBubble message={message} mine={message.isMine} tone="sky" />}
+      {/* Tin cũ, hoặc tin ai đó chen vào mà không qua mã hóa: phải nhìn ra được trong cuộc đã mã hóa. */}
+      {encrypted && !!message.body && !message.cipher && (
+        <T kind="small" color="textSecondary" style={message.isMine ? styles.mine : styles.theirs}>
+          Tin này không được mã hóa
+        </T>
+      )}
       {card && (
         <View style={[styles.attach, message.isMine ? styles.mine : styles.theirs]}>
           <ItemChip
