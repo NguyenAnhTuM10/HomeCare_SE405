@@ -58,6 +58,17 @@ export function useE2ee(): DirectE2ee | undefined {
   return user ? instanceFor(user.id) : undefined;
 }
 
+/** Đặt một chỗ ở gốc app: đăng nhập xong là có khóa ngay, để cả tin đầu tiên người khác gửi tới cũng được mã hóa. */
+export function useE2eeRegistration(userId: string | null) {
+  useEffect(() => {
+    // Mất mạng thì thôi, mở hộp thư hoặc cuộc trò chuyện sẽ đăng ký lại.
+    if (userId)
+      void instanceFor(userId)
+        .register()
+        .catch(() => undefined);
+  }, [userId]);
+}
+
 /** Hộp thư: đăng ký khóa và giải mã dòng xem trước ngay trên máy, theo mã tin. */
 export function useDirectPreviews(threads: DirectThread[] | undefined) {
   const e2ee = useE2ee();
