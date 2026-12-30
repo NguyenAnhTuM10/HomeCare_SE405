@@ -14,7 +14,7 @@ describe('Market for you (e2e)', () => {
     await api?.app.close();
   });
 
-  const call = (who: Actor, method: 'get' | 'post', path: string) =>
+  const call = (who: Actor, method: 'get' | 'post' | 'put' | 'delete', path: string) =>
     request(api.http)
       [method]('/api/v1' + path)
       .set('Authorization', `Bearer ${who.token}`);
@@ -37,7 +37,7 @@ describe('Market for you (e2e)', () => {
       prisma.shopProduct.create({
         data: {
           shopId: shop.id,
-          title: `Món ${category}`,
+          title: category === 'KITCHEN' ? 'Nồi kiểm thử' : 'Đèn kiểm thử',
           description: 'Mô tả sản phẩm để kiểm thử',
           brand: 'Hãng',
           category,
@@ -74,10 +74,10 @@ describe('Market for you (e2e)', () => {
       );
     const forCook = await page(cook);
     const forDecorator = await page(decorator);
-    expect(forCook.items[0]).toMatchObject({ card: { category: 'KITCHEN' }, reason: 'INTEREST' });
+    expect(forCook.items[0]).toMatchObject({ card: { category: 'KITCHEN' }, reason: 'SIMILAR' });
     expect(forDecorator.items[0]).toMatchObject({
       card: { category: 'DECOR' },
-      reason: 'INTEREST',
+      reason: 'SIMILAR',
     });
     expect(
       (await page(owner, { limit: 40 })).items.filter(({ card }) => mine.has(card.ref.id)),
@@ -105,6 +105,32 @@ describe('Market for you (e2e)', () => {
     expect(new Set(types.map(({ type }) => type))).toEqual(new Set(['SEARCH', 'VIEW', 'HIDE']));
     const left = await page(decorator, { limit: 40 });
     expect(left.items.map(({ card }) => card.ref.id)).not.toContain(decor[2].id);
+
+    // Thêm nồi vào giỏ: chỉ nồi khác lên đầu, chảo cùng nhóm đồ bếp thì không; bỏ khỏi giỏ là thôi.
+    const shopper = await createActor(app, 'CUSTOMER');
+    const pan = await add('KITCHEN');
+    await prisma.shopProduct.update({ where: { id: pan.id }, data: { title: 'Chảo kiểm thử' } });
+    const { id: variantId } = await prisma.shopVariant.findFirstOrThrow({
+      where: { productId: kitchen[1].id },
+    });
+    const line = {
+      ref: { kind: 'PRODUCT', id: kitchen[1].id },
+      variantId,
+      qty: 1,
+      seenPrice: 200_000,
+    };
+    const { body: cart } = await call(shopper, 'put', '/orders/cart').send(line).expect(200);
+    const suggested = await page(shopper, { limit: 40 });
+    const wanted = suggested.items.filter(({ reason }) => reason === 'SIMILAR');
+    expect(wanted.length).toBeGreaterThan(0);
+    expect(suggested.items.slice(0, wanted.length)).toEqual(wanted);
+    expect(wanted.every(({ card }) => /^Nồi|^Bộ nồi/.test(card.title!))).toBe(true);
+    expect(suggested.items.map(({ card }) => card.ref.id)).not.toContain(kitchen[1].id);
+    await call(shopper, 'delete', `/orders/cart/${cart[0].id}`).expect((res) => {
+      if (res.status >= 300) throw new Error(`Không bỏ được khỏi giỏ: ${res.status}`);
+    });
+    const after = await page(shopper, { limit: 40 });
+    expect(after.items.every(({ reason }) => reason !== 'SIMILAR')).toBe(true);
 
     // Đã mua thì món đó không xuất hiện lại.
     await app

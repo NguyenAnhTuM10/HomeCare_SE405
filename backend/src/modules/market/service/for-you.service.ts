@@ -4,6 +4,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import {
+  itemRefKey,
   marketQuerySchema,
   type ForYouPage,
   type ForYouQuery,
@@ -17,18 +18,20 @@ import type { AuthenticatedUser } from '../../identity';
 import { PeopleDirectoryService } from '../../people';
 import { ProfileService } from '../../profile';
 import {
+  cartIntent,
   interestsOf,
   rankForYou,
   topCategories,
   type Candidate,
   type Pick as Suggested,
   type Signal,
+  type Touched,
 } from '../domain/for-you';
 import { MarketSignalRepository } from '../repository/market-signal.repository';
 import { signalsSince } from './market-interest.service';
 import { MarketService } from './market-item.service';
 
-const SNAPSHOT: CacheSpace = { name: 'market-for-you:v2', ttlSeconds: 900 };
+const SNAPSHOT: CacheSpace = { name: 'market-for-you:v3', ttlSeconds: 900 };
 /** Mỗi nguồn lấy ngần này món mới nhất, thêm món của các loại đang quan tâm để đồ đăng lâu vẫn có cơ hội. */
 const NEWEST = 100;
 const PER_INTEREST = 30;
@@ -76,25 +79,33 @@ export class ForYouService {
         user.id,
       );
     const interests = query.category ? [] : topCategories(interestsOf(signals, now), INTERESTS);
-    const [recentTitles, ...found] = await Promise.all([
-      this.recentTitles(user.id, signals),
+    const [touched, ...found] = await Promise.all([
+      this.touched(user.id, signals, now),
       search(query.category, NEWEST),
       ...interests.map((category) => search(category, PER_INTEREST)),
     ]);
     const candidates = new Map(found.flat().flatMap(candidateOf));
     const district = addresses.find(({ isDefault }) => isDefault)?.district ?? null;
-    const viewer = { signals, recentTitles, followingIds: new Set(following), district };
+    const viewer = { signals, touched, followingIds: new Set(following), district };
     return rankForYou([...candidates.values()], viewer, now);
   }
 
-  /** Tên các món người này vừa thật sự mở, thích hoặc thêm giỏ; tìm kiếm và đã ẩn thì không tính. */
-  private async recentTitles(userId: string, signals: Signal[]): Promise<string[]> {
-    const touched = signals.filter(
-      ({ type, ref }) => ref.kind !== 'POST' && ['VIEW', 'LIKE', 'CART'].includes(type),
-    );
-    const refs = touched.slice(0, RECENT_ITEMS).map(({ ref }) => ref as ItemRef);
-    const cards = await this.market.cards(refs, userId);
-    return [...new Set(cards.flatMap(({ title }) => title ?? []))];
+  /** Món trong giỏ, rồi các món vừa thật sự mở hoặc thích; tìm kiếm và đã ẩn thì không tính. */
+  private async touched(userId: string, signals: Signal[], now: Date): Promise<Touched[]> {
+    const cart = cartIntent(signals, now);
+    const inCart = new Set(cart.map(itemRefKey));
+    const viewed = signals
+      .filter(({ type, ref }) => ref.kind !== 'POST' && (type === 'VIEW' || type === 'LIKE'))
+      .map(({ ref }) => ref as ItemRef)
+      .filter((ref) => !inCart.has(itemRefKey(ref)))
+      .slice(0, RECENT_ITEMS);
+    const cards = await this.market.cards([...cart, ...viewed], userId);
+    return cards.flatMap(({ ref, title, category, price }) => {
+      const key = itemRefKey(ref);
+      return title && category && price !== null
+        ? [{ key, title, category, price, inCart: inCart.has(key) }]
+        : [];
+    });
   }
 }
 

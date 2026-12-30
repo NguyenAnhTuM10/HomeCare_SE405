@@ -50,6 +50,11 @@ export class MarketInterestService {
     });
   }
 
+  /** Bỏ món khỏi giỏ thì thôi coi là đang định mua. */
+  async forget(userId: string, type: SignalType, ref: ItemRef): Promise<void> {
+    await this.quietly(type, () => this.signals.remove(userId, type, ref));
+  }
+
   async forgetPost(userId: string, type: SignalType, id: string): Promise<void> {
     await this.quietly(type, () => this.signals.remove(userId, type, { kind: 'POST', id }));
   }

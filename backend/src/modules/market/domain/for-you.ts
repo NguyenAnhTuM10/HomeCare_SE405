@@ -1,6 +1,7 @@
 /**
  * Luật thuần của "Dành cho bạn" (docs/specs/market.md mục 8): từ những gì một người đã xem, thích, thêm giỏ, mua thì ra
- * họ quan tâm loại hàng nào ở tầm giá nào, rồi chấm điểm từng món và trộn cho đa dạng.
+ * họ đang tìm đúng loại món nào (nồi, ghế, đèn), rồi chấm điểm từng món. Có nồi trong giỏ thì các nồi khác lên đầu,
+ * không kéo theo cả nhóm đồ bếp.
  * Lọc theo nội dung (content-based) nên chạy tốt cả khi còn ít người dùng, và giải thích được vì sao thấy một món.
  */
 import {
@@ -11,6 +12,7 @@ import {
   type ItemRef,
   type MarketItemCard,
 } from '@homecare/shared';
+import { itemType } from '../../../common/market/item-type';
 
 const DAY_MS = 86_400_000;
 
@@ -27,10 +29,18 @@ export type Signal = {
   count: number;
   lastAt: Date;
 };
+/** Món vừa xem, thích hoặc đang nằm trong giỏ. */
+export type Touched = {
+  key: string;
+  title: string;
+  category: HomeCategory;
+  price: number;
+  inCart: boolean;
+};
 export type Viewer = {
   signals: Signal[];
-  /** Tên các món vừa xem, thích hoặc thêm giỏ, mới nhất trước. */
-  recentTitles: string[];
+  /** Món trong giỏ đứng trước, rồi tới món vừa xem; mỗi phần mới nhất trước. */
+  touched: Touched[];
   followingIds: Set<string>;
   district: string | null;
 };
@@ -65,8 +75,11 @@ const HALF_LIFE_DAYS = 14;
 export const SIGNAL_DAYS = 90;
 
 const POINTS = {
-  interest: 40,
-  similar: 20,
+  // Đúng loại món đang nằm trong giỏ: luôn trên mọi thứ khác cộng lại.
+  cartType: 100,
+  viewedType: 40,
+  // Chỉ cùng nhóm hàng ("đồ bếp") thì gần như không ưu tiên, để gợi ý không bị rộng.
+  interest: 5,
   price: 15,
   following: 15,
   nearby: 10,
@@ -150,7 +163,13 @@ export function closest(title: string, seen: string[]): { score: number; about: 
   return best;
 }
 
-type Scored = Candidate & { score: number; reason: ForYouReason; about: string | null };
+type Scored = Candidate & {
+  score: number;
+  reason: ForYouReason;
+  about: string | null;
+  /** Vị trí của món trong giỏ cùng loại; -1 là không có. */
+  cartRank: number;
+};
 
 function scoreOf(
   item: Candidate,
@@ -159,31 +178,41 @@ function scoreOf(
   views: number,
   now: Date,
 ): Scored {
-  // Giá gấp bốn hoặc bằng một phần tư mức hay xem thì hết điểm giá.
-  const priceGap = interest?.price
-    ? Math.abs(Math.log(Math.max(1, item.price) / interest.price)) / Math.log(4)
+  const type = itemType(item.title, item.category);
+  // Món trong giỏ đứng trước trong `touched` nên được xét trước món chỉ mới xem.
+  const cartRank = viewer.touched.findIndex(
+    (seen) => seen.inCart && itemType(seen.title, seen.category) === type,
+  );
+  const match =
+    viewer.touched[cartRank] ??
+    viewer.touched.find((seen) => itemType(seen.title, seen.category) === type);
+  // Giá gấp bốn hoặc bằng một phần tư món kia thì hết điểm giá.
+  const priceGap = match
+    ? Math.abs(Math.log(Math.max(1, item.price) / Math.max(1, match.price))) / Math.log(4)
     : 1;
-  const like = closest(item.title, viewer.recentTitles);
-  const parts: Record<Exclude<ForYouReason, 'SIMILAR'>, number> = {
-    INTEREST: interest
-      ? POINTS.interest * interest.share + POINTS.price * Math.max(0, 1 - priceGap)
+  const parts: Record<ForYouReason, number> = {
+    SIMILAR: match
+      ? (cartRank >= 0 ? POINTS.cartType : POINTS.viewedType) +
+        POINTS.price * Math.max(0, 1 - priceGap)
       : 0,
+    INTEREST: interest ? POINTS.interest * interest.share : 0,
     FOLLOWING: viewer.followingIds.has(item.ownerId) ? POINTS.following : 0,
     NEARBY: viewer.district !== null && viewer.district === item.district ? POINTS.nearby : 0,
     POPULAR: POINTS.popular * Math.min(1, Math.log1p(item.soldCount) / Math.log1p(POPULAR_AT)),
     NEW: POINTS.fresh * decay((now.getTime() - item.publishedAt) / DAY_MS),
   };
-  // Lý do hiện ra là phần góp nhiều điểm nhất; rất giống một món vừa xem thì nói thẳng món đó cho dễ hiểu.
-  const [top] = (Object.entries(parts) as [keyof typeof parts, number][]).reduce((best, part) =>
+  // Lý do hiện ra là phần góp nhiều điểm nhất, đúng thứ đã đẩy món này lên.
+  const [reason] = (Object.entries(parts) as [ForYouReason, number][]).reduce((best, part) =>
     part[1] > best[1] ? part : best,
   );
-  const similar = like.score === 1;
-  const reason = similar ? 'SIMILAR' : top;
-  const total = Object.values(parts).reduce((sum, part) => sum + part, POINTS.similar * like.score);
+  const total = Object.values(parts).reduce((sum, part) => sum + part, 0);
+  // Chính món vừa xem thì không nói là "giống" chính nó.
+  const itself = match?.key === itemRefKey(item.ref);
   return {
     ...item,
+    cartRank,
     reason,
-    about: similar ? like.about : null,
+    about: reason === 'SIMILAR' && !itself ? match!.title : null,
     score: total - (views >= MAX_REPEAT ? SEEN_PENALTY : 0),
   };
 }
@@ -199,7 +228,9 @@ export function rankForYou(candidates: Candidate[], viewer: Viewer, now: Date): 
     if (type === 'VIEW') views.set(key, count);
     if (type === 'PURCHASE' || type === 'HIDE') gone.add(key);
   }
-  const left = candidates
+  // Món đã nằm trong giỏ thì không cần mời lại, nhường chỗ cho món cùng loại khác.
+  for (const { key, inCart } of viewer.touched) if (inCart) gone.add(key);
+  const ranked = candidates
     .filter(({ ref }) => !gone.has(itemRefKey(ref)))
     .map((item) =>
       scoreOf(
@@ -212,6 +243,11 @@ export function rankForYou(candidates: Candidate[], viewer: Viewer, now: Date): 
     )
     .sort((a, b) => b.score - a.score || a.ref.id.localeCompare(b.ref.id));
 
+  // Cùng loại với món trong giỏ thì lên đầu hết, món thêm giỏ sau cùng đứng trước; phần còn lại mới trộn cho đa dạng.
+  const wanted = ranked
+    .filter(({ cartRank }) => cartRank >= 0)
+    .sort((a, b) => a.cartRank - b.cartRank || b.score - a.score);
+  const left = ranked.filter(({ cartRank }) => cartRank < 0);
   const picked: Scored[] = [];
   while (left.length) {
     const recent = picked.slice(1 - WINDOW).map(({ category }) => category);
@@ -225,7 +261,7 @@ export function rankForYou(candidates: Candidate[], viewer: Viewer, now: Date): 
     if (index < 0) index = Math.max(0, left.findIndex(fits));
     picked.push(...left.splice(index, 1));
   }
-  return picked.map(({ ref, reason, about }) => ({ ref, reason, about }));
+  return [...wanted, ...picked].map(({ ref, reason, about }) => ({ ref, reason, about }));
 }
 
 /** Giỏ chỉ nói lên ý định mua trong ít ngày; để lâu hơn thì coi như đã nguội. */
@@ -250,7 +286,7 @@ export function cartIntent(signals: Signal[], now: Date): ItemRef[] {
 const RELATED_MAX = 10;
 
 /**
- * "Xem món khác": cùng loại hàng, đang mua được, không phải của mình hay chính nó; tên giống nhất đứng trước, rồi tới
+ * "Xem món khác": đúng loại món (nồi với nồi), không có thì cùng nhóm hàng; đang mua được, không phải của mình hay chính nó; tên giống nhất đứng trước, rồi tới
  * giá gần nhất, rồi bán chạy.
  */
 export function rankRelated(base: MarketItemCard, cards: MarketItemCard[]): MarketItemCard[] {
@@ -260,9 +296,13 @@ export function rankRelated(base: MarketItemCard, cards: MarketItemCard[]): Mark
   // Lệch giá tính theo tỷ lệ: rẻ bằng nửa và đắt gấp đôi là xa như nhau.
   const gap = ({ price }: MarketItemCard) =>
     Math.abs(Math.log(Math.max(1, price ?? 1) / Math.max(1, base.price ?? 1)));
-  return cards
+  const others = cards
     .filter((card) => card.category === base.category && card.availability === 'AVAILABLE')
-    .filter((card) => !card.isMine && itemRefKey(card.ref) !== itemRefKey(base.ref))
+    .filter((card) => !card.isMine && itemRefKey(card.ref) !== itemRefKey(base.ref));
+  // Đang xem nồi thì chỉ đưa nồi; không còn cái nào cùng loại mới lấy rộng ra cả nhóm hàng.
+  const typeOf = ({ title }: MarketItemCard) => itemType(title ?? '', base.category!);
+  const same = others.filter((card) => typeOf(card) === typeOf(base));
+  return (same.length ? same : others)
     .sort(
       (a, b) =>
         likeness(b) - likeness(a) ||

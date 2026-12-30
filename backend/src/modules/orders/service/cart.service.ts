@@ -45,6 +45,9 @@ export class CartService {
   }
 
   async remove(buyerId: string, id: string) {
-    if (!(await this.carts.remove(buyerId, id))) throw AppException.notFound();
+    const row = await this.carts.remove(buyerId, id);
+    if (!row) throw AppException.notFound();
+    const ref = itemRefSchema.parse({ kind: row.kind, id: row.itemId });
+    await this.interest.forget(buyerId, 'CART', ref);
   }
 }
