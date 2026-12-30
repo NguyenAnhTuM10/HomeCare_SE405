@@ -103,6 +103,8 @@ NotificationsService.send(userId, template, data, options?: { dedupeKey?: string
 | `booking.quote_proposed` | Báo giá sửa chữa (HC-102)                                          | Khách           | In-app, push                    | Có (`quote`)          |
 | `device.maintenance_due` | Chưa có nơi phát                                                   | Khách           | In-app, push                    | Có (`maintenanceDue`) |
 | `dispatch.offer_created` | `dispatch.offer_created` (HC-56, HC-97)                            | KTV được mời    | In-app, push (nút Nhận/Từ chối) | Không                 |
+| `community.new_post`     | `community.post_published`                                         | Người theo dõi  | In-app                          | Không                 |
+| `community.friend_post`  | `community.post_published`                                         | Bạn bè          | In-app, push                    | Không                 |
 
 Ba tùy chọn trong Hồ sơ:
 
@@ -177,6 +179,8 @@ Không phát event mới. Tiêu thụ:
 | `booking.status_changed`   | `bookingStatusChangedSchema` (HC-18): `bookingId`, `from`, `to`, `actorId`, `actorRole`, `version`, `technicianId`, `customerId`, `reasonCode?` | `eventId` + người nhận     |
 | `payment.cash_collected`   | `paymentCashCollectedSchema` (HC-105): gửi cho `customerId`, lưu `bookingId` và `amount` vào `data`                                             | `${eventId}:${customerId}` |
 | `dispatch.offer_created`   | `dispatchOfferCreatedSchema` (HC-56): `bookingId`, `version`, `offerId`, `technicianId`, `expiresAt` (`version` không lưu vào `data`)           | `eventId` + người nhận     |
+
+Module `community` tự tiêu thụ `community.post_published` (`postId`, `authorId`) rồi gọi `send` qua job `community.post-fanout`. Khóa chống trùng là `post:<postId>:<userId>`, không phụ thuộc mẫu tin, nên chạy lại không gửi trùng. Tin có `data` là `postId`, `name`, `excerpt` (80 ký tự đầu, đã che số điện thoại), `isVideo`; bấm vào mở bài viết. Một tác giả báo cho cùng một người tối đa 3 bài trong 24 giờ, đếm theo thông báo đã gửi.
 
 `booking.status_changed` do `BookingTransitionService` (HC-18) phát, schema `.strict()` ở `packages/shared/src/booking.ts`; listener dùng đúng kiểu `BookingStatusChanged`.
 

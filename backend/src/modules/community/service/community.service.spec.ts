@@ -14,6 +14,7 @@ import type { CommunityPhotoService } from './community-photo.service';
 import { CommunityAccessService } from './community-access.service';
 import { CommunityCommentService } from './community-comment.service';
 import { CommunityPresenter } from './community-presenter.service';
+import type { CommunityPublishService } from './community-publish.service';
 import type { CommunityModerationRepository } from '../repository/community-moderation.repository';
 import { CommunityScreeningService } from './community-screening.service';
 import { CommunityService } from './community.service';
@@ -79,6 +80,7 @@ function setup() {
     videos,
     screening,
     interest,
+    { publishIfVisible: jest.fn() } as unknown as CommunityPublishService,
   );
   const comments = new CommunityCommentService(
     prisma as unknown as PrismaService,

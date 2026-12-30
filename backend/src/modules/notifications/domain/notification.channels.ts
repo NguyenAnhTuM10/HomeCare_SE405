@@ -41,6 +41,9 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   'community.commented': { outbound: [] },
   'community.replied': { outbound: ['PUSH'] },
   'community.moderated': { outbound: ['PUSH'] },
+  // Bài mới: chỉ bạn bè (theo dõi nhau) bị đẩy ra ngoài app, người theo dõi một chiều không bị làm phiền.
+  'community.new_post': { outbound: [] },
+  'community.friend_post': { outbound: ['PUSH'] },
   'resale.offer_created': { outbound: ['PUSH'] },
   'resale.offer_answered': { outbound: ['PUSH'] },
   'device.maintenance_due': { outbound: ['PUSH'], preference: 'maintenanceDue' },

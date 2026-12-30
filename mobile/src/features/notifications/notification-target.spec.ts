@@ -125,9 +125,15 @@ describe('thông báo cộng đồng và chợ', () => {
   const customer = (type: string, data: Record<string, unknown>) =>
     notificationTarget('CUSTOMER', { type, data });
 
-  it('bình luận và trả lời mở đúng bài ở nhánh của vai trò', () => {
+  it('bình luận, trả lời, bài mới mở đúng bài ở nhánh của vai trò', () => {
     const data = { postId: BOOKING, name: 'Hà T.' };
-    for (const type of ['community.commented', 'community.replied', 'community.moderated']) {
+    for (const type of [
+      'community.commented',
+      'community.replied',
+      'community.moderated',
+      'community.new_post',
+      'community.friend_post',
+    ]) {
       const params = { id: BOOKING };
       expect(customer(type, data)).toEqual({ pathname: '/customer/community/[id]', params });
       expect(notificationTarget('TECHNICIAN', { type, data })).toEqual({

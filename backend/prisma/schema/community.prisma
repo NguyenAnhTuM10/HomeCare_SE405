@@ -35,6 +35,8 @@ model CommunityPost {
   reviewedAt    DateTime?      @map("reviewed_at") @db.Timestamptz(3)
   deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  // Lần đầu bài hiện với mọi người; có rồi thì không báo người theo dõi lần nữa.
+  publishedAt   DateTime?      @map("published_at") @db.Timestamptz(3)
 
   video    CommunityVideo?    @relation(fields: [videoId], references: [id])
   views    CommunityView[]

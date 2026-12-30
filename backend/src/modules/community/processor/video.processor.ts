@@ -10,6 +10,7 @@ import type { z } from 'zod';
 import { IdempotentProcessor } from '../../../infra/queue';
 import { StorageService } from '../../../infra/storage';
 import { CommunityVideoRepository } from '../repository/community-video.repository';
+import { CommunityPublishService } from '../service/community-publish.service';
 import { extractPoster, InvalidVideo, probe, transcode } from './ffmpeg';
 import { VIDEO_JOB, videoJobSchema } from './video.job';
 
@@ -22,6 +23,7 @@ export class VideoProcessor extends IdempotentProcessor<typeof videoJobSchema> {
   constructor(
     private readonly videos: CommunityVideoRepository,
     private readonly storage: StorageService,
+    private readonly publisher: CommunityPublishService,
   ) {
     super();
   }
@@ -41,7 +43,7 @@ export class VideoProcessor extends IdempotentProcessor<typeof videoJobSchema> {
     const dir = await mkdtemp(join(tmpdir(), 'hc-transcode-'));
     try {
       const info = await this.convert(dir, sourceKey, { playKey, posterKey });
-      const saved = await this.videos.markReady(videoId, sourceKey, {
+      const saved = await this.publisher.markVideoReady(videoId, sourceKey, {
         playKey,
         posterKey,
         ...info,

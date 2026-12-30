@@ -595,6 +595,7 @@ export async function seedDailyLife(
         photoKeys,
         viewCount: post.clip ? post.likes * 61 + i * 17 : 0,
         createdAt,
+        publishedAt: createdAt,
         likes: {
           create: fans
             .filter((userId) => userId !== authorId)

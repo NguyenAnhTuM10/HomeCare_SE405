@@ -23,6 +23,8 @@ Một mạng xã hội về nhà cửa, nơi người với người nói chuy�
 9. Bình luận gắn được một món đang bán trên Chợ để chỉ cho nhau chỗ mua; khi đó phần chữ được để trống. Món không còn hiện trả 409 `ITEM_UNAVAILABLE`. **Bình luận không tính hoa hồng**, kể cả của người làm nội dung.
 10. Một bình luận báo cho tối đa hai người: người được trả lời (trong app và push) và chủ bài (chỉ trong app). Không báo cho chính người viết; chủ bài đồng thời là người được trả lời thì chỉ nhận một tin.
 
+11. **Bài mới báo người theo dõi.** Sự kiện `community.post_published` phát đúng một lần, lúc bài lần đầu hiện với mọi người: đăng bài không bị giữ (không video hoặc video đã `READY`), worker nén xong video, hoặc admin duyệt bài đang chờ. Cột `published_at` ghi mốc này nên bài ẩn rồi hiện lại không báo nữa. Worker gửi theo lô 200 người, mỗi lô kiểm lại bài còn hiện. Người theo dõi nhận trong app, bạn bè (theo dõi nhau) nhận thêm push, tác giả không nhận. Một tác giả báo cho cùng một người tối đa 3 bài mỗi 24 giờ.
+
 ## 3. API (`/api/v1`)
 
 | Method | Path                                                  | Vai trò           | Ghi chú                                                                     |

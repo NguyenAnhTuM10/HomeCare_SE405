@@ -23,6 +23,7 @@ import { CommunityRepository } from '../repository/community.repository';
 import { CommunityAccessService, missingPost } from './community-access.service';
 import { CommunityPhotoService } from './community-photo.service';
 import { CommunityPresenter } from './community-presenter.service';
+import { CommunityPublishService } from './community-publish.service';
 import { CommunityScreeningService } from './community-screening.service';
 import { CommunityVideoService } from './community-video.service';
 
@@ -38,6 +39,7 @@ export class CommunityService {
     private readonly videos: CommunityVideoService,
     private readonly screening: CommunityScreeningService,
     private readonly interest: MarketInterestService,
+    private readonly publisher: CommunityPublishService,
   ) {}
 
   async list(user: AuthenticatedUser, query: CommunityPostsQuery) {
@@ -101,6 +103,8 @@ export class CommunityService {
         tx,
       );
       await this.access.recordPost(user, created.id, 'created', tx);
+      // Bị giữ hoặc video chưa xong thì chưa phát; lúc đó admin hoặc worker video sẽ gọi lại.
+      await this.publisher.publishIfVisible(created.id, tx);
       return created;
     });
     const [post] = await this.presenter.presentPosts(user.id, [row]);

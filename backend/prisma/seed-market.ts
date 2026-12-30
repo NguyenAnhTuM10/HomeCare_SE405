@@ -1151,6 +1151,7 @@ async function seedPosts(
         photoKeys,
         viewCount: post.likes * 173 + 91,
         createdAt,
+        publishedAt: createdAt,
         ...item,
         likes: {
           create: crowd

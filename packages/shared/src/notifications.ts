@@ -35,6 +35,9 @@ export const NotificationTemplate = {
   COMMUNITY_REPLIED: 'community.replied',
   /** Kiểm duyệt: báo tác giả khi nội dung được duyệt, bị ẩn hoặc bị giữ lại để xem. */
   COMMUNITY_MODERATED: 'community.moderated',
+  /** Bài mới của người mình theo dõi: chỉ trong app. Bạn bè (theo dõi nhau) dùng mẫu có push. */
+  COMMUNITY_NEW_POST: 'community.new_post',
+  COMMUNITY_FRIEND_POST: 'community.friend_post',
   /** HC-48: gợi ý chủ động (push + in-app), nội dung dựng từ dữ liệu thật lúc gửi. */
   RECOMMENDATION_SUGGESTED: 'recommendation.suggested',
 } as const;
@@ -83,6 +86,8 @@ export type NotificationData = {
   'community.commented': { postId: string; name: string };
   'community.replied': { postId: string; name: string };
   'community.moderated': Omit<CommunityModeratedEvent, 'userId'>;
+  'community.new_post': CommunityNewPostData;
+  'community.friend_post': CommunityNewPostData;
   /** HC-48: gợi ý dịch vụ kèm lý do; `message` chứa số liệu thật tại thời điểm gửi. */
   'recommendation.suggested': {
     serviceId: string;
@@ -115,6 +120,21 @@ export const communityModeratedSchema = z
   })
   .strict();
 export type CommunityModeratedEvent = z.infer<typeof communityModeratedSchema>;
+
+/** Nội dung tin bài mới; `excerpt` đã che số điện thoại. */
+export type CommunityNewPostData = {
+  postId: string;
+  name: string;
+  excerpt: string;
+  isVideo: boolean;
+};
+
+/** Bài lần đầu hiện với mọi người; phát đúng một lần cho mỗi bài. */
+export const COMMUNITY_POST_PUBLISHED_EVENT = 'community.post_published';
+export const communityPostPublishedSchema = z
+  .object({ postId: z.uuid(), authorId: z.uuid() })
+  .strict();
+export type CommunityPostPublishedEvent = z.infer<typeof communityPostPublishedSchema>;
 
 /** Thông báo của đơn hàng đi qua một sự kiện outbox duy nhất, mỗi sự kiện một người nhận. */
 export const ORDER_NOTIFICATION_EVENT = 'order.notification';

@@ -7,6 +7,7 @@ import { StorageModule } from '../../infra/storage';
 import { MarketItemModule } from '../market';
 import { PeopleModule } from '../people';
 import { CommunityVideoModule } from './community-video.module';
+import { CommunityPublishModule } from './community-publish.module';
 import { CommunityModerationRepository } from './repository/community-moderation.repository';
 import { CommunityRepository } from './repository/community.repository';
 import { CommunityAccessService } from './service/community-access.service';
@@ -32,6 +33,7 @@ export class CommunityDirectoryModule {}
     MarketItemModule,
     CommunityVideoModule,
     CommunityDirectoryModule,
+    CommunityPublishModule,
   ],
   controllers: [CommunityController, AdminCommunityController],
   providers: [

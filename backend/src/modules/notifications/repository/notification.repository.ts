@@ -42,6 +42,23 @@ export class NotificationRepository {
     return created?.id ?? null;
   }
 
+  /**
+   * Mỗi người đã nhận bao nhiêu tin `types` nói về các bài `postIds` kể từ `since`. Một truy vấn cho cả lô.
+   */
+  async countByPost(
+    userIds: string[],
+    types: string[],
+    postIds: string[],
+    since: Date,
+  ): Promise<Map<string, number>> {
+    const rows = await this.prisma.$queryRaw<Array<{ userId: string; total: number }>>`
+      SELECT user_id AS "userId", count(*)::int AS total FROM notifications
+      WHERE user_id = ANY(${userIds}::uuid[]) AND created_at >= ${since}
+        AND type = ANY(${types}::text[]) AND data->>'postId' = ANY(${postIds}::text[])
+      GROUP BY user_id`;
+    return new Map(rows.map((row) => [row.userId, row.total]));
+  }
+
   async addDeliveries(
     notificationId: string,
     channels: NotificationChannel[],
