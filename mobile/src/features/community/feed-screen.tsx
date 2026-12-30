@@ -2,10 +2,10 @@
  * Tab Cộng đồng của cả hai vai trò: hai chế độ Video (mặc định) và Bài viết, cùng bộ lọc
  * "Dành cho bạn / Đang theo dõi". Đầu màn gom một hàng để chừa chỗ cho video.
  */
-import { COMMUNITY_TOPICS, type CommunityTopic } from '@homecare/shared';
-import { router, useLocalSearchParams } from 'expo-router';
+import { HOME_CATEGORY_LABELS, type HomeCategory } from '@homecare/shared';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, MessageCircle, Plus, UserRound } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -23,33 +23,49 @@ import {
 } from '@/ui';
 import { Avatar } from '@/features/social/avatar';
 import { getMe, listPeople } from '@/features/social/social-api';
+import { ApiError } from '@/lib/api-client';
+import { useInterestVersion } from '@/lib/interest';
 import { useLoad } from '@/lib/query';
 import { useDirectThreads } from '@/features/social/use-threads';
 import { communityHref, type CommunityBase } from './base';
-import { listCommunity } from './community-api';
-import { topicLabels } from './community-ui';
+import { dismissCommunityPost, getCommunityPost, listCommunity } from './community-api';
+import type { Feed } from './feed-logic';
 import { CommunityPostCard } from './post-card';
 import { PostQueueCards } from './post-queue-notice';
 import { useCommunityPage } from './use-community-page';
 import { VideoFeed } from './video-feed';
 
 type Mode = 'VIDEO' | 'POSTS';
-type Feed = 'ALL' | 'FOLLOWING';
+/** Đang đọc dở thì giữ nguyên thứ tự; lâu hơn mới xếp lại. */
+const KEEP_MS = 10 * 60_000;
+/** Chủ đề nhà cửa để lọc mục Bài viết; đồ dùng hằng ngày đứng trước máy lớn. */
+const CATEGORY_FILTERS: HomeCategory[] = [
+  'KITCHEN',
+  'CLEANING',
+  'DECOR',
+  'FURNITURE',
+  'SMALL_ELECTRIC',
+  'WASHER',
+  'FRIDGE',
+  'AIRCON',
+];
 
 export function CommunityFeed({ base }: { base: CommunityBase }) {
   const theme = useTheme();
   const { posted, video } = useLocalSearchParams<{ posted?: string; video?: string }>();
   const [mode, setMode] = useState<Mode>('VIDEO');
-  const [feed, setFeed] = useState<Feed>('ALL');
+  const [feed, setFeed] = useState<Feed>('FOR_YOU');
   // Trang chủ mở một video cụ thể: chuyển về mục Video dù đang xem mục khác.
   const [opened, setOpened] = useState(video);
   if (video !== opened) {
     setOpened(video);
     if (video) {
       setMode('VIDEO');
-      setFeed('ALL');
+      setFeed('FOR_YOU');
     }
   }
+  // Đăng bài hoặc vừa thêm món vào giỏ thì danh sách xếp lại từ đầu.
+  const refreshKey = `${posted ?? ''}:${useInterestVersion()}`;
   const { unread } = useDirectThreads();
   const me = useLoad('me', getMe);
   const back = useGoBack('/technician/dashboard');
@@ -82,7 +98,11 @@ export function CommunityFeed({ base }: { base: CommunityBase }) {
         />
       </View>
       <View style={styles.filters}>
-        <Filter label="Dành cho bạn" active={feed === 'ALL'} onPress={() => setFeed('ALL')} />
+        <Filter
+          label="Dành cho bạn"
+          active={feed === 'FOR_YOU'}
+          onPress={() => setFeed('FOR_YOU')}
+        />
         <Filter
           label="Đang theo dõi"
           active={feed === 'FOLLOWING'}
@@ -94,15 +114,15 @@ export function CommunityFeed({ base }: { base: CommunityBase }) {
         <VideoFeed
           key={`${feed}:${video ?? ''}`}
           feed={feed}
-          first={feed === 'ALL' ? video : undefined}
-          refreshKey={posted ?? ''}
+          first={feed === 'FOR_YOU' ? video : undefined}
+          refreshKey={refreshKey}
           compose={compose}
         />
       ) : (
         <PostList
           base={base}
           feed={feed}
-          refreshKey={posted ?? ''}
+          refreshKey={refreshKey}
           myId={me.data?.publicId}
           compose={compose}
         />
@@ -124,13 +144,42 @@ function PostList({
   myId?: string;
   compose: () => void;
 }) {
-  const [topic, setTopic] = useState<CommunityTopic>();
+  const [category, setCategory] = useState<HomeCategory>();
   const load = useCallback(
     (cursor: string | undefined, signal: AbortSignal) =>
-      listCommunity({ kind: 'POST', feed, topic }, cursor, signal),
-    [feed, topic],
+      listCommunity({ kind: 'POST', feed, category }, cursor, signal),
+    [feed, category],
   );
-  const page = useCommunityPage(`post:${feed}:${topic ?? ''}:${refreshKey}`, load);
+  const page = useCommunityPage(
+    `post:${feed}:${category ?? ''}:${refreshKey}`,
+    load,
+    true,
+    KEEP_MS,
+  );
+  const { changeItems } = page;
+  // Danh sách không tải lại khi quay về, nên chỉ cập nhật đúng bài vừa mở: số thích, bình luận, hoặc đã bị gỡ.
+  const opened = useRef<string>(undefined);
+  const update = useRef(changeItems);
+  useEffect(() => {
+    update.current = changeItems;
+  });
+  useFocusEffect(
+    useCallback(() => {
+      const id = opened.current;
+      opened.current = undefined;
+      if (!id) return;
+      void getCommunityPost(id)
+        .then((next) =>
+          update.current((items) =>
+            items.map((post) => (post.id === id ? { ...next, reason: post.reason } : post)),
+          ),
+        )
+        .catch((cause: unknown) => {
+          if (cause instanceof ApiError && cause.code === 'NOT_FOUND')
+            update.current((items) => items.filter((post) => post.id !== id));
+        });
+    }, []),
+  );
   return (
     <FlatList
       data={page.items}
@@ -147,13 +196,13 @@ function PostList({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.topics}
           >
-            <Chip label="Tất cả" active={!topic} onPress={() => setTopic(undefined)} />
-            {COMMUNITY_TOPICS.map((value) => (
+            <Chip label="Tất cả" active={!category} onPress={() => setCategory(undefined)} />
+            {CATEGORY_FILTERS.map((value) => (
               <Chip
                 key={value}
-                label={topicLabels[value]}
-                active={topic === value}
-                onPress={() => setTopic(value)}
+                label={HOME_CATEGORY_LABELS[value]}
+                active={category === value}
+                onPress={() => setCategory(value)}
               />
             ))}
           </ScrollView>
@@ -162,7 +211,19 @@ function PostList({
       renderItem={({ item }) => (
         <CommunityPostCard
           post={item}
-          open={() => router.push({ pathname: `${base}/[id]`, params: { id: item.id } })}
+          open={() => {
+            opened.current = item.id;
+            router.push({ pathname: `${base}/[id]`, params: { id: item.id } });
+          }}
+          onDismiss={
+            feed === 'FOR_YOU' && !item.isMine
+              ? () => {
+                  // Cất bài ngay; mất mạng thì lần xếp hạng sau nó lại hiện, không cần báo lỗi.
+                  changeItems((items) => items.filter((post) => post.id !== item.id));
+                  void dismissCommunityPost(item.id).catch(() => undefined);
+                }
+              : undefined
+          }
           onLike={(like) =>
             page.changeItems((items) =>
               items.map((post) =>

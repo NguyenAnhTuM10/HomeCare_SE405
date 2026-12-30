@@ -11,7 +11,9 @@ import * as argon2 from 'argon2';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PrismaClient, ResaleCategory } from '../src/generated/prisma/client';
+import { categoryOfText } from '../src/common/market/category-words';
 import { seedDailyLife } from './seed-community';
+import { seedTastes } from './seed-tastes';
 
 const MEDIA = join(__dirname, 'demo-media');
 const HOUR = 3_600_000;
@@ -414,6 +416,151 @@ const shops: {
   },
 ];
 
+/**
+ * Hàng thêm để mỗi loại có đủ món cho phần "Dành cho bạn" chọn. Ảnh lấy từ `demo-media/nha/`, mỗi món một ảnh.
+ * Để riêng với `shops` vì id món tính theo thứ tự: chen vào giữa thì dữ liệu mẫu cũ bị lệch.
+ */
+const moreProducts: (Product & { owner: 'an' | 'minh' })[] = [
+  {
+    owner: 'an',
+    art: 'cay-ghe',
+    title: 'Chậu cây tổ chim để bàn',
+    category: 'DECOR',
+    brand: 'Nori',
+    commission: 12,
+    sold: 86,
+    rating: 4.7,
+    about: 'Hợp phòng ít nắng, một tuần tưới một lần. Chậu sứ trắng kèm đĩa lót.',
+    variants: [
+      ['Cỡ nhỏ', 189000, 25],
+      ['Cỡ vừa', 269000, 14],
+    ],
+  },
+  {
+    owner: 'an',
+    art: 'cay-la-to',
+    title: 'Cây đa búp đỏ chậu trắng',
+    category: 'DECOR',
+    brand: 'Nori',
+    commission: 12,
+    sold: 41,
+    rating: 4.8,
+    about: 'Lá to bóng, lọc bụi tốt, cao khoảng 60 cm. Giao kèm hướng dẫn chăm.',
+    variants: [['60 cm', 329000, 12]],
+  },
+  {
+    owner: 'an',
+    art: 'cay-cua-so',
+    title: 'Chậu cây mini đặt bệ cửa sổ',
+    category: 'DECOR',
+    brand: 'Nori',
+    commission: 15,
+    sold: 320,
+    rating: 4.6,
+    about: 'Chậu đan cói, cây khỏe, đặt chỗ có nắng sáng là đẹp.',
+    variants: [
+      ['1 chậu', 89000, 80],
+      ['Bộ 3 chậu', 239000, 30],
+    ],
+  },
+  {
+    owner: 'an',
+    art: 'den-ban',
+    title: 'Đèn đọc sách gắn tường xoay được',
+    category: 'DECOR',
+    brand: 'Nori',
+    commission: 10,
+    sold: 64,
+    rating: 4.7,
+    about: 'Cần xoay hai khớp, bóng ánh sáng ấm, không cần đục tường khi dùng kẹp.',
+    variants: [['Trắng', 359000, 18]],
+  },
+  {
+    owner: 'an',
+    art: 'ngan-keo',
+    title: 'Khay gỗ chia ngăn kéo bếp',
+    category: 'KITCHEN',
+    brand: 'Nori',
+    commission: 12,
+    sold: 540,
+    rating: 4.8,
+    about: 'Gỗ tre, năm ô chia, chỉnh được bề ngang để vừa ngăn kéo.',
+    variants: [['5 ô', 219000, 60]],
+  },
+  {
+    owner: 'an',
+    art: 'chen-dia',
+    title: 'Bộ chén dĩa sứ nhiều màu 12 món',
+    category: 'KITCHEN',
+    brand: 'Nori',
+    commission: 10,
+    sold: 175,
+    rating: 4.7,
+    about: 'Dùng được lò vi sóng và máy rửa chén. Bể khi giao thì đổi mới.',
+    variants: [['12 món', 489000, 26]],
+  },
+  {
+    owner: 'an',
+    art: 'ghe-vang',
+    title: 'Ghế bành nhung vàng',
+    category: 'FURNITURE',
+    brand: 'Nori',
+    commission: 8,
+    sold: 22,
+    rating: 4.6,
+    about: 'Đệm dày, vải nhung dễ lau, chân gỗ tháo rời khi vận chuyển.',
+    variants: [['Vàng', 3290000, 5]],
+  },
+  {
+    owner: 'an',
+    art: 'phong-khach-sang',
+    title: 'Sofa vải xám ba chỗ',
+    category: 'FURNITURE',
+    brand: 'Nori',
+    commission: 8,
+    sold: 17,
+    rating: 4.7,
+    about: 'Dài 2,1 m, vỏ tháo giặt được, chân cao dễ hút bụi bên dưới.',
+    variants: [['Xám', 6490000, 4]],
+  },
+  {
+    owner: 'an',
+    art: 'ghe-cam',
+    title: 'Ghế thư giãn khung gỗ nệm cam',
+    category: 'FURNITURE',
+    brand: 'Nori',
+    commission: 8,
+    sold: 38,
+    rating: 4.5,
+    about: 'Khung gỗ sồi, nệm mút ngả lưng vừa, hợp góc đọc sách.',
+    variants: [['Cam', 2190000, 9]],
+  },
+  {
+    owner: 'minh',
+    art: 'kep-phoi',
+    title: 'Bộ 24 kẹp gỗ phơi đồ',
+    category: 'CLEANING',
+    brand: 'Sala',
+    commission: 15,
+    sold: 760,
+    rating: 4.7,
+    about: 'Kẹp gỗ lò xo thép không gỉ, không hằn vải.',
+    variants: [['24 cái', 39000, 200]],
+  },
+  {
+    owner: 'minh',
+    art: 'san-go',
+    title: 'Giỏ đựng đồ giặt gấp gọn',
+    category: 'CLEANING',
+    brand: 'Sala',
+    commission: 12,
+    sold: 290,
+    rating: 4.6,
+    about: 'Vải bố lót chống ẩm, có quai, gấp phẳng cất gầm tủ.',
+    variants: [['45 lít', 149000, 70]],
+  },
+];
+
 interface Used {
   owner: Person;
   art: string;
@@ -565,6 +712,8 @@ const posts: {
   who: Person;
   clip?: string;
   art?: string;
+  /** Ảnh trong `demo-media/`, ví dụ `nha/sofa-xanh`. */
+  photo?: string;
   item?: string;
   hoursAgo: number;
   body: string;
@@ -658,6 +807,112 @@ const posts: {
     body: 'Góc làm việc mới của mình. Bàn cũ mua lại trên chợ, chắc chắn hơn mình nghĩ.',
     likes: 2,
     comments: [['han', 'Bàn đẹp ghê.']],
+  },
+  {
+    who: 'han',
+    clip: 'pan-clip',
+    item: 'pan',
+    hoursAgo: 26,
+    body: 'Ba lỗi làm chảo chống dính mau hỏng: để lửa lớn khi chảo trống, dùng muỗng kim loại, rửa lúc còn nóng.',
+    likes: 5,
+    comments: [['linh', 'Mình dính đủ cả ba luôn.']],
+  },
+  {
+    who: 'linh',
+    clip: 'vacuum-clip',
+    item: 'vacuum',
+    hoursAgo: 30,
+    body: 'Hút nệm và khe ghế mỗi tuần một lần, 10 phút thôi mà đỡ hắt hơi hẳn. Máy nhẹ nên cầm một tay được.',
+    likes: 6,
+    comments: [['tuan', 'Hút nệm xong nhìn hộp bụi mà giật mình.']],
+  },
+  {
+    who: 'an',
+    clip: 'lamp-clip',
+    item: 'lamp',
+    hoursAgo: 34,
+    body: 'Một góc đèn mây cho phòng ngủ: ánh sáng ấm 2700K, để thấp hơn tầm mắt thì phòng dịu hẳn.',
+    likes: 4,
+    comments: [],
+  },
+  {
+    who: 'han',
+    clip: 'knife-clip',
+    item: 'knife',
+    hoursAgo: 40,
+    body: 'Dao cùn mới dễ đứt tay. Mình mài mỗi tháng một lần, lau khô rồi mới cất, dùng ba năm vẫn bén.',
+    likes: 3,
+    comments: [['khang', 'Hồi giờ mình toàn để dao ướt trong rổ.']],
+  },
+  {
+    who: 'an',
+    photo: 'nha/phong-khach-sang',
+    item: 'phong-khach-sang',
+    hoursAgo: 28,
+    body: 'Chọn sofa cho phòng khách: chân cao để robot chui được, vỏ tháo giặt được, và chừa lối đi ít nhất 70 cm.',
+    likes: 5,
+    comments: [['khang', 'Đúng cái mình đang tìm cho nhà mới.']],
+  },
+  {
+    who: 'an',
+    photo: 'nha/cay-la-to',
+    item: 'cay-la-to',
+    hoursAgo: 36,
+    body: 'Cây đa búp đỏ chịu được phòng máy lạnh, chỉ cần lau lá hai tuần một lần cho cây thở.',
+    likes: 4,
+    comments: [],
+  },
+  // Thêm ở cuối vì id bài tính theo thứ tự: mỗi loại hàng có đủ bài gắn món và bài thường cho bảng tin.
+  {
+    who: 'linh',
+    art: 'cleaner',
+    item: 'cleaner',
+    hoursAgo: 7,
+    body: 'Lau sàn gạch: pha đúng một nắp cho nửa xô, lau khăn vắt ráo là sàn khô nhanh, không để lại vệt.',
+    likes: 4,
+    comments: [],
+  },
+  {
+    who: 'linh',
+    photo: 'nha/kep-phoi',
+    item: 'kep-phoi',
+    hoursAgo: 18,
+    body: 'Phơi đồ trong nhà thì kẹp ở đường may, cách nhau một gang tay. Kẹp gỗ không hằn vải như kẹp nhựa cứng.',
+    likes: 3,
+    comments: [],
+  },
+  {
+    who: 'tuan',
+    art: 'fan',
+    item: 'fan',
+    hoursAgo: 12,
+    body: 'Đặt quạt quay ra cửa sổ vào buổi tối để đẩy hơi nóng ra ngoài, phòng mát nhanh hơn thổi thẳng vào người.',
+    likes: 4,
+    comments: [],
+  },
+  {
+    who: 'han',
+    art: 'kettle',
+    hoursAgo: 15,
+    body: 'Ấm siêu tốc đóng cặn trắng thì đun nước với hai lát chanh, để nguội nửa tiếng rồi tráng lại là sạch.',
+    likes: 5,
+    comments: [['linh', 'Mẹo này hay, mình thử liền.']],
+  },
+  {
+    who: 'tuan',
+    art: 'purifier',
+    hoursAgo: 23,
+    body: 'Lưới lọc không khí nên hút bụi hai tuần một lần. Đặt máy cách tường một gang tay thì gió mới đi đủ vòng.',
+    likes: 3,
+    comments: [],
+  },
+  {
+    who: 'khang',
+    art: 'fan',
+    hoursAgo: 33,
+    body: 'Cuối tuần tháo lồng quạt rửa một lượt, để khô hẳn rồi lắp lại. Quạt chạy êm và đỡ bay bụi hơn hẳn.',
+    likes: 2,
+    comments: [],
   },
 ];
 
@@ -791,6 +1046,7 @@ export async function seedMarket(prisma: PrismaClient, khangEmail: string, linhE
   await seedFans(prisma, ids);
   await seedClicks(prisma, ids, items);
   await seedDailyLife(prisma, ids, upload, items);
+  await seedTastes(prisma, ids);
   for (const [owner, list] of Object.entries(showcases) as [Person, string[]][])
     for (const [i, art] of list.entries()) {
       const item = items.get(art)!;
@@ -801,7 +1057,7 @@ export async function seedMarket(prisma: PrismaClient, khangEmail: string, linhE
         });
     }
   console.warn(
-    `Chợ: ${shops.length} shop, ${shops.flatMap((s) => s.products).length} sản phẩm mới, ${used.length} tin đồ cũ, ${posts.filter((p) => p.clip).length} video`,
+    `Chợ: ${shops.length} shop, ${shops.flatMap((s) => s.products).length + moreProducts.length} sản phẩm mới, ${used.length} tin đồ cũ, ${posts.filter((p) => p.clip).length} video`,
   );
   console.warn(
     `Tài khoản shop và người sáng tạo: ${people.map((p) => p.email).join(', ')} (SEED_PASSWORD)`,
@@ -921,12 +1177,24 @@ async function seedShops(prisma: PrismaClient, ids: Record<Person, string>, uplo
         ratingSum: Math.round(ratings * 4.8),
       },
     });
-    for (const product of shop.products) {
-      const id = uuid(4, ++serial);
+    const all = [
+      ...shop.products.map((product) => ({
+        ...product,
+        serial: ++serial,
+        photos: [`${product.art}-main`, `${product.art}-close`],
+      })),
+      ...moreProducts.flatMap((product, m) =>
+        product.owner === shop.owner
+          ? [{ ...product, serial: 101 + m, photos: [`nha/${product.art}`] }]
+          : [],
+      ),
+    ];
+    for (const { serial: order, photos, ...product } of all) {
+      const id = uuid(4, order);
       items.set(product.art, { productId: id });
       const photoKeys = await Promise.all(
-        ['main', 'close'].map((view, v) =>
-          upload(`${product.art}-${view}.jpg`, `shops/${ownerId}/${uuid(5, serial * 10 + v)}.jpg`),
+        photos.map((photo, v) =>
+          upload(`${photo}.jpg`, `shops/${ownerId}/${uuid(5, order * 10 + v)}.jpg`),
         ),
       );
       const prices = product.variants.map(([, price]) => price);
@@ -952,7 +1220,7 @@ async function seedShops(prisma: PrismaClient, ids: Record<Person, string>, uplo
           soldCount: product.sold,
           ratingCount: count,
           ratingSum: Math.round(count * product.rating),
-          publishedAt: new Date(Date.now() - serial * 5 * HOUR),
+          publishedAt: new Date(Date.now() - (order % 100) * 5 * HOUR),
         },
       });
       for (const [position, [label, price, stock]] of product.variants.entries()) {
@@ -1103,6 +1371,19 @@ async function seedAwaitingInspection(prisma: PrismaClient, sellerId: string, up
   });
 }
 
+/** Loại hàng của bài có gắn món là loại của chính món đó. */
+async function categoryOfItem(
+  prisma: PrismaClient,
+  item: { productId: string } | { listingId: string },
+) {
+  const select = { category: true } as const;
+  const row =
+    'productId' in item
+      ? await prisma.shopProduct.findUnique({ where: { id: item.productId }, select })
+      : await prisma.resaleListing.findUnique({ where: { id: item.listingId }, select });
+  return row?.category ?? null;
+}
+
 async function seedPosts(
   prisma: PrismaClient,
   ids: Record<Person, string>,
@@ -1119,12 +1400,15 @@ async function seedPosts(
     const clip = (kind: 'mp4' | 'jpg') =>
       upload(`${post.clip}.${kind}`, `community-video/ready/${videoId}.${kind}`);
     const video = videoId && { playKey: await clip('mp4'), posterKey: await clip('jpg') };
-    const photoKeys = post.art
-      ? [await upload(`${post.art}-main.jpg`, `community/${authorId}/${uuid(9, i + 1)}.jpg`)]
+    const picture = post.photo ?? (post.art && `${post.art}-main`);
+    const photoKeys = picture
+      ? [await upload(`${picture}.jpg`, `community/${authorId}/${uuid(9, i + 1)}.jpg`)]
       : [];
+    const category = item ? await categoryOfItem(prisma, item) : categoryOfText(post.body);
     if (await prisma.communityPost.findUnique({ where: { id } })) {
       // Tin đồ cũ vừa đăng lại có id mới: trỏ bài mẫu sang tin đang bán.
-      if (item) await prisma.communityPost.update({ where: { id }, data: item });
+      // Bài mẫu từ trước khi có cột loại hàng cũng được gán, để bộ lọc thấy.
+      await prisma.communityPost.update({ where: { id }, data: { ...item, category } });
       continue;
     }
     const createdAt = new Date(Date.now() - post.hoursAgo * HOUR);
@@ -1149,8 +1433,10 @@ async function seedPosts(
         body: post.body,
         videoId,
         photoKeys,
+        category,
         viewCount: post.likes * 173 + 91,
         createdAt,
+        publishedAt: createdAt,
         ...item,
         likes: {
           create: crowd

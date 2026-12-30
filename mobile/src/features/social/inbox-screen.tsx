@@ -24,6 +24,7 @@ import type { DirectThread } from '@homecare/shared';
 import { ApiError } from '@/lib/api-client';
 import { Avatar } from './avatar';
 import { splitInbox, totalUnread } from './direct-chat-state';
+import { useDirectPreviews } from './use-e2ee';
 import { useDirectThreads } from './use-threads';
 
 export function InboxScreen() {
@@ -33,6 +34,7 @@ export function InboxScreen() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<'FRIENDS' | 'TRADE'>(params.tab === 'TRADE' ? 'TRADE' : 'FRIENDS');
   const direct = useDirectThreads();
+  const previews = useDirectPreviews(direct.threads);
   const trade = useResaleThreads();
   const { requests, chats, shops } = splitInbox(direct.threads ?? []);
   const friendUnread = totalUnread([...requests, ...chats]);
@@ -44,7 +46,11 @@ export function InboxScreen() {
       key={thread.id}
       name={thread.person.name}
       avatar={thread.person.avatarPath}
-      line={thread.lastMessage ?? 'Chưa có tin nhắn'}
+      line={
+        thread.lastMessageCipher
+          ? (previews[thread.lastMessageCipher.clientMessageId] ?? 'Tin nhắn được mã hóa')
+          : (thread.lastMessage ?? 'Chưa có tin nhắn')
+      }
       time={thread.lastMessageAt}
       unread={thread.unread}
       onPress={() => router.push(communityHref(base, `chat/${thread.id}`))}

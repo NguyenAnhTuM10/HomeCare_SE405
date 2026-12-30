@@ -37,6 +37,7 @@ export class CommunityAccessService {
     const [card] = await this.market.cards([item], user.id);
     if (!card || card.availability === 'UNAVAILABLE')
       throw AppException.conflict('ITEM_UNAVAILABLE', 'Món này không còn hiển thị');
+    return card;
   }
 
   recordPost(user: AuthenticatedUser, id: string, action: string, tx: DbClient) {

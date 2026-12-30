@@ -7,4 +7,10 @@ module.exports = {
   transform: {
     '^.+\\.tsx?$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.test.json' }],
   },
+  // @noble 2.x chỉ có ESM, xem jest.noble-setup.js.
+  globalSetup: '<rootDir>/jest.noble-setup.js',
+  transformIgnorePatterns: ['/node_modules/'],
+  moduleNameMapper: {
+    '^@noble/(ciphers|curves|hashes)/(.*)$': '<rootDir>/node_modules/.cache/noble-cjs/$1/$2',
+  },
 };

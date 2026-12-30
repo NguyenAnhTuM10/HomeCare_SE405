@@ -4,6 +4,7 @@ import {
   marketAlternativesSchema,
   marketItemCardSchema,
   marketPageSchema,
+  marketRelatedSchema,
   shopProductSchema,
   shopSchema,
   type ForYouReason,
@@ -17,7 +18,7 @@ import { api } from '@/lib/api-client';
 const path = (ref: ItemRef) => `${ref.kind}/${encodeURIComponent(ref.id)}`;
 
 /** Món trong lưới Chợ, kèm lý do khi danh sách được xếp riêng cho người xem. */
-export type FeedItem = { card: MarketItemCard; reason?: ForYouReason };
+export type FeedItem = { card: MarketItemCard; reason?: ForYouReason; about?: string | null };
 
 /** `path` dựng bằng `marketSearch`. */
 export async function listMarket(
@@ -33,6 +34,10 @@ export const recordItemView = (ref: ItemRef) =>
   api<void>('/market/items/' + path(ref) + '/views', { method: 'POST' }).catch(() => undefined);
 export async function getItemCard(ref: ItemRef) {
   return marketItemCardSchema.parse(await api('/market/items/' + path(ref)));
+}
+/** Món cùng loại để xem tiếp. */
+export async function getRelated(ref: ItemRef) {
+  return marketRelatedSchema.parse(await api('/market/items/' + path(ref) + '/related')).items;
 }
 export async function getAlternatives(ref: ItemRef) {
   return marketAlternativesSchema.parse(await api('/market/alternatives/' + path(ref)));

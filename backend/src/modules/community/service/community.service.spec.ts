@@ -14,7 +14,9 @@ import type { CommunityPhotoService } from './community-photo.service';
 import { CommunityAccessService } from './community-access.service';
 import { CommunityCommentService } from './community-comment.service';
 import { CommunityPresenter } from './community-presenter.service';
+import type { CommunityPublishService } from './community-publish.service';
 import type { CommunityModerationRepository } from '../repository/community-moderation.repository';
+import type { CommunityFeedService } from './community-feed.service';
 import { CommunityScreeningService } from './community-screening.service';
 import { CommunityService } from './community.service';
 
@@ -68,7 +70,11 @@ function setup() {
     audit as unknown as AuditService,
     outbox as unknown as OutboxService,
   );
-  const interest = { record: jest.fn() } as unknown as MarketInterestService;
+  const interest = {
+    record: jest.fn(),
+    recordPost: jest.fn(),
+    forgetPost: jest.fn(),
+  } as unknown as MarketInterestService;
   const service = new CommunityService(
     prisma as unknown as PrismaService,
     posts,
@@ -79,6 +85,8 @@ function setup() {
     videos,
     screening,
     interest,
+    {} as CommunityFeedService,
+    { publishIfVisible: jest.fn() } as unknown as CommunityPublishService,
   );
   const comments = new CommunityCommentService(
     prisma as unknown as PrismaService,
@@ -89,6 +97,7 @@ function setup() {
     outbox as unknown as OutboxService,
     moderation,
     screening,
+    interest,
   );
   return { service, comments, history, outbox, repo, photos, audit, users, tx };
 }

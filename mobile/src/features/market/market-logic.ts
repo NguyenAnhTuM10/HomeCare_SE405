@@ -70,8 +70,13 @@ export const isForYou = ({ sort, q, minPrice, maxPrice }: MarketFilters) =>
   sort === 'FOR_YOU' && !q.trim() && !minPrice && !maxPrice;
 
 /** Vì sao thấy món này, nói bằng lời của người xem. */
-export function reasonText(reason: ForYouReason, category: HomeCategory | null) {
+export function reasonText(
+  reason: ForYouReason,
+  category: HomeCategory | null,
+  about: string | null = null,
+) {
   return {
+    SIMILAR: about ? `Giống ${about}` : '',
     INTEREST: category ? `Vì bạn quan tâm ${HOME_CATEGORY_LABELS[category].toLowerCase()}` : '',
     FOLLOWING: 'Từ người bạn theo dõi',
     NEARBY: 'Ở gần bạn',

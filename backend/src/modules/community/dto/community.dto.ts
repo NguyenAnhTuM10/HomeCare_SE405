@@ -6,6 +6,7 @@ import {
   adminCommunityQuerySchema,
   communityCommentsQuerySchema,
   communityPostsQuerySchema,
+  communityViewSchema,
   createCommunityCommentSchema,
   createCommunityPostSchema,
   moderateCommunityPostSchema,
@@ -15,6 +16,8 @@ import { createZodDto } from 'nestjs-zod';
 
 export class CommunityPostsQueryDto extends createZodDto(communityPostsQuerySchema) {}
 export class CommunityCommentsQueryDto extends createZodDto(communityCommentsQuerySchema) {}
+// Không gửi thân vẫn hợp lệ: app bản cũ chỉ báo đã xem.
+export class CommunityViewDto extends createZodDto(communityViewSchema.default({})) {}
 export class CreateCommunityPostDto extends createZodDto(createCommunityPostSchema) {}
 export class CreateCommunityCommentDto extends createZodDto(createCommunityCommentSchema) {}
 export class ReportCommunityPostDto extends createZodDto(reportCommunityPostSchema) {}

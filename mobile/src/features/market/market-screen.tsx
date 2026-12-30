@@ -63,7 +63,6 @@ export default function MarketScreen() {
   const feed = useFeed(filters);
   const cart = useLoad('cart', getCart);
   const count = cart.data?.length ?? 0;
-
   const header = (
     <View style={styles.header}>
       <CategoryTiles
@@ -140,8 +139,8 @@ export default function MarketScreen() {
           columnWrapperStyle={styles.column}
           contentContainerStyle={styles.list}
           ListHeaderComponent={header}
-          renderItem={({ item: { card, reason } }) => (
-            <ItemTile card={card} note={reason && reasonText(reason, card.category)} />
+          renderItem={({ item: { card, reason, about } }) => (
+            <ItemTile card={card} note={reason && reasonText(reason, card.category, about)} />
           )}
           onEndReachedThreshold={0.4}
           onEndReached={feed.more}

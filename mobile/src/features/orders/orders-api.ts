@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { shouldDiscardPaymentKey } from '@/features/customer/payment/payment-state';
 import { listThreads } from '@/features/resale/chat/chat-api';
 import { api, ApiError } from '@/lib/api-client';
+import { interestChanged } from '@/lib/interest';
 import { invalidate } from '@/lib/query';
 import { getShopProduct } from '../market/market-api';
 import { toCartLine, type CartEntry } from './order-logic';
@@ -88,14 +89,15 @@ export async function removeCart(id: string) {
   invalidate('cart', 'cart-detail');
 }
 
-export function addToCart(input: {
+export async function addToCart(input: {
   ref: ItemRef;
   variantId: string | null;
   qty: number;
   price: number;
   version?: number;
 }) {
-  return putCart(toCartLine(input, input.price));
+  await putCart(toCartLine(input, input.price));
+  interestChanged();
 }
 
 type CheckoutBody = { addressId: string; items: ReturnType<typeof toCartLine>[] };

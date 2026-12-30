@@ -1,4 +1,4 @@
-import { isDoubleTap, shouldMountPlayer, videoProblem } from './video-logic';
+import { addWatched, isDoubleTap, shouldMountPlayer, videoProblem } from './video-logic';
 
 describe('luật video', () => {
   it('giữ tối đa 3 trình phát quanh video đang xem', () => {
@@ -15,4 +15,13 @@ describe('luật video', () => {
     expect(isDoubleTap(1000, 1200)).toBe(true);
     expect(isDoubleTap(1000, 1400)).toBe(false);
   });
+});
+
+it('adds up watched seconds across loops and ignores jumps', () => {
+  let watched = addWatched({ total: 0, at: null }, 8, 9);
+  expect(watched.total).toBe(0);
+  watched = addWatched(watched, 8.5, 9);
+  watched = addWatched(watched, 0.25, 9);
+  expect(watched.total).toBeCloseTo(1.25);
+  expect(addWatched(watched, 6, 9).total).toBeCloseTo(1.25);
 });

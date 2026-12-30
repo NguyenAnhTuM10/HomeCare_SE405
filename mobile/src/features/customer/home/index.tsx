@@ -81,10 +81,10 @@ export default function CustomerHomeScreen() {
   );
   const purchases = useLoad('purchases', listPurchases);
   const videos = useLoad('home-videos', (signal) =>
-    listCommunity({ kind: 'VIDEO', feed: 'ALL' }, undefined, signal),
+    listCommunity({ kind: 'VIDEO', feed: 'FOR_YOU' }, undefined, signal),
   );
   const tips = useLoad('home-tips', (signal) =>
-    listCommunity({ kind: 'POST', feed: 'ALL' }, undefined, signal),
+    listCommunity({ kind: 'POST', feed: 'FOR_YOU' }, undefined, signal),
   );
   const market = useLoad('home-market', () => listMarket('/for-you?limit=8'));
   const services = useLoad(`home-services:${coords?.lat},${coords?.lng}`, (signal) =>

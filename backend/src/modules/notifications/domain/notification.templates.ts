@@ -55,6 +55,12 @@ const formatTime = new Intl.DateTimeFormat('vi-VN', {
   year: 'numeric',
 });
 
+/** Người theo dõi và bạn bè đọc cùng một nội dung, chỉ khác kênh gửi (notification.channels). */
+const newPost = ({ name, excerpt, isVideo }: NotificationData['community.new_post']) => ({
+  title: `${name} vừa đăng ${isVideo ? 'video' : 'bài'} mới`,
+  body: excerpt,
+});
+
 const TEMPLATES: {
   [T in NotificationTemplate]: (data: NotificationData[T]) => NotificationContent;
 } = {
@@ -158,6 +164,8 @@ const TEMPLATES: {
       ? { title: `${what} đang được xem lại`, body: `Tạm thời chỉ mình bạn thấy. Lý do: ${reason}` }
       : { title: `${what} đã bị ẩn`, body: `Lý do: ${reason}` };
   },
+  'community.new_post': newPost,
+  'community.friend_post': newPost,
   'community.replied': ({ name }) => ({
     title: `${name} đã trả lời bình luận của bạn`,
     body: 'Mở bài viết để đọc tiếp cuộc trò chuyện.',
