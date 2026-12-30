@@ -1,5 +1,5 @@
 /**
- * Chat giữa bạn bè hoặc giữa khách và gian hàng: dùng lại ChatBubble và ChatComposer, gửi kèm được món đồ;
+ * Chat giữa những người theo dõi nhau (kèm lời mời nhắn tin) hoặc giữa khách và gian hàng: dùng lại ChatBubble và ChatComposer, gửi kèm được món đồ;
  * bài viết gửi từ nút Chia sẻ. Mở từ trang món thì tin đầu tiên tự kèm món đang hỏi.
  */
 import { router } from 'expo-router';
@@ -124,7 +124,34 @@ export function DirectChatScreen({ id, about }: { id: string; about?: ItemRef })
                 ) : undefined
               }
             />
-            {chat.thread.canSend ? (
+            {chat.thread.status === 'REQUEST_SENT' && (
+              <T kind="small" color="textSecondary" style={styles.waiting}>
+                Đang chờ {person?.name} chấp nhận. Bạn còn gửi được {chat.thread.requestLeft} tin.
+              </T>
+            )}
+            {chat.thread.status === 'REQUEST_RECEIVED' ? (
+              <View style={styles.pad}>
+                <Card tone="primarySoft">
+                  <T>
+                    {person?.name} muốn nhắn tin với bạn. Chấp nhận thì hai bạn theo dõi nhau và
+                    nhắn tin được.
+                  </T>
+                  <Button
+                    label="Chấp nhận"
+                    loading={chat.answering === 'accept'}
+                    disabled={!!chat.answering}
+                    onPress={chat.accept}
+                  />
+                  <Button
+                    variant="ghost"
+                    label="Từ chối"
+                    loading={chat.answering === 'decline'}
+                    disabled={!!chat.answering}
+                    onPress={() => chat.decline(back)}
+                  />
+                </Card>
+              </View>
+            ) : chat.thread.canSend ? (
               <>
                 {asking && (
                   <View style={styles.asking}>
@@ -169,7 +196,7 @@ export function DirectChatScreen({ id, about }: { id: string; about?: ItemRef })
                   }
                 />
               </>
-            ) : (
+            ) : chat.thread.status === 'REQUEST_SENT' ? null : (
               <T color="textSecondary" style={styles.pad}>
                 {shop
                   ? 'Gian hàng đang tạm đóng nên chỉ xem lại được.'
@@ -255,6 +282,7 @@ function Line({ item, resend }: { item: DirectTimelineItem; resend: (id: string)
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   pad: { padding: Spacing.three },
+  waiting: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
   list: { gap: Spacing.two, padding: Spacing.three },
   asking: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.three },
   questions: {

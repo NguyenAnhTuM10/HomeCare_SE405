@@ -165,6 +165,13 @@ export async function sendMessage(threadId: string, body: SendDirectMessageInput
     await api(`/social/threads/${id(threadId)}/messages`, { method: 'POST', body }),
   );
 }
+export async function acceptThread(threadId: string) {
+  return directThreadSchema.parse(
+    await api(`/social/threads/${id(threadId)}/accept`, { method: 'POST' }),
+  );
+}
+export const declineThread = (threadId: string) =>
+  api<void>(`/social/threads/${id(threadId)}/decline`, { method: 'POST' });
 export const markThreadRead = (threadId: string) =>
   api<void>(`/social/threads/${id(threadId)}/read`, { method: 'POST' });
 

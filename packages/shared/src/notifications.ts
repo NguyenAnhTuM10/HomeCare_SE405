@@ -33,6 +33,10 @@ export const NotificationTemplate = {
   /** Cộng đồng: có người bình luận bài của mình, hoặc trả lời bình luận của mình. */
   COMMUNITY_COMMENTED: 'community.commented',
   COMMUNITY_REPLIED: 'community.replied',
+  /** Mạng xã hội: có người theo dõi mới, có lời mời nhắn tin, lời mời được chấp nhận. */
+  SOCIAL_FOLLOWED: 'social.followed',
+  SOCIAL_MESSAGE_REQUEST: 'social.message_request',
+  SOCIAL_REQUEST_ACCEPTED: 'social.request_accepted',
   /** Kiểm duyệt: báo tác giả khi nội dung được duyệt, bị ẩn hoặc bị giữ lại để xem. */
   COMMUNITY_MODERATED: 'community.moderated',
   /** HC-48: gợi ý chủ động (push + in-app), nội dung dựng từ dữ liệu thật lúc gửi. */
@@ -82,6 +86,9 @@ export type NotificationData = {
   'order.refunded': { orderId: string; amount: number; destination?: 'WALLET' | 'GATEWAY' };
   'community.commented': { postId: string; name: string };
   'community.replied': { postId: string; name: string };
+  'social.followed': { publicId: string; name: string };
+  'social.message_request': { threadId: string; name: string };
+  'social.request_accepted': { threadId: string; name: string };
   'community.moderated': Omit<CommunityModeratedEvent, 'userId'>;
   /** HC-48: gợi ý dịch vụ kèm lý do; `message` chứa số liệu thật tại thời điểm gửi. */
   'recommendation.suggested': {
@@ -102,6 +109,21 @@ export type CommunityCommentedEvent = {
   repliedUserId: string | null;
 };
 
+/** Sự kiện outbox của mạng xã hội; userId chỉ để chọn người nhận, không vào dữ liệu thông báo. */
+export const SOCIAL_FOLLOWED_EVENT = 'social.followed';
+export const socialFollowedSchema = z
+  .object({ followerId: z.uuid(), followedId: z.uuid(), publicId: z.uuid(), name: z.string() })
+  .strict();
+export type SocialFollowedEvent = z.infer<typeof socialFollowedSchema>;
+
+const socialThreadEventSchema = z
+  .object({ recipientId: z.uuid(), threadId: z.uuid(), name: z.string() })
+  .strict();
+export const SOCIAL_MESSAGE_REQUEST_EVENT = 'social.message_request';
+export const socialMessageRequestSchema = socialThreadEventSchema;
+export const SOCIAL_REQUEST_ACCEPTED_EVENT = 'social.request_accepted';
+export const socialRequestAcceptedSchema = socialThreadEventSchema;
+export type SocialThreadEvent = z.infer<typeof socialThreadEventSchema>;
 /** Kết quả kiểm duyệt gửi cho tác giả; không bao giờ nêu ai đã báo cáo. */
 export const COMMUNITY_MODERATED_EVENT = 'community.moderated';
 export const communityModeratedSchema = z

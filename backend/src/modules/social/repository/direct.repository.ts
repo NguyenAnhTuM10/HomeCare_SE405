@@ -4,6 +4,11 @@ import { PrismaService, type DbClient } from '../../../common/prisma/prisma.serv
 import type { Prisma } from '../../../generated/prisma/client';
 
 export type ThreadKey = { userA: string; userB: string; shopId: string | null };
+export type RequestFields = {
+  requestedBy?: string | null;
+  requestedAt?: Date | null;
+  declinedAt?: Date | null;
+};
 export type MessageKey = { threadId: string; senderId: string; clientMessageId: string };
 
 const memberOf = (userId: string) => ({ OR: [{ userA: userId }, { userB: userId }] });
@@ -27,6 +32,33 @@ export class DirectRepository {
 
   findThread(key: ThreadKey, tx: DbClient) {
     return tx.directThread.findFirst({ where: key });
+  }
+
+  /** Đọc lại trong giao dịch đang khóa cặp; quyền sở hữu đã kiểm trước đó. */
+  getThread(id: string, tx: DbClient) {
+    return tx.directThread.findUniqueOrThrow({ where: { id } });
+  }
+
+  async setRequest(id: string, data: RequestFields, tx: DbClient) {
+    await tx.directThread.update({ where: { id }, data });
+  }
+
+  countSentSince(threadId: string, senderId: string, since: Date, tx: DbClient) {
+    return tx.directMessage.count({ where: { threadId, senderId, createdAt: { gte: since } } });
+  }
+
+  /** Số tin đã gửi trong lời mời của một người, gộp nhiều cuộc vào một truy vấn. */
+  async countRequestMessages(senderId: string, requests: { id: string; since: Date }[]) {
+    if (!requests.length) return new Map<string, number>();
+    const rows = await this.db.directMessage.groupBy({
+      by: ['threadId'],
+      where: {
+        senderId,
+        OR: requests.map(({ id, since }) => ({ threadId: id, createdAt: { gte: since } })),
+      },
+      _count: { id: true },
+    });
+    return new Map(rows.map((row) => [row.threadId, row._count.id]));
   }
 
   createThread(key: ThreadKey, tx: DbClient) {

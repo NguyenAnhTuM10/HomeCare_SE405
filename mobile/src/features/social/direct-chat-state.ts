@@ -47,3 +47,13 @@ export function directTimeline(
 
 export const totalUnread = (threads: DirectThread[]) =>
   threads.reduce((sum, thread) => sum + thread.unread, 0);
+
+/** Ba nhóm của hộp thư: lời mời mình nhận, cuộc riêng còn lại, và cuộc với gian hàng. */
+export function splitInbox(threads: DirectThread[]) {
+  const own = threads.filter((thread) => !thread.shop);
+  return {
+    requests: own.filter((thread) => thread.status === 'REQUEST_RECEIVED'),
+    chats: own.filter((thread) => thread.status !== 'REQUEST_RECEIVED'),
+    shops: threads.filter((thread) => thread.shop),
+  };
+}

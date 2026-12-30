@@ -4,11 +4,17 @@ import {
   COMMUNITY_COMMENTED_EVENT,
   COMMUNITY_MODERATED_EVENT,
   ORDER_NOTIFICATION_EVENT,
+  SOCIAL_FOLLOWED_EVENT,
+  SOCIAL_MESSAGE_REQUEST_EVENT,
+  SOCIAL_REQUEST_ACCEPTED_EVENT,
   WITHDRAWAL_DECIDED_EVENT,
   communityModeratedSchema,
   deviceMaintenanceDueSchema,
   paymentCashCollectedSchema,
   refundSucceededSchema,
+  socialFollowedSchema,
+  socialMessageRequestSchema,
+  socialRequestAcceptedSchema,
   withdrawalDecidedSchema,
   type BookingStatusChanged,
   type DispatchOfferCreated,
@@ -100,6 +106,40 @@ export class NotificationsListener {
       await this.notifications.send(postAuthorId, 'community.commented', data, {
         dedupeKey: `${eventId}:${postAuthorId}`,
       });
+  }
+
+  // Mỗi cặp chỉ báo theo dõi một lần: bỏ rồi theo dõi lại không nhắc người kia nữa.
+  @OnEvent(SOCIAL_FOLLOWED_EVENT, { suppressErrors: false })
+  async onSocialFollowed(event: unknown): Promise<void> {
+    const { followerId, followedId, publicId, name } = socialFollowedSchema.parse(event);
+    await this.notifications.send(
+      followedId,
+      'social.followed',
+      { publicId, name },
+      { dedupeKey: `social.followed:${followerId}:${followedId}` },
+    );
+  }
+
+  @OnEvent(SOCIAL_MESSAGE_REQUEST_EVENT, { suppressErrors: false })
+  async onMessageRequest(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { recipientId, threadId, name } = socialMessageRequestSchema.parse(event);
+    await this.notifications.send(
+      recipientId,
+      'social.message_request',
+      { threadId, name },
+      { dedupeKey: `${eventId}:${recipientId}` },
+    );
+  }
+
+  @OnEvent(SOCIAL_REQUEST_ACCEPTED_EVENT, { suppressErrors: false })
+  async onRequestAccepted(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { recipientId, threadId, name } = socialRequestAcceptedSchema.parse(event);
+    await this.notifications.send(
+      recipientId,
+      'social.request_accepted',
+      { threadId, name },
+      { dedupeKey: `${eventId}:${recipientId}` },
+    );
   }
 
   // Kiểm duyệt: tác giả biết bài hoặc bình luận được duyệt, bị ẩn hay đang bị xem lại, và vì sao.

@@ -103,9 +103,18 @@ export const recordReferralSchema = z
   .strict();
 export type RecordReferralInput = z.infer<typeof recordReferralSchema>;
 
-// ---- Nhắn tin riêng: giữa bạn bè, hoặc giữa khách và gian hàng ----
+// ---- Nhắn tin riêng: giữa người theo dõi nhau, hoặc giữa khách và gian hàng ----
 export const DIRECT_MESSAGE_MAX = 1000;
-// Bạn bè mở bằng `publicId`; hỏi mua thì mở bằng `shopId`; chủ gian hàng nhắn người đang giới thiệu món của mình
+/** Số tin người gửi lời mời nhắn được khi người kia chưa chấp nhận. */
+export const MESSAGE_REQUEST_MAX = 3;
+export const DIRECT_THREAD_STATUSES = [
+  'OPEN',
+  'REQUEST_SENT',
+  'REQUEST_RECEIVED',
+  'READ_ONLY',
+] as const;
+export type DirectThreadStatus = (typeof DIRECT_THREAD_STATUSES)[number];
+// Người mình đang theo dõi hoặc bạn bè mở bằng `publicId`; hỏi mua thì mở bằng `shopId`; chủ gian hàng nhắn người đang giới thiệu món của mình
 // thì mở bằng `postId` của bài đó. Hai cách sau không cần kết bạn trước.
 export const openDirectThreadSchema = z
   .object({
@@ -163,7 +172,11 @@ export const directThreadSchema = z
       })
       .strict()
       .nullable(),
-    // false khi hai người không còn theo dõi nhau, hoặc gian hàng đã đóng: chỉ đọc lịch sử.
+    // Cuộc của gian hàng chỉ có `OPEN` hoặc `READ_ONLY`.
+    status: z.enum(DIRECT_THREAD_STATUSES),
+    // Số tin còn gửi được khi `REQUEST_SENT`, ngoài ra là null.
+    requestLeft: z.number().int().nonnegative().nullable(),
+    // Đúng khi `OPEN`, hoặc `REQUEST_SENT` còn lượt.
     canSend: z.boolean(),
     lastMessage: z.string().nullable(),
     lastMessageAt: iso.nullable(),
@@ -177,3 +190,6 @@ export const directMessageEventSchema = z
   .object({ threadId: z.uuid(), messageId: z.uuid() })
   .strict();
 export type DirectMessageEvent = z.infer<typeof directMessageEventSchema>;
+/** Báo qua socket `ServerEvent.DIRECT_THREAD_UPDATED` khi lời mời được chấp nhận. */
+export const directThreadEventSchema = z.object({ threadId: z.uuid() }).strict();
+export type DirectThreadEvent = z.infer<typeof directThreadEventSchema>;

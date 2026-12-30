@@ -1,4 +1,4 @@
-/** Hộp thư chung: Bạn bè (tin riêng) và Mua bán (gian hàng đồ mới, rồi đồ cũ), có số chưa đọc. */
+/** Hộp thư chung: Bạn bè (tin riêng, lời mời nhắn tin) và Mua bán (gian hàng đồ mới, rồi đồ cũ), có số chưa đọc. */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -20,9 +20,10 @@ import { communityHref, useCommunityBase } from '@/features/community/base';
 import { relativeTime } from '@/features/community/community-ui';
 import { previewText } from '@/features/resale/chat/chat-state';
 import { useResaleThreads } from '@/features/resale/chat/use-threads';
+import type { DirectThread } from '@homecare/shared';
 import { ApiError } from '@/lib/api-client';
 import { Avatar } from './avatar';
-import { totalUnread } from './direct-chat-state';
+import { splitInbox, totalUnread } from './direct-chat-state';
 import { useDirectThreads } from './use-threads';
 
 export function InboxScreen() {
@@ -33,12 +34,22 @@ export function InboxScreen() {
   const [tab, setTab] = useState<'FRIENDS' | 'TRADE'>(params.tab === 'TRADE' ? 'TRADE' : 'FRIENDS');
   const direct = useDirectThreads();
   const trade = useResaleThreads();
-  const friends = direct.threads?.filter((thread) => !thread.shop);
-  const shops = direct.threads?.filter((thread) => thread.shop) ?? [];
-  const friendUnread = totalUnread(friends ?? []);
+  const { requests, chats, shops } = splitInbox(direct.threads ?? []);
+  const friendUnread = totalUnread([...requests, ...chats]);
   const tradeUnread =
     totalUnread(shops) + trade.threads.reduce((sum, thread) => sum + thread.unreadCount, 0);
   const customer = base === '/customer/community';
+  const person = (thread: DirectThread) => (
+    <Row
+      key={thread.id}
+      name={thread.person.name}
+      avatar={thread.person.avatarPath}
+      line={thread.lastMessage ?? 'Chưa có tin nhắn'}
+      time={thread.lastMessageAt}
+      unread={thread.unread}
+      onPress={() => router.push(communityHref(base, `chat/${thread.id}`))}
+    />
+  );
 
   return (
     <Screen header={<ScreenHeader title="Hộp thư" onBack={back} />}>
@@ -58,28 +69,24 @@ export function InboxScreen() {
       )}
       {tab === 'FRIENDS' ? (
         <>
-          {friends?.map((thread) => (
-            <Row
-              key={thread.id}
-              name={thread.person.name}
-              avatar={thread.person.avatarPath}
-              line={thread.lastMessage ?? 'Chưa có tin nhắn'}
-              time={thread.lastMessageAt}
-              unread={thread.unread}
-              onPress={() => router.push(communityHref(base, `chat/${thread.id}`))}
-            />
-          ))}
+          {requests.length > 0 && (
+            <>
+              <T kind="bodyBold">Lời mời nhắn tin ({requests.length})</T>
+              {requests.map(person)}
+            </>
+          )}
+          {chats.map(person)}
           {direct.error ? (
             <ErrorState
               error={new ApiError(400, 'INTERNAL', direct.error)}
               onRetry={direct.reload}
             />
-          ) : !friends ? (
+          ) : !direct.threads ? (
             <LoadingState label="Đang tải tin nhắn" />
-          ) : friends.length === 0 ? (
+          ) : requests.length + chats.length === 0 ? (
             <EmptyState
               title="Chưa có tin nhắn"
-              line="Hai người theo dõi nhau là bạn bè, rồi nhắn từ trang cá nhân."
+              line="Theo dõi một người rồi nhắn từ trang cá nhân."
             />
           ) : null}
         </>

@@ -138,6 +138,23 @@ describe('thông báo cộng đồng và chợ', () => {
     }
   });
 
+  it('theo dõi mới mở trang cá nhân, lời mời và chấp nhận mở đúng cuộc trò chuyện', () => {
+    const followed = { publicId: BOOKING, name: 'Hà T.' };
+    expect(customer('social.followed', followed)).toEqual({
+      pathname: '/customer/community/u/[publicId]',
+      params: { publicId: BOOKING },
+    });
+    expect(customer('social.followed', {})).toBeNull();
+    for (const type of ['social.message_request', 'social.request_accepted']) {
+      const data = { threadId: BOOKING, name: 'Hà T.' };
+      expect(notificationTarget('TECHNICIAN', { type, data })).toEqual({
+        pathname: '/technician/community/chat/[id]',
+        params: { id: BOOKING },
+      });
+      expect(customer(type, {})).toBeNull();
+    }
+  });
+
   it.each([
     ['order.sold', '/customer/market/selling/sales'],
     ['order.return_opened', '/customer/market/selling/sales'],

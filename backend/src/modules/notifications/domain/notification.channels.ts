@@ -40,6 +40,10 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   // Bình luận mới có thể tới dồn dập nên chỉ hiện trong app; được trả lời thì đẩy ra ngoài.
   'community.commented': { outbound: [] },
   'community.replied': { outbound: ['PUSH'] },
+  // Theo dõi mới chỉ hiện trong app; lời mời và chấp nhận cần người nhận vào trả lời.
+  'social.followed': { outbound: [] },
+  'social.message_request': { outbound: ['PUSH'] },
+  'social.request_accepted': { outbound: ['PUSH'] },
   'community.moderated': { outbound: ['PUSH'] },
   'resale.offer_created': { outbound: ['PUSH'] },
   'resale.offer_answered': { outbound: ['PUSH'] },

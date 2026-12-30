@@ -1,6 +1,7 @@
 import { commissionAmount, compactCount, keptRateLine, relationLabel } from './social-logic';
 import { joinMediaUrl } from '../../lib/media-url';
-import { directTimeline, mergeDirect } from './direct-chat-state';
+import { directTimeline, mergeDirect, splitInbox, totalUnread } from './direct-chat-state';
+import type { DirectThread } from '@homecare/shared';
 
 const id = '01900000-0000-7000-8000-000000000001';
 
@@ -75,5 +76,25 @@ describe('chat bạn bè', () => {
       },
     ];
     expect(directTimeline(merged, pending).map((item) => item.kind)).toEqual(['message']);
+  });
+});
+
+describe('hộp thư', () => {
+  const thread = (status: DirectThread['status'], unread: number, shop = false) =>
+    ({ status, unread, shop: shop ? { id } : null }) as DirectThread;
+
+  it('tách lời mời nhận được khỏi cuộc thường và gian hàng, số chưa đọc tính cả lời mời', () => {
+    const all = [
+      thread('REQUEST_RECEIVED', 2),
+      thread('OPEN', 1),
+      thread('REQUEST_SENT', 0),
+      thread('READ_ONLY', 0),
+      thread('OPEN', 4, true),
+    ];
+    const { requests, chats, shops } = splitInbox(all);
+    expect(requests.map((t: DirectThread) => t.status)).toEqual(['REQUEST_RECEIVED']);
+    expect(chats.map((t: DirectThread) => t.status)).toEqual(['OPEN', 'REQUEST_SENT', 'READ_ONLY']);
+    expect(shops).toHaveLength(1);
+    expect(totalUnread([...requests, ...chats])).toBe(3);
   });
 });

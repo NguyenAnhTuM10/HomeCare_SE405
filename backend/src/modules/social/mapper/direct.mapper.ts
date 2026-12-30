@@ -1,21 +1,16 @@
 /** Dựng cuộc trò chuyện và tin nhắn: người kia chỉ hiện bằng danh thiếp công khai, không có id tài khoản. */
-import type {
-  DirectMessage,
-  DirectThread,
-  MarketItemCard,
-  PublicPerson,
-  Relation,
-} from '@homecare/shared';
+import type { DirectMessage, DirectThread, MarketItemCard, PublicPerson } from '@homecare/shared';
 import type { DirectMessage as MessageRow } from '../../../generated/prisma/client';
 import type { ShopContact } from '../../shop';
+import type { ThreadState } from '../domain/direct-policy';
 import type { ThreadSummaryRow } from '../repository/direct.repository';
 
 export function threadDto(
   row: ThreadSummaryRow,
   userId: string,
-  other: { person: PublicPerson; relation: Relation; shop?: ShopContact },
+  other: { person: PublicPerson; state: ThreadState; shop?: ShopContact },
 ): DirectThread {
-  const { person, relation, shop } = other;
+  const { person, state, shop } = other;
   return {
     id: row.id,
     person,
@@ -27,7 +22,7 @@ export function threadDto(
           isMine: shop.ownerId === userId,
         }
       : null,
-    canSend: row.shopId ? !!shop?.isOpen : relation === 'FRIENDS',
+    ...state,
     lastMessage: row.messages[0]?.body ?? null,
     lastMessageAt: row.lastMessageAt?.toISOString() ?? null,
     unread: row._count.messages,

@@ -195,7 +195,7 @@ flowchart LR
 
 ### 6.4 Nhắn tin
 
-**Hộp thư** có hai mục: **Bạn bè** (hai người theo dõi nhau mới nhắn được) và **Mua bán** (hỏi gian hàng, hỏi người bán đồ cũ, trả giá). Chat với thợ nằm riêng trong từng lịch hẹn.
+**Hộp thư** có hai mục: **Bạn bè** (theo dõi một người là nhắn được, tối đa 3 tin cho tới khi người kia chấp nhận; lời mời nhận được nằm ở đầu danh sách, chấp nhận thì hai bên theo dõi nhau, từ chối thì cuộc biến mất mà người gửi không biết) và **Mua bán** (hỏi gian hàng, hỏi người bán đồ cũ, trả giá). Chat với thợ nằm riêng trong từng lịch hẹn.
 
 ### 6.5 Kiểm duyệt và gợi ý
 
@@ -216,7 +216,7 @@ Chi tiết: [community](specs/community.md) mục 5, [market](specs/market.md) m
 
 - **Thiết bị:** lưu máy trong nhà, xem điểm sức khỏe, đặt nhắc bảo trì. Tới hạn thì hệ thống tự nhắc; đặt thợ cho máy đó xong thì tự ghi vào lịch sử bảo trì.
 - **Gợi ý dịch vụ** ở Trang chủ, luôn kèm lý do: máy tới hạn bảo trì, dịch vụ hay đặt, khu vực đang đặt nhiều, thời tiết (từ 33°C thì vệ sinh máy lạnh, mưa thì kiểm tra rò rỉ), có thợ gần.
-- **Thông báo** trong app và đẩy ra điện thoại: lịch hẹn đổi trạng thái, có báo giá, có đơn mới, hàng tới, tiền về Ví, hoa hồng, yêu cầu trả hàng, trả giá, trả lời bình luận, rút tiền.
+- **Thông báo** trong app và đẩy ra điện thoại: lịch hẹn đổi trạng thái, có báo giá, có đơn mới, hàng tới, tiền về Ví, hoa hồng, yêu cầu trả hàng, trả giá, trả lời bình luận, rút tiền, người theo dõi mới (chỉ trong app), lời mời nhắn tin và lời mời được chấp nhận.
 
 Chi tiết: [devices](specs/devices.md), [recommendation](specs/recommendation.md), [notifications](specs/notifications.md).
 
