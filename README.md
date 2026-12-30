@@ -290,6 +290,4 @@ Mục lục đầy đủ: **[docs/README.md](docs/README.md)**. Hay dùng nhất
 | Ai làm phần nào, quy trình         | [docs/team.md](docs/team.md)                                                                      |
 | Quy tắc code bắt buộc              | [CLAUDE.md](CLAUDE.md)                                                                            |
 
-## Làm việc với Claude Code
 
-Mở repo bằng Claude Code và tin cậy thư mục, nó sẽ hỏi cài các plugin khai báo trong `.claude/settings.json`. Dự án có thêm skill riêng (`homecare-feature-workflow`, `nest-module`, `homecare-review`) và agent riêng (`homecare-architect`, `homecare-reviewer`). Quy trình nằm trong [CLAUDE.md](CLAUDE.md).
