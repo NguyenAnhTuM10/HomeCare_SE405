@@ -50,14 +50,14 @@
 
 ### Chủ đề seminar thể hiện ở đâu
 
-| Chủ đề                         | Trong dự án                                                                                         |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- |
-| Load balancer                  | 3 API sau Nginx, realtime chạy chéo máy qua Redis                                                   |
-| Authentication & Authorization | JWT, refresh token xoay vòng, phân quyền 3 vai trò, vân tay / Face ID                               |
-| WebSocket / Realtime           | Theo dõi thợ, chat, thông báo                                                                       |
-| Location-based Services        | GPS chạy nền, vùng 100 m quanh nhà, điều phối theo khoảng cách, gợi ý theo khu vực                  |
-| Mobile Payment & Fintech       | VNPay sandbox, sổ cái, giữ tiền rồi giải ngân, Ví và rút tiền                                       |
-| ChatBot / AI                   | Trợ lý đặt lịch, bot hỗ trợ trả lời theo tài liệu, máy chủ MCP cho Claude Desktop                   |
+| Chủ đề                         | Trong dự án                                                                        |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| Load balancer                  | 3 API sau Nginx, realtime chạy chéo máy qua Redis                                  |
+| Authentication & Authorization | JWT, refresh token xoay vòng, phân quyền 3 vai trò, vân tay / Face ID              |
+| WebSocket / Realtime           | Theo dõi thợ, chat, thông báo                                                      |
+| Location-based Services        | GPS chạy nền, vùng 100 m quanh nhà, điều phối theo khoảng cách, gợi ý theo khu vực |
+| Mobile Payment & Fintech       | VNPay sandbox, sổ cái, giữ tiền rồi giải ngân, Ví và rút tiền                      |
+| ChatBot / AI                   | Trợ lý đặt lịch, bot hỗ trợ trả lời theo tài liệu, máy chủ MCP cho Claude Desktop  |
 
 ## Kiến trúc
 
@@ -304,5 +304,3 @@ Mục lục đầy đủ: **[docs/README.md](docs/README.md)**. Hay dùng nhất
 | Luật nghiệp vụ                     | [docs/specs/luong-nghiep-vu.md](docs/specs/luong-nghiep-vu.md), [market.md](docs/specs/market.md) |
 | Ai làm phần nào, quy trình         | [docs/team.md](docs/team.md)                                                                      |
 | Quy tắc code bắt buộc              | [CLAUDE.md](CLAUDE.md)                                                                            |
-
-
