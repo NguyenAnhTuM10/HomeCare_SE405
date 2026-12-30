@@ -642,7 +642,66 @@ export async function seedDailyLife(
     ]),
     skipDuplicates: true,
   });
+  await seedChats(prisma, ids);
   console.warn(
     `Cộng đồng đời thường: ${posts.length} bài, ${posts.filter((p) => p.clip).length} video, không bài nào gắn món`,
   );
+}
+
+/**
+ * Hộp thư mẫu của Khang: một cuộc với bạn bè và hai lời mời đang chờ, để trình bày chấp nhận và từ chối.
+ * Cuộc đã có thì giữ nguyên, kể cả khi Khang đã trả lời lời mời.
+ */
+async function seedChats(prisma: PrismaClient, ids: Record<Author, string>) {
+  const chats: { who: Neighbour; request: boolean; lines: [mine: boolean, body: string][] }[] = [
+    {
+      who: 'ha',
+      request: false,
+      lines: [
+        [false, 'Nhà mới dọn tới đâu rồi bạn ơi?'],
+        [true, 'Mới xong phòng khách, cuối tuần mình tính dọn tiếp bếp.'],
+        [false, 'Dọn bếp thì ngâm nồi trước nha, đỡ cực lắm.'],
+      ],
+    },
+    {
+      who: 'vy',
+      request: true,
+      lines: [
+        [false, 'Chào Khang, mình thấy bài khoe bàn ăn của bạn đẹp quá!'],
+        [false, 'Cho mình hỏi chậu cây trên bàn là cây gì vậy?'],
+      ],
+    },
+    {
+      who: 'nhat',
+      request: true,
+      lines: [[false, 'Bạn hỏi giấu dây điện dưới bàn đúng không? Để mình chỉ cho.']],
+    },
+  ];
+  for (const [i, { who, request, lines }] of chats.entries()) {
+    const [userA, userB] = [ids.khang, ids[who]].sort();
+    if (await prisma.directThread.findFirst({ where: { userA, userB, shopId: null } })) continue;
+    // Người gửi lời mời phải đang theo dõi Khang; Khang chưa theo dõi lại.
+    if (request)
+      await prisma.socialFollow.createMany({
+        data: { followerId: ids[who], followingId: ids.khang },
+        skipDuplicates: true,
+      });
+    const at = (n: number) => new Date(Date.now() - (i + 1) * HOUR + n * MINUTE);
+    await prisma.directThread.create({
+      data: {
+        userA,
+        userB,
+        lastMessageAt: at(lines.length - 1),
+        ...(request && { requestedBy: ids[who], requestedAt: at(0) }),
+        messages: {
+          create: lines.map(([mine, body], n) => ({
+            senderId: mine ? ids.khang : ids[who],
+            clientMessageId: uuid(26, i * 10 + n + 1),
+            body,
+            createdAt: at(n),
+          })),
+        },
+      },
+    });
+  }
 }
