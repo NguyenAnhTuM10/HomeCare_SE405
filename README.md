@@ -192,13 +192,28 @@ Cần nhớ:
 Staging chạy tại **<https://homecare-demo.duckdns.org>**: một máy EC2 `c7i-flex.large` (2 vCPU, 4 GB RAM) ở Mumbai, IP tĩnh, tên miền DuckDNS, chứng chỉ HTTPS do Caddy tự xin và gia hạn.
 
 ```mermaid
-flowchart LR
-  pr[PR] -->|CI xanh| dev[Merge vào dev]
-  dev --> duyet{{Trưởng nhóm duyệt\nstaging-build}}
-  duyet --> test[Kiểm tra lại]
-  test --> image[Build 3 image\nđẩy lên GHCR]
-  image -->|SSH| ec2[Máy EC2\nmigration, thay container]
-  ec2 --> kiem[Gọi thử qua HTTPS]
+%%{init: {"flowchart": {"wrappingWidth": 340}}}%%
+flowchart TB
+  subgraph gh["GitHub"]
+    pr["PR vào dev<br/>CI: lint, kiểu, unit, e2e, build"] -->|"xanh, squash merge"| duyet["Nhánh dev<br/>chờ trưởng nhóm duyệt staging-build"]
+    duyet --> test["Kiểm tra lại<br/>lint, kiểu, unit, e2e, build"]
+    duyet --> mobile["Kiểm tra app<br/>lint, kiểu"]
+    test --> image["Build 3 image<br/>api, api-migrator, edge"]
+    image -->|push| ghcr[("GHCR<br/>tag sha-xxxxxxx")]
+    image --> cd["Job deploy<br/>secret từ environment staging"]
+    mobile --> cd
+  end
+
+  subgraph aws["AWS EC2"]
+    script["deploy.sh<br/>kiểm cấu hình, tải image"] --> mig["migrate<br/>cập nhật database"]
+    mig --> app["Thay container<br/>API × 3, worker, edge (Nginx)"]
+    caddy["Caddy<br/>HTTPS"] --> app
+    app --> data[("PostgreSQL, Redis, MinIO")]
+  end
+
+  ghcr -->|pull| script
+  cd -->|SSH| script
+  cd -.->|"gọi thử sau deploy"| caddy
 ```
 
 1. Merge PR vào `dev`.
