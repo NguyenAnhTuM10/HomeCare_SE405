@@ -82,10 +82,12 @@ export function notificationTarget(
         ? { pathname: '/customer/resale/chat/[id]', params: { id: threadId } }
         : null;
     }
-    // Có người bình luận, trả lời, hoặc có kết quả kiểm duyệt: mở đúng bài viết, ở nhánh của vai trò đang dùng.
+    // Bình luận, trả lời, kết quả kiểm duyệt hoặc bài mới: mở đúng bài viết, ở nhánh của vai trò đang dùng.
     case NotificationTemplate.COMMUNITY_MODERATED:
     case NotificationTemplate.COMMUNITY_COMMENTED:
-    case NotificationTemplate.COMMUNITY_REPLIED: {
+    case NotificationTemplate.COMMUNITY_REPLIED:
+    case NotificationTemplate.COMMUNITY_NEW_POST:
+    case NotificationTemplate.COMMUNITY_FRIEND_POST: {
       const { postId } = data;
       if (typeof postId !== 'string' || !postId) return null;
       return {

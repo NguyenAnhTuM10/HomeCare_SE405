@@ -2,7 +2,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 
-type Processed = {
+export type Processed = {
   playKey: string;
   posterKey: string;
   durationSeconds: number;
@@ -44,8 +44,8 @@ export class CommunityVideoRepository {
     return post?.video ?? null;
   }
 
-  async markReady(id: string, sourceKey: string, data: Processed) {
-    const { count } = await this.db.communityVideo.updateMany({
+  async markReady(id: string, sourceKey: string, data: Processed, tx: DbClient) {
+    const { count } = await tx.communityVideo.updateMany({
       where: { id, status: 'PROCESSING', sourceKey },
       data: { status: 'READY', ...data },
     });

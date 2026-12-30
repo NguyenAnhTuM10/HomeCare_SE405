@@ -1,5 +1,5 @@
 /** Service nhắn tin: người theo dõi nhau, khách với gian hàng, gian hàng với người giới thiệu. Tin mới báo qua socket. */
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
   itemRefKey,
   ServerEvent,
@@ -25,8 +25,10 @@ import { PeopleDirectoryService } from '../../people';
 import { RealtimeEmitter } from '../../realtime';
 import { ShopCatalogService } from '../../shop';
 import { cursorId, pageOf } from '../domain/cursor';
+import { contentRefusal } from '../domain/direct-cipher';
 import { isHiddenFromViewer, sendRefusal, threadState } from '../domain/direct-policy';
 import { messageDto, threadDto } from '../mapper/direct.mapper';
+import { DirectKeyRepository } from '../repository/direct-key.repository';
 import { DirectRepository } from '../repository/direct.repository';
 import { SocialService } from './social.service';
 
@@ -51,6 +53,7 @@ export class DirectService {
     private readonly realtime: RealtimeEmitter,
     private readonly shops: ShopCatalogService,
     private readonly outbox: OutboxService,
+    private readonly keys: DirectKeyRepository,
   ) {}
 
   // ---- Cuộc trò chuyện ----
@@ -126,13 +129,13 @@ export class DirectService {
 
   // ---- Tin nhắn ----
   async messages(userId: string, threadId: string, { cursor, limit }: SocialCursorQuery) {
-    await this.ownedThread(userId, threadId);
+    const thread = await this.ownedThread(userId, threadId);
     const rows = await this.direct.listMessages(threadId, {
       before: cursorId(cursor),
       take: limit + 1,
     });
     const { page, nextCursor } = pageOf(rows, limit, (row) => row.id);
-    return { items: await this.presentMessages(userId, page), nextCursor };
+    return { items: await this.presentMessages(userId, thread, page), nextCursor };
   }
 
   async send(userId: string, threadId: string, input: SendDirectMessageInput) {
@@ -159,17 +162,21 @@ export class DirectService {
           hiddenFromPeer = !first && !!current.declinedAt;
         }
       }
+      await this.assertContent(userId, peer, thread.shopId, input, tx);
       if (input.postId && !(await this.community.visible(input.postId, userId, tx)))
         throw AppException.notFound('Không tìm thấy bài viết đính kèm');
-      const { body = '', postId, item } = input;
-      const message = { ...key, body, postId, ...itemColumns(item), createdAt: request?.since };
+      const { body = '', postId, item, cipher } = input;
+      const content = { body, cipher, postId, ...itemColumns(item) };
+      const message = { ...key, ...content, createdAt: request?.since };
       const row = await this.direct.createMessage(message, tx);
       if (request?.first) await this.startRequest(row, peer, name, tx);
       return { row, created: true, hiddenFromPeer };
     });
     const listeners = hiddenFromPeer ? [userId] : [userId, peer];
     if (created) await this.announce(listeners, { threadId, messageId: row.id });
-    const [message] = await this.presentMessages(userId, [row]);
+    // Đọc lại cuộc: tin vừa rồi có thể mới mở một lời mời.
+    const latest = await this.ownedThread(userId, threadId);
+    const [message] = await this.presentMessages(userId, latest, [row]);
     return message;
   }
 
@@ -230,6 +237,39 @@ export class DirectService {
     const refusal = sendRefusal(state);
     if (refusal) throw AppException.conflict(refusal.code, refusal.message);
     return state.status;
+  }
+
+  /** Kiểm trong giao dịch gửi tin: phong bì phải đúng khóa hiện hành, đã có khóa thì không nhận chữ thường. */
+  private async assertContent(
+    userId: string,
+    peer: string,
+    shopId: string | null,
+    { body, cipher }: SendDirectMessageInput,
+    tx: DbClient,
+  ) {
+    const [mine, theirs] = shopId
+      ? []
+      : [await this.keys.current(userId, tx), await this.keys.current(peer, tx)];
+    const refusal = contentRefusal({
+      shop: !!shopId,
+      hasBody: !!body,
+      cipher,
+      senderKeyId: mine?.keyId,
+      recipientKeyId: theirs?.keyId,
+    });
+    if (refusal === 'SHOP_CIPHER')
+      throw new AppException(
+        'VALIDATION_FAILED',
+        'Cuộc trò chuyện với gian hàng không dùng tin mã hóa',
+        HttpStatus.BAD_REQUEST,
+      );
+    if (refusal === 'KEY_CHANGED')
+      throw AppException.conflict('DIRECT_KEY_CHANGED', 'Mã bảo mật vừa thay đổi, hãy gửi lại');
+    if (refusal === 'ENCRYPTION_REQUIRED')
+      throw AppException.conflict(
+        'DIRECT_ENCRYPTION_REQUIRED',
+        'Cuộc này đã mã hóa đầu cuối, hãy cập nhật app rồi gửi lại',
+      );
   }
 
   private async recipient(
@@ -293,7 +333,12 @@ export class DirectService {
     });
   }
 
-  private async presentMessages(userId: string, rows: MessageRow[]): Promise<DirectMessage[]> {
+  private async presentMessages(
+    userId: string,
+    thread: ThreadRow,
+    rows: MessageRow[],
+  ): Promise<DirectMessage[]> {
+    const hideReadAt = requestOf(userId, thread) === 'MINE';
     const [cards, posts] = await Promise.all([
       this.market.cards(
         rows.flatMap((row) => refOf(row) ?? []),
@@ -309,7 +354,7 @@ export class DirectService {
       const ref = refOf(row);
       const item = ref ? (byRef.get(itemRefKey(ref)) ?? null) : null;
       const post = row.postId ? (posts.get(row.postId) ?? null) : null;
-      return messageDto(row, userId, item, post);
+      return messageDto(row, userId, { item, post, hideReadAt });
     });
   }
 }

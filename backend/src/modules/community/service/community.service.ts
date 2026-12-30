@@ -7,10 +7,12 @@ import {
   COMMUNITY_POSTS_PER_HOUR,
   type CommunityPost,
   type CommunityPostsQuery,
+  type CommunityViewInput,
   type CreateCommunityPostInput,
   type ReportCommunityPostInput,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
+import { categoryOfText } from '../../../common/market/category-words';
 import { itemColumns, refOf } from '../../../common/market/item-ref';
 import { assertContentAllowed } from '../../../common/text/content-check';
 import { PrismaService } from '../../../common/prisma/prisma.service';
@@ -18,11 +20,13 @@ import type { AuthenticatedUser } from '../../identity';
 import { MarketInterestService } from '../../market';
 import { PeopleDirectoryService } from '../../people';
 import { hourBefore, pageOf, positionOf } from '../domain/community-policy';
-import { vietnamDay } from '../domain/video-policy';
+import { vietnamDay, watchedPercent, watchSignals } from '../domain/video-policy';
 import { CommunityRepository } from '../repository/community.repository';
 import { CommunityAccessService, missingPost } from './community-access.service';
+import { CommunityFeedService } from './community-feed.service';
 import { CommunityPhotoService } from './community-photo.service';
 import { CommunityPresenter } from './community-presenter.service';
+import { CommunityPublishService } from './community-publish.service';
 import { CommunityScreeningService } from './community-screening.service';
 import { CommunityVideoService } from './community-video.service';
 
@@ -38,9 +42,13 @@ export class CommunityService {
     private readonly videos: CommunityVideoService,
     private readonly screening: CommunityScreeningService,
     private readonly interest: MarketInterestService,
+    private readonly feed: CommunityFeedService,
+    private readonly publisher: CommunityPublishService,
   ) {}
 
   async list(user: AuthenticatedUser, query: CommunityPostsQuery) {
+    // Trang của một người luôn theo thời gian, không xếp theo sở thích người xem.
+    if (query.feed === 'FOR_YOU' && !query.author) return this.feed.page(user, query);
     const authorIds = await this.authorFilter(user.id, query);
     const rows = await this.posts.listPosts(user.id, query, positionOf(query.cursor), authorIds);
     const { page, nextCursor } = pageOf(rows, query.limit);
@@ -71,7 +79,7 @@ export class CommunityService {
     const { photoKeys = [], item, videoId, ...data } = input;
     // Vi phạm rõ thì từ chối trước khi đọc ảnh hay mở giao dịch.
     const flags = assertContentAllowed(data.title, data.body);
-    await this.access.assertItem(user, item);
+    const card = await this.access.assertItem(user, item);
     await this.photos.assertUploaded(user.id, photoKeys);
     const row = await this.prisma.$transaction(async (tx) => {
       // Đếm cả bài đã xóa, và lấy mốc giờ sau khi lấy khóa để chặn các yêu cầu đồng thời.
@@ -94,6 +102,8 @@ export class CommunityService {
           photoKeys,
           videoId,
           ...itemColumns(item),
+          // Tính một lần lúc đăng: loại của món gắn kèm, không có thì đoán từ chữ.
+          category: card?.category ?? categoryOfText(data.title, data.body),
           authorId: user.id,
           authorRole: user.role,
           createdAt: now,
@@ -101,6 +111,8 @@ export class CommunityService {
         tx,
       );
       await this.access.recordPost(user, created.id, 'created', tx);
+      // Bị giữ hoặc video chưa xong thì chưa phát; lúc đó admin hoặc worker video sẽ gọi lại.
+      await this.publisher.publishIfVisible(created.id, tx);
       return created;
     });
     const [post] = await this.presenter.presentPosts(user.id, [row]);
@@ -133,19 +145,45 @@ export class CommunityService {
     // Thích một bài có gắn món là dấu hiệu quan tâm món đó, Chợ dùng để gợi ý (market.md mục 8).
     const item = refOf(post);
     if (liked && item) await this.interest.record(user.id, 'LIKE', [item]);
+    // Bài không gắn món vẫn cho biết họ thích chuyện bếp núc, cây cảnh hay dọn dẹp.
+    if (liked && !item) await this.interest.recordPost(user.id, 'LIKE', post);
+    if (!liked) await this.interest.forgetPost(user.id, 'LIKE', id);
     return { liked, likeCount };
   }
 
-  async view(user: AuthenticatedUser, id: string) {
-    return this.prisma.$transaction(async (tx) => {
+  /** Bài này thôi hiện trong "Dành cho bạn", và người đăng cũng ít hiện hơn. Bài vẫn đọc được ở chỗ khác. */
+  async dismiss(user: AuthenticatedUser, id: string) {
+    const post = await this.access.requireVisible(user, id);
+    await this.interest.recordPost(user.id, 'HIDE', { ...post, item: refOf(post) });
+  }
+
+  async view(user: AuthenticatedUser, id: string, { watchedSeconds }: CommunityViewInput = {}) {
+    const { post, viewCount, percent, previous } = await this.prisma.$transaction(async (tx) => {
       await this.posts.lockPost(id, tx);
       const post = await this.access.requireVisible(user, id, 'read', tx);
-      const counts = post.videoId !== null && post.authorId !== user.id;
-      const viewCount = counts
-        ? await this.posts.addView(id, user.id, vietnamDay(new Date()), tx)
-        : null;
-      return { viewCount: viewCount ?? post.viewCount };
+      const today = vietnamDay(new Date());
+      const seen = { post, viewCount: post.viewCount, percent: null, previous: null };
+      if (post.authorId === user.id) return seen;
+      if (post.videoId === null) {
+        await this.posts.markRead(id, user.id, today, tx);
+        return seen;
+      }
+      const viewCount = (await this.posts.addView(id, user.id, today, tx)) ?? post.viewCount;
+      const percent = watchedPercent(watchedSeconds, post.video?.durationSeconds ?? null);
+      if (percent === null) return { ...seen, viewCount };
+      const previous = await this.posts.saveWatched(id, user.id, today, percent, tx);
+      return { post, viewCount, percent, previous };
     });
+    if (post.authorId !== user.id) {
+      // App không báo số giây thì vẫn tính là đã quan tâm như trước.
+      const types =
+        percent === null
+          ? (['VIEW'] as const)
+          : watchSignals(previous, percent, post.video!.durationSeconds!);
+      for (const type of types)
+        await this.interest.recordPost(user.id, type, { ...post, item: refOf(post) });
+    }
+    return { viewCount };
   }
 
   async report(user: AuthenticatedUser, id: string, { reason }: ReportCommunityPostInput) {

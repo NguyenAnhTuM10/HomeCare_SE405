@@ -25,6 +25,8 @@ model CommunityPost {
   productId     String?        @map("product_id") @db.Uuid
   listingId     String?        @map("listing_id") @db.Uuid
   viewCount     Int            @default(0) @map("view_count")
+  // Loại hàng server tính một lần lúc đăng; bài cũ để trống và tính lúc đọc.
+  category      ResaleCategory?
   // Admin ẩn: chủ bài vẫn thấy, người khác nhận 404. Chủ bài xóa: không ai thấy nữa.
   hiddenAt      DateTime?      @map("hidden_at") @db.Timestamptz(3)
   hiddenBy      String?        @map("hidden_by") @db.Uuid
@@ -35,6 +37,8 @@ model CommunityPost {
   reviewedAt    DateTime?      @map("reviewed_at") @db.Timestamptz(3)
   deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  // Lần đầu bài hiện với mọi người; có rồi thì không báo người theo dõi lần nữa.
+  publishedAt   DateTime?      @map("published_at") @db.Timestamptz(3)
 
   video    CommunityVideo?    @relation(fields: [videoId], references: [id])
   views    CommunityView[]
@@ -44,6 +48,7 @@ model CommunityPost {
 
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([topic, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([category, createdAt(sort: Desc), id(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])
   @@index([productId])
   @@index([listingId])
@@ -165,6 +170,8 @@ model CommunityView {
   postId   String   @map("post_id") @db.Uuid
   viewerId String   @map("viewer_id") @db.Uuid
   day      DateTime @db.Date
+  // Phần trăm video đã xem, giữ mức lớn nhất trong ngày; null với bài chữ hoặc app không báo.
+  watchedPercent Int? @map("watched_percent") @db.SmallInt
 
   post CommunityPost @relation(fields: [postId], references: [id])
 

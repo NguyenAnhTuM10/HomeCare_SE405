@@ -11,6 +11,7 @@ import { SplashScreen } from '@/components/SplashScreen';
 import { usePostQueueRunner } from '@/features/community/post-queue-app';
 import { PostQueueLine, PostQueueToast } from '@/features/community/post-queue-notice';
 import { usePushNotifications } from '@/features/notifications/use-push-notifications';
+import { useE2eeRegistration } from '@/features/social/use-e2ee';
 import { queryClient } from '@/lib/query';
 import { useRealtimeConnection } from '@/lib/realtime';
 import { useAppFonts } from '@/ui/fonts';
@@ -35,7 +36,9 @@ function RootNavigator() {
   const fontsReady = useAppFonts();
   useRealtimeConnection(status === 'authenticated');
   usePushNotifications(status === 'authenticated' ? user : null);
-  usePostQueueRunner(status === 'authenticated' ? (user?.id ?? null) : null);
+  const userId = status === 'authenticated' ? (user?.id ?? null) : null;
+  usePostQueueRunner(userId);
+  useE2eeRegistration(userId);
   useEffect(() => {
     if (status === 'loading') return;
     void setTrackingSession(user?.role === 'TECHNICIAN');

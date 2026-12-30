@@ -5,7 +5,7 @@
  * Đợt 2 (docs/specs/market.md mục 4): bài video, gắn một món đồ, bảng tin người đang theo dõi.
  */
 import { z } from 'zod';
-import { itemRefSchema, marketItemCardSchema } from './market';
+import { homeCategorySchema, itemRefSchema, marketItemCardSchema } from './market';
 import { publicPersonSchema, relationSchema } from './social';
 
 /** Cẩm nang, khoe nhà, chuyện nhà, hỏi đáp, trước và sau. Loại bài không liên quan tới việc có gắn món hay không. */
@@ -117,9 +117,12 @@ export const communityPostsQuerySchema = z
     topic: communityTopicSchema.optional(),
     // VIDEO dùng cho màn lướt dọc; bỏ trống là cả hai loại.
     kind: z.enum(['POST', 'VIDEO']).optional(),
-    feed: z.enum(['ALL', 'FOLLOWING']).default('ALL'),
+    // FOR_YOU xếp riêng theo người xem (spec mục 6); ALL là mới nhất trước.
+    feed: z.enum(['FOR_YOU', 'ALL', 'FOLLOWING']).default('ALL'),
     // Bài của một người, dùng ở trang cá nhân.
     author: z.uuid().optional(),
+    // Lọc theo loại hàng mà bài nói tới, áp cho mọi `feed`.
+    category: homeCategorySchema.optional(),
     ...cursorQuery,
   })
   .strict();
@@ -146,6 +149,8 @@ export type CommunityVideo = z.infer<typeof communityVideoSchema>;
 const postFields = {
   id: z.uuid(),
   topic: communityTopicSchema,
+  // Loại hàng mà bài nói tới (món gắn kèm, hoặc đoán từ chữ); null khi không nói về đồ đạc.
+  category: homeCategorySchema.nullable(),
   title: z.string().nullable(),
   // Đã che số điện thoại.
   body: z.string(),
@@ -163,6 +168,31 @@ const postFields = {
   createdAt: z.iso.datetime(),
 };
 
+/** `POST /community/posts/:id/views`: số giây video đã xem. Thân tùy chọn, không gửi thì chỉ tính là đã xem. */
+export const communityViewSchema = z
+  .object({ watchedSeconds: z.number().min(0).max(600).optional() })
+  .strict();
+export type CommunityViewInput = z.infer<typeof communityViewSchema>;
+
+/**
+ * Vì sao bài này có trong "Dành cho bạn": bạn bè đăng, người mình theo dõi đăng hoặc thích, chủ đề nhà cửa đang quan
+ * tâm (kèm `category`), món trong giỏ hoặc món cùng loại (kèm `category`), hay tương tác với tác giả, hay đọc loại bài này. Bài lên nhờ mới hoặc đông người thích thì để trống.
+ */
+export const POST_REASONS = [
+  'CART_ITEM',
+  'CART_SIMILAR',
+  'FRIEND',
+  'FOLLOWING',
+  'FRIENDS_LIKED',
+  'INTEREST',
+  'AUTHOR',
+  'TOPIC',
+] as const;
+export const postReasonSchema = z
+  .object({ code: z.enum(POST_REASONS), category: homeCategorySchema.nullable() })
+  .strict();
+export type PostReason = z.infer<typeof postReasonSchema>;
+
 export const communityPostSchema = z
   .object({
     ...postFields,
@@ -175,6 +205,7 @@ export const communityPostSchema = z
     // Vì sao bài chưa hiện: đang chờ duyệt hay đã bị ẩn. `moderationNote` là lý do, null khi bài đang hiện.
     moderation: moderationStateSchema,
     moderationNote: z.string().nullable(),
+    reason: postReasonSchema.nullable(),
   })
   .strict();
 export type CommunityPost = z.infer<typeof communityPostSchema>;

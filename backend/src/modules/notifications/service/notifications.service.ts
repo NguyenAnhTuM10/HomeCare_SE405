@@ -65,6 +65,17 @@ export class NotificationsService {
     await (options.tx ? write(options.tx) : this.prisma.$transaction(write));
   }
 
+  /** Số tin về các bài này mỗi người đã nhận gần đây, để bên gửi tự chặn dồn dập. */
+  countByPost(
+    userIds: string[],
+    templates: NotificationTemplate[],
+    postIds: string[],
+    since: Date,
+  ): Promise<Map<string, number>> {
+    if (!userIds.length || !postIds.length) return Promise.resolve(new Map());
+    return this.notifications.countByPost(userIds, templates, postIds, since);
+  }
+
   // Hồ sơ shop dùng thông báo trong app và hàng đợi sẵn có của worker.
   async sendShopDecision(
     userId: string,

@@ -12,11 +12,12 @@ import {
   type ReportCommunityPostInput,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
-import { itemColumns } from '../../../common/market/item-ref';
+import { itemColumns, refOf } from '../../../common/market/item-ref';
 import { OutboxService } from '../../../common/outbox/outbox.service';
 import { assertContentAllowed } from '../../../common/text/content-check';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { AuthenticatedUser } from '../../identity';
+import { MarketInterestService } from '../../market';
 import { PeopleDirectoryService } from '../../people';
 import { hourBefore, pageOf, positionOf } from '../domain/community-policy';
 import { CommunityModerationRepository } from '../repository/community-moderation.repository';
@@ -36,6 +37,7 @@ export class CommunityCommentService {
     private readonly outbox: OutboxService,
     private readonly moderation: CommunityModerationRepository,
     private readonly screening: CommunityScreeningService,
+    private readonly interest: MarketInterestService,
   ) {}
 
   async list(user: AuthenticatedUser, postId: string, query: CommunityCommentsQuery) {
@@ -65,7 +67,7 @@ export class CommunityCommentService {
     // cùng lúc sẽ giữ hết kết nối rồi chờ nhau.
     const { name } = (await this.people.people([user.id])).get(user.id)!;
     const writer = { id: user.id, name };
-    const row = await this.prisma.$transaction(async (tx) => {
+    const { row, post } = await this.prisma.$transaction(async (tx) => {
       await this.posts.lockUser(user.id, tx);
       // Khóa hàng bài viết nên bình luận gốc không thể bị xóa giữa chừng.
       const post = await this.access.requireVisible(user, postId, 'write', tx);
@@ -99,8 +101,10 @@ export class CommunityCommentService {
       // Đang chờ duyệt thì chưa báo ai; admin duyệt xong mới báo.
       if (!created.hiddenAt)
         await this.announce(writer, post, created.id, target?.authorId ?? null, tx);
-      return created;
+      return { row: created, post };
     });
+    if (post.authorId !== user.id)
+      await this.interest.recordPost(user.id, 'COMMENT', { ...post, item: refOf(post) });
     const [comment] = await this.presenter.presentComments(user.id, [row]);
     return comment;
   }

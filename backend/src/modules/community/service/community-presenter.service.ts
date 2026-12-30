@@ -53,6 +53,8 @@ export class CommunityPresenter {
     return rows.map((row) => ({
       ...postFields(row, people, stats.counts.get(row.id), ...items(row), this.video(row)),
       moderationNote: moderationNote(row),
+      // Chỉ bảng tin "Dành cho bạn" mới có lý do.
+      reason: null,
       likedByMe: stats.liked.has(row.id),
       isMine: row.authorId === viewerId,
       relation: relations.get(row.authorId)!,

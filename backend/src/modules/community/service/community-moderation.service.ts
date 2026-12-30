@@ -19,6 +19,7 @@ import { CommunityRepository } from '../repository/community.repository';
 import { CommunityAccessService } from './community-access.service';
 import { CommunityCommentService } from './community-comment.service';
 import { CommunityPresenter } from './community-presenter.service';
+import { CommunityPublishService } from './community-publish.service';
 import { CommunityScreeningService, type ModeratedRow } from './community-screening.service';
 
 const missingComment = () => AppException.notFound('Không tìm thấy bình luận');
@@ -34,6 +35,7 @@ export class CommunityModerationService {
     private readonly screening: CommunityScreeningService,
     private readonly comments: CommunityCommentService,
     private readonly people: PeopleDirectoryService,
+    private readonly publisher: CommunityPublishService,
   ) {}
 
   async list(query: AdminCommunityQuery): Promise<AdminCommunityPage> {
@@ -53,6 +55,8 @@ export class CommunityModerationService {
       await this.posts.lockPost(id, tx);
       const row = await this.access.requireVisible(user, id, 'admin', tx);
       await this.decide(user, 'POST', { ...row, postId: id }, input, tx);
+      // Duyệt bài đang chờ thì giờ mới có người thấy. Bài từng công khai rồi được hiện lại thì không phát nữa.
+      if (!input.hidden) await this.publisher.publishIfVisible(id, tx);
     });
   }
 

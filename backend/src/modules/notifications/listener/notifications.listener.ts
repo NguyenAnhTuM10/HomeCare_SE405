@@ -108,6 +108,15 @@ export class NotificationsListener {
       });
   }
 
+  // Kiểm duyệt: tác giả biết bài hoặc bình luận được duyệt, bị ẩn hay đang bị xem lại, và vì sao.
+  @OnEvent(COMMUNITY_MODERATED_EVENT, { suppressErrors: false })
+  async onCommunityModerated(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
+    const { userId, ...data } = communityModeratedSchema.parse(event);
+    await this.notifications.send(userId, 'community.moderated', data, {
+      dedupeKey: `${eventId}:${userId}`,
+    });
+  }
+
   // Mỗi cặp chỉ báo theo dõi một lần: bỏ rồi theo dõi lại không nhắc người kia nữa.
   @OnEvent(SOCIAL_FOLLOWED_EVENT, { suppressErrors: false })
   async onSocialFollowed(event: unknown): Promise<void> {
@@ -140,15 +149,6 @@ export class NotificationsListener {
       { threadId, name },
       { dedupeKey: `${eventId}:${recipientId}` },
     );
-  }
-
-  // Kiểm duyệt: tác giả biết bài hoặc bình luận được duyệt, bị ẩn hay đang bị xem lại, và vì sao.
-  @OnEvent(COMMUNITY_MODERATED_EVENT, { suppressErrors: false })
-  async onCommunityModerated(event: unknown, { eventId }: OutboxDeliveryMeta): Promise<void> {
-    const { userId, ...data } = communityModeratedSchema.parse(event);
-    await this.notifications.send(userId, 'community.moderated', data, {
-      dedupeKey: `${eventId}:${userId}`,
-    });
   }
 
   // PAY-6: khách nhận kết quả khoản đã thu. Cùng eventId chỉ lưu một thông báo khi Outbox phát lại.

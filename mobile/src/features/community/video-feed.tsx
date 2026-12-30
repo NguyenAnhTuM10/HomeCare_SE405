@@ -5,12 +5,15 @@ import { useCallback, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { Button, EmptyState, ErrorState, LoadingState, Spacing } from '@/ui';
 import { CommentsSheet } from './comments-sheet';
-import { getCommunityPost, listCommunity } from './community-api';
+import { dismissCommunityPost, getCommunityPost, listCommunity } from './community-api';
+import type { Feed } from './feed-logic';
 import { ShareSheet } from './share-sheet';
 import { useCommunityPage } from './use-community-page';
 import { VideoPage } from './video-page';
 import { shouldMountPlayer } from './video-logic';
 
+/** Sang trang người đăng rồi quay lại thì vẫn ở đúng video đang xem. */
+const KEEP_MS = 10 * 60_000;
 const viewability = { itemVisiblePercentThreshold: 70 };
 
 export function VideoFeed({
@@ -19,7 +22,7 @@ export function VideoFeed({
   first,
   compose,
 }: {
-  feed: 'ALL' | 'FOLLOWING';
+  feed: Feed;
   refreshKey: string;
   /** Mở từ trang chủ: phát video này trước rồi tới các video khác. */
   first?: string;
@@ -38,7 +41,7 @@ export function VideoFeed({
     },
     [feed, first],
   );
-  const page = useCommunityPage(`video:${feed}:${refreshKey}:${first ?? ''}`, load);
+  const page = useCommunityPage(`video:${feed}:${refreshKey}:${first ?? ''}`, load, true, KEEP_MS);
   const [height, setHeight] = useState(0);
   const [active, setActive] = useState(0);
   const [comments, setComments] = useState<CommunityPost>();
@@ -116,7 +119,21 @@ export function VideoFeed({
           }
         />
       )}
-      {sharing && <ShareSheet post={sharing} onClose={() => setSharing(undefined)} />}
+      {sharing && (
+        <ShareSheet
+          post={sharing}
+          onClose={() => setSharing(undefined)}
+          onDismiss={
+            feed === 'FOR_YOU' && !sharing.isMine
+              ? () => {
+                  // Cất bài ngay; mất mạng thì lần xếp hạng sau nó lại hiện.
+                  page.changeItems((items) => items.filter(({ id }) => id !== sharing.id));
+                  void dismissCommunityPost(sharing.id).catch(() => undefined);
+                }
+              : undefined
+          }
+        />
+      )}
     </View>
   );
 }

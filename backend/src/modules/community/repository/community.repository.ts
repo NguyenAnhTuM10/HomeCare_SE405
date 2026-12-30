@@ -15,7 +15,7 @@ const postOrder = [
   { id: 'desc' },
 ] satisfies Prisma.CommunityPostOrderByWithRelationInput[];
 /** Bình luận gốc bị ẩn thì cả nhánh trả lời ẩn theo. */
-const shownComment = {
+export const shownComment = {
   deletedAt: null,
   hiddenAt: null,
   OR: [{ parentId: null }, { parent: { hiddenAt: null } }],
@@ -47,7 +47,7 @@ export type PostRow = Prisma.CommunityPostGetPayload<{ include: typeof withVideo
 export type AdminPostRow = Prisma.CommunityPostGetPayload<{ include: typeof forAdmin }>;
 export type CommentRow = Prisma.CommunityCommentGetPayload<{ include: typeof withReplyTo }>;
 
-function visibleTo(viewerId: string) {
+export function visibleTo(viewerId: string) {
   return { OR: [{ hiddenAt: null, ...publiclyReady }, { authorId: viewerId }], deletedAt: null };
 }
 
@@ -107,6 +107,13 @@ export class CommunityRepository {
     });
   }
 
+  listByIds(ids: string[], viewerId: string) {
+    return this.prisma.communityPost.findMany({
+      where: { id: { in: ids }, ...visibleTo(viewerId) },
+      include: withVideo,
+    });
+  }
+
   async authorStats(authorId: string, viewerId: string) {
     const where = { authorId, ...visibleTo(viewerId) };
     const [postCount, likeCount] = await Promise.all([
@@ -127,6 +134,7 @@ export class CommunityRepository {
       where: {
         ...visibleTo(userId),
         topic: query.topic,
+        category: query.category,
         authorId: authorIds ? { in: authorIds } : undefined,
         videoId: query.kind === 'VIDEO' ? { not: null } : query.kind === 'POST' ? null : undefined,
         AND: [afterPosition(position, 'lt')],
@@ -270,6 +278,21 @@ export class CommunityRepository {
       select: { viewCount: true },
     });
     return post.viewCount;
+  }
+
+  /** Giữ phần trăm lớn nhất trong ngày; trả mức trước đó (null là chưa báo lần nào). Bài đã khóa nên không đua. */
+  async saveWatched(postId: string, viewerId: string, day: Date, percent: number, tx: DbClient) {
+    const where = { postId_viewerId_day: { postId, viewerId, day } };
+    const row = await tx.communityView.findUnique({ where, select: { watchedPercent: true } });
+    const previous = row?.watchedPercent ?? null;
+    if (previous === null || percent > previous)
+      await tx.communityView.update({ where, data: { watchedPercent: percent } });
+    return previous;
+  }
+
+  /** Đã mở đọc một bài không phải video: chỉ để bảng tin biết là xem rồi, không tính vào lượt xem. */
+  async markRead(postId: string, viewerId: string, day: Date, tx: DbClient) {
+    await tx.communityView.createMany({ data: { postId, viewerId, day }, skipDuplicates: true });
   }
 
   createReport(postId: string, reporterId: string, reason: string, tx: DbClient) {

@@ -33,9 +33,11 @@ export class CartRepository {
     if (!count) await tx.cart.create({ data });
   }
 
+  /** Trả món vừa bỏ, `null` khi dòng không có hoặc của người khác. */
   async remove(buyerId: string, id: string) {
+    const row = await this.db.cart.findFirst({ where: { id, buyerId } });
     const { count } = await this.db.cart.deleteMany({ where: { id, buyerId } });
-    return count > 0;
+    return count ? row : null;
   }
 
   /** Bỏ đúng những dòng vừa đặt; dòng đã đổi số lượng ở máy khác thì giữ lại. */

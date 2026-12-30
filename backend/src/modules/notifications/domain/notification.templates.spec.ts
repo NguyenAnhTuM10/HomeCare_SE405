@@ -71,4 +71,14 @@ describe('notification templates', () => {
     expect(body).toContain('09:30');
     expect(body).toContain('10/12/2026');
   });
+
+  it('báo bài mới và video mới, cùng nội dung cho người theo dõi và bạn bè', () => {
+    const data = { postId: 'p1', name: 'Hà T.', excerpt: 'Mẹo lau bếp', isVideo: false };
+    const post = { title: 'Hà T. vừa đăng bài mới', body: 'Mẹo lau bếp' };
+    expect(render('community.new_post', data)).toEqual(post);
+    expect(render('community.friend_post', data)).toEqual(post);
+    expect(render('community.new_post', { ...data, isVideo: true }).title).toBe(
+      'Hà T. vừa đăng video mới',
+    );
+  });
 });

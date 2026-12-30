@@ -1,7 +1,7 @@
 # Nguồn ảnh
 
 Ảnh chụp thật, giấy phép CC0 1.0 (dùng tự do, không bắt buộc ghi tên), lấy từ bộ ảnh Unsplash lưu ở Wikimedia Commons.
-Đã thu nhỏ còn tối đa 1080 px và bỏ metadata. Năm video `.mp4` do nhóm ghép từ chính các ảnh này.
+Đã thu nhỏ còn tối đa 1080 px và bỏ metadata. Các video `.mp4` do nhóm ghép từ chính các ảnh này.
 
 | Ảnh                    | Người chụp                       | Nguồn                                                                                                                           |
 | ---------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |

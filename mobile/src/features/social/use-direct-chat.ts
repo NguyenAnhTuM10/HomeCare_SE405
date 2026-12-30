@@ -11,11 +11,13 @@ import {
 } from '@homecare/shared';
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api-client';
 import { useRealtime, useRealtimeReconnect } from '@/lib/realtime';
 import { directTimeline, mergeDirect, type PendingDirect } from './direct-chat-state';
+import { E2eeError, showMessages, type ThreadSession } from './direct-e2ee';
 import * as socialApi from './social-api';
+import { useE2ee } from './use-e2ee';
 
 type Data = {
   thread: DirectThread | null;
@@ -32,6 +34,9 @@ export function useDirectChat(threadId: string) {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [answering, setAnswering] = useState<'accept' | 'decline'>();
   const [focused, setFocused] = useState(false);
+  // `undefined`: đang lấy khóa; `null`: chưa lấy được.
+  const [session, setSession] = useState<ThreadSession | null>();
+  const e2ee = useE2ee();
   const request = useRef(0);
   const olderLock = useRef(false);
   const markedRead = useRef<string | null>(null);
@@ -56,12 +61,17 @@ export function useDirectChat(threadId: string) {
           cursor: !old.thread || gap ? page.nextCursor : old.cursor,
         };
       });
+      // Cuộc với gian hàng không mã hóa. Lấy khóa hỏng thì tin vẫn hiện, chỉ phần mã hóa báo không đọc được.
+      if (thread.shop || !e2ee) return;
+      const next = await e2ee.open(threadId, thread.person.publicId).catch(() => null);
+      // Khóa lấy được thì dùng luôn, kể cả khi lượt tải này đã bị lượt mới hơn thay.
+      if (next || version === request.current) setSession(next);
     } catch (cause) {
       if (version !== request.current) return;
       setFailure(cause instanceof ApiError && cause.code === 'NOT_FOUND' ? 'gone' : 'error');
       setError(socialApi.socialError(cause));
     }
-  }, [threadId]);
+  }, [threadId, e2ee]);
 
   useFocusEffect(
     useCallback(() => {
@@ -93,12 +103,24 @@ export function useDirectChat(threadId: string) {
   async function post(item: PendingDirect) {
     setError('');
     try {
-      const message = await socialApi.sendMessage(threadId, {
+      const input = {
         clientMessageId: item.clientMessageId,
         body: item.body,
         item: item.item?.ref,
         postId: item.postId,
-      });
+      };
+      const thread = data.thread!;
+      let message: DirectMessage;
+      if (thread.shop) message = await socialApi.sendMessage(threadId, input);
+      else {
+        // Chưa sẵn sàng thì báo lỗi, không bao giờ gửi thẳng chữ thường.
+        if (!e2ee) throw new E2eeError('Phiên đăng nhập chưa sẵn sàng, hãy thử lại.');
+        const sent = await e2ee.send(threadId, thread.person.publicId, input, (outgoing) =>
+          socialApi.sendMessage(threadId, outgoing),
+        );
+        setSession(sent.session);
+        message = sent.message;
+      }
       setData((old) => ({
         ...old,
         messages: mergeDirect(old.messages, [message]),
@@ -190,9 +212,12 @@ export function useDirectChat(threadId: string) {
     }
   }
 
+  const messages = useMemo(() => showMessages(data.messages, session), [data.messages, session]);
+
   return {
     thread: data.thread,
-    items: directTimeline(data.messages, data.pending),
+    session,
+    items: directTimeline(messages, data.pending, session?.changedAt),
     status: failure === 'gone' ? 'gone' : data.thread ? 'ready' : (failure ?? 'loading'),
     error,
     hasOlder: !!data.cursor,

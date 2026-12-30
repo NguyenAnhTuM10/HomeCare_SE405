@@ -38,6 +38,8 @@ Người dùng đăng bài hoặc video về nhà cửa, gắn món đồ, ngư�
 
    **Khách nhắn gian hàng thì không cần kết bạn**: mở bằng `shopId` từ trang món, trang shop hoặc đơn hàng, tin đầu kèm món đang hỏi. Cuộc này tách khỏi chat bạn bè của cùng hai người và nằm ở mục Mua bán; gian hàng bị treo thì chỉ đọc (409 `SHOP_SUSPENDED`).
 
+   **Mã hóa đầu cuối:** cuộc riêng (gồm cả lời mời) được mã hóa trên máy, cuộc gian hàng thì không. Lời mời chưa chấp nhận thì người gửi không thấy "Đã xem". Xem [direct-e2ee](direct-e2ee.md).
+
 3. **Trưng bày** chứa món của người khác mà mình muốn giới thiệu, tối đa 100 món, gồm cả đồ mới và đồ cũ. Món của chính mình nằm ở Đang bán.
 4. Bài gắn tối đa một món. Bài video dài tối đa 60 giây, 30 MB, MP4 H.264; server bỏ metadata (có thể chứa GPS) và tạo ảnh bìa trước khi cho người khác xem. Bài có hoa hồng ghi nhãn "Quảng cáo" (mục 5).
 5. Lượt xem video tính sau 3 giây, mỗi người một lượt mỗi ngày cho mỗi bài, không tính chủ bài.
@@ -119,22 +121,26 @@ Admin kéo hạn của đúng một đơn con về hiện tại rồi chạy ch�
 
 `GET /market/for-you` xếp món riêng cho người đang đăng nhập. Chợ mở ra là danh sách này, trang chủ lấy 8 món đầu. Khi tìm chữ, lọc giá hoặc chọn cách xếp khác thì app dùng danh sách chung.
 
-**Tín hiệu** (bảng `market_signals`, mỗi người, mỗi món, mỗi loại một dòng): mở trang món 1 điểm, thích bài có gắn món 2, thêm giỏ 4, mua 5. Lặp lại tính tối đa 3 lần, giảm một nửa sau mỗi 14 ngày, quá 90 ngày thì xóa. Loại hàng và giá do server lấy. Ghi hỏng thì chỉ ghi log, không ảnh hưởng việc mua.
+**Tín hiệu** (bảng `market_signals`, mỗi người, mỗi món hoặc bài, mỗi loại một dòng): tìm chữ hoặc mở một nhóm hàng 0,5 điểm (ghi vào ba món đầu), mở trang món 1, thích bài 2, bình luận 2, thêm giỏ 4, mua 5, xem từ 80% một video nói về loại hàng đó thêm 2, bấm "Không quan tâm" trừ 3. Đọc, thích, bình luận **bài viết** ở Cộng đồng cũng tính cho loại hàng mà bài nói tới. Lặp lại tính tối đa 3 lần, giảm một nửa sau mỗi 14 ngày, quá 90 ngày thì xóa. Loại hàng và giá do server lấy. Ghi hỏng thì chỉ ghi log, không ảnh hưởng việc mua.
 
-| Phần điểm               | Tối đa | Cách tính                                                     |
-| ----------------------- | ------ | ------------------------------------------------------------- |
-| Loại hàng đang quan tâm | 40     | Theo tỷ lệ so với loại được quan tâm nhất                     |
-| Đúng tầm giá            | 15     | So với giá trung bình hay xem của loại đó, lệch 4 lần thì hết |
-| Người bán đang theo dõi | 15     | Có hoặc không                                                 |
-| Cùng quận               | 10     | Theo địa chỉ mặc định                                         |
-| Bán chạy                | 10     | Thang log, đủ điểm ở 50 món đã bán                            |
-| Mới đăng                | 10     | Giảm một nửa sau mỗi 14 ngày                                  |
+| Phần điểm                                 | Tối đa | Cách tính                                                                                             |
+| ----------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------- |
+| **Cùng loại món trong giỏ** (nồi với nồi) | 100    | Đọc loại món từ tên (`common/market/item-type.ts`). Cả nhóm lên đầu, món thêm giỏ sau cùng đứng trước |
+| Cùng loại món vừa xem, thích              | 40     | Như trên, với 10 món gần nhất                                                                         |
+| Cùng nhóm hàng ("đồ bếp")                 | 5      | Cố ý thấp để gợi ý không bị rộng; nhóm hàng của món trong giỏ thì không cộng                          |
+| Đúng tầm giá                              | 15     | So với món cùng loại trong giỏ hoặc vừa xem, lệch 4 lần thì hết                                       |
+| Người bán đang theo dõi                   | 15     | Có hoặc không                                                                                         |
+| Cùng quận                                 | 10     | Theo địa chỉ mặc định                                                                                 |
+| Bán chạy                                  | 10     | Thang log, đủ điểm ở 2.000 món đã bán                                                                 |
+| Mới đăng                                  | 10     | Giảm một nửa sau mỗi 14 ngày                                                                          |
 
 1. Người mới chưa có tín hiệu vẫn có danh sách: bán chạy, mới đăng, gần nhà, người đang theo dõi.
-2. Mỗi món kèm lý do là phần góp nhiều điểm nhất, ví dụ "Vì bạn quan tâm đồ bếp".
-3. **Trộn cho đa dạng:** trong 4 món liền nhau tối đa 2 món cùng loại; cứ 5 món có 1 món ngoài sở thích.
+2. Mỗi món kèm lý do là phần góp nhiều điểm nhất, ví dụ "Giống Nồi gang tráng men 24 cm".
+3. **Có món trong giỏ** (3 ngày, chưa mua): các món cùng loại đứng đầu hết, món đã trong giỏ thì không mời lại; bỏ khỏi giỏ là thôi. **Phần còn lại trộn cho đa dạng:** trong 4 món liền nhau tối đa 2 món cùng loại; cứ 5 món có 1 món ngoài sở thích.
 4. Đã mua máy giặt, tủ lạnh, máy lạnh thì thôi gợi ý loại đó. Món đã mua không hiện lại; xem từ 3 lần mà chưa mua thì trừ 10 điểm.
-5. Không gợi ý món của chính mình, món hết hàng hoặc đang có người giữ.
+5. `POST /market/items/:kind/:id/dismiss` ("Không quan tâm"; app hiện không có nút trên ô món) làm món đó thôi hiện và cả loại hàng bớt điểm. Không gợi ý món của chính mình, món hết hàng hoặc đang có người giữ.
 6. Thứ tự được chụp vào Redis 15 phút để cuộn trang không lặp, không nhảy; bản chụp chỉ có mã món. Giá và tình trạng luôn đọc lại.
 
-**Giới hạn:** ứng viên là 100 món mới nhất của mỗi nguồn, cộng 30 món mỗi nguồn cho 3 loại được quan tâm nhất. Chưa lọc cộng tác ("người giống bạn cũng mua") vì cần nhiều người dùng mới có nghĩa. Khách chưa có nút tắt gợi ý.
+**Giới hạn:** ứng viên là 100 món mới nhất của mỗi nguồn, cộng 30 món mỗi nguồn cho 3 loại được quan tâm nhất. Chưa lọc cộng tác ("người giống bạn cũng mua") vì cần nhiều người dùng mới có nghĩa.
+
+**Xem món khác.** `GET /market/items/:kind/:id/related` trả tối đa 10 món đang mua được, đúng loại món (nồi với nồi), không còn cái nào mới lấy cả nhóm hàng, bỏ món của mình và chính món đó; tên giống nhất đứng trước, rồi giá gần nhất, rồi bán chạy (ứng viên: 40 món mới nhất mỗi nguồn). App hiện dải này ở trang bài có gắn món ("Xem món khác", chỉ khách) và ở giỏ hàng ("Có thể bạn cũng thích", theo món mới thêm nhất); rỗng hoặc lỗi thì ẩn.

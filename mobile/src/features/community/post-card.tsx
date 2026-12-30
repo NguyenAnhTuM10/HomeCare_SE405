@@ -17,24 +17,37 @@ import { useFollow } from '@/features/social/use-follow';
 import { communityHref, useCommunityBase } from './base';
 import { communityPhotoSource } from './community-api';
 import { relativeTime, topicLabels } from './community-ui';
+import { postReasonText } from './feed-logic';
 import { InlineVideo } from './inline-video';
 import { ItemChip, OwnItemTag } from './item-chip';
 import { ModerationNotice } from './moderation-notice';
 import { ShareSheet } from './share-sheet';
 import { useLike } from './use-like';
 
-type Props = { post: CommunityPost; open?: () => void; onLike: (like: CommunityLike) => void };
+type Props = {
+  post: CommunityPost;
+  open?: () => void;
+  /** Có thì bảng chia sẻ có thêm dòng "Không quan tâm". */
+  onDismiss?: () => void;
+  onLike: (like: CommunityLike) => void;
+};
 
-export function CommunityPostCard({ post, open, onLike }: Props) {
+export function CommunityPostCard({ post, open, onDismiss, onLike }: Props) {
   const theme = useTheme();
   const base = useCommunityBase();
   const like = useLike(post, onLike);
   const follow = useFollow(post.author.publicId, post.author.name, post.relation);
   const [sharing, setSharing] = useState(false);
   const item = post.item;
+  const reason = postReasonText(post.reason);
 
   return (
     <Card>
+      {!!reason && (
+        <T kind="small" color="primary" numberOfLines={1}>
+          {reason}
+        </T>
+      )}
       <View style={styles.who}>
         <Pressable
           accessibilityRole="button"
@@ -156,7 +169,9 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
         </T>
       )}
       {follow.banner}
-      {sharing && <ShareSheet post={post} onClose={() => setSharing(false)} />}
+      {sharing && (
+        <ShareSheet post={post} onClose={() => setSharing(false)} onDismiss={onDismiss} />
+      )}
     </Card>
   );
 }

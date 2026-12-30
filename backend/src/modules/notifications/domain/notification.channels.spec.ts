@@ -80,4 +80,9 @@ describe('notification channels', () => {
       ).toEqual({});
     });
   });
+
+  it('bài mới: người theo dõi chỉ thấy trong app, bạn bè có thêm push', () => {
+    expect(channelsFor('community.new_post', null)).toEqual(['REALTIME']);
+    expect(channelsFor('community.friend_post', null)).toEqual(['REALTIME', 'PUSH']);
+  });
 });
