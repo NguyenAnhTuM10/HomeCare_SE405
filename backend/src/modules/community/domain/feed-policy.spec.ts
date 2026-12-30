@@ -9,6 +9,8 @@ const post = (id: string, more: Partial<FeedCandidate> = {}): FeedCandidate => (
   topic: 'DAILY',
   category: null,
   selling: false,
+  itemKey: null,
+  watched: [],
   likes: 5,
   comments: 0,
   createdAt: hoursAgo(10),
@@ -24,6 +26,7 @@ const viewer = (more: Partial<FeedViewer> = {}): FeedViewer => ({
   topics: new Map(),
   seen: new Set(),
   avoided: new Set(),
+  cart: [],
   ...more,
 });
 const ids = (posts: FeedCandidate[], who: FeedViewer) =>
@@ -141,5 +144,78 @@ describe('rankFeed', () => {
       post('hôm-qua', { authorId: 'tôi', createdAt: hoursAgo(24) }),
     ];
     expect(ids(posts, viewer())).toEqual(['vừa-đăng', 'khác']);
+  });
+
+  const attached = (id: string, itemKey: string, more: Partial<FeedCandidate> = {}) =>
+    post(id, { selling: true, category: 'KITCHEN', itemKey, ...more });
+  const potInCart: Partial<FeedViewer> = {
+    cart: [{ key: 'PRODUCT:noi', category: 'KITCHEN' }],
+    interests: new Map([['KITCHEN', 1]]),
+  };
+  const plain = (count: number) => Array.from({ length: count }, (_, i) => post(`thường-${i}`));
+
+  it('món trong giỏ: bài gắn đúng món đó nằm trong hai bài đầu, món cùng loại có lý do riêng', () => {
+    const posts = [
+      attached('chảo', 'PRODUCT:chao'),
+      attached('nồi', 'PRODUCT:noi'),
+      post('bạn', { likes: 60 }),
+      ...plain(6),
+    ];
+    const friends = new Set(['tác-giả-bạn']);
+    const picks = rankFeed(
+      posts,
+      viewer({ ...potInCart, followingIds: friends, friendIds: friends }),
+      now,
+    );
+    expect(picks[1]).toEqual({ id: 'nồi', reason: { code: 'CART_ITEM', category: 'KITCHEN' } });
+    expect(picks.find(({ id }) => id === 'chảo')?.reason).toEqual({
+      code: 'CART_SIMILAR',
+      category: 'KITCHEN',
+    });
+    // Giỏ trống (đã mua hoặc quá hạn) thì không còn lý do giỏ.
+    const without = rankFeed(posts, viewer(), now);
+    expect(without.every(({ reason }) => !reason?.code.startsWith('CART'))).toBe(true);
+  });
+
+  it('bài theo giỏ không bị trừ quảng cáo lạ, đã xem thì vẫn lùi lại', () => {
+    const posts = [attached('nồi', 'PRODUCT:noi'), ...plain(8)];
+    const cart = { cart: [{ key: 'PRODUCT:noi', category: 'KITCHEN' as const }] };
+    expect(ids(posts, viewer(cart))[1]).toBe('nồi');
+    const again = [...posts, attached('nồi-mới', 'PRODUCT:noi')];
+    expect(ids(again, viewer({ ...cart, seen: new Set(['nồi']) }))[1]).toBe('nồi-mới');
+  });
+
+  it('bài theo giỏ cách nhau một trên ba, còn bài thường thì không có hai bài bán liền nhau, mở đầu không là bài bán', () => {
+    const posts = [
+      ...Array.from({ length: 6 }, (_, i) => attached(`qc-${i}`, 'PRODUCT:noi')),
+      ...plain(6).map((row) => ({ ...row, likes: 0 })),
+    ];
+    const shape = ids(posts, viewer(potInCart))
+      .map((id) => (id.startsWith('qc') ? 'x' : '.'))
+      .join('');
+    expect(shape.startsWith('.x')).toBe(true);
+    // Hai bài theo giỏ được cách nhau đúng hai bài thường, không sát hơn.
+    expect(shape).toContain('x..x');
+    expect(shape).not.toContain('x.x');
+    const mixed = shape.slice(0, shape.lastIndexOf('.') + 1);
+    expect(mixed).not.toContain('xx');
+    // Hết bài thường mà danh sách còn ngắn thì đưa tiếp vài bài đúng món, không dồn thành một tràng dài.
+    expect(shape.length).toBeLessThanOrEqual(10);
+  });
+
+  it('hết bài thường thì bài bán hợp sở thích cũng không đứng liền nhau', () => {
+    const posts = [
+      ...plain(2),
+      ...Array.from({ length: 6 }, (_, i) => attached(`qc-${i}`, `PRODUCT:${i}`)),
+    ];
+    const order = ids(posts, viewer({ interests: new Map([['KITCHEN', 1]]) }));
+    expect(order.map((id) => (id.startsWith('qc') ? 'x' : '.')).join('')).not.toContain('xx');
+  });
+
+  it('video được xem hết nhiều hơn đứng trước, chỉ tính khi đủ ba người xem', () => {
+    const posts = [post('a', { watched: [20, 20, 20] }), post('b', { watched: [90, 90, 90] })];
+    expect(ids(posts, viewer())).toEqual(['b', 'a']);
+    const few = [post('a'), post('b', { watched: [90, 90] })];
+    expect(ids(few, viewer())).toEqual(['a', 'b']);
   });
 });

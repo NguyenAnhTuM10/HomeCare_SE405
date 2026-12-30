@@ -144,6 +144,12 @@ export const forYouPageSchema = z
   .strict();
 export type ForYouPage = z.infer<typeof forYouPageSchema>;
 
+/** `GET /market/items/:kind/:id/related`: món cùng loại để xem tiếp, giống nhất đứng trước. */
+export const marketRelatedSchema = z
+  .object({ items: z.array(marketItemCardSchema).max(10) })
+  .strict();
+export type MarketRelated = z.infer<typeof marketRelatedSchema>;
+
 /** `GET /market/alternatives/:kind/:id`: món cùng loại, hãng, model ở phía bên kia (mục 2.4). */
 export const marketAlternativesSchema = z
   .object({

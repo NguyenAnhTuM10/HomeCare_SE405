@@ -3,7 +3,7 @@
  * tương tác rồi xếp hạng. Dùng cho cả bài viết lẫn video.
  */
 import { Injectable } from '@nestjs/common';
-import type { CommunityPostPage, CommunityPostsQuery } from '@homecare/shared';
+import { itemRefKey, type CommunityPostPage, type CommunityPostsQuery } from '@homecare/shared';
 import { refOf } from '../../../common/market/item-ref';
 import { categoryOfText } from '../../../common/market/category-words';
 import type { CacheSpace } from '../../../infra/redis/json-cache';
@@ -16,7 +16,7 @@ import { CommunityFeedRepository } from '../repository/community-feed.repository
 import { CommunityRepository } from '../repository/community.repository';
 import { CommunityPresenter } from './community-presenter.service';
 
-const SNAPSHOT: CacheSpace = { name: 'community-for-you:v1', ttlSeconds: 900 };
+const SNAPSHOT: CacheSpace = { name: 'community-for-you:v2', ttlSeconds: 900 };
 
 @Injectable()
 export class CommunityFeedService {
@@ -31,7 +31,8 @@ export class CommunityFeedService {
   ) {}
 
   async page(user: AuthenticatedUser, query: CommunityPostsQuery): Promise<CommunityPostPage> {
-    const owner = [user.id, query.kind ?? 'ALL', query.topic ?? 'ALL'].join(':');
+    const { kind, topic, category } = query;
+    const owner = [user.id, kind ?? 'ALL', topic ?? 'ALL', category ?? 'ALL'].join(':');
     const { items: picks, nextCursor } = await this.ranked.slice(SNAPSHOT, owner, query, () =>
       this.rank(user.id, query),
     );
@@ -59,11 +60,11 @@ export class CommunityFeedService {
       this.interest.profileOf(userId, now),
       this.feed.actions(userId),
     ]);
-    const { interests, hiddenPosts } = profile;
+    const { interests, hiddenPosts, cart } = profile;
     const rows = await this.feed.candidates(userId, query, followingIds, hiddenPosts);
     const ids = rows.map(({ id }) => id);
     const refs = rows.map(refOf);
-    const [relations, likedByFollowing, seen, avoided, cards] = await Promise.all([
+    const [relations, likedByFollowing, seen, avoided, cards, watched] = await Promise.all([
       this.people.relations(userId, followingIds),
       this.feed.likesBy(followingIds, ids),
       this.feed.seenAmong(userId, ids),
@@ -72,17 +73,23 @@ export class CommunityFeedService {
         refs.flatMap((ref) => ref ?? []),
         userId,
       ),
+      this.feed.watchedOf(ids),
     ]);
     const cardOf = new Map(cards.map((card) => [card.ref.id, card]));
-    const candidates = rows.map(({ _count, ...row }, index) => {
-      const card = refs[index] && cardOf.get(refs[index].id);
-      return {
-        ...row,
-        ..._count,
-        category: card?.category ?? categoryOfText(row.title, row.body),
-        selling: !!refs[index],
-      };
-    });
+    const candidates = rows
+      .map(({ _count, ...row }, index) => {
+        const card = refs[index] && cardOf.get(refs[index].id);
+        const buyable = card?.availability === 'AVAILABLE' && !card.isMine;
+        return {
+          ...row,
+          ..._count,
+          category: row.category ?? card?.category ?? categoryOfText(row.title, row.body),
+          selling: !!refs[index],
+          itemKey: buyable ? itemRefKey(card.ref) : null,
+          watched: watched.get(row.id) ?? [],
+        };
+      })
+      .filter((post) => !query.category || post.category === query.category);
     const viewer = {
       id: userId,
       followingIds: new Set(followingIds),
@@ -94,6 +101,7 @@ export class CommunityFeedService {
       // Đã thích hay bình luận rồi thì cũng là đã xem.
       seen: new Set([...seen, ...actions.map(({ id }) => id)]),
       avoided: new Set(avoided),
+      cart,
     };
     return rankFeed(candidates, viewer, now);
   }

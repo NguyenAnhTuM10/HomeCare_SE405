@@ -1,6 +1,14 @@
 /** Luật gợi ý: hai người khác hành vi thấy thứ tự khác nhau, và mỗi luật phụ có một ca riêng. */
-import type { HomeCategory } from '@homecare/shared';
-import { interestsOf, rankForYou, type Candidate, type Signal, type Viewer } from './for-you';
+import type { HomeCategory, MarketItemCard } from '@homecare/shared';
+import {
+  cartIntent,
+  interestsOf,
+  rankForYou,
+  rankRelated,
+  type Candidate,
+  type Signal,
+  type Viewer,
+} from './for-you';
 
 const now = new Date('2026-12-30T00:00:00Z');
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
@@ -130,5 +138,69 @@ describe('rankForYou', () => {
     expect(order).toHaveLength(12);
     expect(order.slice(0, 4).filter((id) => id.startsWith('bep'))).toHaveLength(2);
     expect(order[4]).toMatch(/^ve-sinh/);
+  });
+});
+
+describe('cartIntent', () => {
+  const cart = (id: string, more: Partial<Signal> = {}) =>
+    signal('CART', 'KITCHEN', { ref: { kind: 'PRODUCT', id }, ...more });
+  const on = (type: Signal['type'], id: string) =>
+    signal(type, 'KITCHEN', { ref: { kind: 'PRODUCT', id } });
+
+  it('chỉ món thêm giỏ trong ba ngày mà chưa mua, chưa bỏ qua; mới nhất trước, tối đa mười', () => {
+    const signals = [
+      cart('cu', { lastAt: daysAgo(2) }),
+      cart('moi', { lastAt: daysAgo(0.1) }),
+      cart('da-mua'),
+      on('PURCHASE', 'da-mua'),
+      cart('bo-qua'),
+      on('HIDE', 'bo-qua'),
+      cart('qua-han', { lastAt: daysAgo(3.1) }),
+    ];
+    expect(cartIntent(signals, now).map(({ id }) => id)).toEqual(['moi', 'cu']);
+    const many = Array.from({ length: 12 }, (_, i) => cart(`${i}`));
+    expect(cartIntent(many, now)).toHaveLength(10);
+  });
+});
+
+describe('rankRelated', () => {
+  const card = (id: string, title: string, more: Partial<MarketItemCard> = {}): MarketItemCard => ({
+    ref: { kind: 'PRODUCT', id },
+    availability: 'AVAILABLE',
+    title,
+    category: 'KITCHEN',
+    price: 500_000,
+    priceMax: 500_000,
+    photoPath: null,
+    badge: null,
+    seller: null,
+    district: null,
+    commissionPercent: 0,
+    soldCount: 0,
+    isMine: false,
+    ...more,
+  });
+  const base = card('goc', 'Chảo chống dính sâu lòng');
+
+  it('giống tên trước, rồi gần giá, rồi bán chạy; bỏ chính nó, của mình, hết hàng và khác loại', () => {
+    const items = [
+      base,
+      card('dat', 'Hũ gia vị', { price: 5_000_000, soldCount: 900 }),
+      card('gan-it', 'Khay gỗ', { soldCount: 1 }),
+      card('gan-chay', 'Kệ chén', { soldCount: 50 }),
+      card('giong', 'Chảo chống dính 24 cm', { price: 2_000_000 }),
+      card('cua-toi', 'Chảo chống dính', { isMine: true }),
+      card('het', 'Chảo chống dính', { availability: 'SOLD' }),
+      card('khac', 'Chảo chống dính', { category: 'DECOR' }),
+    ];
+    expect(rankRelated(base, items).map(({ ref }) => ref.id)).toEqual([
+      'giong',
+      'gan-chay',
+      'gan-it',
+      'dat',
+    ]);
+    const many = Array.from({ length: 15 }, (_, i) => card(`${i}`, `Món ${i}`));
+    expect(rankRelated(base, many)).toHaveLength(10);
+    expect(rankRelated({ ...base, category: null }, items)).toEqual([]);
   });
 });

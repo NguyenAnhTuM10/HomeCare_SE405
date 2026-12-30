@@ -4,6 +4,7 @@ import {
   marketAlternativesSchema,
   marketItemCardSchema,
   marketPageSchema,
+  marketRelatedSchema,
   shopProductSchema,
   shopSchema,
   type ForYouReason,
@@ -28,14 +29,15 @@ export async function listMarket(
   const { items, nextCursor } = marketPageSchema.parse(page);
   return { items: items.map((card) => ({ card })), nextCursor };
 }
-/** Món này thôi hiện trong gợi ý, loại hàng đó cũng bớt đi. */
-export const dismissItem = (ref: ItemRef) =>
-  api<void>('/market/items/' + path(ref) + '/dismiss', { method: 'POST' }).catch(() => undefined);
 /** Báo đã mở trang món để lần sau gợi ý sát hơn. Lỗi thì thôi, người mua không cần biết. */
 export const recordItemView = (ref: ItemRef) =>
   api<void>('/market/items/' + path(ref) + '/views', { method: 'POST' }).catch(() => undefined);
 export async function getItemCard(ref: ItemRef) {
   return marketItemCardSchema.parse(await api('/market/items/' + path(ref)));
+}
+/** Món cùng loại để xem tiếp. */
+export async function getRelated(ref: ItemRef) {
+  return marketRelatedSchema.parse(await api('/market/items/' + path(ref) + '/related')).items;
 }
 export async function getAlternatives(ref: ItemRef) {
   return marketAlternativesSchema.parse(await api('/market/alternatives/' + path(ref)));

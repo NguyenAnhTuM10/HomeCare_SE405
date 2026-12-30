@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Button, ErrorState, LoadingState, Screen, ScreenHeader, T, useGoBack } from '@/ui';
+import { RelatedStrip } from '@/features/market/related-strip';
 import { ApiError } from '@/lib/api-client';
 import type { CommunityBase } from './base';
 import { CommentComposer, CommentList } from './comments';
@@ -77,6 +78,10 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
               )
             }
           />
+          {/* Kỹ thuật viên không mua ở Chợ nên không mời xem thêm. */}
+          {shown.item && base === '/customer/community' && (
+            <RelatedStrip title="Xem món khác" item={shown.item.ref} />
+          )}
           {!!error && <T color="warning">{error}</T>}
           {!!notice && <T color="success">{notice}</T>}
           <T kind="heading" accessibilityRole="header">

@@ -134,6 +134,7 @@ export class CommunityRepository {
       where: {
         ...visibleTo(userId),
         topic: query.topic,
+        category: query.category,
         authorId: authorIds ? { in: authorIds } : undefined,
         videoId: query.kind === 'VIDEO' ? { not: null } : query.kind === 'POST' ? null : undefined,
         AND: [afterPosition(position, 'lt')],
@@ -277,6 +278,16 @@ export class CommunityRepository {
       select: { viewCount: true },
     });
     return post.viewCount;
+  }
+
+  /** Giữ phần trăm lớn nhất trong ngày; trả mức trước đó (null là chưa báo lần nào). Bài đã khóa nên không đua. */
+  async saveWatched(postId: string, viewerId: string, day: Date, percent: number, tx: DbClient) {
+    const where = { postId_viewerId_day: { postId, viewerId, day } };
+    const row = await tx.communityView.findUnique({ where, select: { watchedPercent: true } });
+    const previous = row?.watchedPercent ?? null;
+    if (previous === null || percent > previous)
+      await tx.communityView.update({ where, data: { watchedPercent: percent } });
+    return previous;
   }
 
   /** Đã mở đọc một bài không phải video: chỉ để bảng tin biết là xem rồi, không tính vào lượt xem. */

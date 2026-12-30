@@ -34,6 +34,7 @@ import {
   CommunityPostsQueryDto,
   CreateCommunityCommentDto,
   CreateCommunityPostDto,
+  CommunityViewDto,
   ModerateCommunityPostDto,
   ReportCommunityPostDto,
 } from '../dto/community.dto';
@@ -162,8 +163,12 @@ export class CommunityController {
   @Post('posts/:id/views')
   @HttpCode(200)
   @Roles('CUSTOMER', 'TECHNICIAN')
-  view(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
-    return this.community.view(user, id);
+  view(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', uuid) id: string,
+    @Body() body: CommunityViewDto,
+  ) {
+    return this.community.view(user, id, body);
   }
 
   @Post('posts/:id/dismiss')

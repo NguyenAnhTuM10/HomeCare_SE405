@@ -7,6 +7,7 @@ import { ShopCoreModule } from '../shop';
 import { MarketController } from './controller/market.controller';
 import { MarketSignalRepository } from './repository/market-signal.repository';
 import { ForYouService } from './service/for-you.service';
+import { RelatedItemsService } from './service/related-items.service';
 import { MarketInterestService } from './service/market-interest.service';
 import { MarketItemService, MarketService } from './service/market-item.service';
 
@@ -26,6 +27,6 @@ export class MarketItemModule {}
 @Module({
   imports: [MarketItemModule, PeopleModule, ProfileModule],
   controllers: [MarketController],
-  providers: [ForYouService],
+  providers: [ForYouService, RelatedItemsService],
 })
 export class MarketModule {}

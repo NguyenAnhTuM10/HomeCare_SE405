@@ -29,7 +29,7 @@ import { postReasonText } from './feed-logic';
 import { ItemChip, OwnItemTag } from './item-chip';
 import { setVideoMuted, useVideoMuted } from './mute';
 import { useLike } from './use-like';
-import { isDoubleTap, VIEW_AFTER_MS } from './video-logic';
+import { addWatched, isDoubleTap, VIEW_AFTER_MS, type Watched } from './video-logic';
 import { VideoPlayer } from './video-player';
 
 const viewed = new Set<string>();
@@ -79,10 +79,21 @@ export function VideoPage({
     if (!playing || post.isMine || viewed.has(post.id)) return;
     const timer = setTimeout(() => {
       viewed.add(post.id);
-      void viewCommunityPost(post.id).catch(() => viewed.delete(post.id));
+      void viewCommunityPost(post.id, VIEW_AFTER_MS / 1000).catch(() => viewed.delete(post.id));
     }, VIEW_AFTER_MS);
     return () => clearTimeout(timer);
   }, [playing, post.id, post.isMine]);
+  const watched = useRef<Watched>({ total: 0, at: null });
+  // Rời video (lướt qua hoặc rời màn) thì báo một lần số giây đã xem. Chưa đủ 3 giây thì không tính là lượt xem.
+  useEffect(() => {
+    if (!active || post.isMine) return;
+    watched.current = { total: 0, at: null };
+    return () => {
+      const { total } = watched.current;
+      if (total >= VIEW_AFTER_MS / 1000)
+        void viewCommunityPost(post.id, Math.min(600, total)).catch(() => undefined);
+    };
+  }, [active, post.id, post.isMine]);
   useEffect(() => () => clearTimeout(tapTimer.current), []);
 
   const heartStyle = useAnimatedStyle(() => ({
@@ -123,7 +134,9 @@ export function VideoPage({
           playing={playing}
           muted={muted}
           onProgress={(at, total) => {
-            if (total > 0) progress.set(at / total);
+            if (total <= 0) return;
+            progress.set(at / total);
+            watched.current = addWatched(watched.current, at, total);
           }}
         />
       )}

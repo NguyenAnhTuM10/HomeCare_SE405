@@ -14,6 +14,7 @@ import type {
   CommunityPost as PostRow,
   CommunityComment as CommentRow,
 } from '../../../generated/prisma/client';
+import { categoryOfText } from '../../../common/market/category-words';
 import { communityPhotoId, maskCommunityText } from '../domain/community-policy';
 import { knownFlags, moderationState } from '../domain/moderation-policy';
 import type { AdminCommentRow } from '../repository/community-moderation.repository';
@@ -35,6 +36,7 @@ export function postFields(
   return {
     id: row.id,
     topic: row.topic,
+    category: row.category ?? item?.category ?? categoryOfText(row.title, row.body),
     title: row.title === null ? null : maskCommunityText(row.title),
     body: maskCommunityText(row.body),
     serviceDomain: row.serviceDomain === 'INSPECTION' ? null : row.serviceDomain,

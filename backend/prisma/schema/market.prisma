@@ -8,6 +8,8 @@ enum MarketSignalType {
   CART
   PURCHASE
   HIDE
+  // Xem từ 80% một video.
+  FINISH
 }
 
 /// Một người quan tâm một món theo một cách: mỗi cặp một dòng, lặp lại thì tăng `count`. Loại hàng và giá chụp lúc ghi

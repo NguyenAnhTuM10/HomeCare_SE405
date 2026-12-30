@@ -4,7 +4,7 @@
  */
 import type { CommunityLike, CommunityPost } from '@homecare/shared';
 import { router } from 'expo-router';
-import { Heart, MessageCircle, Play, Share2, X } from 'lucide-react-native';
+import { Heart, MessageCircle, Play, Share2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AuthImage } from '@/components/AuthImage';
@@ -27,7 +27,7 @@ import { useLike } from './use-like';
 type Props = {
   post: CommunityPost;
   open?: () => void;
-  /** Có thì hiện nút "Không quan tâm". */
+  /** Có thì bảng chia sẻ có thêm dòng "Không quan tâm". */
   onDismiss?: () => void;
   onLike: (like: CommunityLike) => void;
 };
@@ -43,22 +43,10 @@ export function CommunityPostCard({ post, open, onDismiss, onLike }: Props) {
 
   return (
     <Card>
-      {(!!reason || onDismiss) && (
-        <View style={styles.why}>
-          <T kind="small" color="primary" style={styles.flex} numberOfLines={1}>
-            {reason}
-          </T>
-          {onDismiss && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Không quan tâm bài của ${post.author.name}`}
-              onPress={onDismiss}
-              hitSlop={12}
-            >
-              <Icon icon={X} size="sm" color="textSecondary" />
-            </Pressable>
-          )}
-        </View>
+      {!!reason && (
+        <T kind="small" color="primary" numberOfLines={1}>
+          {reason}
+        </T>
       )}
       <View style={styles.who}>
         <Pressable
@@ -181,7 +169,9 @@ export function CommunityPostCard({ post, open, onDismiss, onLike }: Props) {
         </T>
       )}
       {follow.banner}
-      {sharing && <ShareSheet post={post} onClose={() => setSharing(false)} />}
+      {sharing && (
+        <ShareSheet post={post} onClose={() => setSharing(false)} onDismiss={onDismiss} />
+      )}
     </Card>
   );
 }
@@ -214,7 +204,6 @@ function Action({
 }
 
 const styles = StyleSheet.create({
-  why: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   who: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   author: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
   flex: { flex: 1 },

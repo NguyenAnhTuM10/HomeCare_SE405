@@ -3,9 +3,15 @@
  * rồi bỏ qua; không bao giờ làm hỏng việc mua hàng hay thích bài. Gọi sau khi giao dịch chính đã xong.
  */
 import { Injectable, Logger } from '@nestjs/common';
-import type { ItemRef } from '@homecare/shared';
+import { itemRefKey, type ItemRef } from '@homecare/shared';
 import { categoryOfText } from '../../../common/market/category-words';
-import { interestsOf, SIGNAL_DAYS, type SignalType } from '../domain/for-you';
+import {
+  cartIntent,
+  interestsOf,
+  SIGNAL_DAYS,
+  type Signal,
+  type SignalType,
+} from '../domain/for-you';
 import { MarketSignalRepository } from '../repository/market-signal.repository';
 import { MarketItemService } from './market-item.service';
 
@@ -48,7 +54,7 @@ export class MarketInterestService {
     await this.quietly(type, () => this.signals.remove(userId, type, { kind: 'POST', id }));
   }
 
-  /** Cho bảng tin Cộng đồng: mức quan tâm từng loại hàng từ 0 tới 1, và các bài đã bấm không quan tâm. */
+  /** Cho bảng tin Cộng đồng: mức quan tâm từng loại hàng từ 0 tới 1, món đang định mua, và các bài đã bỏ qua. */
   async profileOf(userId: string, now: Date) {
     const signals = await this.signals.recent(userId, signalsSince(now));
     return {
@@ -56,7 +62,17 @@ export class MarketInterestService {
       hiddenPosts: signals
         .filter(({ type, ref }) => type === 'HIDE' && ref.kind === 'POST')
         .map(({ ref }) => ref.id),
+      cart: await this.cartOf(userId, signals, now),
     };
+  }
+
+  private async cartOf(userId: string, signals: Signal[], now: Date) {
+    const refs = cartIntent(signals, now);
+    if (!refs.length) return [];
+    // Món đã ẩn thì thẻ không còn tên và loại hàng nên rơi ra.
+    return (await this.market.cards(refs, userId)).flatMap(({ ref, category, title }) =>
+      category && title ? [{ key: itemRefKey(ref), category, title }] : [],
+    );
   }
 
   private async quietly(type: SignalType, work: () => Promise<void>) {

@@ -11,6 +11,7 @@ import { Authenticated, CurrentUser, type AuthenticatedUser } from '../../identi
 import { ForYouService } from '../service/for-you.service';
 import { MarketInterestService } from '../service/market-interest.service';
 import { MarketService } from '../service/market-item.service';
+import { RelatedItemsService } from '../service/related-items.service';
 
 class MarketQueryDto extends createZodDto(marketQuerySchema) {}
 class ForYouQueryDto extends createZodDto(forYouQuerySchema) {}
@@ -23,6 +24,7 @@ export class MarketController {
     private readonly market: MarketService,
     private readonly suggestions: ForYouService,
     private readonly interest: MarketInterestService,
+    private readonly relatedItems: RelatedItemsService,
   ) {}
 
   /** Món xếp riêng cho người đang đăng nhập, kèm lý do. */
@@ -69,6 +71,12 @@ export class MarketController {
   async card(@CurrentUser() user: AuthenticatedUser, @Param() ref: ItemRefDto) {
     const [card] = await this.market.cards([ref], user.id);
     return card;
+  }
+
+  /** "Xem món khác" ở trang bài và giỏ hàng. */
+  @Get('items/:kind/:id/related')
+  related(@CurrentUser() user: AuthenticatedUser, @Param() ref: ItemRefDto) {
+    return this.relatedItems.of(ref, user.id);
   }
 
   @Get('alternatives/:kind/:id')

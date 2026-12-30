@@ -6,14 +6,16 @@ export type Feed = 'FOR_YOU' | 'FOLLOWING';
 /** Vì sao thấy bài này. Trống là bài mới hoặc đang được nhiều người thích, không cần giải thích. */
 export function postReasonText(reason: PostReason | null): string {
   if (!reason) return '';
+  const category = reason.category && HOME_CATEGORY_LABELS[reason.category].toLowerCase();
+  // Theo dõi, tương tác và loại bài không ghi chữ cho gọn bảng tin.
   return {
+    CART_ITEM: 'Món trong giỏ của bạn',
+    CART_SIMILAR: category ? `Vì bạn vừa thêm ${category} vào giỏ` : '',
     FRIEND: 'Bạn bè của bạn',
-    FOLLOWING: 'Người bạn theo dõi',
     FRIENDS_LIKED: 'Người bạn theo dõi đã thích',
-    INTEREST: reason.category
-      ? `Vì bạn quan tâm ${HOME_CATEGORY_LABELS[reason.category].toLowerCase()}`
-      : '',
-    AUTHOR: 'Bạn hay tương tác với người này',
-    TOPIC: 'Loại bài bạn hay đọc',
+    INTEREST: category ? `Vì bạn quan tâm ${category}` : '',
+    FOLLOWING: '',
+    AUTHOR: '',
+    TOPIC: '',
   }[reason.code];
 }

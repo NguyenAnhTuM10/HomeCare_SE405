@@ -2,7 +2,7 @@
  * Tab Cộng đồng của cả hai vai trò: hai chế độ Video (mặc định) và Bài viết, cùng bộ lọc
  * "Dành cho bạn / Đang theo dõi". Đầu màn gom một hàng để chừa chỗ cho video.
  */
-import { COMMUNITY_TOPICS, type CommunityTopic } from '@homecare/shared';
+import { HOME_CATEGORY_LABELS, type HomeCategory } from '@homecare/shared';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, MessageCircle, Plus, UserRound } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -24,11 +24,11 @@ import {
 import { Avatar } from '@/features/social/avatar';
 import { getMe, listPeople } from '@/features/social/social-api';
 import { ApiError } from '@/lib/api-client';
+import { useInterestVersion } from '@/lib/interest';
 import { useLoad } from '@/lib/query';
 import { useDirectThreads } from '@/features/social/use-threads';
 import { communityHref, type CommunityBase } from './base';
 import { dismissCommunityPost, getCommunityPost, listCommunity } from './community-api';
-import { topicLabels } from './community-ui';
 import type { Feed } from './feed-logic';
 import { CommunityPostCard } from './post-card';
 import { PostQueueCards } from './post-queue-notice';
@@ -38,6 +38,17 @@ import { VideoFeed } from './video-feed';
 type Mode = 'VIDEO' | 'POSTS';
 /** Đang đọc dở thì giữ nguyên thứ tự; lâu hơn mới xếp lại. */
 const KEEP_MS = 10 * 60_000;
+/** Chủ đề nhà cửa để lọc mục Bài viết; đồ dùng hằng ngày đứng trước máy lớn. */
+const CATEGORY_FILTERS: HomeCategory[] = [
+  'KITCHEN',
+  'CLEANING',
+  'DECOR',
+  'FURNITURE',
+  'SMALL_ELECTRIC',
+  'WASHER',
+  'FRIDGE',
+  'AIRCON',
+];
 
 export function CommunityFeed({ base }: { base: CommunityBase }) {
   const theme = useTheme();
@@ -53,6 +64,8 @@ export function CommunityFeed({ base }: { base: CommunityBase }) {
       setFeed('FOR_YOU');
     }
   }
+  // Đăng bài hoặc vừa thêm món vào giỏ thì danh sách xếp lại từ đầu.
+  const refreshKey = `${posted ?? ''}:${useInterestVersion()}`;
   const { unread } = useDirectThreads();
   const me = useLoad('me', getMe);
   const back = useGoBack('/technician/dashboard');
@@ -102,14 +115,14 @@ export function CommunityFeed({ base }: { base: CommunityBase }) {
           key={`${feed}:${video ?? ''}`}
           feed={feed}
           first={feed === 'FOR_YOU' ? video : undefined}
-          refreshKey={posted ?? ''}
+          refreshKey={refreshKey}
           compose={compose}
         />
       ) : (
         <PostList
           base={base}
           feed={feed}
-          refreshKey={posted ?? ''}
+          refreshKey={refreshKey}
           myId={me.data?.publicId}
           compose={compose}
         />
@@ -131,13 +144,18 @@ function PostList({
   myId?: string;
   compose: () => void;
 }) {
-  const [topic, setTopic] = useState<CommunityTopic>();
+  const [category, setCategory] = useState<HomeCategory>();
   const load = useCallback(
     (cursor: string | undefined, signal: AbortSignal) =>
-      listCommunity({ kind: 'POST', feed, topic }, cursor, signal),
-    [feed, topic],
+      listCommunity({ kind: 'POST', feed, category }, cursor, signal),
+    [feed, category],
   );
-  const page = useCommunityPage(`post:${feed}:${topic ?? ''}:${refreshKey}`, load, true, KEEP_MS);
+  const page = useCommunityPage(
+    `post:${feed}:${category ?? ''}:${refreshKey}`,
+    load,
+    true,
+    KEEP_MS,
+  );
   const { changeItems } = page;
   // Danh sách không tải lại khi quay về, nên chỉ cập nhật đúng bài vừa mở: số thích, bình luận, hoặc đã bị gỡ.
   const opened = useRef<string>(undefined);
@@ -178,13 +196,13 @@ function PostList({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.topics}
           >
-            <Chip label="Tất cả" active={!topic} onPress={() => setTopic(undefined)} />
-            {COMMUNITY_TOPICS.map((value) => (
+            <Chip label="Tất cả" active={!category} onPress={() => setCategory(undefined)} />
+            {CATEGORY_FILTERS.map((value) => (
               <Chip
                 key={value}
-                label={topicLabels[value]}
-                active={topic === value}
-                onPress={() => setTopic(value)}
+                label={HOME_CATEGORY_LABELS[value]}
+                active={category === value}
+                onPress={() => setCategory(value)}
               />
             ))}
           </ScrollView>

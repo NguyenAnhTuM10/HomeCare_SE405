@@ -19,6 +19,7 @@ const light = {
   body: true,
   productId: true,
   listingId: true,
+  category: true,
   createdAt: true,
   _count: { select: { likes: true, comments: { where: shownComment } } },
 } satisfies Prisma.CommunityPostSelect;
@@ -34,12 +35,17 @@ export class CommunityFeedRepository {
   /** Bài mới nhất của mọi người, thêm bài của người mình theo dõi để không sót khi bảng tin đông. */
   async candidates(
     viewerId: string,
-    { kind, topic }: Pick<CommunityPostsQuery, 'kind' | 'topic'>,
+    { kind, topic, category }: Pick<CommunityPostsQuery, 'kind' | 'topic' | 'category'>,
     followingIds: string[],
     hiddenIds: string[],
   ) {
     const where: Prisma.CommunityPostWhereInput = {
-      AND: [visibleTo(viewerId), { id: { notIn: hiddenIds } }],
+      AND: [
+        visibleTo(viewerId),
+        { id: { notIn: hiddenIds } },
+        // Bài cũ chưa có loại hàng thì lấy về để service đoán lúc đọc rồi lọc.
+        category ? { OR: [{ category }, { category: null }] } : {},
+      ],
       topic,
       videoId: kind === 'VIDEO' ? { not: null } : kind === 'POST' ? null : undefined,
     };
@@ -77,6 +83,19 @@ export class CommunityFeedRepository {
       distinct: ['postId'],
     });
     return new Set(rows.map(({ postId }) => postId));
+  }
+
+  /** Phần trăm đã xem của từng người trên mỗi bài video (lấy lần xem kỹ nhất), để tính bài nào giữ được người xem. */
+  async watchedOf(postIds: string[]) {
+    const rows = await this.db.communityView.groupBy({
+      by: ['postId', 'viewerId'],
+      where: { postId: { in: postIds }, watchedPercent: { not: null } },
+      _max: { watchedPercent: true },
+    });
+    const watched = new Map<string, number[]>();
+    for (const { postId, _max } of rows)
+      watched.set(postId, [...(watched.get(postId) ?? []), _max.watchedPercent!]);
+    return watched;
   }
 
   /** Mỗi bài được bao nhiêu người trong danh sách này thích. */

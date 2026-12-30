@@ -12,6 +12,7 @@ import {
   communityVideoStatusSchema,
   communityVideoUploadSchema,
   type CommunityTopic,
+  type HomeCategory,
   type CreateCommunityCommentInput,
   type ErrorCode,
   type CreateCommunityPostInput,
@@ -37,6 +38,7 @@ export type FeedOptions = {
   feed?: 'ALL' | Feed;
   author?: string;
   topic?: CommunityTopic;
+  category?: HomeCategory;
 };
 
 export async function listCommunity(options: FeedOptions, cursor?: string, signal?: AbortSignal) {
@@ -50,8 +52,12 @@ export const dismissCommunityPost = (id: string) =>
   api<void>(postPath(id) + '/dismiss', { method: 'POST' });
 
 // Lượt xem video tính sau 3 giây, bài viết thì khi mở đọc; server tự bỏ trùng trong ngày và bỏ chủ bài.
-export const viewCommunityPost = (id: string) =>
-  api<void>(postPath(id) + '/views', { method: 'POST' });
+// Video báo thêm số giây đã xem để server biết bài nào giữ được người xem.
+export const viewCommunityPost = (id: string, watchedSeconds?: number) =>
+  api<void>(postPath(id) + '/views', {
+    method: 'POST',
+    body: watchedSeconds === undefined ? undefined : { watchedSeconds },
+  });
 
 export async function getCommunityVideo(videoId: string, signal?: AbortSignal) {
   return communityVideoStatusSchema.parse(

@@ -25,6 +25,7 @@ import {
   useGoBack,
 } from '@/ui';
 import { vnd } from '../market/market-logic';
+import { RelatedStrip } from '../market/related-strip';
 import { useLoad } from '@/lib/query';
 import { lineProblem, toCartLine, type CartEntry } from './order-logic';
 import { HeldMoneyNote, LineRow, MoneyRow } from './order-lines';
@@ -202,6 +203,8 @@ export default function CartScreen() {
       {preview.data ? (
         <HeldMoneyNote hasUsed={preview.data.groups.some((g) => g.protection > 0)} />
       ) : null}
+
+      <RelatedStrip title="Có thể bạn cũng thích" item={entries.at(-1)!.ref} />
 
       <Sheet open={picking} title="Địa chỉ nhận" onClose={() => setPicking(false)}>
         {addresses.data?.map((a) => (

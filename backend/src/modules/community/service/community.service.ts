@@ -7,10 +7,12 @@ import {
   COMMUNITY_POSTS_PER_HOUR,
   type CommunityPost,
   type CommunityPostsQuery,
+  type CommunityViewInput,
   type CreateCommunityPostInput,
   type ReportCommunityPostInput,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
+import { categoryOfText } from '../../../common/market/category-words';
 import { itemColumns, refOf } from '../../../common/market/item-ref';
 import { assertContentAllowed } from '../../../common/text/content-check';
 import { PrismaService } from '../../../common/prisma/prisma.service';
@@ -18,7 +20,7 @@ import type { AuthenticatedUser } from '../../identity';
 import { MarketInterestService } from '../../market';
 import { PeopleDirectoryService } from '../../people';
 import { hourBefore, pageOf, positionOf } from '../domain/community-policy';
-import { vietnamDay } from '../domain/video-policy';
+import { vietnamDay, watchedPercent, watchSignals } from '../domain/video-policy';
 import { CommunityRepository } from '../repository/community.repository';
 import { CommunityAccessService, missingPost } from './community-access.service';
 import { CommunityFeedService } from './community-feed.service';
@@ -75,7 +77,7 @@ export class CommunityService {
     const { photoKeys = [], item, videoId, ...data } = input;
     // Vi phạm rõ thì từ chối trước khi đọc ảnh hay mở giao dịch.
     const flags = assertContentAllowed(data.title, data.body);
-    await this.access.assertItem(user, item);
+    const card = await this.access.assertItem(user, item);
     await this.photos.assertUploaded(user.id, photoKeys);
     const row = await this.prisma.$transaction(async (tx) => {
       // Đếm cả bài đã xóa, và lấy mốc giờ sau khi lấy khóa để chặn các yêu cầu đồng thời.
@@ -98,6 +100,8 @@ export class CommunityService {
           photoKeys,
           videoId,
           ...itemColumns(item),
+          // Tính một lần lúc đăng: loại của món gắn kèm, không có thì đoán từ chữ.
+          category: card?.category ?? categoryOfText(data.title, data.body),
           authorId: user.id,
           authorRole: user.role,
           createdAt: now,
@@ -149,21 +153,32 @@ export class CommunityService {
     await this.interest.recordPost(user.id, 'HIDE', { ...post, item: refOf(post) });
   }
 
-  async view(user: AuthenticatedUser, id: string) {
-    const { post, viewCount } = await this.prisma.$transaction(async (tx) => {
+  async view(user: AuthenticatedUser, id: string, { watchedSeconds }: CommunityViewInput = {}) {
+    const { post, viewCount, percent, previous } = await this.prisma.$transaction(async (tx) => {
       await this.posts.lockPost(id, tx);
       const post = await this.access.requireVisible(user, id, 'read', tx);
       const today = vietnamDay(new Date());
-      if (post.authorId === user.id) return { post, viewCount: post.viewCount };
+      const seen = { post, viewCount: post.viewCount, percent: null, previous: null };
+      if (post.authorId === user.id) return seen;
       if (post.videoId === null) {
         await this.posts.markRead(id, user.id, today, tx);
-        return { post, viewCount: post.viewCount };
+        return seen;
       }
-      const viewCount = await this.posts.addView(id, user.id, today, tx);
-      return { post, viewCount: viewCount ?? post.viewCount };
+      const viewCount = (await this.posts.addView(id, user.id, today, tx)) ?? post.viewCount;
+      const percent = watchedPercent(watchedSeconds, post.video?.durationSeconds ?? null);
+      if (percent === null) return { ...seen, viewCount };
+      const previous = await this.posts.saveWatched(id, user.id, today, percent, tx);
+      return { post, viewCount, percent, previous };
     });
-    if (post.authorId !== user.id)
-      await this.interest.recordPost(user.id, 'VIEW', { ...post, item: refOf(post) });
+    if (post.authorId !== user.id) {
+      // App không báo số giây thì vẫn tính là đã quan tâm như trước.
+      const types =
+        percent === null
+          ? (['VIEW'] as const)
+          : watchSignals(previous, percent, post.video!.durationSeconds!);
+      for (const type of types)
+        await this.interest.recordPost(user.id, type, { ...post, item: refOf(post) });
+    }
     return { viewCount };
   }
 

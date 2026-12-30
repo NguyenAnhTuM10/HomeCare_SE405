@@ -5,7 +5,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { Button, EmptyState, ErrorState, LoadingState, Spacing } from '@/ui';
 import { CommentsSheet } from './comments-sheet';
-import { getCommunityPost, listCommunity } from './community-api';
+import { dismissCommunityPost, getCommunityPost, listCommunity } from './community-api';
 import type { Feed } from './feed-logic';
 import { ShareSheet } from './share-sheet';
 import { useCommunityPage } from './use-community-page';
@@ -119,7 +119,21 @@ export function VideoFeed({
           }
         />
       )}
-      {sharing && <ShareSheet post={sharing} onClose={() => setSharing(undefined)} />}
+      {sharing && (
+        <ShareSheet
+          post={sharing}
+          onClose={() => setSharing(undefined)}
+          onDismiss={
+            feed === 'FOR_YOU' && !sharing.isMine
+              ? () => {
+                  // Cất bài ngay; mất mạng thì lần xếp hạng sau nó lại hiện.
+                  page.changeItems((items) => items.filter(({ id }) => id !== sharing.id));
+                  void dismissCommunityPost(sharing.id).catch(() => undefined);
+                }
+              : undefined
+          }
+        />
+      )}
     </View>
   );
 }

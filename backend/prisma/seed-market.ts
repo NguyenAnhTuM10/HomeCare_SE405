@@ -11,6 +11,7 @@ import * as argon2 from 'argon2';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PrismaClient, ResaleCategory } from '../src/generated/prisma/client';
+import { categoryOfText } from '../src/common/market/category-words';
 import { seedDailyLife } from './seed-community';
 import { seedTastes } from './seed-tastes';
 
@@ -861,6 +862,58 @@ const posts: {
     likes: 4,
     comments: [],
   },
+  // Thêm ở cuối vì id bài tính theo thứ tự: mỗi loại hàng có đủ bài gắn món và bài thường cho bảng tin.
+  {
+    who: 'linh',
+    art: 'cleaner',
+    item: 'cleaner',
+    hoursAgo: 7,
+    body: 'Lau sàn gạch: pha đúng một nắp cho nửa xô, lau khăn vắt ráo là sàn khô nhanh, không để lại vệt.',
+    likes: 4,
+    comments: [],
+  },
+  {
+    who: 'linh',
+    photo: 'nha/kep-phoi',
+    item: 'kep-phoi',
+    hoursAgo: 18,
+    body: 'Phơi đồ trong nhà thì kẹp ở đường may, cách nhau một gang tay. Kẹp gỗ không hằn vải như kẹp nhựa cứng.',
+    likes: 3,
+    comments: [],
+  },
+  {
+    who: 'tuan',
+    art: 'fan',
+    item: 'fan',
+    hoursAgo: 12,
+    body: 'Đặt quạt quay ra cửa sổ vào buổi tối để đẩy hơi nóng ra ngoài, phòng mát nhanh hơn thổi thẳng vào người.',
+    likes: 4,
+    comments: [],
+  },
+  {
+    who: 'han',
+    art: 'kettle',
+    hoursAgo: 15,
+    body: 'Ấm siêu tốc đóng cặn trắng thì đun nước với hai lát chanh, để nguội nửa tiếng rồi tráng lại là sạch.',
+    likes: 5,
+    comments: [['linh', 'Mẹo này hay, mình thử liền.']],
+  },
+  {
+    who: 'tuan',
+    art: 'purifier',
+    hoursAgo: 23,
+    body: 'Lưới lọc không khí nên hút bụi hai tuần một lần. Đặt máy cách tường một gang tay thì gió mới đi đủ vòng.',
+    likes: 3,
+    comments: [],
+  },
+  {
+    who: 'khang',
+    art: 'fan',
+    hoursAgo: 33,
+    body: 'Cuối tuần tháo lồng quạt rửa một lượt, để khô hẳn rồi lắp lại. Quạt chạy êm và đỡ bay bụi hơn hẳn.',
+    likes: 2,
+    comments: [],
+  },
 ];
 
 const showcases: Partial<Record<Person, string[]>> = {
@@ -1318,6 +1371,19 @@ async function seedAwaitingInspection(prisma: PrismaClient, sellerId: string, up
   });
 }
 
+/** Loại hàng của bài có gắn món là loại của chính món đó. */
+async function categoryOfItem(
+  prisma: PrismaClient,
+  item: { productId: string } | { listingId: string },
+) {
+  const select = { category: true } as const;
+  const row =
+    'productId' in item
+      ? await prisma.shopProduct.findUnique({ where: { id: item.productId }, select })
+      : await prisma.resaleListing.findUnique({ where: { id: item.listingId }, select });
+  return row?.category ?? null;
+}
+
 async function seedPosts(
   prisma: PrismaClient,
   ids: Record<Person, string>,
@@ -1338,9 +1404,11 @@ async function seedPosts(
     const photoKeys = picture
       ? [await upload(`${picture}.jpg`, `community/${authorId}/${uuid(9, i + 1)}.jpg`)]
       : [];
+    const category = item ? await categoryOfItem(prisma, item) : categoryOfText(post.body);
     if (await prisma.communityPost.findUnique({ where: { id } })) {
       // Tin đồ cũ vừa đăng lại có id mới: trỏ bài mẫu sang tin đang bán.
-      if (item) await prisma.communityPost.update({ where: { id }, data: item });
+      // Bài mẫu từ trước khi có cột loại hàng cũng được gán, để bộ lọc thấy.
+      await prisma.communityPost.update({ where: { id }, data: { ...item, category } });
       continue;
     }
     const createdAt = new Date(Date.now() - post.hoursAgo * HOUR);
@@ -1365,6 +1433,7 @@ async function seedPosts(
         body: post.body,
         videoId,
         photoKeys,
+        category,
         viewCount: post.likes * 173 + 91,
         createdAt,
         ...item,

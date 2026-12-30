@@ -3,6 +3,7 @@
  * không gắn món. Phần lớn bài chỉ là chia sẻ; món đồ chỉ xuất hiện khi có người chỉ chỗ mua trong bình luận.
  * Bài bán hàng nằm ở `seed-market.ts`. Ảnh thật trong `demo-media/nha/` theo CC0, nguồn ghi ở `NGUON-ANH.md`.
  */
+import { categoryOfText } from '../src/common/market/category-words';
 import type { CommunityTopic, PrismaClient, UserRole } from '../src/generated/prisma/client';
 
 const MINUTE = 60_000;
@@ -699,7 +700,12 @@ export async function seedDailyLife(
     const clip = (kind: 'mp4' | 'jpg') =>
       upload(`nha/${post.clip}.${kind}`, `community-video/ready/${videoId}.${kind}`);
     const video = videoId && { playKey: await clip('mp4'), posterKey: await clip('jpg') };
-    if (await prisma.communityPost.findUnique({ where: { id } })) continue;
+    const category = categoryOfText(post.title, post.body);
+    if (await prisma.communityPost.findUnique({ where: { id } })) {
+      // Bài mẫu từ trước khi có cột loại hàng cũng được gán, để bộ lọc thấy.
+      await prisma.communityPost.update({ where: { id }, data: { category } });
+      continue;
+    }
     const authorId = ids[post.who];
     const createdAt = new Date(Date.now() - post.hoursAgo * HOUR);
     if (video) {
@@ -730,6 +736,7 @@ export async function seedDailyLife(
         topic: post.topic,
         title: post.title,
         body: post.body,
+        category,
         videoId,
         photoKeys,
         viewCount: post.clip ? post.likes * 61 + i * 17 : 0,

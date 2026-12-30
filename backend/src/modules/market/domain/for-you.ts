@@ -9,11 +9,13 @@ import {
   type ForYouReason,
   type HomeCategory,
   type ItemRef,
+  type MarketItemCard,
 } from '@homecare/shared';
 
 const DAY_MS = 86_400_000;
 
-export type SignalType = 'SEARCH' | 'VIEW' | 'LIKE' | 'COMMENT' | 'CART' | 'PURCHASE' | 'HIDE';
+export type SignalType =
+  'SEARCH' | 'VIEW' | 'LIKE' | 'COMMENT' | 'CART' | 'PURCHASE' | 'HIDE' | 'FINISH';
 /** Món trên Chợ, hoặc bài viết nói về một loại hàng. */
 export type SignalRef = { kind: ItemRef['kind'] | 'POST'; id: string };
 export type Signal = {
@@ -54,6 +56,8 @@ const SIGNAL_WEIGHT: Record<SignalType, number> = {
   PURCHASE: 5,
   // Bấm "Không quan tâm": món đó biến mất và cả loại hàng bớt điểm.
   HIDE: -3,
+  // Xem từ 80% một video: cộng thêm trên VIEW nên nặng gấp đôi một lượt xem.
+  FINISH: 2,
 };
 /** Xem đi xem lại một món không được lấn át mọi thứ khác. */
 const MAX_REPEAT = 3;
@@ -222,4 +226,49 @@ export function rankForYou(candidates: Candidate[], viewer: Viewer, now: Date): 
     picked.push(...left.splice(index, 1));
   }
   return picked.map(({ ref, reason, about }) => ({ ref, reason, about }));
+}
+
+/** Giỏ chỉ nói lên ý định mua trong ít ngày; để lâu hơn thì coi như đã nguội. */
+const CART_DAYS = 3;
+const CART_ITEMS = 10;
+
+/** Món thêm giỏ trong 3 ngày mà chưa mua, chưa bấm "Không quan tâm", mới nhất trước. */
+export function cartIntent(signals: Signal[], now: Date): ItemRef[] {
+  const keyOf = ({ ref }: Signal) => `${ref.kind}:${ref.id}`;
+  const done = new Set(
+    signals.filter(({ type }) => type === 'PURCHASE' || type === 'HIDE').map(keyOf),
+  );
+  return signals
+    .filter((signal) => signal.type === 'CART' && signal.ref.kind !== 'POST')
+    .filter((signal) => now.getTime() - signal.lastAt.getTime() <= CART_DAYS * DAY_MS)
+    .filter((signal) => !done.has(keyOf(signal)))
+    .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime())
+    .slice(0, CART_ITEMS)
+    .map(({ ref }) => ref as ItemRef);
+}
+
+const RELATED_MAX = 10;
+
+/**
+ * "Xem món khác": cùng loại hàng, đang mua được, không phải của mình hay chính nó; tên giống nhất đứng trước, rồi tới
+ * giá gần nhất, rồi bán chạy.
+ */
+export function rankRelated(base: MarketItemCard, cards: MarketItemCard[]): MarketItemCard[] {
+  if (!base.category) return [];
+  const likeness = ({ title }: MarketItemCard) =>
+    title === base.title ? 1 : closest(title ?? '', base.title ? [base.title] : []).score;
+  // Lệch giá tính theo tỷ lệ: rẻ bằng nửa và đắt gấp đôi là xa như nhau.
+  const gap = ({ price }: MarketItemCard) =>
+    Math.abs(Math.log(Math.max(1, price ?? 1) / Math.max(1, base.price ?? 1)));
+  return cards
+    .filter((card) => card.category === base.category && card.availability === 'AVAILABLE')
+    .filter((card) => !card.isMine && itemRefKey(card.ref) !== itemRefKey(base.ref))
+    .sort(
+      (a, b) =>
+        likeness(b) - likeness(a) ||
+        gap(a) - gap(b) ||
+        b.soldCount - a.soldCount ||
+        a.ref.id.localeCompare(b.ref.id),
+    )
+    .slice(0, RELATED_MAX);
 }
