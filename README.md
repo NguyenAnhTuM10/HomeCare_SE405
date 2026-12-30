@@ -58,7 +58,6 @@
 | Location-based Services        | GPS chạy nền, vùng 100 m quanh nhà, điều phối theo khoảng cách, gợi ý theo khu vực                  |
 | Mobile Payment & Fintech       | VNPay sandbox, sổ cái, giữ tiền rồi giải ngân, Ví và rút tiền                                       |
 | ChatBot / AI                   | Trợ lý đặt lịch, bot hỗ trợ trả lời theo tài liệu, máy chủ MCP cho Claude Desktop                   |
-| QR code                        | Mã định danh thiết bị và lịch sử bảo trì ở API ([spec](docs/specs/device-qr.md)); VietQR ở cổng thử |
 
 ## Kiến trúc
 
