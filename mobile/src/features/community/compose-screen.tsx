@@ -12,7 +12,7 @@ import {
   itemRefSchema,
   type CommunityTopic,
 } from '@homecare/shared';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Tag, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -31,7 +31,7 @@ import {
 } from '@/ui';
 import { useIsCreator } from '@/features/social/use-creator';
 import { getItemCard } from '@/features/social/social-api';
-import type { CommunityBase } from './base';
+import { communityHref, type CommunityBase } from './base';
 import { communityError, createCommunityPost, uploadCommunityPhoto } from './community-api';
 import { topicHints, topicLabels } from './community-ui';
 import { ItemPicker, pickedFromCard, PickedRow, type PickedItem } from './item-picker';
@@ -110,7 +110,9 @@ export function CommunityCompose({ base }: { base: CommunityBase }) {
       }
       const post = await createCommunityPost({ ...input.data, photoKeys: keys });
       sound('send');
-      openTab({ pathname: base, params: { posted: post.id } });
+      // Bài bị giữ lại không có trên bảng tin: mở thẳng bài để người viết thấy nó đang chờ duyệt và vì sao.
+      if (post.hidden) router.replace(communityHref(base, post.id));
+      else openTab({ pathname: base, params: { posted: post.id } });
     } catch (cause) {
       setError(communityError(cause));
     } finally {

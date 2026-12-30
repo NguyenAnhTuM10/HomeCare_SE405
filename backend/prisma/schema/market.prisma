@@ -1,0 +1,26 @@
+// Layer dữ liệu gợi ý của Chợ (docs/specs/market.md mục 8). Chỉ repository market ghi bảng này.
+
+enum MarketSignalType {
+  VIEW
+  LIKE
+  CART
+  PURCHASE
+}
+
+/// Một người quan tâm một món theo một cách: mỗi cặp một dòng, lặp lại thì tăng `count`. Loại hàng và giá chụp lúc ghi
+/// nên chấm điểm không phải đọc lại món đã bán hoặc đã ẩn.
+model MarketSignal {
+  userId   String           @map("user_id") @db.Uuid
+  type     MarketSignalType
+  // PRODUCT hoặc LISTING, như ItemRef.
+  kind     String           @db.VarChar(10)
+  itemId   String           @map("item_id") @db.Uuid
+  category ResaleCategory
+  price    Int
+  count    Int              @default(1)
+  lastAt   DateTime         @map("last_at") @db.Timestamptz(3)
+
+  @@id([userId, type, kind, itemId])
+  @@index([userId, lastAt(sort: Desc)])
+  @@map("market_signals")
+}

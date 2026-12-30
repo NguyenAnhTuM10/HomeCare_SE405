@@ -7,12 +7,14 @@ import { StorageModule } from '../../infra/storage';
 import { MarketItemModule } from '../market';
 import { PeopleModule } from '../people';
 import { CommunityVideoModule } from './community-video.module';
+import { CommunityModerationRepository } from './repository/community-moderation.repository';
 import { CommunityRepository } from './repository/community.repository';
 import { CommunityAccessService } from './service/community-access.service';
 import { CommunityCommentService } from './service/community-comment.service';
 import { CommunityDirectoryService } from './service/community-directory.service';
 import { CommunityModerationService } from './service/community-moderation.service';
 import { CommunityPresenter } from './service/community-presenter.service';
+import { CommunityScreeningService } from './service/community-screening.service';
 import { AdminCommunityController, CommunityController } from './controller/community.controller';
 import { CommunityPhotoService } from './service/community-photo.service';
 import { CommunityService } from './service/community.service';
@@ -35,9 +37,11 @@ export class CommunityDirectoryModule {}
   providers: [
     CommunityAccessService,
     CommunityCommentService,
+    CommunityModerationRepository,
     CommunityModerationService,
     CommunityPhotoService,
     CommunityPresenter,
+    CommunityScreeningService,
     CommunityService,
   ],
 })

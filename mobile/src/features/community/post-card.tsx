@@ -19,6 +19,7 @@ import { communityPhotoSource } from './community-api';
 import { relativeTime, topicLabels } from './community-ui';
 import { InlineVideo } from './inline-video';
 import { ItemChip, OwnItemTag } from './item-chip';
+import { ModerationNotice } from './moderation-notice';
 import { ShareSheet } from './share-sheet';
 import { useLike } from './use-like';
 
@@ -69,7 +70,7 @@ export function CommunityPostCard({ post, open, onLike }: Props) {
         )}
       </View>
       {item?.isMine && <OwnItemTag />}
-      {post.hidden && <T color="warning">Bài này đã bị ẩn, chỉ mình bạn còn thấy.</T>}
+      <ModerationNotice what="Bài này" state={post.moderation} note={post.moderationNote} />
       <Pressable accessibilityRole={open ? 'button' : undefined} disabled={!open} onPress={open}>
         {post.title ? <T kind="heading">{post.title}</T> : null}
         <T numberOfLines={open ? 4 : undefined}>{post.body}</T>

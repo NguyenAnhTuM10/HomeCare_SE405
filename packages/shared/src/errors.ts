@@ -103,6 +103,9 @@ export const ErrorCode = {
   // Cộng đồng: ảnh không hợp lệ hoặc không do người này tải lên; đã báo cáo bài này rồi.
   COMMUNITY_PHOTO_INVALID: 'COMMUNITY_PHOTO_INVALID',
   COMMUNITY_REPORT_EXISTS: 'COMMUNITY_REPORT_EXISTS',
+  // Kiểm duyệt: nội dung vi phạm rõ nên không lưu; đã báo cáo bình luận này rồi.
+  CONTENT_BLOCKED: 'CONTENT_BLOCKED',
+  COMMUNITY_COMMENT_REPORT_EXISTS: 'COMMUNITY_COMMENT_REPORT_EXISTS',
   // Video sai định dạng, quá dài hoặc quá nặng.
   COMMUNITY_VIDEO_INVALID: 'COMMUNITY_VIDEO_INVALID',
   // Chợ (docs/specs/market.md): món đã bán, hết hàng, bị ẩn, hoặc giá vừa đổi.

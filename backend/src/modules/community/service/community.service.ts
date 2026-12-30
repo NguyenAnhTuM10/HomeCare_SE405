@@ -11,9 +11,11 @@ import {
   type ReportCommunityPostInput,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
-import { itemColumns } from '../../../common/market/item-ref';
+import { itemColumns, refOf } from '../../../common/market/item-ref';
+import { assertContentAllowed } from '../../../common/text/content-check';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import type { AuthenticatedUser } from '../../identity';
+import { MarketInterestService } from '../../market';
 import { PeopleDirectoryService } from '../../people';
 import { hourBefore, pageOf, positionOf } from '../domain/community-policy';
 import { vietnamDay } from '../domain/video-policy';
@@ -21,6 +23,7 @@ import { CommunityRepository } from '../repository/community.repository';
 import { CommunityAccessService, missingPost } from './community-access.service';
 import { CommunityPhotoService } from './community-photo.service';
 import { CommunityPresenter } from './community-presenter.service';
+import { CommunityScreeningService } from './community-screening.service';
 import { CommunityVideoService } from './community-video.service';
 
 @Injectable()
@@ -33,6 +36,8 @@ export class CommunityService {
     private readonly people: PeopleDirectoryService,
     private readonly photos: CommunityPhotoService,
     private readonly videos: CommunityVideoService,
+    private readonly screening: CommunityScreeningService,
+    private readonly interest: MarketInterestService,
   ) {}
 
   async list(user: AuthenticatedUser, query: CommunityPostsQuery) {
@@ -64,6 +69,8 @@ export class CommunityService {
     input: CreateCommunityPostInput,
   ): Promise<CommunityPost> {
     const { photoKeys = [], item, videoId, ...data } = input;
+    // Vi phạm rõ thì từ chối trước khi đọc ảnh hay mở giao dịch.
+    const flags = assertContentAllowed(data.title, data.body);
     await this.access.assertItem(user, item);
     await this.photos.assertUploaded(user.id, photoKeys);
     const row = await this.prisma.$transaction(async (tx) => {
@@ -78,9 +85,11 @@ export class CommunityService {
           'Bạn đã đăng 5 bài trong một giờ. Vui lòng thử lại sau.',
           429,
         );
+      const checked = { authorId: user.id, body: data.body, flags, now };
       const created = await this.posts.createPost(
         {
           ...data,
+          ...(await this.screening.screen('POST', checked, tx)),
           topic: data.topic ?? 'TIP',
           photoKeys,
           videoId,
@@ -116,11 +125,15 @@ export class CommunityService {
     return this.photos.read(row.photoKeys, photoId);
   }
 
-  setLike(user: AuthenticatedUser, id: string, liked: boolean) {
-    return this.prisma.$transaction(async (tx) => {
-      await this.access.requireVisible(user, id, 'write', tx);
-      return { liked, likeCount: await this.posts.setLike(id, user.id, liked, tx) };
+  async setLike(user: AuthenticatedUser, id: string, liked: boolean) {
+    const { post, likeCount } = await this.prisma.$transaction(async (tx) => {
+      const post = await this.access.requireVisible(user, id, 'write', tx);
+      return { post, likeCount: await this.posts.setLike(id, user.id, liked, tx) };
     });
+    // Thích một bài có gắn món là dấu hiệu quan tâm món đó, Chợ dùng để gợi ý (market.md mục 8).
+    const item = refOf(post);
+    if (liked && item) await this.interest.record(user.id, 'LIKE', [item]);
+    return { liked, likeCount };
   }
 
   async view(user: AuthenticatedUser, id: string) {
@@ -137,10 +150,11 @@ export class CommunityService {
 
   async report(user: AuthenticatedUser, id: string, { reason }: ReportCommunityPostInput) {
     await this.prisma.$transaction(async (tx) => {
-      await this.access.requireVisible(user, id, 'write', tx);
+      const post = await this.access.requireVisible(user, id, 'write', tx);
       const { count } = await this.posts.createReport(id, user.id, reason, tx);
       if (!count)
         throw AppException.conflict('COMMUNITY_REPORT_EXISTS', 'Bạn đã báo cáo bài viết này');
+      await this.screening.holdIfReported('POST', { ...post, postId: id }, tx);
     });
   }
 }

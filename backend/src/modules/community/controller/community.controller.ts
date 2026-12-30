@@ -135,6 +135,18 @@ export class CommunityController {
     return this.commentService.delete(user, id, cid);
   }
 
+  @Post('posts/:id/comments/:cid/reports')
+  @Roles('CUSTOMER', 'TECHNICIAN')
+  @HttpCode(204)
+  reportComment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', uuid) id: string,
+    @Param('cid', uuid) cid: string,
+    @Body() body: ReportCommunityPostDto,
+  ) {
+    return this.commentService.report(user, id, cid, body);
+  }
+
   @Put('posts/:id/like')
   @Roles('CUSTOMER', 'TECHNICIAN')
   like(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
@@ -181,17 +193,17 @@ export class CommunityController {
 
 @ApiTags('admin/community')
 @ApiBearerAuth()
-@Controller('admin/community/posts')
+@Controller('admin/community')
 export class AdminCommunityController {
   constructor(private readonly moderation: CommunityModerationService) {}
 
-  @Get()
+  @Get('posts')
   @Roles('ADMIN')
   list(@Query() query: AdminCommunityQueryDto) {
     return this.moderation.list(query);
   }
 
-  @Post(':id/moderate')
+  @Post('posts/:id/moderate')
   @Roles('ADMIN')
   @HttpCode(204)
   moderate(
@@ -200,5 +212,22 @@ export class AdminCommunityController {
     @Body() body: ModerateCommunityPostDto,
   ) {
     return this.moderation.moderate(user, id, body);
+  }
+
+  @Get('comments')
+  @Roles('ADMIN')
+  comments(@Query() query: AdminCommunityQueryDto) {
+    return this.moderation.listComments(query);
+  }
+
+  @Post('comments/:id/moderate')
+  @Roles('ADMIN')
+  @HttpCode(204)
+  moderateComment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', uuid) id: string,
+    @Body() body: ModerateCommunityPostDto,
+  ) {
+    return this.moderation.moderateComment(user, id, body);
   }
 }

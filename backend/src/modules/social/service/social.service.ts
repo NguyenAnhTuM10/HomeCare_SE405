@@ -10,6 +10,7 @@ import {
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { assertContentAllowed } from '../../../common/text/content-check';
 import { sanitizeJpeg, StorageService } from '../../../infra/storage';
 import { CommunityDirectoryService } from '../../community';
 import { PeopleDirectoryService, publicName, socialImagePath } from '../../people';
@@ -64,6 +65,8 @@ export class SocialService {
   }
 
   async update(userId: string, input: UpdateSocialProfileInput) {
+    // Tên và lời giới thiệu hiện cạnh mọi bài viết nên cũng qua bộ lọc.
+    assertContentAllowed(input.displayName, input.bio);
     for (const key of [input.avatarKey, input.coverKey]) {
       if (!key) continue;
       const file = key.split('/').at(-1)!;

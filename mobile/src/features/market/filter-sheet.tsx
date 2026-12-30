@@ -54,7 +54,10 @@ function Draft({
       <T kind="bodyBold">Sắp xếp</T>
       <ChoiceChips
         // "Hoa hồng cao" chỉ có nghĩa với người làm nội dung.
-        options={creator ? MARKET_SORTS : MARKET_SORTS.filter((sort) => sort !== 'COMMISSION_DESC')}
+        options={[
+          'FOR_YOU' as const,
+          ...MARKET_SORTS.filter((sort) => creator || sort !== 'COMMISSION_DESC'),
+        ]}
         value={draft.sort}
         onChange={(sort) => setDraft({ ...draft, sort })}
         format={(sort) => sortLabels[sort]}
@@ -63,7 +66,7 @@ function Draft({
       <Button
         label="Bỏ lọc"
         variant="ghost"
-        onPress={() => onApply({ ...draft, minPrice: '', maxPrice: '', sort: 'NEWEST' })}
+        onPress={() => onApply({ ...draft, minPrice: '', maxPrice: '', sort: 'FOR_YOU' })}
       />
     </View>
   );
