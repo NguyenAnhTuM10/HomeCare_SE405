@@ -74,18 +74,17 @@ it('stops retrying a rejected transition', async () => {
   expect(disk.get('homecare.progress.a')).toBe('[]');
 });
 
-// TEC-2: bị từ chối báo đến thì phải chỉ cách làm tiếp; các bước khác giữ lời báo của server.
-it.each([
-  ['ARRIVED', 'BOOKING_TRANSITION_FORBIDDEN', /bật vị trí.*100 m/],
-  ['ARRIVED', 'BOOKING_VERSION_CONFLICT', /^Không thể đồng bộ công việc\. denied$/],
-  ['EN_ROUTE', 'BOOKING_TRANSITION_FORBIDDEN', /^Không thể đồng bộ công việc\. denied$/],
-] as const)('explains a rejected %s (%s)', async (to, code, message) => {
-  const owner = `${to}-${code}`;
-  jest.mocked(api).mockRejectedValueOnce(new ApiError(403, code, 'denied'));
-  await enqueueProgress(owner, bookingId, { expectedScheduledStart, to });
+it('keeps the server reason of a rejected transition', async () => {
+  jest
+    .mocked(api)
+    .mockRejectedValueOnce(new ApiError(403, 'BOOKING_TRANSITION_FORBIDDEN', 'denied'));
+  await enqueueProgress('c', bookingId, { expectedScheduledStart, to: 'ARRIVED' });
   await new Promise<void>((resolve) => setImmediate(resolve));
-  expect(progressFailure(owner)).toMatchObject({ id: bookingId, to });
-  expect(progressFailure(owner)?.message).toMatch(message);
+  expect(progressFailure('c')).toEqual({
+    id: bookingId,
+    to: 'ARRIVED',
+    message: 'Không thể đồng bộ công việc. denied',
+  });
 });
 
 // Dòng lỗi phải tự mất khi công việc đã qua bước đó, kể cả khi server tự báo đến hoặc đơn bị hủy.

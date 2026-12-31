@@ -42,6 +42,7 @@ const orderNotification = z.object({
     'order.paid_out',
     'order.commission_earned',
     'order.return_opened',
+    'order.return_charged',
     'order.refunded',
   ] satisfies OrderNotificationTemplate[]),
   data: z.record(z.string(), z.union([z.string(), z.number()])),

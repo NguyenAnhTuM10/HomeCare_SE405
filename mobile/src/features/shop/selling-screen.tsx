@@ -2,7 +2,7 @@
  * Trang Bán hàng: mọi thứ của người bán ở một chỗ, theo thứ tự hay cần. Gian hàng của tôi, việc đang chờ,
  * hàng đang bán (đồ mới và đồ cũ), rồi tới tiền. Chưa có gian hàng vẫn bán đồ cũ được.
  */
-import { compactCount, money, ratingText } from '@/features/social/social-logic';
+import { compactCount, ratingText, salesLine } from '@/features/social/social-logic';
 import { getWallet } from '@/features/social/social-api';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
@@ -149,11 +149,7 @@ export default function SellingScreen() {
         <LinkRow
           icon={Wallet}
           title="Ví"
-          line={
-            wallet.data
-              ? `Đã về ${money(wallet.data.sales.available)} · Đang giữ ${money(wallet.data.sales.pending)}`
-              : null
-          }
+          line={wallet.data ? salesLine(wallet.data) : null}
           last
           onPress={() => router.push('/customer/community/wallet')}
         />

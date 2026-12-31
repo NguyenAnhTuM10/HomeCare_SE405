@@ -51,6 +51,26 @@ export const isFollowing = (relation: Relation) =>
 export const walletTotal = (wallet: OrderWallet) =>
   wallet.available + wallet.sales.pending + wallet.commission.pending;
 
+/** Đầu màn Ví. Số dư âm là phí trả hàng người bán chưa bù đủ: nói thẳng số nợ và cách bù (wallet.md mục 3). */
+export function walletHead(available: number) {
+  return available < 0
+    ? {
+        amount: -available,
+        label: 'Bạn đang nợ HomeCare',
+        hint: 'Là phí giao hàng hai chiều của đơn bị trả do lỗi người bán. Tiền bán lần sau tự trừ vào khoản này. Chưa bù đủ thì chưa đăng thêm món mới được.',
+      }
+    : { amount: available, label: 'Số dư rút được', hint: null };
+}
+
+/** Dòng Ví ở trang Bán hàng. */
+export function salesLine({ available, sales }: Pick<OrderWallet, 'available' | 'sales'>): string {
+  const held = `Đang giữ ${money(sales.pending)}`;
+  if (available < 0) return `Đang nợ ${money(-available)} phí trả hàng · ${held}`;
+  if (sales.available < 0)
+    return `Tiền bán âm ${money(-sales.available)} vì phí trả hàng, chưa đăng thêm món được · ${held}`;
+  return `Đã về ${money(sales.available)} · ${held}`;
+}
+
 /** Điểm đánh giá một chữ số lẻ, dấu phẩy kiểu Việt: 4,8. */
 export const ratingText = (value: number) => value.toFixed(1).replace('.', ',');
 

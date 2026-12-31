@@ -182,17 +182,6 @@ describe('Technician jobs (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send(body);
 
-  const savePing = (
-    bookingId: string,
-    technicianId: string,
-    accuracy: number,
-    recordedAt = new Date(),
-    flagged = false,
-  ) =>
-    prisma.locationPing.create({
-      data: { bookingId, technicianId, accuracy, recordedAt, flagged, lat: 10.77, lng: 106.7 },
-    });
-
   const sendLocation = (token: string, bookingId: string, body: object = {}) =>
     request(http)
       .post(`${API}/technician/jobs/${bookingId}/location`)
@@ -618,7 +607,7 @@ describe('Technician jobs (e2e)', () => {
     const done = await createBooking({ technicianId: other.id, status: 'WORK_DONE' });
     await sendLocation(other.token, done.id).expect(409);
   });
-  it('flags mocked GPS and denies manual arrival', async () => {
+  it('flags mocked GPS', async () => {
     const tech = await createTechnician();
     const booking = await createBooking({ technicianId: tech.id, status: 'EN_ROUTE' });
     await sendLocation(customerToken, booking.id).expect(403);
@@ -626,7 +615,6 @@ describe('Technician jobs (e2e)', () => {
     expect(await prisma.locationPing.findFirst({ where: { bookingId: booking.id } })).toMatchObject(
       { flagged: true },
     );
-    await transition(tech.token, booking.id, { to: 'ARRIVED' }).expect(403);
   });
   it('HC-52 derives arrival only from assigned GPS and commits one system transition', async () => {
     const tech = await createTechnician();
@@ -650,7 +638,6 @@ describe('Technician jobs (e2e)', () => {
     await sendLocation(customerToken, bookingId, fix).expect(403);
     await sendLocation(other.token, bookingId, fix).expect(404);
     await sendLocation(tech.token, bookingId, { ...fix, to: 'ARRIVED' }).expect(400);
-    await transition(tech.token, bookingId, { to: 'ARRIVED' }).expect(403);
     const result = await sendLocation(tech.token, bookingId, fix).expect(201);
     expect(result.body).toMatchObject({ status: 'ARRIVED', version: 1 });
     await sendLocation(tech.token, bookingId, fix).expect(409);
@@ -758,47 +745,35 @@ describe('Technician jobs (e2e)', () => {
     expect(await prisma.locationPing.findMany({ where: { bookingId: booking.id } })).toEqual([
       expect.objectContaining({ technicianId: technician.id, accuracy: 15 }),
     ]);
-    await transition(technician.token, booking.id, { to: 'ARRIVED' }).expect(403);
   });
 
-  it('requires recent, unflagged weak GPS from the assigned technician and booking', async () => {
+  it('lets only the assigned technician report arrival, from anywhere and without GPS', async () => {
     const technician = await createTechnician();
     const otherTechnician = await createTechnician();
     const booking = await createBooking({ technicianId: technician.id, status: 'EN_ROUTE' });
-    const otherBooking = await createBooking({
+    const farBooking = await createBooking({
       technicianId: technician.id,
       status: 'EN_ROUTE',
       scheduledStart: booking.scheduledEnd,
     });
-    const expectDenied = async () => {
-      const response = await transition(technician.token, booking.id, { to: 'ARRIVED' }).expect(
-        403,
-      );
-      expect(response.body.code).toBe('BOOKING_TRANSITION_FORBIDDEN');
-    };
 
-    await expectDenied();
-    await savePing(booking.id, otherTechnician.id, 150);
-    await savePing(otherBooking.id, technician.id, 150);
-    await savePing(booking.id, technician.id, 150, new Date(Date.now() - 3 * 60_000));
-    await expectDenied();
-    await savePing(booking.id, technician.id, 150, new Date(), true);
-    await expectDenied();
-    await savePing(booking.id, technician.id, 150, new Date(Date.now() - 1_000));
-    await savePing(booking.id, technician.id, 20);
-    await expectDenied();
-    expect(await prisma.bookingStatusHistory.count({ where: { bookingId: booking.id } })).toBe(0);
-    await expect(prisma.booking.findUnique({ where: { id: booking.id } })).resolves.toMatchObject({
-      status: 'EN_ROUTE',
-      version: 0,
-    });
+    await transition(customerToken, booking.id, { to: 'ARRIVED' }).expect(403);
+    const denied = await transition(otherTechnician.token, booking.id, { to: 'ARRIVED' });
+    expect(denied.body.code).toBe('BOOKING_TRANSITION_FORBIDDEN');
+    await transition(technician.token, booking.id, { to: 'ARRIVED' }).expect(200);
+    await transition(technician.token, booking.id, { to: 'ARRIVED' }).expect(400);
+
+    await sendLocation(technician.token, farBooking.id, { lat: 10.9, accuracy: 10 }).expect(201);
+    await transition(technician.token, farBooking.id, { to: 'ARRIVED' }).expect(200);
+    expect(
+      await prisma.bookingStatusHistory.findFirstOrThrow({ where: { bookingId: farBooking.id } }),
+    ).toMatchObject({ actorRole: 'TECHNICIAN', metadata: { manualArrival: true } });
   });
 
   it('blocks no-show after manual arrival until admin approval', async () => {
     const technician = await createTechnician();
     const admin = await createStaff('ADMIN');
     const booking = await createBooking({ technicianId: technician.id, status: 'EN_ROUTE' });
-    await savePing(booking.id, technician.id, 150);
     await transition(technician.token, booking.id, { to: 'ARRIVED' }).expect(200);
     const history = await prisma.bookingStatusHistory.findFirstOrThrow({
       where: { bookingId: booking.id, to: 'ARRIVED' },
@@ -882,26 +857,6 @@ describe('Technician jobs (e2e)', () => {
       0,
     );
     expect(await prisma.auditLog.count({ where: { entityId: redo.id, action } })).toBe(0);
-  });
-
-  it('limits successful manual arrivals per technician across concurrent bookings', async () => {
-    const technician = await createTechnician();
-    const firstStart = Date.now() + 60 * 60_000;
-    const bookings = await Promise.all(
-      Array.from({ length: 4 }, (_, index) =>
-        createBooking({
-          technicianId: technician.id,
-          status: 'EN_ROUTE',
-          scheduledStart: new Date(firstStart + index * 60 * 60_000),
-        }),
-      ),
-    );
-    await Promise.all(bookings.map((booking) => savePing(booking.id, technician.id, 150)));
-    const outcomes = await Promise.all(
-      bookings.map((booking) => transition(technician.token, booking.id, { to: 'ARRIVED' })),
-    );
-    expect(outcomes.map(({ status }) => status).sort()).toEqual([200, 200, 200, 429]);
-    expect(outcomes.find(({ status }) => status === 429)?.body.code).toBe('RATE_LIMITED');
   });
 
   it('accepts only the technician own active offer and records assignment atomically', async () => {

@@ -278,7 +278,7 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
         expect(response.body as TechnicianJobActionResponse).toMatchObject({ status: 'EN_ROUTE' }),
       );
 
-    // 4) Theo dõi: KTV gửi GPS khi EN_ROUTE; điểm được lưu thật (và là GPS yếu → cho báo đến tay).
+    // 4) Theo dõi: KTV gửi GPS khi EN_ROUTE; điểm được lưu thật.
     const locationAt = new Date(Date.now() - 500).toISOString();
     await request(http)
       .post(`${API}/technician/jobs/${booking.id}/location`)
@@ -303,7 +303,7 @@ describe('Main flow E2E (HC-76): booking → dispatch → tracking → payment �
         });
       });
 
-    // 5) Đến nơi (báo thủ công vì GPS yếu) → bắt đầu làm → gửi ảnh trước/sau → WORK_DONE.
+    // 5) Đến nơi (KTV tự bấm) → bắt đầu làm → gửi ảnh trước/sau → WORK_DONE.
     await request(http)
       .put(`${API}/technician/jobs/${booking.id}/status`)
       .set(auth(technician.token))

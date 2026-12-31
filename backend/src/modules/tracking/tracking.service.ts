@@ -137,8 +137,8 @@ export class TrackingService {
     return { last, trusted: reference ? toFix(reference) : null, sampledAt: last.receivedAt };
   }
 
-  async latest(tx: DbClient, bookingId: string, technicianId: string, now: Date) {
-    const fix = (await this.load(tx, bookingId, technicianId, now.getTime()))?.last;
+  private async latest(bookingId: string, technicianId: string, now: Date) {
+    const fix = (await this.load(this.prisma, bookingId, technicianId, now.getTime()))?.last;
     if (!fix || fix.recordedAt < now.getTime() - FRESH_MS) return null;
     return { ...fix, recordedAt: new Date(fix.recordedAt), receivedAt: new Date(fix.receivedAt) };
   }
@@ -147,7 +147,7 @@ export class TrackingService {
     const row = await this.bookings.getCustomerTracking(id, customerId);
     const fix =
       row.status === 'EN_ROUTE' && row.technicianId
-        ? await this.latest(this.prisma, id, row.technicianId, new Date())
+        ? await this.latest(id, row.technicianId, new Date())
         : null;
     return customerTrackingSchema.parse({
       code: row.code,

@@ -37,9 +37,6 @@ import {
 } from '../domain/booking.state';
 import { BookingRepository } from '../repository/booking.repository';
 
-const MANUAL_ARRIVAL_WINDOW_MS = 24 * 60 * 60_000;
-const MANUAL_ARRIVAL_LIMIT = 3;
-
 type TechnicianContact = { id: string; createdAt: Date };
 
 /** Spring: @Service. Đường đi: controller và các module khác → đây → domain/booking.state (luật) → BookingRepository. */
@@ -296,12 +293,11 @@ export class BookingTransitionService {
     ctx: TransitionContext,
     contact?: TechnicianContact | null,
   ) {
-    const isManualArrival = to === 'ARRIVED' && actor.kind === 'TECHNICIAN';
     // Keep the lock order consistent with the technician workflow.
     if (
       to === 'IN_PROGRESS' ||
       to === 'WORK_DONE' ||
-      isManualArrival ||
+      (to === 'ARRIVED' && actor.kind === 'TECHNICIAN') ||
       to === 'CANCELLED' ||
       to === 'ASSIGNED'
     ) {
@@ -345,21 +341,6 @@ export class BookingTransitionService {
       (await this.isTechnicianBusy(bookingId, ctx.technicianId!, booking, tx))
     ) {
       throw AppException.conflict('BOOKING_GUARD_FAILED', 'Kỹ thuật viên đã có lịch trùng giờ');
-    }
-
-    if (isManualArrival) {
-      const technicianId = booking.technicianId!;
-      // Serialize the quota across bookings and API replicas until the history row commits.
-      await this.bookings.lockManualArrivalQuota(technicianId, tx);
-      const since = new Date(Date.now() - MANUAL_ARRIVAL_WINDOW_MS);
-      const count = await this.bookings.countManualArrivals(technicianId, since, tx);
-      if (count >= MANUAL_ARRIVAL_LIMIT) {
-        throw new AppException(
-          'RATE_LIMITED',
-          'Đã đạt giới hạn báo đến thủ công trong 24 giờ',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
     }
 
     let noShowEvidence:

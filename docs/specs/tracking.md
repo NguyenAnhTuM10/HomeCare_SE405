@@ -13,7 +13,9 @@ Chỉ thợ được gán, khi lịch ở `EN_ROUTE` hoặc `IN_PROGRESS`. Hai �
 
 ## 2. Tự báo đã đến
 
-Lịch `EN_ROUTE` chuyển sang `ARRIVED` khi có **hai điểm liên tiếp** còn mới, không bị gắn cờ, sai số tối đa 100 m, và điểm mới nhất cách địa chỉ tối đa 100 m. Thợ đứng yên gửi mỗi 15 đến 30 giây nên thường mất khoảng nửa phút. Báo tay chỉ khi sai số GPS trên 100 m, và bị gắn cờ cho admin.
+Lịch `EN_ROUTE` chuyển sang `ARRIVED` khi có **hai điểm liên tiếp** còn mới, không bị gắn cờ, sai số tối đa 100 m, và điểm mới nhất cách địa chỉ tối đa 100 m. Thợ đứng yên gửi mỗi 15 đến 30 giây nên thường mất khoảng nửa phút.
+
+**Thợ cũng tự bấm "Xác nhận đã đến nơi" được**, lúc nào cũng được khi đang `EN_ROUTE`: không cần GPS, không xét khoảng cách, không giới hạn số lần. Lần bấm tay ghi `manualArrival = true`, và admin phải duyệt thì thợ mới báo khách vắng (có thu phí) được.
 
 ## 3. Khách xem bản đồ
 

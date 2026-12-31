@@ -58,6 +58,7 @@ export function checkWithdrawal(
 export function withdrawBlocked(available: number, withdrawals: WithdrawalView[]): string | null {
   if (withdrawals.some(({ status }) => status === 'PENDING'))
     return 'Bạn đang có một yêu cầu rút chờ xử lý.';
+  if (available < 0) return 'Bạn đang nợ phí trả hàng nên chưa rút được.';
   if (available < WITHDRAWAL_MIN_VND) return `Cần ít nhất ${money(WITHDRAWAL_MIN_VND)} để rút.`;
   return null;
 }

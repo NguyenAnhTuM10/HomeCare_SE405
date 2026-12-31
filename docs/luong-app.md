@@ -39,7 +39,7 @@ sequenceDiagram
   T->>S: nhận việc
   T->>S: bấm Đang di chuyển, app gửi GPS
   S-->>K: bản đồ và giờ dự kiến tới
-  S-->>K: vào trong 100 m thì tự báo đã đến
+  T->>S: bấm Xác nhận đã đến nơi (vào trong 100 m thì tự báo)
   T->>S: ảnh trước và sau, tích việc, báo xong
   opt chưa trả trước
     K->>S: trả thẻ qua VNPay, hoặc đưa tiền mặt cho thợ

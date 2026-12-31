@@ -19,7 +19,6 @@ import type {
   TechnicianReportPhotoUploadQuery,
 } from '@homecare/shared';
 import {
-  maxArrivalAccuracyMeters,
   technicianJobActionResponseSchema,
   technicianJobReportResponseSchema,
   technicianReportPhotoContentTypeSchema,
@@ -193,17 +192,10 @@ export class TechnicianWorkflowService {
         await this.acceptActiveTechnicianOffer(tx, bookingId, technicianId);
       }
 
-      const manualArrival =
-        request.to === 'ARRIVED' &&
-        booking.status === 'EN_ROUTE' &&
-        booking.technicianId === technicianId &&
-        (await this.hasRecentWeakGps(tx, bookingId, technicianId));
-
       const ctx = {
         ...(request.to === 'ASSIGNED'
           ? { technicianId, dispatchSuspended: profile.dispatchSuspended }
           : {}),
-        ...(manualArrival ? { manualArrival } : {}),
         ...(request.to === 'IN_PROGRESS'
           ? {
               serviceDomain: booking.serviceDomain,
@@ -225,20 +217,6 @@ export class TechnicianWorkflowService {
         version: updatedBooking.version,
       });
     });
-  }
-
-  private async hasRecentWeakGps(tx: DbClient, bookingId: string, technicianId: string) {
-    const now = new Date();
-    const ping = await this.tracking.latest(tx, bookingId, technicianId, now);
-    return (
-      ping !== null &&
-      !ping.flagged &&
-      ping.recordedAt <= now &&
-      ping.receivedAt <= now &&
-      ping.accuracy !== null &&
-      Number.isFinite(ping.accuracy) &&
-      ping.accuracy > maxArrivalAccuracyMeters
-    );
   }
 
   /** DispatchOffer acceptance is owned by the technician workflow, then booking state uses its public API. */

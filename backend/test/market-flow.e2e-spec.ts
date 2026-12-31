@@ -337,6 +337,14 @@ describe('Cả mạch Chợ nhà cửa (e2e)', () => {
     expect(refund).toMatchObject({ amount: 2_540_000, status: 'PENDING' });
     expect((await walletOf(creator)).commission).toEqual({ available: 199_200, pending: 0 });
     expect((await walletOf(shopOwner)).sales.available).toBe(2_216_100 - 100_000);
+    const notices = await db.outboxEvent.findMany({
+      where: { type: 'order.notification', aggregateId: returned },
+    });
+    expect(notices.map(({ payload }) => payload)).toContainEqual({
+      userId: shopOwner.id,
+      template: 'order.return_charged',
+      data: { sellerOrderId: returned, title: expect.any(String), amount: 100_000 },
+    });
   });
 
   it('shop hạ hoa hồng thì bài cũ giữ mức cũ 30 ngày; một lượt bấm tính cho một đơn', async () => {

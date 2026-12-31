@@ -257,8 +257,8 @@ function JobDetail({ bookingId }: { bookingId: string }) {
           ) : null}
           {job?.status === 'EN_ROUTE' && progress.failure?.id !== bookingId ? (
             <Text className="text-sm text-slate-600">
-              Hệ thống tự báo đã đến khi bạn ở trong phạm vi 100 m quanh địa chỉ. Chỉ bấm nút bên
-              dưới khi tín hiệu GPS yếu.
+              Bật vị trí thì hệ thống tự báo đã đến khi bạn ở trong phạm vi 100 m, hoặc bạn tự bấm
+              nút bên dưới. Nếu tự bấm, muốn báo khách vắng phải chờ quản trị viên duyệt.
             </Text>
           ) : null}
           {progress.failure?.id === bookingId &&

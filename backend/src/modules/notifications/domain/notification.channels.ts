@@ -36,6 +36,7 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   'order.paid_out': { outbound: ['PUSH'] },
   'order.commission_earned': { outbound: ['PUSH'] },
   'order.return_opened': { outbound: ['PUSH'] },
+  'order.return_charged': { outbound: ['PUSH'] },
   'order.refunded': { outbound: ['PUSH'] },
   // Bình luận mới có thể tới dồn dập nên chỉ hiện trong app; được trả lời thì đẩy ra ngoài.
   'community.commented': { outbound: [] },
