@@ -27,16 +27,11 @@ import { BookingTransitionService } from '../service/booking-transition.service'
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UseInterceptors, UploadedFile, StreamableFile, Header } from '@nestjs/common';
 import { technicianReportPhotoMaxBytes } from '@homecare/shared';
-import {
-  finishInspectionSchema,
-  repairProposalSchema,
-  repairDecisionSchema,
-} from '@homecare/shared';
+import { repairProposalSchema, repairDecisionSchema } from '@homecare/shared';
 import { createZodDto } from 'nestjs-zod';
 import { RepairQuoteService } from '../service/repair-quote.service';
 import { BookingReviewService } from '../service/booking-review.service';
 import { bookingReviewSchema } from '@homecare/shared';
-class FinishInspectionDto extends createZodDto(finishInspectionSchema) {}
 class ReviewDto extends createZodDto(bookingReviewSchema) {}
 class ProposalDto extends createZodDto(repairProposalSchema) {}
 class DecisionDto extends createZodDto(repairDecisionSchema) {}
@@ -98,22 +93,6 @@ export class BookingController {
     @Body() body: DecisionDto,
   ) {
     return this.estimates.decide(id, user.id, quoteId, body.approved);
-  }
-  @Post(':id/finish-inspection')
-  @Roles('TECHNICIAN')
-  @Idempotent('booking:inspection')
-  async finish(
-    @Body() body: FinishInspectionDto,
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
-    const { status, version } = await this.transitions.transition(
-      id,
-      'WORK_DONE',
-      { kind: 'TECHNICIAN', id: user.id },
-      { checkedItems: body.checkedItems },
-    );
-    return { status, version };
   }
   @Post(':id/review')
   @Roles('CUSTOMER')

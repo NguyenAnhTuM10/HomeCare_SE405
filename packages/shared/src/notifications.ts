@@ -29,10 +29,21 @@ export const NotificationTemplate = {
   ORDER_PAID_OUT: 'order.paid_out',
   ORDER_COMMISSION_EARNED: 'order.commission_earned',
   ORDER_RETURN_OPENED: 'order.return_opened',
+  /** Người bán bị trừ phí giao hai chiều khi nhận lại hàng trả do lỗi của họ. */
+  ORDER_RETURN_CHARGED: 'order.return_charged',
   ORDER_REFUNDED: 'order.refunded',
   /** Cộng đồng: có người bình luận bài của mình, hoặc trả lời bình luận của mình. */
   COMMUNITY_COMMENTED: 'community.commented',
   COMMUNITY_REPLIED: 'community.replied',
+  /** Kiểm duyệt: báo tác giả khi nội dung được duyệt, bị ẩn hoặc bị giữ lại để xem. */
+  COMMUNITY_MODERATED: 'community.moderated',
+  /** Bài mới của người mình theo dõi: chỉ trong app. Bạn bè (theo dõi nhau) dùng mẫu có push. */
+  COMMUNITY_NEW_POST: 'community.new_post',
+  COMMUNITY_FRIEND_POST: 'community.friend_post',
+  /** Mạng xã hội: có người theo dõi mới, có lời mời nhắn tin, lời mời được chấp nhận. */
+  SOCIAL_FOLLOWED: 'social.followed',
+  SOCIAL_MESSAGE_REQUEST: 'social.message_request',
+  SOCIAL_REQUEST_ACCEPTED: 'social.request_accepted',
   /** HC-48: gợi ý chủ động (push + in-app), nội dung dựng từ dữ liệu thật lúc gửi. */
   RECOMMENDATION_SUGGESTED: 'recommendation.suggested',
 } as const;
@@ -76,10 +87,17 @@ export type NotificationData = {
   /** Người giới thiệu chỉ biết số tiền và tên món, không biết ai mua. */
   'order.commission_earned': { amount: number; title: string };
   'order.return_opened': { sellerOrderId: string; title: string };
+  'order.return_charged': { sellerOrderId: string; title: string; amount: number };
   /** Thông báo cũ không có `destination` là khoản hoàn qua cổng. */
   'order.refunded': { orderId: string; amount: number; destination?: 'WALLET' | 'GATEWAY' };
   'community.commented': { postId: string; name: string };
   'community.replied': { postId: string; name: string };
+  'community.moderated': Omit<CommunityModeratedEvent, 'userId'>;
+  'community.new_post': CommunityNewPostData;
+  'community.friend_post': CommunityNewPostData;
+  'social.followed': { publicId: string; name: string };
+  'social.message_request': { threadId: string; name: string };
+  'social.request_accepted': { threadId: string; name: string };
   /** HC-48: gợi ý dịch vụ kèm lý do; `message` chứa số liệu thật tại thời điểm gửi. */
   'recommendation.suggested': {
     serviceId: string;
@@ -98,6 +116,50 @@ export type CommunityCommentedEvent = {
   postAuthorId: string | null;
   repliedUserId: string | null;
 };
+
+/** Kết quả kiểm duyệt gửi cho tác giả; không bao giờ nêu ai đã báo cáo. */
+export const COMMUNITY_MODERATED_EVENT = 'community.moderated';
+export const communityModeratedSchema = z
+  .object({
+    userId: z.uuid(),
+    postId: z.uuid(),
+    target: z.enum(['POST', 'COMMENT']),
+    // HELD: đủ báo cáo nên tạm ẩn; APPROVED: đã duyệt hoặc hiện lại; REMOVED: admin ẩn.
+    outcome: z.enum(['HELD', 'APPROVED', 'REMOVED']),
+    reason: z.string(),
+  })
+  .strict();
+export type CommunityModeratedEvent = z.infer<typeof communityModeratedSchema>;
+
+/** Nội dung tin bài mới; `excerpt` đã che số điện thoại. */
+export type CommunityNewPostData = {
+  postId: string;
+  name: string;
+  excerpt: string;
+  isVideo: boolean;
+};
+
+/** Bài lần đầu hiện với mọi người; phát đúng một lần cho mỗi bài. */
+export const COMMUNITY_POST_PUBLISHED_EVENT = 'community.post_published';
+export const communityPostPublishedSchema = z
+  .object({ postId: z.uuid(), authorId: z.uuid() })
+  .strict();
+export type CommunityPostPublishedEvent = z.infer<typeof communityPostPublishedSchema>;
+/** Sự kiện outbox của mạng xã hội; userId chỉ để chọn người nhận, không vào dữ liệu thông báo. */
+export const SOCIAL_FOLLOWED_EVENT = 'social.followed';
+export const socialFollowedSchema = z
+  .object({ followerId: z.uuid(), followedId: z.uuid(), publicId: z.uuid(), name: z.string() })
+  .strict();
+export type SocialFollowedEvent = z.infer<typeof socialFollowedSchema>;
+
+const socialThreadEventSchema = z
+  .object({ recipientId: z.uuid(), threadId: z.uuid(), name: z.string() })
+  .strict();
+export const SOCIAL_MESSAGE_REQUEST_EVENT = 'social.message_request';
+export const socialMessageRequestSchema = socialThreadEventSchema;
+export const SOCIAL_REQUEST_ACCEPTED_EVENT = 'social.request_accepted';
+export const socialRequestAcceptedSchema = socialThreadEventSchema;
+export type SocialThreadEvent = z.infer<typeof socialThreadEventSchema>;
 
 /** Thông báo của đơn hàng đi qua một sự kiện outbox duy nhất, mỗi sự kiện một người nhận. */
 export const ORDER_NOTIFICATION_EVENT = 'order.notification';

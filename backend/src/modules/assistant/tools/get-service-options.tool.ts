@@ -11,7 +11,7 @@ const argsSchema = z.object({}).strict();
 export class GetServiceOptionsTool implements AssistantTool<z.infer<typeof argsSchema>> {
   readonly name = 'get_service_options';
   readonly description =
-    'Lấy các tùy chọn khi đặt dịch vụ: dịch vụ cộng thêm (add-on), voucher đang áp dụng được, mức khẩn cấp và phí kiểm tra của sửa chữa. Cần gọi trước khi báo giá có add-on hoặc mức khẩn cấp để biết id.';
+    'Lấy các tùy chọn khi đặt dịch vụ: dịch vụ cộng thêm (add-on), voucher đang áp dụng được, mức khẩn cấp kèm phụ phí của sửa chữa. Cần gọi trước khi báo giá có add-on hoặc mức khẩn cấp để biết id.';
   readonly parameters: AiSchema = { type: 'object', properties: {} };
   readonly argsSchema = argsSchema;
 
@@ -29,7 +29,6 @@ export class GetServiceOptionsTool implements AssistantTool<z.infer<typeof argsS
         addOns: booking.addOns.map(({ id, label, price }) => ({ id, label, price })),
         vouchers: booking.vouchers,
         repair: {
-          diagnosticFee: repair.diagnosticFee,
           warrantyDays: repair.warrantyDays,
           urgencyLevels: repair.urgencyLevels.map(({ id, label, fee, etaLabel }) => ({
             id,

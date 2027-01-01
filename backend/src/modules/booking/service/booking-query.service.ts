@@ -264,9 +264,10 @@ export class BookingQueryService {
   async getPaymentContext(bookingId: string, customerId: string, tx?: DbClient) {
     if (tx) await this.bookings.lockOwnedById(bookingId, customerId, tx);
 
-    const booking = await this.bookings.findOwnedPaymentContext(bookingId, customerId, tx);
-    if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
-    return booking;
+    const row = await this.bookings.findOwnedPaymentContext(bookingId, customerId, tx);
+    if (!row) throw AppException.notFound('Không tìm thấy lịch đặt');
+    const { service, ...booking } = row;
+    return { ...booking, serviceDomain: service.domain };
   }
 
   async getUncollectedContext(bookingId: string, technicianId: string, tx: DbClient) {
@@ -331,7 +332,12 @@ export class BookingQueryService {
   async getEarningContext(bookingId: string, tx?: DbClient) {
     const booking = await this.bookings.findEarningContext(bookingId, tx);
     if (!booking) throw AppException.notFound('Không tìm thấy lịch đặt');
-    return { technicianId: booking.technicianId, serviceAmount: booking.subtotal };
+    return {
+      technicianId: booking.technicianId,
+      serviceAmount: booking.subtotal,
+      status: booking.status,
+      completedAt: booking.statusHistory[0]?.createdAt ?? null,
+    };
   }
 
   /**

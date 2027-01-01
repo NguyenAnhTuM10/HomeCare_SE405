@@ -10,6 +10,14 @@ export type NotificationTarget =
   | { pathname: '/customer/schedule'; params: { bookingId: string } }
   | { pathname: '/customer/booking' }
   | { pathname: '/customer/community/[id]' | '/technician/community/[id]'; params: { id: string } }
+  | {
+      pathname: '/customer/community/u/[publicId]' | '/technician/community/u/[publicId]';
+      params: { publicId: string };
+    }
+  | {
+      pathname: '/customer/community/chat/[id]' | '/technician/community/chat/[id]';
+      params: { id: string };
+    }
   | { pathname: '/customer/market/orders/[id]'; params: { id: string } }
   | { pathname: '/customer/market/selling/sales' }
   | { pathname: '/customer/community/wallet' | '/technician/community/wallet' }
@@ -74,14 +82,39 @@ export function notificationTarget(
         ? { pathname: '/customer/resale/chat/[id]', params: { id: threadId } }
         : null;
     }
-    // Có người bình luận hoặc trả lời: mở đúng bài viết, ở nhánh của vai trò đang dùng.
+    // Bình luận, trả lời, kết quả kiểm duyệt hoặc bài mới: mở đúng bài viết, ở nhánh của vai trò đang dùng.
+    case NotificationTemplate.COMMUNITY_MODERATED:
     case NotificationTemplate.COMMUNITY_COMMENTED:
-    case NotificationTemplate.COMMUNITY_REPLIED: {
+    case NotificationTemplate.COMMUNITY_REPLIED:
+    case NotificationTemplate.COMMUNITY_NEW_POST:
+    case NotificationTemplate.COMMUNITY_FRIEND_POST: {
       const { postId } = data;
       if (typeof postId !== 'string' || !postId) return null;
       return {
         pathname: role === 'CUSTOMER' ? '/customer/community/[id]' : '/technician/community/[id]',
         params: { id: postId },
+      };
+    }
+    // Người theo dõi mới: mở trang cá nhân của họ ở nhánh của vai trò đang dùng.
+    case NotificationTemplate.SOCIAL_FOLLOWED: {
+      const { publicId } = data;
+      if (typeof publicId !== 'string' || !publicId) return null;
+      return {
+        pathname:
+          role === 'CUSTOMER'
+            ? '/customer/community/u/[publicId]'
+            : '/technician/community/u/[publicId]',
+        params: { publicId },
+      };
+    }
+    case NotificationTemplate.SOCIAL_MESSAGE_REQUEST:
+    case NotificationTemplate.SOCIAL_REQUEST_ACCEPTED: {
+      const { threadId } = data;
+      if (typeof threadId !== 'string' || !threadId) return null;
+      return {
+        pathname:
+          role === 'CUSTOMER' ? '/customer/community/chat/[id]' : '/technician/community/chat/[id]',
+        params: { id: threadId },
       };
     }
     // Chợ (spec market mục 6): người bán tới đơn bán, người mua tới đơn mua, tiền về thì mở ví.
@@ -106,6 +139,7 @@ export function notificationTarget(
       };
     case NotificationTemplate.PAYMENT_REFUNDED:
     case NotificationTemplate.ORDER_PAID_OUT:
+    case NotificationTemplate.ORDER_RETURN_CHARGED:
       return role === 'CUSTOMER' ? { pathname: '/customer/community/wallet' } : null;
     case NotificationTemplate.ORDER_COMMISSION_EARNED:
       return role === 'CUSTOMER' ? { pathname: '/customer/community/affiliate' } : null;

@@ -103,6 +103,9 @@ export const ErrorCode = {
   // Cộng đồng: ảnh không hợp lệ hoặc không do người này tải lên; đã báo cáo bài này rồi.
   COMMUNITY_PHOTO_INVALID: 'COMMUNITY_PHOTO_INVALID',
   COMMUNITY_REPORT_EXISTS: 'COMMUNITY_REPORT_EXISTS',
+  // Kiểm duyệt: nội dung vi phạm rõ nên không lưu; đã báo cáo bình luận này rồi.
+  CONTENT_BLOCKED: 'CONTENT_BLOCKED',
+  COMMUNITY_COMMENT_REPORT_EXISTS: 'COMMUNITY_COMMENT_REPORT_EXISTS',
   // Video sai định dạng, quá dài hoặc quá nặng.
   COMMUNITY_VIDEO_INVALID: 'COMMUNITY_VIDEO_INVALID',
   // Chợ (docs/specs/market.md): món đã bán, hết hàng, bị ẩn, hoặc giá vừa đổi.
@@ -120,10 +123,16 @@ export const ErrorCode = {
   SELLER_IN_DEBT: 'SELLER_IN_DEBT',
   // Chưa đủ người theo dõi để giới thiệu món và nhận hoa hồng.
   CREATOR_REQUIRED: 'CREATOR_REQUIRED',
-  // Mạng xã hội: Trưng bày đầy, chưa là bạn bè nên chưa nhắn được.
+  // Mạng xã hội: Trưng bày đầy, chưa theo dõi nên chưa nhắn được.
   SHOWCASE_FULL: 'SHOWCASE_FULL',
   SOCIAL_NOT_FRIENDS: 'SOCIAL_NOT_FRIENDS',
+  // Lời mời nhắn tin: đã gửi đủ số tin cho phép; hoặc người nhận chưa chấp nhận nên chưa trả lời được.
+  SOCIAL_REQUEST_LIMIT: 'SOCIAL_REQUEST_LIMIT',
+  SOCIAL_REQUEST_PENDING: 'SOCIAL_REQUEST_PENDING',
   SOCIAL_PHOTO_INVALID: 'SOCIAL_PHOTO_INVALID',
+  // Mã hóa đầu cuối: khóa vừa đổi nên phải mã hóa lại; hoặc cả hai đã có khóa mà tin còn là chữ thường.
+  DIRECT_KEY_CHANGED: 'DIRECT_KEY_CHANGED',
+  DIRECT_ENCRYPTION_REQUIRED: 'DIRECT_ENCRYPTION_REQUIRED',
   // Đơn đăng ký KTV đã được duyệt hoặc từ chối trước đó.
   TECHNICIAN_APPLICATION_DECIDED: 'TECHNICIAN_APPLICATION_DECIDED',
   ORDER_INVALID_TRANSITION: 'ORDER_INVALID_TRANSITION',

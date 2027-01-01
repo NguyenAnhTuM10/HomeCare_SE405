@@ -566,10 +566,12 @@ describe('Payments API (e2e)', () => {
   });
 
   // ADR-0009: đã làm xong và chưa trả tiền là điều kiện bắt buộc kể cả khi gọi API trực tiếp.
-  it('refuses a booking before WORK_DONE and a booking already PAID', async () => {
-    const inProgress = await seedBooking('IN_PROGRESS');
+  it('takes payment before the work is done but refuses a booking already PAID or closed', async () => {
+    // Trả trước: giá đã chốt lúc đặt nên đang làm cũng trả được.
+    expect(await create((await seedBooking('IN_PROGRESS')).id)).toMatchObject({ amount: TOTAL });
     const paid = await seedBooking('WORK_DONE', 'PAID');
-    for (const { id } of [inProgress, paid]) {
+    const cancelled = await seedBooking('CANCELLED');
+    for (const { id } of [paid, cancelled]) {
       const response = await post(id).expect(409);
       expect(response.body.code).toBe('PAYMENT_NOT_ALLOWED');
       expect(await prisma.payment.count({ where: { bookingId: id } })).toBe(0);
@@ -1578,6 +1580,7 @@ describe('Payments API (e2e)', () => {
         price: 200000,
         commission: 40000,
         net: 160000,
+        collected: null,
         cashDebt: null,
       });
       expect(summary.totals).toEqual({

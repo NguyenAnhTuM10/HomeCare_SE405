@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Job, Queue } from 'bullmq';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { BookingTransitionService } from '../booking';
+import type { AppConfig } from '../../common/config/app-config';
 import type { DispatchHandler } from './dispatch.handler';
 import { DispatchProcessor } from './dispatch.processor';
 
@@ -13,6 +14,7 @@ it('prioritizes technician drops and ignores other status changes', async () => 
     { dispatch } as unknown as DispatchHandler,
     {} as PrismaService,
     {} as BookingTransitionService,
+    {} as AppConfig,
   );
   const bookingId = randomUUID(),
     actorId = randomUUID();

@@ -22,11 +22,13 @@ import {
   addShowcaseItemSchema,
   openDirectThreadSchema,
   recordReferralSchema,
+  registerDirectKeySchema,
   sendDirectMessageSchema,
   socialCursorQuerySchema,
   updateSocialProfileSchema,
 } from '@homecare/shared';
 import { AuthenticatedUser, CurrentUser, Roles } from '../../identity';
+import { DirectKeyService } from '../service/direct-key.service';
 import { DirectService } from '../service/direct.service';
 import { ShowcaseService } from '../service/showcase.service';
 import { socialPhotoLimit, SocialService } from '../service/social.service';
@@ -37,6 +39,7 @@ class ShowcaseDto extends createZodDto(addShowcaseItemSchema) {}
 class ClickDto extends createZodDto(recordReferralSchema) {}
 class OpenDto extends createZodDto(openDirectThreadSchema) {}
 class SendDto extends createZodDto(sendDirectMessageSchema) {}
+class KeyDto extends createZodDto(registerDirectKeySchema) {}
 const uuid = new ParseUUIDPipe();
 
 @Controller('social')
@@ -46,6 +49,7 @@ export class SocialController {
     private readonly social: SocialService,
     private readonly showcases: ShowcaseService,
     private readonly direct: DirectService,
+    private readonly directKeys: DirectKeyService,
   ) {}
 
   @Get('me')
@@ -154,6 +158,16 @@ export class SocialController {
     return this.direct.detail(user.id, id);
   }
 
+  @Put('keys')
+  registerKey(@CurrentUser() user: AuthenticatedUser, @Body() input: KeyDto) {
+    return this.directKeys.register(user.id, input.publicKey);
+  }
+
+  @Get('threads/:id/keys')
+  keys(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
+    return this.directKeys.ofThread(user.id, id);
+  }
+
   @Get('threads/:id/messages')
   messages(
     @CurrentUser() user: AuthenticatedUser,
@@ -171,6 +185,18 @@ export class SocialController {
     @Body() input: SendDto,
   ) {
     return this.direct.send(user.id, id, input);
+  }
+
+  @Post('threads/:id/accept')
+  @HttpCode(200)
+  accept(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
+    return this.direct.accept(user.id, id);
+  }
+
+  @Post('threads/:id/decline')
+  @HttpCode(204)
+  decline(@CurrentUser() user: AuthenticatedUser, @Param('id', uuid) id: string) {
+    return this.direct.decline(user.id, id);
   }
 
   @Post('threads/:id/read')

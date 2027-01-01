@@ -92,7 +92,7 @@ export function DraftCard({
               Đã đặt lịch {receipt.code}. HomeCare đang tìm kỹ thuật viên cho bạn.
             </Text>
             <Text className="text-sm text-emerald-800">
-              {formatBookingTime(receipt.scheduledStart)} · Tổng dự kiến{' '}
+              {formatBookingTime(receipt.scheduledStart)} · Tổng tiền{' '}
               {formatBookingAmount(receipt.total)}
             </Text>
           </View>

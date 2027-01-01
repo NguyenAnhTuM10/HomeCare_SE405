@@ -109,6 +109,47 @@ export const marketPageSchema = z
   .strict();
 export type MarketPage = z.infer<typeof marketPageSchema>;
 
+/**
+ * `GET /market/for-you` (docs/specs/market.md mục 8): món xếp theo từng người. Lý do đi kèm để người xem hiểu vì sao
+ * thấy món đó: quan tâm loại hàng, theo dõi người bán, ở gần, nhiều người mua, hoặc mới đăng.
+ */
+export const FOR_YOU_REASONS = [
+  'SIMILAR',
+  'INTEREST',
+  'FOLLOWING',
+  'NEARBY',
+  'POPULAR',
+  'NEW',
+] as const;
+export const forYouReasonSchema = z.enum(FOR_YOU_REASONS);
+export type ForYouReason = z.infer<typeof forYouReasonSchema>;
+export const forYouQuerySchema = marketQuerySchema
+  .pick({ condition: true, category: true, cursor: true, limit: true })
+  .strict();
+export type ForYouQuery = z.infer<typeof forYouQuerySchema>;
+export const forYouPageSchema = z
+  .object({
+    items: z.array(
+      z
+        .object({
+          card: marketItemCardSchema,
+          reason: forYouReasonSchema,
+          // Tên món đã xem mà món này giống, chỉ có khi `reason` là SIMILAR.
+          about: z.string().nullable(),
+        })
+        .strict(),
+    ),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+export type ForYouPage = z.infer<typeof forYouPageSchema>;
+
+/** `GET /market/items/:kind/:id/related`: món cùng loại để xem tiếp, giống nhất đứng trước. */
+export const marketRelatedSchema = z
+  .object({ items: z.array(marketItemCardSchema).max(10) })
+  .strict();
+export type MarketRelated = z.infer<typeof marketRelatedSchema>;
+
 /** `GET /market/alternatives/:kind/:id`: món cùng loại, hãng, model ở phía bên kia (mục 2.4). */
 export const marketAlternativesSchema = z
   .object({

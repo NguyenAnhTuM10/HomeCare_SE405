@@ -8,6 +8,7 @@ import { VideoListener } from './listener/video.listener';
 import { VIDEO_JOB } from './processor/video.job';
 import { VideoProcessor } from './processor/video.processor';
 import { CommunityVideoRepository } from './repository/community-video.repository';
+import { CommunityPublishModule } from './community-publish.module';
 
 @Module({
   imports: [StorageModule],
@@ -18,7 +19,11 @@ import { CommunityVideoRepository } from './repository/community-video.repositor
 export class CommunityVideoModule {}
 
 @Module({
-  imports: [StorageModule, QueueModule.registerQueue({ name: VIDEO_JOB.queueName })],
+  imports: [
+    StorageModule,
+    CommunityPublishModule,
+    QueueModule.registerQueue({ name: VIDEO_JOB.queueName }),
+  ],
   providers: [CommunityVideoRepository, VideoListener, VideoProcessor],
 })
 export class CommunityVideoWorkerModule {}

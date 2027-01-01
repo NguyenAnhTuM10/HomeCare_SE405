@@ -103,9 +103,18 @@ export const recordReferralSchema = z
   .strict();
 export type RecordReferralInput = z.infer<typeof recordReferralSchema>;
 
-// ---- Nhắn tin riêng: giữa bạn bè, hoặc giữa khách và gian hàng ----
+// ---- Nhắn tin riêng: giữa người theo dõi nhau, hoặc giữa khách và gian hàng ----
 export const DIRECT_MESSAGE_MAX = 1000;
-// Bạn bè mở bằng `publicId`; hỏi mua thì mở bằng `shopId`; chủ gian hàng nhắn người đang giới thiệu món của mình
+/** Số tin người gửi lời mời nhắn được khi người kia chưa chấp nhận. */
+export const MESSAGE_REQUEST_MAX = 3;
+export const DIRECT_THREAD_STATUSES = [
+  'OPEN',
+  'REQUEST_SENT',
+  'REQUEST_RECEIVED',
+  'READ_ONLY',
+] as const;
+export type DirectThreadStatus = (typeof DIRECT_THREAD_STATUSES)[number];
+// Người mình đang theo dõi hoặc bạn bè mở bằng `publicId`; hỏi mua thì mở bằng `shopId`; chủ gian hàng nhắn người đang giới thiệu món của mình
 // thì mở bằng `postId` của bài đó. Hai cách sau không cần kết bạn trước.
 export const openDirectThreadSchema = z
   .object({
@@ -119,6 +128,39 @@ export const openDirectThreadSchema = z
     'Chọn một người, một gian hàng hoặc một bài viết',
   );
 export type OpenDirectThreadInput = z.infer<typeof openDirectThreadSchema>;
+
+// ---- Mã hóa đầu cuối (chỉ cuộc riêng, docs/specs/direct-e2ee.md) ----
+const base64url = z.string().regex(/^[A-Za-z0-9_-]+$/);
+/** Khóa công khai X25519 32 byte là đúng 43 ký tự base64url. */
+export const directPublicKeySchema = base64url.length(43);
+export const directKeyIdSchema = z.string().regex(/^[0-9a-f]{16}$/);
+/** Đủ cho 1000 ký tự xấu nhất (mỗi ký tự 6 byte JSON) sau khi đệm và thêm thẻ xác thực. */
+export const DIRECT_CIPHERTEXT_MAX = 8192;
+/** Số khóa mới mỗi người được đăng ký trong 24 giờ. */
+export const DIRECT_NEW_KEYS_PER_DAY = 10;
+export const directCipherSchema = z
+  .object({
+    v: z.literal(1),
+    senderKeyId: directKeyIdSchema,
+    recipientKeyId: directKeyIdSchema,
+    // Nonce 24 byte.
+    nonce: base64url.length(32),
+    ciphertext: base64url.min(22).max(DIRECT_CIPHERTEXT_MAX),
+  })
+  .strict();
+export type DirectCipher = z.infer<typeof directCipherSchema>;
+export const registerDirectKeySchema = z.object({ publicKey: directPublicKeySchema }).strict();
+export type RegisterDirectKeyInput = z.infer<typeof registerDirectKeySchema>;
+export const directKeySchema = z
+  .object({ keyId: directKeyIdSchema, publicKey: directPublicKeySchema, createdAt: iso })
+  .strict();
+export type DirectKey = z.infer<typeof directKeySchema>;
+/** Mới nhất đứng đầu: phần tử đầu là khóa hiện hành. */
+export const directKeysSchema = z
+  .object({ mine: z.array(directKeySchema), peer: z.array(directKeySchema) })
+  .strict();
+export type DirectKeys = z.infer<typeof directKeysSchema>;
+
 export const sendDirectMessageSchema = z
   .object({
     clientMessageId: z.uuid(),
@@ -126,9 +168,12 @@ export const sendDirectMessageSchema = z
     // Gửi kèm một món đồ hoặc một bài viết; người nhận thấy thẻ dựng lại lúc đọc.
     item: itemRefSchema.optional(),
     postId: z.uuid().optional(),
+    // Có `cipher` thì chữ nằm trong đó, server không đọc được.
+    cipher: directCipherSchema.optional(),
   })
   .strict()
-  .refine((m) => m.body.length > 0 || m.item || m.postId, 'Vui lòng nhập tin nhắn');
+  .refine((m) => m.body.length > 0 || m.item || m.postId || m.cipher, 'Vui lòng nhập tin nhắn')
+  .refine((m) => !m.cipher || !m.body, 'Tin mã hóa không kèm chữ thường');
 export type SendDirectMessageInput = z.input<typeof sendDirectMessageSchema>;
 
 export const directMessageSchema = z
@@ -138,6 +183,7 @@ export const directMessageSchema = z
     clientMessageId: z.uuid(),
     isMine: z.boolean(),
     body: z.string(),
+    cipher: directCipherSchema.nullable(),
     item: marketItemCardSchema.nullable(),
     post: z.object({ id: z.uuid(), excerpt: z.string() }).strict().nullable(),
     readAt: iso.nullable(),
@@ -163,9 +209,18 @@ export const directThreadSchema = z
       })
       .strict()
       .nullable(),
-    // false khi hai người không còn theo dõi nhau, hoặc gian hàng đã đóng: chỉ đọc lịch sử.
+    // Cuộc của gian hàng chỉ có `OPEN` hoặc `READ_ONLY`.
+    status: z.enum(DIRECT_THREAD_STATUSES),
+    // Số tin còn gửi được khi `REQUEST_SENT`, ngoài ra là null.
+    requestLeft: z.number().int().nonnegative().nullable(),
+    // Đúng khi `OPEN`, hoặc `REQUEST_SENT` còn lượt.
     canSend: z.boolean(),
     lastMessage: z.string().nullable(),
+    // Tin cuối đã mã hóa thì `lastMessage` là null; máy tự giải mã dòng xem trước.
+    lastMessageCipher: z
+      .object({ cipher: directCipherSchema, clientMessageId: z.uuid(), isMine: z.boolean() })
+      .strict()
+      .nullable(),
     lastMessageAt: iso.nullable(),
     unread: z.number().int().nonnegative(),
   })
@@ -177,3 +232,6 @@ export const directMessageEventSchema = z
   .object({ threadId: z.uuid(), messageId: z.uuid() })
   .strict();
 export type DirectMessageEvent = z.infer<typeof directMessageEventSchema>;
+/** Báo qua socket `ServerEvent.DIRECT_THREAD_UPDATED` khi lời mời được chấp nhận. */
+export const directThreadEventSchema = z.object({ threadId: z.uuid() }).strict();
+export type DirectThreadEvent = z.infer<typeof directThreadEventSchema>;

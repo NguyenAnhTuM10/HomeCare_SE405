@@ -3,6 +3,7 @@
  * không gắn món. Phần lớn bài chỉ là chia sẻ; món đồ chỉ xuất hiện khi có người chỉ chỗ mua trong bình luận.
  * Bài bán hàng nằm ở `seed-market.ts`. Ảnh thật trong `demo-media/nha/` theo CC0, nguồn ghi ở `NGUON-ANH.md`.
  */
+import { categoryOfText } from '../src/common/market/category-words';
 import type { CommunityTopic, PrismaClient, UserRole } from '../src/generated/prisma/client';
 
 const MINUTE = 60_000;
@@ -518,6 +519,145 @@ Lỡ một ngày thì bỏ qua, đừng dồn. Dồn là bỏ cuộc liền.`,
       },
     ],
   },
+  {
+    who: 'huy',
+    topic: 'TIP',
+    clip: 'cay-nho',
+    hoursAgo: 22,
+    body: 'Ba chậu cây cho người bận: bệ cửa sổ, góc bàn và cạnh sofa. Mỗi tuần tưới đúng một lần vào chủ nhật cho dễ nhớ.',
+    likes: 34,
+    comments: [{ who: 'vy', body: 'Mình chỉ cần loại nào quên tưới mà vẫn sống 😅' }],
+  },
+  {
+    who: 'phuc',
+    topic: 'HOME_TOUR',
+    clip: 'goc-sofa',
+    hoursAgo: 25,
+    body: 'Đi xem ba kiểu sofa trước khi mua. Ngồi thử ít nhất 10 phút rồi mới quyết nha mọi người, nhìn đẹp chưa chắc êm.',
+    likes: 26,
+    comments: [
+      { who: 'tuan', body: 'Nhớ đo luôn cửa ra vào, mình từng mua xong không khiêng lọt.' },
+    ],
+  },
+  {
+    who: 'ha',
+    topic: 'DAILY',
+    clip: 'chu-meo',
+    hoursAgo: 27,
+    body: 'Một ngày của Mướp: canh cửa bếp, kiểm tra sàn mới lau, rồi nằm nghỉ như vừa làm việc nặng lắm.',
+    likes: 52,
+    comments: [
+      { who: 'lan', body: 'Hai nhóc nhà mình coi đi coi lại 5 lần.' },
+      { who: 'huy', body: 'Nhân viên chăm chỉ nhất nhà.' },
+    ],
+  },
+  {
+    who: 'nhat',
+    topic: 'BEFORE_AFTER',
+    clip: 'ban-lam-viec',
+    hoursAgo: 31,
+    body: 'Dọn lại bàn làm việc: giấu dây điện dưới gầm, đèn để bên tay không thuận, mặt bàn chỉ giữ thứ dùng mỗi ngày.',
+    likes: 29,
+    comments: [{ who: 'khang', body: 'Dây điện giấu kiểu gì vậy bạn?' }],
+  },
+  {
+    who: 'yen',
+    topic: 'TIP',
+    clip: 'bep-gon',
+    hoursAgo: 33,
+    body: 'Kệ chén để hở vẫn gọn nếu xếp theo màu, còn muỗng nĩa thì cho hết vào khay chia ô. Bếp nhìn rộng ra liền.',
+    likes: 31,
+    comments: [{ who: 'han', body: 'Xếp theo màu là chân ái.' }],
+  },
+  {
+    who: 'lan',
+    topic: 'TIP',
+    clip: 'phoi-do',
+    hoursAgo: 35,
+    body: 'Giặt đồ cho nhà có con nhỏ: phân loại ngay từ giỏ, phơi lộn trái, kẹp ở đường may để khỏi hằn vải.',
+    likes: 18,
+    comments: [{ who: 'vy', body: 'Kẹp ở đường may, giờ mới biết.' }],
+  },
+  {
+    who: 'yen',
+    topic: 'QUESTION',
+    photos: ['chen-dia'],
+    hoursAgo: 21,
+    body: 'Chén dĩa sứ xếp chồng hay bị trầy men, mọi người lót gì ở giữa? Nhà mình nấu nhiều nên chén lúc nào cũng cả núi.',
+    likes: 11,
+    comments: [
+      { who: 'han', body: 'Mình cắt giấy lót nướng thành hình tròn, vừa rẻ vừa sạch.' },
+      { who: 'lan', body: 'Khăn giấy bếp cũng được á bạn.' },
+    ],
+  },
+  {
+    who: 'han',
+    topic: 'TIP',
+    title: 'Nấu một buổi, ăn ba ngày mà không ngán',
+    photos: ['rau-cu', 'bep-xanh'],
+    hoursAgo: 23,
+    body: `Chủ nhật mình vào bếp 90 phút:
+
+1. Nồi lớn hầm nước dùng, chia ba hộp cấp đông.
+2. Chảo xào sẵn hai loại rau củ, để riêng nước xốt.
+3. Ướp thịt ba vị khác nhau, tối nào nấu vị đó.
+
+Hôm nào về trễ thì rã đông nước dùng, bỏ thêm mì là xong bữa.`,
+    likes: 39,
+    comments: [{ who: 'phuc', body: 'Vợ mình vừa chụp màn hình bài này 😆' }],
+  },
+  {
+    who: 'nhat',
+    topic: 'TIP',
+    title: 'Bộ đồ nghề tối thiểu cho nhà mới',
+    photos: ['do-nghe'],
+    hoursAgo: 29,
+    body: 'Không cần mua cả vali: một búa nhỏ, tua vít đổi đầu, kìm, thước dây, băng keo non và đèn pin. Sáu món này lo được phần lớn việc vặt trong nhà.',
+    likes: 27,
+    comments: [
+      { who: 'khang', body: 'Lưu lại liền, nhà mới đang thiếu đủ thứ.' },
+      { who: 'TECH-041', body: 'Thêm bút thử điện nữa là đủ, an toàn trước đã.' },
+    ],
+  },
+  {
+    who: 'vy',
+    topic: 'BEFORE_AFTER',
+    photos: ['ghe-vang'],
+    hoursAgo: 32,
+    body: 'Phòng toàn đồ trắng, thêm đúng một cái ghế vàng là khác hẳn. Ai mê tối giản mà thấy phòng hơi lạnh thì thử nha.',
+    likes: 24,
+    comments: [{ who: 'ha', body: 'Màu này mèo nằm lên là thấy lông liền 😂' }],
+  },
+  {
+    who: 'phuc',
+    topic: 'DAILY',
+    photos: ['phong-ngu-trang'],
+    hoursAgo: 37,
+    body: 'Lần đầu tự lắp rèm. Đo ba lần, khoan một lần, lệch hai phân. Nhưng tự làm nên nhìn vẫn thương.',
+    likes: 22,
+    comments: [{ who: 'nhat', body: 'Lệch hai phân là đẹp rồi, lần đầu mình lệch năm.' }],
+  },
+  {
+    who: 'huy',
+    topic: 'QUESTION',
+    photos: ['cay-la-to'],
+    hoursAgo: 38,
+    body: 'Cây đa búp đỏ nhà mình rụng ba lá trong một tuần, đất vẫn ẩm. Có ai gặp chưa ạ, mình nên thay chậu hay dời chỗ?',
+    likes: 9,
+    comments: [
+      { who: 'ha', body: 'Đất ẩm hoài là dư nước đó bạn, để khô hẳn rồi tưới lại.' },
+      { who: 'huy', body: 'Để mình thử, cảm ơn bạn.' },
+    ],
+  },
+  {
+    who: 'lan',
+    topic: 'BEFORE_AFTER',
+    photos: ['san-go'],
+    hoursAgo: 39,
+    body: 'Trước: quần áo rải từ cửa tới giường. Sau: mỗi người một giỏ đồ giặt, tối thứ sáu ai đầy giỏ thì tự đem đi giặt.',
+    likes: 20,
+    comments: [{ who: 'yen', body: 'Chồng mình cần cái giỏ có còi báo.' }],
+  },
 ];
 
 type Upload = (file: string, key: string) => Promise<string>;
@@ -560,7 +700,12 @@ export async function seedDailyLife(
     const clip = (kind: 'mp4' | 'jpg') =>
       upload(`nha/${post.clip}.${kind}`, `community-video/ready/${videoId}.${kind}`);
     const video = videoId && { playKey: await clip('mp4'), posterKey: await clip('jpg') };
-    if (await prisma.communityPost.findUnique({ where: { id } })) continue;
+    const category = categoryOfText(post.title, post.body);
+    if (await prisma.communityPost.findUnique({ where: { id } })) {
+      // Bài mẫu từ trước khi có cột loại hàng cũng được gán, để bộ lọc thấy.
+      await prisma.communityPost.update({ where: { id }, data: { category } });
+      continue;
+    }
     const authorId = ids[post.who];
     const createdAt = new Date(Date.now() - post.hoursAgo * HOUR);
     if (video) {
@@ -591,10 +736,12 @@ export async function seedDailyLife(
         topic: post.topic,
         title: post.title,
         body: post.body,
+        category,
         videoId,
         photoKeys,
         viewCount: post.clip ? post.likes * 61 + i * 17 : 0,
         createdAt,
+        publishedAt: createdAt,
         likes: {
           create: fans
             .filter((userId) => userId !== authorId)
@@ -642,7 +789,66 @@ export async function seedDailyLife(
     ]),
     skipDuplicates: true,
   });
+  await seedChats(prisma, ids);
   console.warn(
     `Cộng đồng đời thường: ${posts.length} bài, ${posts.filter((p) => p.clip).length} video, không bài nào gắn món`,
   );
+}
+
+/**
+ * Hộp thư mẫu của Khang: một cuộc với bạn bè và hai lời mời đang chờ, để trình bày chấp nhận và từ chối.
+ * Cuộc đã có thì giữ nguyên, kể cả khi Khang đã trả lời lời mời.
+ */
+async function seedChats(prisma: PrismaClient, ids: Record<Author, string>) {
+  const chats: { who: Neighbour; request: boolean; lines: [mine: boolean, body: string][] }[] = [
+    {
+      who: 'ha',
+      request: false,
+      lines: [
+        [false, 'Nhà mới dọn tới đâu rồi bạn ơi?'],
+        [true, 'Mới xong phòng khách, cuối tuần mình tính dọn tiếp bếp.'],
+        [false, 'Dọn bếp thì ngâm nồi trước nha, đỡ cực lắm.'],
+      ],
+    },
+    {
+      who: 'vy',
+      request: true,
+      lines: [
+        [false, 'Chào Khang, mình thấy bài khoe bàn ăn của bạn đẹp quá!'],
+        [false, 'Cho mình hỏi chậu cây trên bàn là cây gì vậy?'],
+      ],
+    },
+    {
+      who: 'nhat',
+      request: true,
+      lines: [[false, 'Bạn hỏi giấu dây điện dưới bàn đúng không? Để mình chỉ cho.']],
+    },
+  ];
+  for (const [i, { who, request, lines }] of chats.entries()) {
+    const [userA, userB] = [ids.khang, ids[who]].sort();
+    if (await prisma.directThread.findFirst({ where: { userA, userB, shopId: null } })) continue;
+    // Người gửi lời mời phải đang theo dõi Khang; Khang chưa theo dõi lại.
+    if (request)
+      await prisma.socialFollow.createMany({
+        data: { followerId: ids[who], followingId: ids.khang },
+        skipDuplicates: true,
+      });
+    const at = (n: number) => new Date(Date.now() - (i + 1) * HOUR + n * MINUTE);
+    await prisma.directThread.create({
+      data: {
+        userA,
+        userB,
+        lastMessageAt: at(lines.length - 1),
+        ...(request && { requestedBy: ids[who], requestedAt: at(0) }),
+        messages: {
+          create: lines.map(([mine, body], n) => ({
+            senderId: mine ? ids.khang : ids[who],
+            clientMessageId: uuid(26, i * 10 + n + 1),
+            body,
+            createdAt: at(n),
+          })),
+        },
+      },
+    });
+  }
 }

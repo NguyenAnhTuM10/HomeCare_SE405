@@ -9,7 +9,7 @@ import { metricsRegistry } from './common/metrics/metrics';
 import { CoreModule } from './common/core.module';
 import { OutboxRelay } from './common/outbox/outbox.relay';
 import { AssistantWorkerModule } from './modules/assistant';
-import { CommunityVideoWorkerModule } from './modules/community';
+import { CommunityPostWorkerModule, CommunityVideoWorkerModule } from './modules/community';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PaymentsWorkerModule } from './modules/payments';
 import { PeopleWorkerModule } from './modules/people';
@@ -74,6 +74,8 @@ class WorkerMetrics implements OnApplicationBootstrap, OnApplicationShutdown {
     // Chợ: hết hạn giữ hàng, hết hạn báo lỗi, vận đơn giả lập, hoàn tiền, báo socket.
     OrdersWorkerModule,
     CommunityVideoWorkerModule,
+    // Bài mới hiện công khai thì báo người theo dõi.
+    CommunityPostWorkerModule,
     // Đổi họ tên thì bỏ tên đã nhớ ở Redis.
     PeopleWorkerModule,
     // HC-48: gợi ý chủ động (push + in-app) mỗi ngày

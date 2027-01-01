@@ -52,6 +52,10 @@ export const returnReasonSchema = z.enum([
   'CHANGE_OF_MIND',
 ]);
 export type ReturnReason = z.infer<typeof returnReasonSchema>;
+const sellerFaultReasons: readonly ReturnReason[] = ['WRONG_ITEM', 'COUNTERFEIT', 'DEFECT'];
+/** Phí giao hai chiều người bán chịu khi hàng bị trả do lỗi của họ; lý do khác là 0 (market.md mục 6). */
+export const sellerReturnFee = (reason: ReturnReason, shipping: number) =>
+  sellerFaultReasons.includes(reason) ? shipping * 2 : 0;
 export const cartLineSchema = z
   .strictObject(line)
   .refine((x) => (x.ref.kind === 'LISTING' ? x.qty === 1 && !x.variantId : !!x.variantId));

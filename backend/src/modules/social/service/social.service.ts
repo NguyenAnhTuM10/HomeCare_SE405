@@ -1,32 +1,46 @@
 /** Service trang cá nhân và theo dõi. Trưng bày và lượt bấm giới thiệu ở ShowcaseService. */
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import {
   isCreator,
+  ServerEvent,
+  SOCIAL_FOLLOWED_EVENT,
+  SOCIAL_REQUEST_ACCEPTED_EVENT,
   type SocialCursorQuery,
+  type SocialFollowedEvent,
+  type SocialThreadEvent,
   type SocialProfile,
   type UpdateSocialProfileInput,
 } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
-import { PrismaService } from '../../../common/prisma/prisma.service';
+import { OutboxService } from '../../../common/outbox/outbox.service';
+import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
+import { assertContentAllowed } from '../../../common/text/content-check';
 import { sanitizeJpeg, StorageService } from '../../../infra/storage';
 import { CommunityDirectoryService } from '../../community';
 import { PeopleDirectoryService, publicName, socialImagePath } from '../../people';
+import { RealtimeEmitter } from '../../realtime';
 import { ShopCatalogService } from '../../shop';
 import { cursorId, pageOf } from '../domain/cursor';
+import { DirectRepository } from '../repository/direct.repository';
 
 export const socialPhotoLimit = 10 * 1024 * 1024;
 const invalidPhoto = () => new AppException('SOCIAL_PHOTO_INVALID', 'Ảnh không hợp lệ', 400);
 
 @Injectable()
 export class SocialService {
+  private readonly logger = new Logger(SocialService.name);
+
   constructor(
     private readonly db: PrismaService,
     private readonly people: PeopleDirectoryService,
     private readonly storage: StorageService,
     private readonly community: CommunityDirectoryService,
     private readonly shops: ShopCatalogService,
+    private readonly direct: DirectRepository,
+    private readonly outbox: OutboxService,
+    private readonly realtime: RealtimeEmitter,
   ) {}
 
   async target(publicId: string) {
@@ -64,6 +78,8 @@ export class SocialService {
   }
 
   async update(userId: string, input: UpdateSocialProfileInput) {
+    // Tên và lời giới thiệu hiện cạnh mọi bài viết nên cũng qua bộ lọc.
+    assertContentAllowed(input.displayName, input.bio);
     for (const key of [input.avatarKey, input.coverKey]) {
       if (!key) continue;
       const file = key.split('/').at(-1)!;
@@ -101,16 +117,93 @@ export class SocialService {
     const { userId } = await this.target(publicId);
     if (userId === viewerId)
       throw new AppException('VALIDATION_FAILED', 'Bạn không thể tự theo dõi', 400);
-    await this.people.profiles([viewerId]);
-    return this.db.$transaction(async (tx) => {
+    if (!follow) {
+      await this.people.profiles([viewerId]);
+      return this.db.$transaction(async (tx) => {
+        await this.people.lockPair(viewerId, userId, tx);
+        await this.people.setFollow(viewerId, userId, false, tx);
+        return this.followResult(viewerId, userId, tx);
+      });
+    }
+    const follower = await this.follower(viewerId);
+    const { result, acceptedThreadId } = await this.db.$transaction(async (tx) => {
       await this.people.lockPair(viewerId, userId, tx);
-      await this.people.setFollow(viewerId, userId, follow, tx);
-      const relations = await this.people.relations(viewerId, [userId], tx);
-      return {
-        relation: relations.get(userId)!,
-        followerCount: await this.people.followerCount(userId, tx),
-      };
+      const acceptedThreadId = await this.followLocked(follower, userId, tx);
+      return { result: await this.followResult(viewerId, userId, tx), acceptedThreadId };
     });
+    if (acceptedThreadId) await this.threadUpdated([viewerId, userId], acceptedThreadId);
+    return result;
+  }
+
+  private async followResult(viewerId: string, userId: string, tx: DbClient) {
+    const relations = await this.people.relations(viewerId, [userId], tx);
+    return {
+      relation: relations.get(userId)!,
+      followerCount: await this.people.followerCount(userId, tx),
+    };
+  }
+
+  /** Tên và publicId của người theo dõi, đọc trước giao dịch để không xin thêm kết nối khi đang khóa. */
+  async follower(userId: string) {
+    const publicId = await this.people.publicId(userId);
+    const { name } = (await this.people.people([userId])).get(userId)!;
+    return { userId, publicId, name };
+  }
+
+  /**
+   * Theo dõi trong giao dịch đang giữ `lockPair`. Theo dõi lại người đã gửi lời mời nhắn tin là chấp nhận,
+   * khi đó trả id cuộc trò chuyện để báo cho hai bên.
+   */
+  async followLocked(
+    follower: { userId: string; publicId: string; name: string },
+    followedId: string,
+    tx: DbClient,
+  ): Promise<string | undefined> {
+    const { userId, publicId, name } = follower;
+    const created = await this.people.setFollow(userId, followedId, true, tx);
+    const relations = await this.people.relations(userId, [followedId], tx);
+    const [userA, userB] = [userId, followedId].sort();
+    const thread = await this.direct.findThread({ userA, userB, shopId: null }, tx);
+    let acceptedThreadId: string | undefined;
+    if (thread && relations.get(followedId) === 'FRIENDS' && thread.requestedBy) {
+      if (thread.requestedBy === followedId) acceptedThreadId = thread.id;
+      // Đã là bạn thì hết lời mời; sau này thôi bạn sẽ đếm lại từ đầu.
+      const cleared = { requestedBy: null, requestedAt: null, declinedAt: null };
+      await this.direct.setRequest(thread.id, cleared, tx);
+    } else if (thread?.requestedBy === followedId && thread.declinedAt) {
+      // Theo dõi người mình từng từ chối thì cuộc trò chuyện hiện lại.
+      await this.direct.setRequest(thread.id, { declinedAt: null }, tx);
+    }
+    if (acceptedThreadId)
+      await this.outbox.enqueue(tx, {
+        type: SOCIAL_REQUEST_ACCEPTED_EVENT,
+        aggregateType: 'direct_thread',
+        aggregateId: acceptedThreadId,
+        payload: {
+          recipientId: followedId,
+          threadId: acceptedThreadId,
+          name,
+        } satisfies SocialThreadEvent,
+      });
+    else if (created)
+      await this.outbox.enqueue(tx, {
+        type: SOCIAL_FOLLOWED_EVENT,
+        aggregateType: 'social_follow',
+        aggregateId: followedId,
+        payload: { followerId: userId, followedId, publicId, name } satisfies SocialFollowedEvent,
+      });
+    return acceptedThreadId;
+  }
+
+  /** Báo hỏng thì chỉ ghi log vì app tự tải lại khi mở màn. */
+  async threadUpdated(userIds: string[], threadId: string) {
+    const results = await Promise.allSettled(
+      userIds.map((id) =>
+        this.realtime.emitToUser(id, ServerEvent.DIRECT_THREAD_UPDATED, { threadId }),
+      ),
+    );
+    if (results.some((result) => result.status === 'rejected'))
+      this.logger.warn('Không phát được cập nhật cuộc trò chuyện');
   }
 
   async connections(

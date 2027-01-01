@@ -49,7 +49,7 @@ export class CatalogController {
     return this.catalog.getBookingOptions(undefined, user.id);
   }
 
-  // Dữ liệu màn sửa chữa: phí kiểm tra, tỷ lệ/ngày bảo hành, mức khẩn cấp, danh sách phòng.
+  // Dữ liệu màn sửa chữa: tỷ lệ/ngày bảo hành, mức khẩn cấp, danh sách phòng.
   @Get('repair-items')
   listRepairItems() {
     return this.catalog.listRepairItems();

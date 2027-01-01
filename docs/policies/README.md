@@ -9,7 +9,7 @@ Gói 3 giữ thư mục này; phần tiền và hoàn tiền cần gói 1 duyệ
 | File                                                     | Nội dung                                                                                             |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [huy-va-doi-lich.md](huy-va-doi-lich.md)                 | Hủy lịch, phí hủy, đổi lịch, không tìm được kỹ thuật viên, khách vắng nhà                            |
-| [thanh-toan-va-hoan-tien.md](thanh-toan-va-hoan-tien.md) | Cách tính tổng tiền, báo giá sửa chữa, thanh toán, mã ưu đãi, khoản cần thanh toán, hoàn tiền        |
+| [thanh-toan-va-hoan-tien.md](thanh-toan-va-hoan-tien.md) | Cách tính tổng tiền, trả ngay hoặc trả sau, mã ưu đãi, khoản cần thanh toán, hoàn tiền               |
 | [bao-hanh-va-khieu-nai.md](bao-hanh-va-khieu-nai.md)     | Khiếu nại, bảo hành, an toàn, thông tin kỹ thuật viên và quyền riêng tư                              |
 | [cach-dung-app.md](cach-dung-app.md)                     | Tài khoản, đặt lịch, trợ lý, theo dõi, chat, thông báo, địa chỉ, thiết bị, Cộng đồng, liên hệ hỗ trợ |
 | [cho-va-ban-hang.md](cho-va-ban-hang.md)                 | Mua hàng, giữ tiền, hủy, trả hàng, bán đồ cũ, kiểm định, mở gian hàng, tiếp thị liên kết             |

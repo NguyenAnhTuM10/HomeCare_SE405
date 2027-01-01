@@ -63,6 +63,7 @@ export function useBookingFlow(
 
   const {
     now,
+    demo,
     refreshNow,
     addressList,
     address,
@@ -75,7 +76,7 @@ export function useBookingFlow(
   const services = catalog.data?.services.filter((item) => item.domain === domain) ?? [];
   const service = services.find((item) => item.id === serviceId);
   const area = address ? bookingArea(address) : undefined;
-  const canCheckSlot = !!scheduledStart && isBookableTime(scheduledStart, now);
+  const canCheckSlot = !!scheduledStart && isBookableTime(scheduledStart, now, demo);
   const hasServiceOptions = !!service && (domain !== 'REPAIR' || !!urgencyId);
   // Khóa mô tả đúng bộ (dịch vụ, khu vực, giờ) đang chọn. Kết quả tải về mang theo khóa của nó,
   // nên phản hồi cũ đến muộn không bị hiểu là kết quả của lựa chọn mới.
@@ -151,7 +152,7 @@ export function useBookingFlow(
 
   async function requestQuote() {
     if (requestInFlight.current || !canQuote || !quoteInput || !scheduledStart) return;
-    if (!isBookableTime(scheduledStart, Date.now())) {
+    if (!isBookableTime(scheduledStart, Date.now(), demo)) {
       refreshNow();
       setError('Khung giờ đã quá gần thời điểm hiện tại. Vui lòng chọn giờ khác.');
       return;
@@ -174,7 +175,7 @@ export function useBookingFlow(
   async function submitBooking() {
     const body = retryBody?.body ?? bookingInput;
     if (requestInFlight.current || !body || (!retryBody && (!quote || !canQuote))) return;
-    if (!retryBody && !isBookableTime(body.scheduledStart, Date.now())) {
+    if (!retryBody && !isBookableTime(body.scheduledStart, Date.now(), demo)) {
       refreshNow();
       setError('Khung giờ đã quá gần thời điểm hiện tại. Vui lòng chọn giờ khác.');
       return;
@@ -222,6 +223,8 @@ export function useBookingFlow(
     setTechnician(null);
     // Lịch kế tiếp không tự gắn lại thiết bị của lịch vừa đặt.
     setDeviceId(undefined);
+    // Màn còn nằm trong bộ nhớ: lần sau bấm "Vệ sinh nhà" phải ra nhóm Vệ sinh, không phải nhóm của lịch cũ.
+    setDomain(initialDomain);
     selectService(undefined);
     clearTime();
     setVoucher('');
@@ -232,6 +235,7 @@ export function useBookingFlow(
   }
 
   return {
+    demo,
     catalog,
     addressList,
     technicianOptions,

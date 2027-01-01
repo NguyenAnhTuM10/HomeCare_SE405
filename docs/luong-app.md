@@ -32,34 +32,37 @@ sequenceDiagram
   participant S as Server
   actor T as Thợ
   K->>S: chọn dịch vụ, giờ, địa chỉ, xem báo giá, xác nhận
+  opt trả ngay
+    K->>S: trả thẻ qua VNPay
+  end
   S->>T: mời thợ phù hợp nhất (một người mỗi lượt)
   T->>S: nhận việc
   T->>S: bấm Đang di chuyển, app gửi GPS
   S-->>K: bản đồ và giờ dự kiến tới
-  S-->>K: vào trong 100 m thì tự báo đã đến
-  opt sửa chữa
-    T->>K: báo giá tại nhà
-    K->>S: duyệt hoặc từ chối
-  end
+  T->>S: bấm Xác nhận đã đến nơi (vào trong 100 m thì tự báo)
   T->>S: ảnh trước và sau, tích việc, báo xong
-  K->>S: trả thẻ qua VNPay, hoặc đưa tiền mặt cho thợ
+  opt chưa trả trước
+    K->>S: trả thẻ qua VNPay, hoặc đưa tiền mặt cho thợ
+  end
   S-->>K: hoàn tất, mời đánh giá
 ```
 
-| Trạng thái         | Khách thấy               | Thợ làm được                                            |
-| ------------------ | ------------------------ | ------------------------------------------------------- |
-| `PENDING_DISPATCH` | Đang tìm thợ             | Nhận hoặc từ chối lời mời                               |
-| `ASSIGNED`         | Đã có thợ, chat được     | Bắt đầu di chuyển (trong 3 giờ trước hẹn), trả việc     |
-| `EN_ROUTE`         | Thợ đang tới, xem bản đồ | App tự gửi GPS                                          |
-| `ARRIVED`          | Thợ đã đến               | Báo giá (sửa chữa), bắt đầu, báo khách vắng sau 15 phút |
-| `IN_PROGRESS`      | Đang làm                 | Báo giá phát sinh, chụp ảnh, báo xong                   |
-| `WORK_DONE`        | Mời trả tiền             | Xác nhận đã thu tiền mặt                                |
-| `COMPLETED`        | Đánh giá, khiếu nại      | Xem thu nhập                                            |
-| `CANCELLED`        | Lý do và phí (nếu có)    |                                                         |
+| Trạng thái         | Khách thấy               | Thợ làm được                                        |
+| ------------------ | ------------------------ | --------------------------------------------------- |
+| `PENDING_DISPATCH` | Đang tìm thợ             | Nhận hoặc từ chối lời mời                           |
+| `ASSIGNED`         | Đã có thợ, chat được     | Bắt đầu di chuyển (trong 3 giờ trước hẹn), trả việc |
+| `EN_ROUTE`         | Thợ đang tới, xem bản đồ | App tự gửi GPS                                      |
+| `ARRIVED`          | Thợ đã đến               | Bắt đầu, báo khách vắng sau 15 phút                 |
+| `IN_PROGRESS`      | Đang làm                 | Chụp ảnh, báo xong                                  |
+| `WORK_DONE`        | Mời trả tiền             | Xác nhận đã thu tiền mặt                            |
+| `COMPLETED`        | Đánh giá, khiếu nại      | Xem thu nhập                                        |
+| `CANCELLED`        | Lý do và phí (nếu có)    |                                                     |
 
+- Giá chốt lúc đặt, kể cả sửa chữa; thợ không thu thêm tại nhà. Có combo vệ sinh rẻ hơn đặt lẻ, một thợ làm một lần.
+- Đặt xong chọn **Trả ngay qua app** hoặc **Trả sau**. Trả trước thì thợ không thu tiền mặt; hủy lịch thì tiền về Ví, trừ phí hủy muộn nếu có.
 - Đặt trước ít nhất 2 giờ, nhiều nhất 30 ngày. Không thợ nào nhận thì admin phân công; còn 1 giờ mà chưa có ai thì hệ thống hủy miễn phí.
 - Đặt bằng **trợ lý AI**: chat hoặc nói, trợ lý đưa thẻ nháp, khách bấm xác nhận mới thành lịch thật.
-- Hủy muộn hoặc vắng nhà mất phí 30.000đ, ghi thành nợ; còn nợ thì chưa đặt lịch mới được.
+- Hủy muộn hoặc vắng nhà mất phí 30.000đ, trừ vào tiền trả trước hoặc ghi thành nợ; còn nợ thì chưa đặt lịch mới được.
 
 Chi tiết: [luật nghiệp vụ](specs/luong-nghiep-vu.md), [màn khách](specs/booking-app.md), [app thợ](specs/technician-app.md), [theo dõi](specs/tracking.md), [điều phối](specs/dispatch.md).
 
@@ -166,7 +169,7 @@ Giải thích đầy đủ kèm bút toán: [kiến trúc thanh toán](architect
 ### 6.1 Bài viết và video
 
 - Năm chủ đề: cẩm nang, khoe nhà, chuyện nhà, hỏi đáp, trước và sau. Bài có tối đa 4 ảnh, hoặc một video, hoặc chỉ chữ.
-- **Video** quay ngay trong app hoặc chọn sẵn, tối đa 60 giây, 30 MB. Server nén, bỏ thông tin vị trí và tạo ảnh bìa rồi mới cho người khác xem.
+- **Video** quay ngay trong app hoặc chọn sẵn, tối đa 60 giây, 30 MB. Bấm Đăng là dùng app tiếp, video tự tải lên ở nền và báo khi xong. Server nén, bỏ thông tin vị trí và tạo ảnh bìa rồi mới cho người khác xem.
 - Thả tim, bình luận, trả lời bình luận, chia sẻ, báo cáo. Số điện thoại trong bài và bình luận bị che. Admin ẩn được bài vi phạm.
 - Khách và thợ đều đăng được. Trang cá nhân có bài viết, **Trưng bày** và **Đang bán**.
 
@@ -192,9 +195,17 @@ flowchart LR
 
 ### 6.4 Nhắn tin
 
-**Hộp thư** có hai mục: **Bạn bè** (hai người theo dõi nhau mới nhắn được) và **Mua bán** (hỏi gian hàng, hỏi người bán đồ cũ, trả giá). Chat với thợ nằm riêng trong từng lịch hẹn.
+**Hộp thư** có hai mục: **Bạn bè** (theo dõi một người là nhắn được, tối đa 3 tin cho tới khi người kia chấp nhận; lời mời nhận được nằm ở đầu danh sách, chấp nhận thì hai bên theo dõi nhau, từ chối thì cuộc biến mất mà người gửi không biết) và **Mua bán** (hỏi gian hàng, hỏi người bán đồ cũ, trả giá). Chat với thợ nằm riêng trong từng lịch hẹn.
 
-Chi tiết: [community](specs/community.md), [market](specs/market.md) mục 4 và 5.
+### 6.5 Kiểm duyệt và gợi ý
+
+- Bài và bình luận vi phạm rõ thì bị từ chối ngay, kèm lý do. Nội dung đáng ngờ được giữ lại, chỉ người viết thấy, tới khi admin duyệt. Đủ 3 người báo cáo thì tự tạm ẩn. Người viết luôn nhận thông báo kết quả.
+- Admin xử lý ở **Cộng đồng**, hai mục Bài viết và Bình luận, mở ra là hàng chờ duyệt.
+- Nhắc tên nền tảng khác (Shopee, Zalo, Facebook…) bị từ chối.
+- **Cộng đồng → Dành cho bạn** đưa bài gắn món đang nằm trong giỏ (và món cùng loại) lên trước, rồi tới chủ đề quan tâm, bạn bè và người đang theo dõi; bài bán hàng rải đều. Muốn bỏ một bài thì bấm Chia sẻ rồi **Không quan tâm**. Mục Bài viết lọc được theo loại đồ; bài có gắn món và giỏ hàng có dải gợi ý món cùng loại.
+- **Chợ** và trang chủ xếp món riêng cho từng người theo những gì họ xem, thích, thêm giỏ, mua, theo dõi và nơi ở; mỗi món ghi rõ vì sao được gợi ý.
+
+Chi tiết: [community](specs/community.md) mục 5, [market](specs/market.md) mục 4, 5 và 8.
 
 ## 7. Khi có vấn đề
 
@@ -207,7 +218,7 @@ Chi tiết: [community](specs/community.md), [market](specs/market.md) mục 4 v
 
 - **Thiết bị:** lưu máy trong nhà, xem điểm sức khỏe, đặt nhắc bảo trì. Tới hạn thì hệ thống tự nhắc; đặt thợ cho máy đó xong thì tự ghi vào lịch sử bảo trì.
 - **Gợi ý dịch vụ** ở Trang chủ, luôn kèm lý do: máy tới hạn bảo trì, dịch vụ hay đặt, khu vực đang đặt nhiều, thời tiết (từ 33°C thì vệ sinh máy lạnh, mưa thì kiểm tra rò rỉ), có thợ gần.
-- **Thông báo** trong app và đẩy ra điện thoại: lịch hẹn đổi trạng thái, có báo giá, có đơn mới, hàng tới, tiền về Ví, hoa hồng, yêu cầu trả hàng, trả giá, trả lời bình luận, rút tiền.
+- **Thông báo** trong app và đẩy ra điện thoại: lịch hẹn đổi trạng thái, có báo giá, có đơn mới, hàng tới, tiền về Ví, hoa hồng, yêu cầu trả hàng, trả giá, trả lời bình luận, rút tiền, người theo dõi mới (chỉ trong app), lời mời nhắn tin và lời mời được chấp nhận.
 
 Chi tiết: [devices](specs/devices.md), [recommendation](specs/recommendation.md), [notifications](specs/notifications.md).
 

@@ -35,7 +35,7 @@ const cleaning = (over: Partial<QuoteInput> = {}): QuoteInput => ({
     { id: ID(11), label: 'Add-on B', price: 45_000 },
   ],
   foundUrgency: null,
-  settings: { platformFee: 15_000, repairDiagnosticFee: 100_000 },
+  settings: { platformFee: 15_000 },
   foundVoucher: null,
   now,
   ...over,
@@ -46,8 +46,8 @@ const repair = (over: Partial<QuoteInput> = {}): QuoteInput => ({
   requestedAddOnIds: [],
   foundAddOns: [],
   requestedUrgencyId: ID(20),
-  foundUrgency: { id: ID(20), label: 'Khẩn cấp' },
-  settings: { platformFee: 15_000, repairDiagnosticFee: 100_000 },
+  foundUrgency: { id: ID(20), label: 'Khẩn cấp', fee: 140_000 },
+  settings: { platformFee: 15_000 },
   foundVoucher: null,
   now,
   ...over,
@@ -90,16 +90,22 @@ describe('computeQuote', () => {
     expect(q.lines.reduce((s, l) => s + l.amount, 0)).toBe(q.total);
   });
 
-  it('REPAIR: G is only the diagnostic fee, ignoring basePrice and urgency fee', () => {
+  it('REPAIR: the listed price plus the urgency fee, fixed when booking', () => {
     const q = computeQuote(repair());
     expect(q).toMatchObject({
-      serviceAmount: 100_000,
+      serviceAmount: 1_139_000,
       platformFee: 15_000,
       discount: 0,
-      total: 115_000,
+      total: 1_154_000,
     });
-    expect(q.lines.map((l) => l.kind)).toEqual(['DIAGNOSTIC_FEE', 'PLATFORM_FEE']);
-    expect(q.note).toBe('Giá cuối do thợ báo tại nhà, bạn duyệt trên app');
+    expect(q.lines.map((l) => l.kind)).toEqual(['SERVICE', 'URGENCY_FEE', 'PLATFORM_FEE']);
+    expect(q.note).toBe('Giá cố định, thợ không thu thêm khi tới nhà');
+  });
+
+  it('REPAIR: a normal visit has no urgency line', () => {
+    const q = computeQuote(repair({ foundUrgency: { id: ID(20), label: 'Tiêu chuẩn', fee: 0 } }));
+    expect(q.lines.map((l) => l.kind)).toEqual(['SERVICE', 'PLATFORM_FEE']);
+    expect(q.serviceAmount).toBe(999_000);
   });
 
   it('APPLIANCE -> QUOTE_DOMAIN_UNSUPPORTED', () => {

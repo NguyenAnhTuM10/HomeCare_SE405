@@ -81,12 +81,12 @@ export default function CustomerHomeScreen() {
   );
   const purchases = useLoad('purchases', listPurchases);
   const videos = useLoad('home-videos', (signal) =>
-    listCommunity({ kind: 'VIDEO', feed: 'ALL' }, undefined, signal),
+    listCommunity({ kind: 'VIDEO', feed: 'FOR_YOU' }, undefined, signal),
   );
   const tips = useLoad('home-tips', (signal) =>
-    listCommunity({ kind: 'POST', feed: 'ALL' }, undefined, signal),
+    listCommunity({ kind: 'POST', feed: 'FOR_YOU' }, undefined, signal),
   );
-  const market = useLoad('home-market', () => listMarket('?limit=8'));
+  const market = useLoad('home-market', () => listMarket('/for-you?limit=8'));
   const services = useLoad(`home-services:${coords?.lat},${coords?.lng}`, (signal) =>
     api<RecommendationResponse>(
       '/recommendations?limit=2' + (coords ? `&lat=${coords.lat}&lng=${coords.lng}` : ''),
@@ -100,7 +100,7 @@ export default function CustomerHomeScreen() {
   const today = todayItems(overview.data, purchases.data);
   const weather = services.data?.weather;
   const allFailed = blocks.every((block) => block.error && !block.data);
-  const onSale = market.data?.items.filter((card) => !card.isMine);
+  const onSale = market.data?.items;
 
   return (
     <SafeAreaView
@@ -167,11 +167,11 @@ export default function CustomerHomeScreen() {
 
         {!market.error && onSale?.length !== 0 ? (
           <Section
-            title="Đồ cho ngôi nhà"
+            title="Đồ dành cho nhà bạn"
             action="Vào Chợ"
             onAction={() => router.push('/customer/market')}
           >
-            <ItemStrip cards={onSale} />
+            <ItemStrip items={onSale} />
           </Section>
         ) : null}
 

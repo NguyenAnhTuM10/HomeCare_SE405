@@ -18,7 +18,7 @@ import { Uncollected } from './Uncollected';
 
 const labels = {
   EARNING: 'Thu nhập dịch vụ',
-  CASH_SETTLEMENT: 'Đối soát tiền mặt',
+  CASH_SETTLEMENT: 'Nộp lại từ đơn tiền mặt',
   PAYOUT: 'Chi trả',
   CANCELLATION_FEE: 'Phí hủy lịch',
   REFUND_RECOVERY: 'Thu hồi hoàn tiền',
@@ -29,6 +29,8 @@ const statuses = { PENDING: 'Đang chờ', HELD: 'Tạm giữ', AVAILABLE: 'Kh�
 export default function EarningsScreen() {
   const { data, error, busy, run, refresh, paidAmount, dismissPaid } =
     useDebt<MyEarnings>('/payments/earnings/me');
+  // Cùng một bút toán hiện ở danh sách đơn và lịch sử: ghi mã đơn để thợ dò được hai bên.
+  const codes = new Map(data?.income?.jobs.map((job) => [job.id, job.code]));
   return (
     <SafeAreaView className="flex-1 bg-slate-50" edges={['top', 'left', 'right']}>
       {paidAmount !== null && (
@@ -70,9 +72,20 @@ export default function EarningsScreen() {
         {data && (
           <View className="gap-4 rounded-3xl border border-slate-200 bg-white p-5">
             <View className="gap-1">
-              <Text className="font-semibold text-slate-600">Số dư khả dụng</Text>
+              <Text className="font-semibold text-slate-600">
+                {data.totals.available < 0
+                  ? 'Bạn đang nợ HomeCare'
+                  : data.totals.available > 0
+                    ? 'HomeCare sẽ trả bạn'
+                    : 'Số dư'}
+              </Text>
               <Text className="text-3xl font-bold text-slate-950">
-                {currency.format(data.totals.available)}
+                {currency.format(Math.abs(data.totals.available))}
+              </Text>
+              <Text className="text-sm leading-5 text-slate-500">
+                {data.totals.available < 0
+                  ? 'Là hoa hồng và phí dịch vụ trong số tiền mặt bạn đã cầm của khách.'
+                  : 'HomeCare chuyển khoản cho bạn vào đợt chi trả hằng tuần.'}
               </Text>
             </View>
             <View className="flex-row gap-3">
@@ -130,7 +143,9 @@ export default function EarningsScreen() {
                   </Text>
                 </View>
                 <Text className="text-sm text-slate-500">
-                  {formatPaymentTime(entry.createdAt)} · {statuses[entry.status]}
+                  {[codes.get(entry.id), formatPaymentTime(entry.createdAt), statuses[entry.status]]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </Text>
               </View>
             ))}

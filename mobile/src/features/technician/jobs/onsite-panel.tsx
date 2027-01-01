@@ -15,33 +15,20 @@ import { photoForm } from '../reports/report';
 import { missingQuoteParts, validPrice } from './price';
 
 const money = (n: number) => n.toLocaleString('vi-VN') + ' đ';
-type OnsitePanelProps = {
-  bookingId: string;
-  arrived: boolean;
-  state: Onsite | null;
-  update: (value: Onsite | null) => void;
-  disabled: boolean;
-};
 
-export function OnsitePanel(props: OnsitePanelProps) {
-  return <OnsiteVisit {...props} allowQuotes />;
-}
-
-// HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: ca miễn phí vẫn cần nhắn và báo khách vắng.
-export function ArrivalContactPanel(props: Omit<OnsitePanelProps, 'arrived'>) {
-  return <OnsiteVisit {...props} arrived allowQuotes={false} />;
-}
-
-function OnsiteVisit({
+/** Thợ đã đến: nhắn khách, và chờ đủ điều kiện báo khách vắng nhà. */
+export function ArrivalContactPanel({
   bookingId,
-  arrived,
   state,
   update,
   disabled,
-  allowQuotes,
-}: OnsitePanelProps & { allowQuotes: boolean }) {
+}: {
+  bookingId: string;
+  state: Onsite | null;
+  update: (value: Onsite | null) => void;
+  disabled: boolean;
+}) {
   const [revision, refresh] = useState(0);
-  const [cached, setCached] = useState<Onsite | null>(null);
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const greeting = 'Tôi đã đến địa chỉ đặt dịch vụ. Anh/chị có thể ra gặp tôi được không?';
@@ -61,49 +48,37 @@ function OnsiteVisit({
   useEffect(() => {
     let active = true,
       timer: ReturnType<typeof setTimeout>;
-    async function read(waiting?: string) {
+    async function read() {
       try {
-        const result = onsiteSchema.parse(
-          await api(
-            '/technician/jobs/' + bookingId + '/onsite' + (waiting ? '?waiting=' + waiting : ''),
-          ),
-        );
+        const result = onsiteSchema.parse(await api('/technician/jobs/' + bookingId + '/onsite'));
         if (!active) return;
-        setCached(result);
         update(result);
         setOffline(false);
-        const pending =
-          allowQuotes && result.quote?.approved === null ? result.quote.id : undefined;
-        if (pending || arrived || result.repair)
-          timer = setTimeout(() => void read(pending), pending ? 300 : 10000);
       } catch {
-        if (active) {
-          update(null);
-          setOffline(true);
-          timer = setTimeout(() => void read(), 10000);
-        }
+        if (!active) return;
+        update(null);
+        setOffline(true);
       }
+      timer = setTimeout(() => void read(), 10000);
     }
     void read();
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [bookingId, arrived, revision, update, allowQuotes]);
-  const current = state ?? (offline ? cached : null);
-  const quote = allowQuotes ? current?.quote : null;
+  }, [bookingId, revision, update]);
   return (
     <View className="gap-3">
       {offline && (
         <Text className="text-rose-700">Chưa cập nhật được trạng thái. Đang thử lại…</Text>
       )}
-      {arrived && !state?.canReportNoShow && (
+      {!state?.canReportNoShow && (
         <Text className="text-sm text-slate-600">
           Nếu khách vắng, hãy nhắn khách qua ứng dụng sau khi đến và chờ đủ 15 phút. Báo đến thủ
           công cần được quản trị viên duyệt.
         </Text>
       )}
-      {arrived && !state?.canReportNoShow && (
+      {!state?.canReportNoShow && (
         <View className="gap-2">
           <Text className="text-slate-700">{greeting}</Text>
           <Pressable
@@ -116,33 +91,11 @@ function OnsiteVisit({
           <Text accessibilityLiveRegion="polite">{message}</Text>
         </View>
       )}
-      {quote && (
-        <Text
-          accessibilityLiveRegion="polite"
-          className="rounded-xl bg-sky-50 p-3 font-semibold text-sky-900"
-        >
-          {quote.approved === null
-            ? 'Đang chờ khách duyệt'
-            : quote.approved
-              ? 'Khách đã duyệt'
-              : 'Khách đã từ chối'}{' '}
-          · {money(quote.amount)}
-        </Text>
-      )}
-      {allowQuotes && current?.repair && (!quote || (!arrived && quote.approved !== null)) && (
-        <Proposal
-          id={bookingId}
-          secondary={!arrived}
-          disabled={disabled || offline}
-          sent={() => {
-            update(null);
-            refresh((v) => v + 1);
-          }}
-        />
-      )}
     </View>
   );
 }
+
+/** Báo giá sửa trong ca kiểm định đồ cũ, nơi duy nhất còn báo giá tại nhà (mở từ phiếu kiểm định). */
 export function Proposal({
   id,
   category,
@@ -305,13 +258,7 @@ export function Proposal({
         className={`items-center rounded-xl p-3 disabled:opacity-50 ${buttonTone}`}
       >
         <Text className={`font-bold ${buttonText}`}>
-          {busy
-            ? 'Đang xử lý…'
-            : items.length
-              ? 'Gửi khách duyệt'
-              : category
-                ? 'Báo giá sửa'
-                : 'Đề xuất báo giá tại chỗ'}
+          {busy ? 'Đang xử lý…' : items.length ? 'Gửi khách duyệt' : 'Báo giá sửa'}
         </Text>
       </Pressable>
     </View>

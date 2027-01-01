@@ -1,6 +1,14 @@
-import { commissionAmount, compactCount, keptRateLine, relationLabel } from './social-logic';
+import {
+  commissionAmount,
+  compactCount,
+  keptRateLine,
+  relationLabel,
+  salesLine,
+  walletHead,
+} from './social-logic';
 import { joinMediaUrl } from '../../lib/media-url';
-import { directTimeline, mergeDirect } from './direct-chat-state';
+import { directTimeline, mergeDirect, splitInbox, totalUnread } from './direct-chat-state';
+import type { DirectThread } from '@homecare/shared';
 
 const id = '01900000-0000-7000-8000-000000000001';
 
@@ -35,6 +43,24 @@ describe('mức hoa hồng cũ', () => {
   });
 });
 
+describe('ví của người bán', () => {
+  it('số dư âm hiện thành khoản nợ có giải thích, không mang dấu trừ', () => {
+    expect(walletHead(-100_000)).toMatchObject({ amount: 100_000, label: 'Bạn đang nợ HomeCare' });
+    expect(walletHead(-100_000).hint).toContain('phí giao hàng hai chiều');
+    expect(walletHead(0)).toEqual({ amount: 0, label: 'Số dư rút được', hint: null });
+  });
+
+  it('trang Bán hàng nói rõ còn nợ hay chỉ tiền bán âm', () => {
+    const line = (available: number, sales: number) =>
+      salesLine({ available, sales: { available: sales, pending: 970_000 } });
+    expect(line(-100_000, -100_000)).toBe('Đang nợ 100.000đ phí trả hàng · Đang giữ 970.000đ');
+    expect(line(514_000, -100_000)).toBe(
+      'Tiền bán âm 100.000đ vì phí trả hàng, chưa đăng thêm món được · Đang giữ 970.000đ',
+    );
+    expect(line(870_000, 870_000)).toBe('Đã về 870.000đ · Đang giữ 970.000đ');
+  });
+});
+
 describe('hiển thị', () => {
   it('nhãn quan hệ và số gọn', () => {
     expect(relationLabel('FRIENDS')).toBe('Bạn bè');
@@ -59,6 +85,7 @@ describe('chat bạn bè', () => {
       clientMessageId: id,
       isMine: true,
       body: 'Chào',
+      cipher: null,
       item: null,
       post: null,
       readAt: null,
@@ -75,5 +102,36 @@ describe('chat bạn bè', () => {
       },
     ];
     expect(directTimeline(merged, pending).map((item) => item.kind)).toEqual(['message']);
+    // Dòng báo đổi mã nằm giữa tin mới (đứng trước trong danh sách đảo) và tin cũ.
+    const later = {
+      ...message,
+      id: 'b',
+      clientMessageId: 'b',
+      createdAt: '2026-12-26T00:00:00.000Z',
+    };
+    const kinds = (changedAt: string) =>
+      directTimeline([later, message], [], changedAt).map((item) => item.kind);
+    expect(kinds('2026-12-25T00:00:00.000Z')).toEqual(['message', 'keyChanged', 'message']);
+    expect(kinds('2026-12-01T00:00:00.000Z')).toEqual(['message', 'message', 'keyChanged']);
+  });
+});
+
+describe('hộp thư', () => {
+  const thread = (status: DirectThread['status'], unread: number, shop = false) =>
+    ({ status, unread, shop: shop ? { id } : null }) as DirectThread;
+
+  it('tách lời mời nhận được khỏi cuộc thường và gian hàng, số chưa đọc tính cả lời mời', () => {
+    const all = [
+      thread('REQUEST_RECEIVED', 2),
+      thread('OPEN', 1),
+      thread('REQUEST_SENT', 0),
+      thread('READ_ONLY', 0),
+      thread('OPEN', 4, true),
+    ];
+    const { requests, chats, shops } = splitInbox(all);
+    expect(requests.map((t: DirectThread) => t.status)).toEqual(['REQUEST_RECEIVED']);
+    expect(chats.map((t: DirectThread) => t.status)).toEqual(['OPEN', 'REQUEST_SENT', 'READ_ONLY']);
+    expect(shops).toHaveLength(1);
+    expect(totalUnread([...requests, ...chats])).toBe(3);
   });
 });

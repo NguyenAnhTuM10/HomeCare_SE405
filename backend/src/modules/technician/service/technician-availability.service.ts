@@ -1,12 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { TechnicianAvailability, TechnicianAvailabilityQuery } from '@homecare/shared';
+import { AppConfig } from '../../../common/config/app-config';
 import { AppException } from '../../../common/http/app.exception';
+import { getBookingStart } from '../../booking';
 import { BookingQueryClient } from '../client/booking-query.client';
 import { CatalogService } from '../../catalog';
 import { TechnicianDirectoryService } from './technician-directory.service';
-
-const MINIMUM_LEAD_TIME_MS = 2 * 60 * 60 * 1000;
-const MAXIMUM_LEAD_TIME_MS = 30 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class TechnicianAvailabilityService {
@@ -14,15 +13,19 @@ export class TechnicianAvailabilityService {
     private readonly catalog: CatalogService,
     private readonly bookings: BookingQueryClient,
     private readonly technicians: TechnicianDirectoryService,
+    private readonly config: AppConfig,
   ) {}
 
   async getAvailability(
     query: TechnicianAvailabilityQuery,
     now = new Date(),
   ): Promise<TechnicianAvailability> {
-    const scheduledStart = new Date(query.scheduledStart);
-    const leadTime = scheduledStart.getTime() - now.getTime();
-    if (leadTime < MINIMUM_LEAD_TIME_MS || leadTime > MAXIMUM_LEAD_TIME_MS) {
+    const scheduledStart = getBookingStart(
+      query.scheduledStart,
+      now,
+      this.config.get('DEMO_TOOLS'),
+    );
+    if (!scheduledStart) {
       throw new AppException(
         'BOOKING_TIME_INVALID',
         'Vui lòng chọn lịch trước ít nhất 2 giờ và trong vòng 30 ngày',

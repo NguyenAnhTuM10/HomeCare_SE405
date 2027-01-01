@@ -45,10 +45,7 @@ export interface TransitionContext {
   dispatchSuspended?: boolean;
   reason?: string;
   cancelReasonCode?: CancelReasonCode;
-  manualArrival?: boolean;
   serviceDomain?: ServiceDomain;
-  quoteDecided?: boolean;
-  inspectionOnly?: boolean;
   checkedItems?: readonly string[];
   photosComplete?: boolean;
   // Spec resale §6.1: cờ tin cậy do caller kiểm tra phiếu đã nộp.
@@ -148,14 +145,13 @@ export function isFreeRedo({
   return parentBookingId != null && total === 0;
 }
 
-// Mục 4 dòng ARRIVED -> IN_PROGRESS (BKG-1): vệ sinh được làm ngay; sửa chữa/thiết bị phải có báo giá đã duyệt
-// Thiếu serviceDomain thì từ chối (fail-closed).
-// HC-118, mục 5.8: ca làm lại miễn phí được bắt đầu mà không cần báo giá.
-export function requireQuoteDecision({ booking, ctx }: TransitionGuardInput): void {
-  if (isFreeRedo(booking)) return;
-  // Spec resale §6.1: giá kiểm định đã chốt khi đặt, nên KTV có thể bắt đầu ngay.
-  if (ctx.serviceDomain === 'CLEANING' || ctx.serviceDomain === 'INSPECTION') return;
-  if (!ctx.serviceDomain || ctx.quoteDecided !== true) guardFailed();
+// Các nhóm có công thức giá, chốt ngay lúc đặt (quote.calculator.ts).
+const FIXED_PRICE_DOMAINS: readonly ServiceDomain[] = ['CLEANING', 'REPAIR', 'INSPECTION'];
+
+// Mục 4 dòng ARRIVED -> IN_PROGRESS: giá đã chốt lúc đặt nên thợ bắt đầu ngay, không chờ khách duyệt gì thêm.
+// Thiếu nhóm dịch vụ, hoặc nhóm chưa có công thức giá, thì từ chối (fail-closed).
+export function requireFixedPrice({ ctx }: TransitionGuardInput): void {
+  if (!ctx.serviceDomain || !FIXED_PRICE_DOMAINS.includes(ctx.serviceDomain)) guardFailed();
 }
 
 const requireChecklist: TransitionGuard = ({ ctx }) => {
@@ -183,11 +179,6 @@ function requireInspectionReport({ ctx }: TransitionGuardInput): void {
 export function requirePaymentConfirmed({ booking, ctx }: TransitionGuardInput): void {
   // HC-118, mục 5.8: SYSTEM được hoàn tất ca làm lại miễn phí ngay sau khi KTV báo xong.
   if (ctx.paymentConfirmed !== true && !isFreeRedo(booking)) guardFailed();
-}
-
-// Mục 4 dòng EN_ROUTE -> ARRIVED (TEC-2): KTV tự báo đã đến chỉ khi GPS yếu và bị gắn cờ manualArrival; bình thường do hệ thống (geofence 100 m).
-export function requireManualArrivalFlag({ ctx }: TransitionGuardInput): void {
-  if (ctx.manualArrival !== true) forbidden();
 }
 
 // Mục 4 + 5.7 dòng ARRIVED -> CANCELLED: KTV chỉ được hủy với lý do khách vắng (CUSTOMER_NO_SHOW), không hủy tùy ý.
@@ -226,35 +217,22 @@ export const transitionRules: readonly TransitionRule[] = [
     guards: [requireOwnership, withinDepartureWindow],
   },
 
-  // Hệ thống (geofence) báo đã đến; KTV tự báo chỉ khi GPS yếu và có cờ manualArrival (actorGuards).
+  // KTV được gán bấm đã đến lúc nào cũng được (luong-nghiep-vu mục 4); vào trong 100 m mà chưa bấm thì hệ thống tự báo.
   {
     from: 'EN_ROUTE',
     to: 'ARRIVED',
     actors: ['TECHNICIAN', 'SYSTEM'],
     guards: [requireOwnership],
-    actorGuards: { TECHNICIAN: [requireManualArrivalFlag] },
   },
 
-  // Bắt đầu làm: vệ sinh ngay, sửa chữa cần báo giá đã được quyết định (BKG-1).
+  // Bắt đầu làm: giá đã chốt lúc đặt nên không phải chờ khách duyệt gì thêm.
   {
     from: 'ARRIVED',
     to: 'IN_PROGRESS',
     actors: ['TECHNICIAN'],
-    guards: [requireOwnership, requireQuoteDecision],
+    guards: [requireOwnership, requireFixedPrice],
   },
 
-  {
-    from: 'ARRIVED',
-    to: 'WORK_DONE',
-    actors: ['TECHNICIAN'],
-    guards: [
-      requireOwnership,
-      ({ ctx }) => {
-        if (!ctx.inspectionOnly) guardFailed();
-      },
-      requireChecklist,
-    ],
-  },
   // KTV báo xong: bắt buộc đủ ảnh trước/sau (TEC-1).
   {
     from: 'IN_PROGRESS',
@@ -326,7 +304,7 @@ export function assertTransition(
   if (!rule.actors.includes(actor.kind)) forbidden();
 
   const input = { booking, to, actor, ctx, now };
-  // Thứ tự: guard chung trước, guard riêng của actor sau (vd KTV tự báo ARRIVED phải có cờ manualArrival).
+  // Thứ tự: guard chung trước, guard riêng của actor sau (vd KTV bỏ việc phải có lý do).
   for (const guard of rule.guards) guard(input);
   for (const guard of rule.actorGuards?.[actor.kind] ?? []) guard(input);
 }

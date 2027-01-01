@@ -792,38 +792,19 @@ describe('Resale repair during inspection (e2e)', () => {
     return { v, total };
   }
 
-  it('M7.6 lịch sửa chữa thường vẫn báo giá, từ chối, báo giá lại như cũ', async () => {
+  it('M7.6 lịch sửa chữa thường giá cố định nên không báo giá thêm được, đến nơi là làm', async () => {
     const line = [{ code: 'tap', price: 100_000 }];
-    const rejected = await repairJob();
-    const first = await propose(rejected.v, line).expect(201);
-    await decide(rejected.v, (first.body as { id: string }).id, false).expect(200);
-    // Luật cũ: còn ARRIVED mà đã bị từ chối thì không báo giá lại.
-    await propose(rejected.v, line).expect(409);
-
     const { v, total } = await repairJob();
-    const initial = await propose(v, line).expect(201);
-    await decide(v, (initial.body as { id: string }).id, true).expect(200);
+    expect((await propose(v, line).expect(409)).body.code).toBe('BOOKING_GUARD_FAILED');
     await request(http)
       .put(API + v.job + '/status')
       .auth(v.tech.token, { type: 'bearer' })
       .send({ to: 'IN_PROGRESS' })
       .expect(200);
-    const extra = await propose(v, line).expect(201);
-    // Báo giá thường không có hạn, phản hồi giữ nguyên như trước.
-    const [pending] = (
-      await request(http)
-        .get(API + `/bookings/${v.bookingId}/quotes`)
-        .auth(v.seller.token, { type: 'bearer' })
-        .expect(200)
-    ).body as Record<string, unknown>[];
-    expect(pending).toMatchObject({ approved: null });
-    expect(pending).not.toHaveProperty('expiresInSec');
-    expect(pending).not.toHaveProperty('voided');
-    await decide(v, (extra.body as { id: string }).id, false).expect(200);
-    const again = await propose(v, line).expect(201);
-    expect(again.body).toMatchObject({ amount: 100_000, total: total + 200_000 });
-    expect(await quoteRows(v.bookingId)).toHaveLength(3);
-    expect((await getBooking(v.bookingId)).total).toBe(total + 100_000);
+    // Đang làm cũng không báo phát sinh; tổng tiền giữ nguyên như lúc đặt.
+    await propose(v, line).expect(409);
+    expect(await quoteRows(v.bookingId)).toHaveLength(0);
+    expect((await getBooking(v.bookingId)).total).toBe(total);
   });
 
   it('M7.6 danh mục sửa nhà không lộ hạng mục máy; lọc category chỉ ra đúng loại', async () => {

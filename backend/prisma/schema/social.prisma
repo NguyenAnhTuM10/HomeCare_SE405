@@ -59,7 +59,7 @@ model ReferralClick {
   @@map("referral_clicks")
 }
 
-/// Mỗi cặp bạn bè một cuộc trò chuyện, và mỗi khách với mỗi gian hàng một cuộc riêng (`shopId` có giá trị).
+/// Mỗi cặp người một cuộc trò chuyện riêng, và mỗi khách với mỗi gian hàng một cuộc riêng (`shopId` có giá trị).
 /// `userA` luôn nhỏ hơn `userB` (CHECK trong migration); khóa duy nhất coi hai `shopId` null là trùng nhau.
 model DirectThread {
   id            String    @id @default(uuid(7)) @db.Uuid
@@ -68,6 +68,10 @@ model DirectThread {
   shopId        String?   @map("shop_id") @db.Uuid
   lastMessageAt DateTime? @map("last_message_at") @db.Timestamptz(3)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  // Lời mời nhắn tin chưa được chấp nhận (chỉ cuộc riêng); thành bạn bè thì cả ba về null.
+  requestedBy   String?   @map("requested_by") @db.Uuid
+  requestedAt   DateTime? @map("requested_at") @db.Timestamptz(3)
+  declinedAt    DateTime? @map("declined_at") @db.Timestamptz(3)
 
   messages DirectMessage[]
 
@@ -83,6 +87,8 @@ model DirectMessage {
   senderId        String    @map("sender_id") @db.Uuid
   clientMessageId String    @map("client_message_id") @db.Uuid
   body            String    @default("") @db.VarChar(1000)
+  // Phong bì mã hóa đầu cuối (chỉ cuộc riêng); có giá trị thì `body` rỗng.
+  cipher          Json?     @db.JsonB
   productId       String?   @map("product_id") @db.Uuid
   listingId       String?   @map("listing_id") @db.Uuid
   postId          String?   @map("post_id") @db.Uuid
@@ -94,4 +100,15 @@ model DirectMessage {
   @@unique([threadId, senderId, clientMessageId])
   @@index([threadId, createdAt(sort: Desc), id(sort: Desc)])
   @@map("direct_messages")
+}
+
+/// Khóa công khai X25519 của người dùng; khóa mới nhất là khóa hiện hành, khóa cũ giữ để đọc tin cũ.
+model DirectKey {
+  userId    String   @map("user_id") @db.Uuid
+  keyId     String   @map("key_id") @db.VarChar(16)
+  publicKey String   @map("public_key") @db.VarChar(43)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([userId, keyId])
+  @@map("direct_keys")
 }

@@ -31,7 +31,7 @@ Có hai loại đơn, thu tiền ở hai thời điểm khác nhau:
 
 |                       | Dịch vụ tại nhà                     | Đơn Chợ (đồ mới, đồ cũ)                                                    |
 | --------------------- | ----------------------------------- | -------------------------------------------------------------------------- |
-| Khi nào trả           | Sau khi thợ báo xong (`WORK_DONE`)  | Trước khi giao, giữ món 15 phút để trả                                     |
+| Khi nào trả           | Từ lúc đặt tới khi thợ báo xong     | Trước khi giao, giữ món 15 phút để trả                                     |
 | Cách trả              | Thẻ qua cổng, hoặc tiền mặt cho thợ | Chỉ qua cổng                                                               |
 | Ai giữ tiền lúc chờ   | Sổ cái thợ, trạng thái chờ          | Tài khoản `ESCROW` trong sổ kép                                            |
 | Khi nào nhả tiền      | 24 giờ, hoặc khách bấm hài lòng     | Hết hạn báo lỗi (đồ mới 7 ngày, đồ cũ 3 ngày), hoặc khách xác nhận đã nhận |
@@ -85,7 +85,8 @@ Tiền về **sau** khi hết hạn vẫn được ghi nhận. Với đơn Chợ
 
 **Dịch vụ.** `G` tiền dịch vụ, `F` phí nền tảng, `D` mã ưu đãi. Khách trả `T = G + F − D`. Thợ hưởng `E = G × (1 − 20%)`, không bị trừ vì mã ưu đãi (sàn chịu).
 
-- Trả qua cổng: sổ thợ `+E`, chờ 24 giờ rồi khả dụng.
+- Trả qua cổng: sổ thợ `+E`, chờ 24 giờ rồi khả dụng. **Trả trước** thì khoản thu ghi nhận ngay, còn `+E` chỉ ghi khi thợ báo xong.
+- Hủy lịch đã trả trước: phí hủy muộn trừ vào tiền đã trả (80% cho thợ), phần còn lại tự về Ví, chống lặp bằng khóa `booking-cancelled` trên khoản thu.
 - Trả tiền mặt: thợ đang cầm cả `T`, nên sổ ghi `E − T`, thường là số âm (thợ nợ sàn). Nợ quá 300.000đ thì tạm ngưng nhận việc cho tới khi nạp đủ.
 
 **Đơn Chợ.** Một lần trả có thể gồm món của nhiều người bán. Giỏ được tách thành **đơn con** theo người bán, và từ đó mỗi đơn con giao, hủy, trả hàng, nhả tiền độc lập.
@@ -109,6 +110,7 @@ Lệnh hoàn và lệnh hỏi kết quả (QueryDR) của VNPay sandbox không d
 | --------------------------- | ----------------------------------- | -------------------------------- |
 | Khiếu nại dịch vụ, trả thẻ  | Admin                               | Vào Ví, một phần hoặc toàn bộ    |
 | Khiếu nại dịch vụ, tiền mặt | Admin                               | Mã ưu đãi                        |
+| Hủy lịch đã trả trước       | Tự động                             | Vào Ví, trừ phí hủy muộn nếu có  |
 | Hủy đơn Chợ trước khi giao  | Tự động                             | Đủ tiền, vào Ví                  |
 | Hàng sai, giả, lỗi          | Người bán, hoặc admin nếu im 48 giờ | Đủ tiền, người bán chịu phí giao |
 | Đổi ý                       | Người bán đồng ý                    | Tiền hàng trừ phí giao về        |
@@ -139,16 +141,17 @@ stateDiagram-v2
 
 ## 6. Tìm code ở đâu
 
-| Muốn xem                            | File trong `backend/src/modules/`                                                 |
-| ----------------------------------- | --------------------------------------------------------------------------------- |
-| Đường dẫn và chữ ký VNPay           | `payments/provider/vnpay-gateway.provider.ts`                                     |
-| Quyết định khi cổng báo kết quả     | `payments/domain/settlement.policy.ts`                                            |
-| Ba đường xác nhận gặp nhau          | `payments/service/payment-settlement.service.ts`                                  |
-| Payments gọi sang đơn Chợ           | `payments/order-payment.target.ts`, `orders/service/order-payment.service.ts`     |
-| Thu nhập thợ, tiền mặt              | `payments/domain/earning.ts`                                                      |
-| Hoàn tiền dịch vụ                   | `payments/service/refund.service.ts`                                              |
-| Nhả tiền, hủy, trả hàng của đơn Chợ | `orders/service/order-money.service.ts`, `orders/domain/return-split.ts`          |
-| Ghi có vào Ví, rút tiền             | `wallet/service/wallet-ledger.service.ts`, `wallet/service/withdrawal.service.ts` |
+| Muốn xem                              | File trong `backend/src/modules/`                                                 |
+| ------------------------------------- | --------------------------------------------------------------------------------- |
+| Đường dẫn và chữ ký VNPay             | `payments/provider/vnpay-gateway.provider.ts`                                     |
+| Quyết định khi cổng báo kết quả       | `payments/domain/settlement.policy.ts`                                            |
+| Ba đường xác nhận gặp nhau            | `payments/service/payment-settlement.service.ts`                                  |
+| Payments gọi sang đơn Chợ             | `payments/order-payment.target.ts`, `orders/service/order-payment.service.ts`     |
+| Thu nhập thợ, tiền mặt                | `payments/domain/earning.ts`                                                      |
+| Hoàn tiền dịch vụ                     | `payments/service/refund.service.ts`                                              |
+| Trả trước: ghi thu nhập, hoàn khi hủy | `payments/service/prepaid-booking.service.ts`                                     |
+| Nhả tiền, hủy, trả hàng của đơn Chợ   | `orders/service/order-money.service.ts`, `orders/domain/return-split.ts`          |
+| Ghi có vào Ví, rút tiền               | `wallet/service/wallet-ledger.service.ts`, `wallet/service/withdrawal.service.ts` |
 
 Bảng chính: `payments`, `payment_events`, `payment_mismatches`, `refunds`, `technician_ledger_entries` (gói payments); `orders`, `seller_orders`, `order_payments`, `order_refunds`, `order_ledger_entries` (orders); `wallet_entries`, `wallet_withdrawals` (wallet).
 

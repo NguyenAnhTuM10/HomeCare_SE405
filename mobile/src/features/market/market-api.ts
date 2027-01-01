@@ -1,11 +1,15 @@
 // Tầng đọc của Chợ: danh sách, thẻ món, món cùng loại, sản phẩm và gian hàng; mọi phản hồi qua schema dùng chung.
 import {
+  forYouPageSchema,
   marketAlternativesSchema,
   marketItemCardSchema,
   marketPageSchema,
+  marketRelatedSchema,
   shopProductSchema,
   shopSchema,
+  type ForYouReason,
   type ItemRef,
+  type MarketItemCard,
 } from '@homecare/shared';
 import { z } from 'zod';
 
@@ -13,12 +17,27 @@ import { api } from '@/lib/api-client';
 
 const path = (ref: ItemRef) => `${ref.kind}/${encodeURIComponent(ref.id)}`;
 
-/** `search` dựng bằng `marketSearch`. */
-export async function listMarket(search: string) {
-  return marketPageSchema.parse(await api('/market/items' + search));
+/** Món trong lưới Chợ, kèm lý do khi danh sách được xếp riêng cho người xem. */
+export type FeedItem = { card: MarketItemCard; reason?: ForYouReason; about?: string | null };
+
+/** `path` dựng bằng `marketSearch`. */
+export async function listMarket(
+  path: string,
+): Promise<{ items: FeedItem[]; nextCursor: string | null }> {
+  const page = await api('/market' + path);
+  if (path.startsWith('/for-you')) return forYouPageSchema.parse(page);
+  const { items, nextCursor } = marketPageSchema.parse(page);
+  return { items: items.map((card) => ({ card })), nextCursor };
 }
+/** Báo đã mở trang món để lần sau gợi ý sát hơn. Lỗi thì thôi, người mua không cần biết. */
+export const recordItemView = (ref: ItemRef) =>
+  api<void>('/market/items/' + path(ref) + '/views', { method: 'POST' }).catch(() => undefined);
 export async function getItemCard(ref: ItemRef) {
   return marketItemCardSchema.parse(await api('/market/items/' + path(ref)));
+}
+/** Món cùng loại để xem tiếp. */
+export async function getRelated(ref: ItemRef) {
+  return marketRelatedSchema.parse(await api('/market/items/' + path(ref) + '/related')).items;
 }
 export async function getAlternatives(ref: ItemRef) {
   return marketAlternativesSchema.parse(await api('/market/alternatives/' + path(ref)));

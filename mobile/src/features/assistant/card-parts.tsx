@@ -81,7 +81,7 @@ export function QuoteLines({ quote }: { quote: QuoteResponse }) {
           value={formatBookingAmount(line.amount)}
         />
       ))}
-      <CardLine label="Tổng dự kiến" value={formatBookingAmount(quote.total)} strong />
+      <CardLine label="Tổng tiền" value={formatBookingAmount(quote.total)} strong />
       {!!quote.note && <Text className="text-sm leading-5 text-slate-600">{quote.note}</Text>}
     </View>
   );

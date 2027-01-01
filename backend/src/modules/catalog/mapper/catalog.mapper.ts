@@ -71,7 +71,6 @@ export const toRepairUrgencyView = (row: RepairUrgency): RepairUrgencyView => ({
  */
 export interface PricingSettings {
   platformFee: number;
-  repairDiagnosticFee: number;
   repairWarrantyRateBp: number;
   repairWarrantyDays: number;
 }
@@ -86,7 +85,6 @@ export const toPricingSettings = (rows: CatalogSetting[]): PricingSettings => {
   };
   return {
     platformFee: required('PLATFORM_FEE'),
-    repairDiagnosticFee: required('REPAIR_DIAGNOSTIC_FEE'),
     repairWarrantyRateBp: required('REPAIR_WARRANTY_RATE_BP'),
     repairWarrantyDays: required('REPAIR_WARRANTY_DAYS'),
   };
@@ -103,13 +101,12 @@ export const toBookingOptions = (
   vouchers: vouchers.map(toVoucherView),
 });
 
-// Gói dữ liệu cho màn sửa chữa: phí kiểm tra (vào G), bảo hành, mức khẩn cấp và phòng (chỉ gửi nhãn).
+// Gói dữ liệu cho màn sửa chữa: bảo hành, mức khẩn cấp và phòng (chỉ gửi nhãn).
 export const toRepairOptions = (
   settings: PricingSettings,
   urgencies: RepairUrgency[],
   rooms: RepairRoom[],
 ): RepairOptionsResponse => ({
-  diagnosticFee: settings.repairDiagnosticFee,
   warrantyRateBp: settings.repairWarrantyRateBp,
   warrantyDays: settings.repairWarrantyDays,
   urgencyLevels: urgencies.map(toRepairUrgencyView),

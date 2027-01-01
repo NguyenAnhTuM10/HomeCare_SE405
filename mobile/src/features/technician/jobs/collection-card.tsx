@@ -14,11 +14,13 @@ export function CollectionCard({
   bookingId,
   ownerId,
   attempt,
+  done,
   onPaid,
 }: {
   bookingId: string;
   ownerId?: string;
   attempt: RefObject<JobActionAttempt>;
+  done: boolean;
   /** Gọi khi server báo đã trả đủ; phải giữ nguyên tham chiếu giữa các lần vẽ (useCallback). */
   onPaid: () => void;
 }) {
@@ -55,7 +57,7 @@ export function CollectionCard({
         // Nếu server đổi phương thức hoặc tổng tiền, KTV phải xác nhận lại theo dữ liệu mới.
         setConfirmTotal((total) => (next.state === 'READY' && next.total === total ? total : null));
         if (next.state !== 'READY') setSubmitError('');
-        if (next.state === 'PAID') onPaid();
+        if (next.state === 'PAID' && done) onPaid();
       } catch {
         if (controller.signal.aborted) return;
         latest.current = null;
@@ -71,7 +73,7 @@ export function CollectionCard({
         }
       }
     },
-    [bookingId, onPaid, ownerId],
+    [bookingId, done, onPaid, ownerId],
   );
 
   useFocusEffect(
@@ -128,8 +130,10 @@ export function CollectionCard({
     }
   }
 
-  const view = collection && collectionView(collection);
+  const view = collection && collectionView(collection, done);
   if (collection && !view) return null;
+  // Đang làm mà chưa đọc được thì im lặng, thẻ chỉ bắt buộc hiện khi tới lúc thu tiền.
+  if (!collection && !done) return null;
 
   return (
     <View className="gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">

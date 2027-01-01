@@ -1,5 +1,7 @@
 /**
  * Tải từng trang bài hoặc bình luận (spec §3), làm mới khi màn hình lấy lại focus.
+ * `keepMs`: quay lại màn trong khoảng này thì giữ nguyên danh sách đang đọc, để bảng tin xếp hạng không đổi thứ tự
+ * ngay dưới tay người dùng; kéo xuống thì vẫn làm mới.
  * Hủy yêu cầu cũ khi đổi bộ lọc hay làm mới để phản hồi đến muộn không ghi đè.
  */
 import { useFocusEffect } from 'expo-router';
@@ -12,6 +14,7 @@ export function useCommunityPage<T extends { id: string }>(
   key: string,
   load: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<T>>,
   enabled = true,
+  keepMs = 0,
 ) {
   const [state, setState] = useState<{
     key: string;
@@ -22,6 +25,7 @@ export function useCommunityPage<T extends { id: string }>(
     appending: boolean;
   }>();
   const pending = useRef<AbortController | null>(null);
+  const loaded = useRef({ key: '', at: 0 });
   const current = state?.key === key ? state : undefined;
 
   const request = useCallback(
@@ -40,6 +44,7 @@ export function useCommunityPage<T extends { id: string }>(
       try {
         const next = await load(previous?.nextCursor ?? undefined, task.signal);
         if (task.signal.aborted) return;
+        if (!previous) loaded.current = { key, at: Date.now() };
         setState((old) => {
           // Ghép trang vào dữ liệu đang hiện để giữ số thích vừa được cập nhật.
           const items = previous && old?.key === key ? old.page.items : [];
@@ -71,9 +76,11 @@ export function useCommunityPage<T extends { id: string }>(
 
   useFocusEffect(
     useCallback(() => {
-      if (enabled) void request();
+      const { key: done, at } = loaded.current;
+      const kept = done === key && Date.now() - at < keepMs;
+      if (enabled && !kept) void request();
       return () => pending.current?.abort();
-    }, [enabled, request]),
+    }, [enabled, request, key, keepMs]),
   );
 
   function changeItems(update: (items: T[]) => T[]) {

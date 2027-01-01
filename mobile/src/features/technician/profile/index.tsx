@@ -8,6 +8,7 @@ import { PushPermissionNotice } from '@/features/notifications/preferences-card'
 import { BiometricCard } from '@/features/auth/biometric-card';
 import { ChangePasswordCard } from '@/features/auth/change-password';
 import { DemoPlaceCard } from '@/features/demo/demo-place-card';
+import { MoneyLinks } from '../earnings/money-links';
 
 /** HC-90 · Hồ sơ kỹ thuật viên. */
 export default function TechnicianProfileScreen() {
@@ -16,6 +17,7 @@ export default function TechnicianProfileScreen() {
       title="Hồ sơ kỹ thuật viên"
       footer={
         <>
+          <MoneyLinks />
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push('/technician/community')}

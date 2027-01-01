@@ -12,6 +12,7 @@ import {
 import { AuditService } from '../../common/audit/audit.service';
 import { AppException } from '../../common/http/app.exception';
 import { OutboxService } from '../../common/outbox/outbox.service';
+import { AppConfig } from '../../common/config/app-config';
 import { PrismaService, type DbClient } from '../../common/prisma/prisma.service';
 import {
   dispatchQueue,
@@ -43,7 +44,12 @@ export class DispatchHandler {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly transitions: BookingTransitionService,
+    private readonly config: AppConfig,
   ) {}
+
+  private get demo() {
+    return this.config.get('DEMO_TOOLS');
+  }
 
   @OnEvent('booking.created', { suppressErrors: false })
   async created(payload: unknown) {
@@ -157,7 +163,7 @@ export class DispatchHandler {
     return this.prisma.$transaction(async (tx) => {
       const booking = await lockDispatchBooking(tx, id);
       if (!booking) throw AppException.conflict('BOOKING_VERSION_CONFLICT', 'Đơn đã thay đổi');
-      return choose(tx, booking, new Set());
+      return choose(tx, booking, new Set(), this.demo);
     });
   }
   assign(bookingId: string, actorId: string, input: AdminDispatch) {
@@ -168,11 +174,11 @@ export class DispatchHandler {
       const pending = await tx.dispatchOffer.findMany({ where: { bookingId, status: 'PENDING' } });
       if (!booking || pending.length > 1 || (pending[0]?.id ?? null) !== input.offerId)
         throw AppException.conflict('BOOKING_VERSION_CONFLICT', 'Đơn hoặc lời mời đã thay đổi');
-      const winner = (await choose(tx, booking, new Set())).find(
+      const winner = (await choose(tx, booking, new Set(), this.demo)).find(
         (c) => c.id === input.technicianId,
       );
       const now = new Date();
-      if (!winner || cutoffAt(booking.scheduledStart) <= now.getTime())
+      if (!winner || cutoffAt(booking.scheduledStart, this.demo) <= now.getTime())
         throw AppException.conflict(
           'BOOKING_GUARD_FAILED',
           'Đã hết hạn hoặc kỹ thuật viên không còn phù hợp',
@@ -233,7 +239,7 @@ export class DispatchHandler {
     for (const drop of drops) if (drop.actorId) excluded.add(drop.actorId);
     if (droppedBy) excluded.add(droppedBy);
 
-    const [winner] = await choose(tx, booking, excluded);
+    const [winner] = await choose(tx, booking, excluded, this.demo);
     await this.publish(tx, bookingId, booking, winner);
   }
   private async publish(
@@ -255,6 +261,7 @@ export class DispatchHandler {
             booking.scheduledStart,
             booking.statusHistory.length > 0,
             Date.now(),
+            this.demo,
           ),
         },
       });
@@ -293,9 +300,10 @@ async function choose(
   tx: DbClient,
   booking: NonNullable<Awaited<ReturnType<typeof lockDispatchBooking>>>,
   excluded: Set<string>,
+  demo: boolean,
 ) {
   const address = bookingAddressFieldsSchema.safeParse(booking.addressSnapshot);
-  if (!address.success || cutoffAt(booking.scheduledStart) <= Date.now()) return [];
+  if (!address.success || cutoffAt(booking.scheduledStart, demo) <= Date.now()) return [];
   const { ward, district, city } = address.data;
   const domain = await dispatchDomain(tx, booking.serviceId);
   const profiles = await dispatchCandidates(

@@ -68,7 +68,6 @@ describe('get_service_options', () => {
         ],
       }),
       getRepairOptions: jest.fn().mockResolvedValue({
-        diagnosticFee: 100_000,
         warrantyRateBp: 800,
         warrantyDays: 30,
         urgencyLevels: [{ id: 'u1', code: 'NOW', label: 'Gấp', fee: 50_000, etaLabel: '30 phút' }],
@@ -88,7 +87,6 @@ describe('get_service_options', () => {
       addOns: [{ id: 'a1', label: 'Giặt rèm', price: 50_000 }],
       vouchers: [expect.objectContaining({ code: 'HELLO' })],
       repair: {
-        diagnosticFee: 100_000,
         warrantyDays: 30,
         urgencyLevels: [{ id: 'u1', label: 'Gấp', fee: 50_000, etaLabel: '30 phút' }],
       },

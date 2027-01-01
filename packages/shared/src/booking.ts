@@ -245,6 +245,8 @@ export const bookingStatusChangedSchema = z
     customerId: z.uuid(),
     // Chỉ có khi to = CANCELLED.
     reasonCode: z.enum(CancelReasonCode).optional(),
+    // Khách đã trả qua app trước khi lịch kết thúc: payments ghi thu nhập cho thợ, hoặc hoàn về Ví nếu hủy.
+    prepaid: z.literal(true).optional(),
   })
   .strict();
 export type BookingStatusChanged = z.infer<typeof bookingStatusChangedSchema>;

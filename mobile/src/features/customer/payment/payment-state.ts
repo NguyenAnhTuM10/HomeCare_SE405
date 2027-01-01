@@ -7,8 +7,22 @@ export function shouldDiscardPaymentKey(status: number, code: string): boolean {
 export const isBookingId = (value: unknown): value is string =>
   createPaymentSchema.safeParse({ bookingId: value }).success;
 
+type Payable = Pick<BookingDetail, 'status' | 'total'> & {
+  service: Pick<BookingDetail['service'], 'domain'>;
+};
+
+/**
+ * Giá đã chốt lúc đặt nên trả qua app lúc nào cũng được, từ khi đặt tới khi thợ làm xong. Lịch kiểm định đồ cũ còn cộng
+ * tiền sửa nên đợi xong. Máy chủ kiểm lại cùng luật này (backend booking/domain/payable.policy.ts).
+ */
+export function canPay({ status, total, service }: Payable): boolean {
+  if (status === 'WORK_DONE') return true;
+  if (status === 'CANCELLED' || status === 'COMPLETED') return false;
+  return total > 0 && service.domain !== 'INSPECTION';
+}
+
 export function paymentState(
-  booking: Pick<BookingDetail, 'id' | 'status' | 'paymentStatus'> & { serviceDebt?: boolean },
+  booking: Payable & Pick<BookingDetail, 'id' | 'paymentStatus'> & { serviceDebt?: boolean },
   latest: BookingPayment | null,
   now = Date.now(),
 ) {
@@ -16,7 +30,7 @@ export function paymentState(
 
   if (payment?.status === 'REFUNDED') return 'refunded';
   if (booking.paymentStatus === 'PAID' || payment?.status === 'SUCCEEDED') return 'paid';
-  if (booking.status !== 'WORK_DONE') return 'unavailable';
+  if (!canPay(booking)) return 'unavailable';
   // Thợ đã báo chưa thu được: không thu tiền mặt nữa, khách trả bằng nút Trả nợ.
   if (booking.serviceDebt) return 'debt';
   // PAY-6: lượt tiền mặt cũ không khóa lựa chọn thanh toán khi lịch còn chờ trả.

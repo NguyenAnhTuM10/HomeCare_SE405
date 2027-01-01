@@ -11,6 +11,7 @@ import { Injectable } from '@nestjs/common';
 import type { BookingStatus, TechnicianJobsQuery, UserRole } from '@homecare/shared';
 import { Prisma, type Booking } from '../../../generated/prisma/client';
 import { TECHNICIAN_OCCUPYING_BOOKING_STATUSES, type ActorKind } from '../domain/booking.state';
+import { realBookings } from './dispatch-query';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 
 const detailRelations = {
@@ -516,6 +517,7 @@ export class BookingRepository {
         ...(excludingBookingId ? { id: { not: excludingBookingId } } : {}),
         technicianId: { in: technicianIds },
         status: { in: [...TECHNICIAN_OCCUPYING_BOOKING_STATUSES] },
+        ...realBookings,
         scheduledStart: { lt: scheduledEnd },
         scheduledEnd: { gt: scheduledStart },
       },
@@ -584,7 +586,13 @@ export class BookingRepository {
   findOwnedPaymentContext(id: string, customerId: string, tx?: DbClient) {
     return (tx ?? this.prisma).booking.findUnique({
       where: { id, customerId },
-      select: { status: true, paymentStatus: true, total: true, code: true },
+      select: {
+        status: true,
+        paymentStatus: true,
+        total: true,
+        code: true,
+        service: { select: { domain: true } },
+      },
     });
   }
 
@@ -607,7 +615,17 @@ export class BookingRepository {
   findEarningContext(id: string, tx?: DbClient) {
     return (tx ?? this.prisma).booking.findUnique({
       where: { id },
-      select: { technicianId: true, subtotal: true },
+      select: {
+        technicianId: true,
+        subtotal: true,
+        status: true,
+        statusHistory: {
+          where: { to: 'COMPLETED' },
+          select: { createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
     });
   }
 
@@ -714,6 +732,11 @@ export class BookingRepository {
     return (tx ?? this.prisma).booking.findUniqueOrThrow({ where: { id } });
   }
 
+  /** Khách trả trước: chỉ đổi cờ đã trả, không tăng version. Nơi gọi phải đang giữ khóa dòng booking. */
+  async markPaid(id: string, tx: DbClient): Promise<void> {
+    await tx.booking.update({ where: { id }, data: { paymentStatus: 'PAID' } });
+  }
+
   // Dùng updateMany (không phải update) vì WHERE có version không phải khóa duy nhất; updateMany trả count để
   // biết có thắng cuộc đua không. increment version trong cùng câu lệnh nên không có khoảng hở.
   /** Optimistic update: returns the number of rows updated (0 when the version moved on). */
@@ -730,18 +753,6 @@ export class BookingRepository {
     return result.count;
   }
 
-  async lockManualArrivalQuota(technicianId: string, tx: DbClient): Promise<void> {
-    await tx.$queryRaw`
-      SELECT pg_advisory_xact_lock(hashtextextended('manual-arrival:' || ${technicianId}::text, 0))::text
-    `;
-  }
-
-  countManualArrivals(technicianId: string, since: Date, tx: DbClient) {
-    return tx.bookingStatusHistory.count({
-      where: { ...manualArrivalHistory, actorId: technicianId, createdAt: { gte: since } },
-    });
-  }
-
   findLatestArrival(bookingId: string, tx: DbClient) {
     return tx.bookingStatusHistory.findFirst({
       where: { bookingId, from: 'EN_ROUTE', to: 'ARRIVED' },
@@ -752,7 +763,12 @@ export class BookingRepository {
 
   listPendingManualArrivals() {
     return this.prisma.bookingStatusHistory.findMany({
-      where: { ...manualArrivalHistory, manualArrivalApprovedAt: null },
+      // Chỉ đơn còn ở ARRIVED mới cần duyệt để báo khách vắng; đơn đã làm tiếp thì không chiếm chỗ trong danh sách.
+      where: {
+        ...manualArrivalHistory,
+        manualArrivalApprovedAt: null,
+        booking: { status: 'ARRIVED' },
+      },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 50,
       select: { id: true, bookingId: true, actorId: true, createdAt: true },

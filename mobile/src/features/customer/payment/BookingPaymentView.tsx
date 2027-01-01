@@ -16,7 +16,8 @@ import { useBookingPayment } from './use-booking-payment';
 
 const states = {
   ready: '',
-  unavailable: 'Lịch chỉ có thể thanh toán sau khi kỹ thuật viên hoàn thành công việc.',
+  unavailable:
+    'Lịch này chưa có gì để thanh toán. Lịch kiểm định trả một lần sau khi thợ kiểm xong.',
   debt: 'Lịch này đã được ghi nợ. Vui lòng bấm Trả nợ ở mục Khoản cần thanh toán phía trên.',
   paid: 'Đã thanh toán',
   refunded: 'Đã hoàn tiền',
@@ -69,11 +70,14 @@ export function BookingPaymentView({
       [navigation, settled],
     ),
   );
+  // Trả xong rồi thì lỗi mở cổng của lần bấm trước không còn ý nghĩa.
+  const shownError = readError ?? (settled ? null : actionError);
   const locked = Boolean(checkingOut || readError || checking);
   const showMethods = canChoosePaymentMethod(state);
   const gatewayPending = state === 'gateway-pending';
   const cashOnly = details?.booking.total === 0;
   const effectiveMethod = effectivePaymentMethod(state, cashOnly, selected);
+  const done = details?.booking.status === 'WORK_DONE' || details?.booking.status === 'COMPLETED';
   const paidInCash = state === 'paid' && details?.payment?.method === 'CASH';
 
   async function checkStatus() {
@@ -94,10 +98,12 @@ export function BookingPaymentView({
             rows: details.payment?.paidAt
               ? [['Lúc', formatPaymentTime(details.payment.paidAt)]]
               : undefined,
-            next: 'Cảm ơn bạn. Hãy đánh giá kỹ thuật viên để lần sau được phục vụ tốt hơn.',
+            next: done
+              ? 'Cảm ơn bạn. Hãy đánh giá kỹ thuật viên để lần sau được phục vụ tốt hơn.'
+              : 'Bạn đã trả trước. Thợ làm xong là lịch hoàn tất, không thu thêm tiền mặt.',
           }}
           primary={{
-            label: 'Xem lịch hẹn và đánh giá',
+            label: done ? 'Xem lịch hẹn và đánh giá' : 'Xem lịch hẹn',
             onPress: () => {
               dismissResult();
               openSchedule();
@@ -116,9 +122,9 @@ export function BookingPaymentView({
         <Text className="font-semibold text-slate-700">Hóa đơn cần thanh toán</Text>
       </Pressable>
       {!details && !readError && <ActivityIndicator accessibilityLabel="Đang tải thanh toán" />}
-      {!!(readError || actionError) && (
+      {!!shownError && (
         <Text accessibilityRole="alert" className="rounded-2xl bg-rose-50 p-4 text-rose-800">
-          {readError ?? actionError}
+          {shownError}
         </Text>
       )}
       {details && (
@@ -156,7 +162,9 @@ export function BookingPaymentView({
                   className="mt-2 min-h-12 items-center justify-center rounded-2xl bg-cyan-400 px-4 active:bg-cyan-300"
                   onPress={openSchedule}
                 >
-                  <Text className="font-bold text-slate-950">Xem lịch hẹn và đánh giá</Text>
+                  <Text className="font-bold text-slate-950">
+                    {done ? 'Xem lịch hẹn và đánh giá' : 'Xem lịch hẹn'}
+                  </Text>
                 </Pressable>
               )}
             </View>
@@ -199,8 +207,9 @@ export function BookingPaymentView({
               })}
               {effectiveMethod === 'CASH' && (
                 <Text className="text-sm leading-5 text-slate-600">
-                  Vui lòng trả {currency.format(details.booking.total)} cho kỹ thuật viên. Kỹ thuật
-                  viên sẽ ghi nhận trên ứng dụng của họ.
+                  {done ? 'Vui lòng trả' : 'Khi thợ làm xong, bạn trả'}{' '}
+                  {currency.format(details.booking.total)} cho kỹ thuật viên. Kỹ thuật viên sẽ ghi
+                  nhận trên ứng dụng của họ.
                 </Text>
               )}
             </View>

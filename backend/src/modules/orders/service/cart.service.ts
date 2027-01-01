@@ -4,6 +4,7 @@ import { itemRefSchema, type CartLine, type OrderCart } from '@homecare/shared';
 import { AppException } from '../../../common/http/app.exception';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CartRepository } from '../repository/cart.repository';
+import { MarketInterestService } from '../ports';
 import { OrderStockService } from './order-stock.service';
 
 @Injectable()
@@ -12,6 +13,7 @@ export class CartService {
     private readonly db: PrismaService,
     private readonly carts: CartRepository,
     private readonly stock: OrderStockService,
+    private readonly interest: MarketInterestService,
   ) {}
 
   async list(buyerId: string): Promise<OrderCart> {
@@ -38,10 +40,14 @@ export class CartService {
     if (card.availability !== 'AVAILABLE')
       throw AppException.conflict('ITEM_UNAVAILABLE', 'Món này không còn bán');
     await this.db.$transaction((tx) => this.carts.put(buyerId, line, tx));
+    await this.interest.record(buyerId, 'CART', [line.ref]);
     return this.list(buyerId);
   }
 
   async remove(buyerId: string, id: string) {
-    if (!(await this.carts.remove(buyerId, id))) throw AppException.notFound();
+    const row = await this.carts.remove(buyerId, id);
+    if (!row) throw AppException.notFound();
+    const ref = itemRefSchema.parse({ kind: row.kind, id: row.itemId });
+    await this.interest.forget(buyerId, 'CART', ref);
   }
 }

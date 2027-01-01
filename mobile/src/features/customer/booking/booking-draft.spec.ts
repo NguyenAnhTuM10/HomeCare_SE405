@@ -6,6 +6,7 @@ import {
   getBookingDays,
   getBookingSlots,
   isBookableTime,
+  bookingNow,
   toBookingRequest,
   toQuoteRequest,
 } from './booking-draft';
@@ -52,6 +53,11 @@ describe('booking dates in Vietnam', () => {
     expect(isBookableTime('2026-12-12T02:00:00.000Z', now)).toBe(true);
     expect(isBookableTime('2027-01-11T00:00:00.000Z', now)).toBe(true);
     expect(isBookableTime('2027-01-11T00:00:00.001Z', now)).toBe(false);
+    // Bản trình bày: đặt ngay được, nhưng giờ đã qua và quá 30 ngày vẫn bị khóa.
+    expect(isBookableTime(bookingNow(now), now, true)).toBe(true);
+    expect(isBookableTime(bookingNow(now), now)).toBe(false);
+    expect(isBookableTime(new Date(now - 1).toISOString(), now, true)).toBe(false);
+    expect(isBookableTime('2027-01-11T00:00:00.001Z', now, true)).toBe(false);
   });
 });
 

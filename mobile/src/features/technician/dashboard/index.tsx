@@ -12,6 +12,7 @@ import type { MyEarnings } from '@homecare/shared';
 import { useDebt } from '../../debt/use-debt';
 import { currency } from '../../customer/payment/payment-state';
 import { DebtWarning } from '../earnings/DebtWarning';
+import { MoneyLinks } from '../earnings/money-links';
 
 const time = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit',
@@ -83,11 +84,7 @@ export default function TechnicianDashboardScreen() {
             </Pressable>
           </View>
           {data && <DebtWarning earnings={data} />}
-          <Pressable accessibilityRole="button" onPress={() => router.push('/technician/earnings')}>
-            <Text className="text-center font-semibold text-sky-700">
-              Xem thu nhập, công nợ và nạp tiền
-            </Text>
-          </Pressable>
+          <MoneyLinks />
         </>
       )}
     </Overview>

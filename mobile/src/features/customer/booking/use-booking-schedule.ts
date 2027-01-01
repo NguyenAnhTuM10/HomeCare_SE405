@@ -5,7 +5,9 @@
 import type { AddressView } from '@homecare/shared';
 import { useEffect, useState } from 'react';
 import { ApiError } from '@/lib/api-client';
+import { useDemoEnabled } from '@/features/demo/use-demo';
 import { listAddresses } from '../address/address-api';
+import { bookingNow } from './booking-draft';
 
 export function bookingError(error: unknown) {
   return error instanceof ApiError ? error.message : 'Có lỗi xảy ra. Vui lòng thử lại.';
@@ -18,6 +20,7 @@ export function useBookingSchedule(onChange: () => void = () => {}) {
   const [scheduledStart, setScheduledStart] = useState<string>();
   const [addressId, setAddressId] = useState<string>();
   const [now, setNow] = useState(Date.now);
+  const demo = useDemoEnabled();
 
   const address = addressList.data?.find((item) => item.id === addressId);
 
@@ -71,6 +74,14 @@ export function useBookingSchedule(onChange: () => void = () => {}) {
     onChange();
   }
 
+  // Chỉ có ở bản trình bày: thợ nhận là đi luôn, không phải chờ tới khung giờ. Bấm lại thì lấy giờ mới.
+  function selectNow() {
+    refreshNow();
+    setDay(undefined);
+    setScheduledStart(bookingNow(Date.now()));
+    onChange();
+  }
+
   function selectAddress(next: string) {
     setAddressId(next);
     onChange();
@@ -83,6 +94,7 @@ export function useBookingSchedule(onChange: () => void = () => {}) {
 
   return {
     now,
+    demo,
     refreshNow,
     addressList,
     address,
@@ -92,6 +104,7 @@ export function useBookingSchedule(onChange: () => void = () => {}) {
     actions: {
       selectDay,
       selectSlot,
+      selectNow,
       selectAddress,
       addAddress,
       retryAddresses: () => {

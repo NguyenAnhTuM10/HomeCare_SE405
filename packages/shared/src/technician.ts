@@ -184,7 +184,6 @@ export const requiredJobChecklist = [
 ] as const;
 
 const checkedItems = z.array(z.string().max(64)).max(requiredJobChecklist.length).optional();
-export const finishInspectionSchema = z.object({ checkedItems }).strict();
 
 export const technicianJobReportRequestSchema = z
   .object({

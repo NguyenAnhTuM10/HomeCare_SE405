@@ -9,15 +9,17 @@ import {
   communityPhotoUploadSchema,
   communityPostPageSchema,
   communityPostSchema,
-  communityVideoSchema,
+  communityVideoStatusSchema,
   communityVideoUploadSchema,
   type CommunityTopic,
+  type HomeCategory,
   type CreateCommunityCommentInput,
   type ErrorCode,
   type CreateCommunityPostInput,
 } from '@homecare/shared';
 import { Platform } from 'react-native';
 import { api, API_BASE_URL, ApiError, getAccessToken, refreshSession } from '@/lib/api-client';
+import type { Feed } from './feed-logic';
 import { photoForm } from '@/features/technician/reports/report';
 
 const posts = '/community/posts';
@@ -33,9 +35,10 @@ function search(values: Record<string, string | undefined>) {
 
 export type FeedOptions = {
   kind?: 'POST' | 'VIDEO';
-  feed?: 'ALL' | 'FOLLOWING';
+  feed?: 'ALL' | Feed;
   author?: string;
   topic?: CommunityTopic;
+  category?: HomeCategory;
 };
 
 export async function listCommunity(options: FeedOptions, cursor?: string, signal?: AbortSignal) {
@@ -44,12 +47,20 @@ export async function listCommunity(options: FeedOptions, cursor?: string, signa
   );
 }
 
-// Lượt xem video tính sau 3 giây; server tự bỏ trùng trong ngày và bỏ chủ bài.
-export const viewCommunityPost = (id: string) =>
-  api<void>(postPath(id) + '/views', { method: 'POST' });
+/** Bài này và người đăng bớt hiện trong "Dành cho bạn". */
+export const dismissCommunityPost = (id: string) =>
+  api<void>(postPath(id) + '/dismiss', { method: 'POST' });
+
+// Lượt xem video tính sau 3 giây, bài viết thì khi mở đọc; server tự bỏ trùng trong ngày và bỏ chủ bài.
+// Video báo thêm số giây đã xem để server biết bài nào giữ được người xem.
+export const viewCommunityPost = (id: string, watchedSeconds?: number) =>
+  api<void>(postPath(id) + '/views', {
+    method: 'POST',
+    body: watchedSeconds === undefined ? undefined : { watchedSeconds },
+  });
 
 export async function getCommunityVideo(videoId: string, signal?: AbortSignal) {
-  return communityVideoSchema.parse(
+  return communityVideoStatusSchema.parse(
     await api('/community/videos/' + encodeURIComponent(videoId), { signal }),
   );
 }
@@ -151,6 +162,12 @@ export async function likeCommunityPost(id: string, liked: boolean) {
 
 export const reportCommunityPost = (id: string, reason: string) =>
   api<void>(postPath(id) + '/reports', { method: 'POST', body: { reason } });
+
+export const reportCommunityComment = (id: string, commentId: string, reason: string) =>
+  api<void>(postPath(id) + '/comments/' + encodeURIComponent(commentId) + '/reports', {
+    method: 'POST',
+    body: { reason },
+  });
 
 export function communityPhotoSource(id: string, photoId: string) {
   const token = getAccessToken();

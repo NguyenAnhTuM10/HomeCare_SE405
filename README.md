@@ -22,8 +22,8 @@
 - Đặt lịch vệ sinh, sửa chữa: chọn dịch vụ, giờ, thợ, mã ưu đãi. Giá do server tính.
 - Đặt lịch bằng cách chat hoặc nói với **trợ lý AI**; thao tác dính tới tiền luôn do khách tự bấm xác nhận.
 - Xem thợ di chuyển trên bản đồ kèm giờ dự kiến tới. Thợ vào trong 100 m thì app tự báo đã đến.
-- Sửa chữa: thợ báo giá tại nhà, khách duyệt rồi mới làm. Bảo hành 7 ngày.
-- Trả tiền **sau khi việc xong**: thẻ qua VNPay hoặc tiền mặt cho thợ.
+- Sửa chữa giá cố định, biết trước khi đặt. Bảo hành 7 ngày. Vệ sinh có combo rẻ hơn đặt lẻ.
+- **Trả ngay hoặc trả sau** khi việc xong: thẻ qua VNPay hoặc tiền mặt cho thợ. Hủy lịch đã trả thì tiền về Ví.
 - Mở khiếu nại kèm ảnh. Tiền hoàn vào **Ví trong app**, rút được về ngân hàng.
 - Quản lý thiết bị trong nhà, nhắc bảo trì, gợi ý theo thời tiết, vị trí và lịch sử.
 - **Chợ:** mua đồ mới của các gian hàng, mua bán đồ cũ đã được thợ HomeCare kiểm định. Trả một lần cho nhiều người bán, tiền được giữ tới khi nhận hàng.
@@ -50,15 +50,14 @@
 
 ### Chủ đề seminar thể hiện ở đâu
 
-| Chủ đề                         | Trong dự án                                                                                         |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- |
-| Load balancer                  | 3 API sau Nginx, realtime chạy chéo máy qua Redis                                                   |
-| Authentication & Authorization | JWT, refresh token xoay vòng, phân quyền 3 vai trò, vân tay / Face ID                               |
-| WebSocket / Realtime           | Theo dõi thợ, chat, thông báo                                                                       |
-| Location-based Services        | GPS chạy nền, vùng 100 m quanh nhà, điều phối theo khoảng cách, gợi ý theo khu vực                  |
-| Mobile Payment & Fintech       | VNPay sandbox, sổ cái, giữ tiền rồi giải ngân, Ví và rút tiền                                       |
-| ChatBot / AI                   | Trợ lý đặt lịch, bot hỗ trợ trả lời theo tài liệu, máy chủ MCP cho Claude Desktop                   |
-| QR code                        | Mã định danh thiết bị và lịch sử bảo trì ở API ([spec](docs/specs/device-qr.md)); VietQR ở cổng thử |
+| Chủ đề                         | Trong dự án                                                                        |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| Load balancer                  | 3 API sau Nginx, realtime chạy chéo máy qua Redis                                  |
+| Authentication & Authorization | JWT, refresh token xoay vòng, phân quyền 3 vai trò, vân tay / Face ID              |
+| WebSocket / Realtime           | Theo dõi thợ, chat, thông báo                                                      |
+| Location-based Services        | GPS chạy nền, vùng 100 m quanh nhà, điều phối theo khoảng cách, gợi ý theo khu vực |
+| Mobile Payment & Fintech       | VNPay sandbox, sổ cái, giữ tiền rồi giải ngân, Ví và rút tiền                      |
+| ChatBot / AI                   | Trợ lý đặt lịch, bot hỗ trợ trả lời theo tài liệu, máy chủ MCP cho Claude Desktop  |
 
 ## Kiến trúc
 
@@ -192,13 +191,28 @@ Cần nhớ:
 Staging chạy tại **<https://homecare-demo.duckdns.org>**: một máy EC2 `c7i-flex.large` (2 vCPU, 4 GB RAM) ở Mumbai, IP tĩnh, tên miền DuckDNS, chứng chỉ HTTPS do Caddy tự xin và gia hạn.
 
 ```mermaid
-flowchart LR
-  pr[PR] -->|CI xanh| dev[Merge vào dev]
-  dev --> duyet{{Trưởng nhóm duyệt\nstaging-build}}
-  duyet --> test[Kiểm tra lại]
-  test --> image[Build 3 image\nđẩy lên GHCR]
-  image -->|SSH| ec2[Máy EC2\nmigration, thay container]
-  ec2 --> kiem[Gọi thử qua HTTPS]
+%%{init: {"flowchart": {"wrappingWidth": 340}}}%%
+flowchart TB
+  subgraph gh["GitHub"]
+    pr["PR vào dev<br/>CI: lint, kiểu, unit, e2e, build"] -->|"xanh, squash merge"| duyet["Nhánh dev<br/>chờ trưởng nhóm duyệt staging-build"]
+    duyet --> test["Kiểm tra lại<br/>lint, kiểu, unit, e2e, build"]
+    duyet --> mobile["Kiểm tra app<br/>lint, kiểu"]
+    test --> image["Build 3 image<br/>api, api-migrator, edge"]
+    image -->|push| ghcr[("GHCR<br/>tag sha-xxxxxxx")]
+    image --> cd["Job deploy<br/>secret từ environment staging"]
+    mobile --> cd
+  end
+
+  subgraph aws["AWS EC2"]
+    script["deploy.sh<br/>kiểm cấu hình, tải image"] --> mig["migrate<br/>cập nhật database"]
+    mig --> app["Thay container<br/>API × 3, worker, edge (Nginx)"]
+    caddy["Caddy<br/>HTTPS"] --> app
+    app --> data[("PostgreSQL, Redis, MinIO")]
+  end
+
+  ghcr -->|pull| script
+  cd -->|SSH| script
+  cd -.->|"gọi thử sau deploy"| caddy
 ```
 
 1. Merge PR vào `dev`.
@@ -290,7 +304,3 @@ Mục lục đầy đủ: **[docs/README.md](docs/README.md)**. Hay dùng nhất
 | Luật nghiệp vụ                     | [docs/specs/luong-nghiep-vu.md](docs/specs/luong-nghiep-vu.md), [market.md](docs/specs/market.md) |
 | Ai làm phần nào, quy trình         | [docs/team.md](docs/team.md)                                                                      |
 | Quy tắc code bắt buộc              | [CLAUDE.md](CLAUDE.md)                                                                            |
-
-## Làm việc với Claude Code
-
-Mở repo bằng Claude Code và tin cậy thư mục, nó sẽ hỏi cài các plugin khai báo trong `.claude/settings.json`. Dự án có thêm skill riêng (`homecare-feature-workflow`, `nest-module`, `homecare-review`) và agent riêng (`homecare-architect`, `homecare-reviewer`). Quy trình nằm trong [CLAUDE.md](CLAUDE.md).

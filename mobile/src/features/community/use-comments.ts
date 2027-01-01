@@ -8,7 +8,7 @@ import {
   deleteCommunityComment,
   listCommunityComments,
 } from './community-api';
-import { withoutComment } from './comment-logic';
+import { shownCount, withoutComment } from './comment-logic';
 import type { PickedItem } from './item-picker';
 import { useCommunityPage } from './use-community-page';
 
@@ -55,7 +55,7 @@ export function useComments(postId: string, onCount: (by: number) => void, enabl
       setReplyTo(undefined);
       // Thêm ngay vào cuối để người gửi luôn thấy bình luận của mình, kể cả khi còn trang chưa tải.
       page.changeItems((items) => [...items, created]);
-      onCount(1);
+      onCount(shownCount([created]));
     });
 
   const remove = (id: string) =>
@@ -64,10 +64,11 @@ export function useComments(postId: string, onCount: (by: number) => void, enabl
       const left = withoutComment(page.items, id);
       page.changeItems((items) => withoutComment(items, id));
       if (replyTo && !left.some((comment) => comment.id === replyTo.id)) setReplyTo(undefined);
-      onCount(left.length - page.items.length);
+      onCount(shownCount(left) - shownCount(page.items));
     });
 
   return {
+    postId,
     page,
     body,
     setBody: (value: string) => {

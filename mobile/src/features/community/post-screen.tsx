@@ -2,12 +2,13 @@
  * Chi tiết bài và bình luận (spec cộng đồng §2–3): thẻ bài, xóa bài của mình, báo cáo bài người khác,
  * ô bình luận ở chân màn. Bài chỉ là chia sẻ nên không chèn lời mời đặt dịch vụ.
  */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, ErrorState, LoadingState, Screen, ScreenHeader, T, useGoBack } from '@/ui';
+import { RelatedStrip } from '@/features/market/related-strip';
 import { ApiError } from '@/lib/api-client';
 import type { CommunityBase } from './base';
 import { CommentComposer, CommentList } from './comments';
-import { communityError, deleteCommunityPost } from './community-api';
+import { communityError, deleteCommunityPost, viewCommunityPost } from './community-api';
 import { ConfirmCommunityDelete } from './confirm-delete';
 import { CommunityPostCard } from './post-card';
 import { ReportCommunityForm } from './report-form';
@@ -22,6 +23,11 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
   const [notice, setNotice] = useState('');
   const [deleting, setDeleting] = useState<{ commentId?: string }>();
   const locked = useRef(false);
+  // Mở đọc bài viết là đã xem, để "Dành cho bạn" nhường chỗ cho bài khác. Video thì tính khi phát đủ 3 giây.
+  const read = !!shown && !shown.isMine && !shown.video;
+  useEffect(() => {
+    if (read) void viewCommunityPost(id).catch(() => undefined);
+  }, [read, id]);
   const back = useGoBack(base);
   const comments = useComments(
     id,
@@ -72,6 +78,10 @@ export function CommunityPostScreen({ base, id }: { base: CommunityBase; id: str
               )
             }
           />
+          {/* Kỹ thuật viên không mua ở Chợ nên không mời xem thêm. */}
+          {shown.item && base === '/customer/community' && (
+            <RelatedStrip title="Xem món khác" item={shown.item.ref} />
+          )}
           {!!error && <T color="warning">{error}</T>}
           {!!notice && <T color="success">{notice}</T>}
           <T kind="heading" accessibilityRole="header">

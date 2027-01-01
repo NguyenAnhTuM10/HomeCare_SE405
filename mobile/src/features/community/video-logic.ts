@@ -23,3 +23,15 @@ export const isDoubleTap = (previous: number, now: number) => now - previous < 3
 
 /** Lượt xem tính sau 3 giây, mỗi bài chỉ gọi một lần trong một phiên màn. */
 export const VIEW_AFTER_MS = 3000;
+
+export type Watched = { total: number; at: number | null };
+
+/**
+ * Cộng dồn số giây thật sự đã phát qua các mốc tiến độ. Video tự lặp nên mốc quay về đầu vẫn là xem tiếp;
+ * nhảy xa (phát lại từ chỗ cũ) thì không tính.
+ */
+export function addWatched({ total, at }: Watched, next: number, duration: number): Watched {
+  if (at === null) return { total, at: next };
+  const step = next >= at ? next - at : duration - at + next;
+  return { total: step > 0 && step <= 1.5 ? total + step : total, at: next };
+}

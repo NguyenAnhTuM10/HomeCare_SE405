@@ -1,6 +1,6 @@
 # Chính sách hủy và đổi lịch hẹn
 
-Áp dụng cho lịch hẹn đặt trên app HomeCare. Bạn chỉ trả tiền dịch vụ sau khi kỹ thuật viên làm xong, nên khi hủy lịch không có khoản tiền dịch vụ nào đã trả trước.
+Áp dụng cho lịch hẹn đặt trên app HomeCare, cả lịch đã trả trước qua app và lịch trả sau.
 
 ## Khi nào được hủy lịch
 
@@ -18,7 +18,7 @@ App báo ngay kết quả: "Đã hủy lịch, không phát sinh phí" hoặc "�
 
 ## Phí hủy lịch
 
-Bạn chỉ trả tiền dịch vụ sau khi kỹ thuật viên làm xong, nên khi hủy lịch không có khoản tiền dịch vụ nào đã trả trước; chỉ có thể phát sinh phí hủy muộn. Phí hủy muộn là 30.000đ, tính theo thời điểm bạn hủy:
+Phí hủy muộn là 30.000đ, tính theo thời điểm bạn hủy:
 
 - Chưa có kỹ thuật viên nhận lịch (Đang điều phối): miễn phí, kể cả khi sát giờ hẹn.
 - Đã có kỹ thuật viên nhận lịch và còn từ 2 giờ trở lên trước giờ hẹn: miễn phí.
@@ -27,7 +27,11 @@ Bạn chỉ trả tiền dịch vụ sau khi kỹ thuật viên làm xong, nên 
 
 Mỗi lịch hẹn chỉ tính phí hủy muộn một lần.
 
-## Cách trả phí hủy muộn
+## Đã trả trước qua app thì sao
+
+Khi hủy, tiền bạn đã trả tự về Ví trong app ngay lúc đó. Hủy miễn phí thì về đủ; hủy muộn thì trừ phí 30.000đ rồi về phần còn lại. Bạn không còn nợ khoản nào và đặt lịch mới được ngay.
+
+## Cách trả phí hủy muộn khi chưa trả trước
 
 Phí hủy muộn được ghi vào tab Thanh toán, mục Khoản cần thanh toán, dòng "Phí hủy muộn hoặc vắng mặt". Bấm Trả nợ để trả qua cổng thanh toán trong app. Khoản này không trả bằng tiền mặt.
 
@@ -69,4 +73,4 @@ Nếu kỹ thuật viên đã nhận lịch nhưng chưa xuất phát mà không
 
 Kỹ thuật viên chỉ báo khách vắng nhà khi đã đến địa chỉ, đã chờ ít nhất 15 phút và đã nhắn tin cho bạn trong chat của lịch hẹn mà không gặp được bạn.
 
-Khi đó lịch bị hủy và bạn chịu phí vắng mặt 30.000đ, ghi vào tab Thanh toán, dòng "Phí hủy muộn hoặc vắng mặt". Bạn cần trả khoản này trước khi đặt lịch mới. Hãy để ý chat của lịch hẹn khi kỹ thuật viên sắp đến.
+Khi đó lịch bị hủy và bạn chịu phí vắng mặt 30.000đ. Đã trả trước thì phí trừ vào tiền đã trả, phần còn lại về Ví. Chưa trả thì phí ghi vào tab Thanh toán, dòng "Phí hủy muộn hoặc vắng mặt", và bạn cần trả trước khi đặt lịch mới. Hãy để ý chat của lịch hẹn khi kỹ thuật viên sắp đến.

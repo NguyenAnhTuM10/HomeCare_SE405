@@ -4,17 +4,27 @@ import {
   marketSearch,
   priceRangeError,
   priceText,
+  reasonText,
 } from './market-logic';
 
 describe('market logic', () => {
   it('builds the query from filled filters only', () => {
-    expect(marketSearch(emptyFilters)).toBe('?condition=ALL&sort=NEWEST');
+    expect(marketSearch(emptyFilters)).toBe('/for-you?condition=ALL');
+    expect(marketSearch({ ...emptyFilters, sort: 'PRICE_ASC' })).toBe(
+      '/items?condition=ALL&sort=PRICE_ASC',
+    );
     expect(
       marketSearch(
         { ...emptyFilters, condition: 'USED', category: 'WASHER', q: ' máy ', minPrice: '1000' },
         'abc',
       ),
-    ).toBe('?condition=USED&category=WASHER&q=m%C3%A1y&minPrice=1000&sort=NEWEST&cursor=abc');
+    ).toBe('/items?condition=USED&category=WASHER&q=m%C3%A1y&minPrice=1000&sort=NEWEST&cursor=abc');
+  });
+
+  it('explains why an item is suggested', () => {
+    expect(reasonText('INTEREST', 'KITCHEN')).toBe('Vì bạn quan tâm đồ bếp');
+    expect(reasonText('SIMILAR', 'KITCHEN', 'Nồi gang')).toBe('Giống Nồi gang');
+    expect(reasonText('NEARBY', 'KITCHEN')).toBe('Ở gần bạn');
   });
 
   it('rejects a reversed or non numeric price range', () => {

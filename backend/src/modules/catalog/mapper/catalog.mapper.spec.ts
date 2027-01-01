@@ -90,7 +90,6 @@ describe('catalog mapper', () => {
   it('builds typed pricing settings and fails loudly when a key is missing', () => {
     expect(toPricingSettings(settings)).toEqual({
       platformFee: 15_000,
-      repairDiagnosticFee: 45_000,
       repairWarrantyRateBp: 800,
       repairWarrantyDays: 14,
     });
@@ -121,7 +120,6 @@ describe('catalog mapper', () => {
       isActive: true,
     };
     expect(toRepairOptions(pricing, [urgency], [room])).toEqual({
-      diagnosticFee: 45_000,
       warrantyRateBp: 800,
       warrantyDays: 14,
       urgencyLevels: [

@@ -3,7 +3,7 @@
 import { useAuth } from '@/auth/auth-context';
 import { activeFailure, enqueueProgress, useProgress } from './progress';
 import { jobProgressSchema } from '@homecare/shared';
-import { ArrivalContactPanel, OnsitePanel } from './onsite-panel';
+import { ArrivalContactPanel } from './onsite-panel';
 import type { Onsite } from '@homecare/shared';
 import {
   technicianJobActionResponseSchema,
@@ -31,13 +31,8 @@ import { OfferActions } from './offer-actions';
 import { JobSummary } from './job-summary';
 import { syncTracking } from '@/lib/location';
 import { CollectionCard } from './collection-card';
-import { JobChecklist, useChecklist } from '../checklist';
-import {
-  canFinishInspection,
-  jobDetailActions,
-  runJobAction,
-  type JobActionAttempt,
-} from './job-action';
+import { JobChecklist } from '../checklist';
+import { jobDetailActions, type JobActionAttempt } from './job-action';
 
 export default function TechnicianJobDetail() {
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
@@ -48,7 +43,6 @@ export default function TechnicianJobDetail() {
 function JobDetail({ bookingId }: { bookingId: string }) {
   const { user } = useAuth();
   const progress = useProgress(user?.id);
-  const { checked, complete } = useChecklist(bookingId);
   const pending = progress.jobs.includes(bookingId);
   const path = `/technician/jobs/${encodeURIComponent(bookingId)}`;
   const [job, setJob] = useState<TechnicianJob | null>(null);
@@ -56,12 +50,10 @@ function JobDetail({ bookingId }: { bookingId: string }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [returning, setReturning] = useState(false);
-  const [confirmingInspection, setConfirmingInspection] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const requestInProgress = useRef(false);
-  const inspectionAttempt = useRef<JobActionAttempt>({ busy: false });
   const collectionAttempt = useRef<JobActionAttempt>({ busy: false });
   const readVersion = useRef(0);
   const focused = useRef(false);
@@ -102,7 +94,6 @@ function JobDetail({ bookingId }: { bookingId: string }) {
         readVersion.current += 1;
         setJob(null);
         setReturning(false);
-        setConfirmingInspection(false);
         setReason('');
       };
     }, [load]),
@@ -221,60 +212,7 @@ function JobDetail({ bookingId }: { bookingId: string }) {
     }
   }
 
-  async function finishInspection() {
-    if (
-      !complete ||
-      !job ||
-      job.warrantyRedo ||
-      !canFinishInspection(job.status, onsite) ||
-      requestInProgress.current ||
-      pending
-    )
-      return;
-
-    requestInProgress.current = true;
-    setSaving(true);
-    setConfirmingInspection(false);
-    setError('');
-    let finished = false;
-    try {
-      // HC-102 chuyển thẳng sang WORK_DONE. Dừng theo dõi như khi gửi báo cáo HC-54.
-      await runJobAction(
-        inspectionAttempt.current,
-        async (idempotencyKey) => {
-          await api(`/bookings/${encodeURIComponent(bookingId)}/finish-inspection`, {
-            body: { checkedItems: checked },
-            method: 'POST',
-            idempotencyKey,
-            ownerId: user?.id,
-          });
-          void syncTracking({ bookingId, status: 'WORK_DONE' });
-        },
-        async () => {
-          const updated = await load();
-          // Nếu mất phản hồi POST, kết quả đọc lại có thể xác nhận đã kết thúc kiểm tra.
-          finished = updated?.status === 'WORK_DONE' || updated?.status === 'COMPLETED';
-          if (finished && inspectionAttempt.current.key) {
-            inspectionAttempt.current.key = undefined;
-            void syncTracking({ bookingId, status: 'WORK_DONE' });
-          }
-        },
-      );
-    } catch (failure) {
-      if (focused.current && !finished) {
-        setError(
-          failure instanceof ApiError
-            ? failure.message
-            : 'Không thể kết thúc kiểm tra. Vui lòng thử lại.',
-        );
-      }
-    } finally {
-      requestInProgress.current = false;
-      setSaving(false);
-    }
-  }
-
-  const actions = job && jobDetailActions(job, onsite);
+  const actions = job && jobDetailActions(job);
   const next = actions?.next;
   // HC-118, docs/specs/luong-nghiep-vu.md mục 5.8: báo rõ ca miễn phí ngay khi KTV đến.
   const arrivedRedo = job?.status === 'ARRIVED' && job.warrantyRedo;
@@ -319,8 +257,8 @@ function JobDetail({ bookingId }: { bookingId: string }) {
           ) : null}
           {job?.status === 'EN_ROUTE' && progress.failure?.id !== bookingId ? (
             <Text className="text-sm text-slate-600">
-              Hệ thống tự báo đã đến khi bạn ở trong phạm vi 100 m quanh địa chỉ. Chỉ bấm nút bên
-              dưới khi tín hiệu GPS yếu.
+              Bật vị trí thì hệ thống tự báo đã đến khi bạn ở trong phạm vi 100 m, hoặc bạn tự bấm
+              nút bên dưới. Nếu tự bấm, muốn báo khách vắng phải chờ quản trị viên duyệt.
             </Text>
           ) : null}
           {progress.failure?.id === bookingId &&
@@ -353,20 +291,11 @@ function JobDetail({ bookingId }: { bookingId: string }) {
           {expired ? <Text className="text-sm text-amber-700">Đã hết hạn nhận việc.</Text> : null}
 
           {arrivedRedo && (
-            <>
-              <Text className="rounded-xl bg-sky-50 p-3 text-sm text-sky-800">
-                Ca bảo hành làm lại: miễn phí, không cần báo giá.
-              </Text>
-              <ArrivalContactPanel
-                bookingId={bookingId}
-                state={onsite}
-                update={setOnsite}
-                disabled={saving || pending}
-              />
-            </>
+            <Text className="rounded-xl bg-sky-50 p-3 text-sm text-sky-800">
+              Ca bảo hành làm lại: miễn phí, không thu tiền khách.
+            </Text>
           )}
-          {/* Spec resale §6.2: vẫn xử lý khách vắng khi đến ca kiểm định, không mở báo giá. */}
-          {job?.status === 'ARRIVED' && job.serviceDomain === 'INSPECTION' && !arrivedRedo && (
+          {job?.status === 'ARRIVED' && (
             <ArrivalContactPanel
               bookingId={bookingId}
               state={onsite}
@@ -374,53 +303,9 @@ function JobDetail({ bookingId }: { bookingId: string }) {
               disabled={saving || pending}
             />
           )}
-          {job && actions?.showOnsite && (
-            <OnsitePanel
-              bookingId={bookingId}
-              arrived={job.status === 'ARRIVED'}
-              state={onsite}
-              update={setOnsite}
-              disabled={saving || pending}
-            />
-          )}
-          {/* HC-122: hiện checklist ở mọi bước sắp báo xong, kể cả ca làm lại bảo hành vì báo cáo của ca đó cũng cần. */}
-          {job &&
-            (job.status === 'IN_PROGRESS' ||
-              (actions?.showOnsite && canFinishInspection(job.status, onsite))) && (
-              <JobChecklist bookingId={bookingId} busy={saving || pending} />
-            )}
-          {job && actions?.showOnsite && canFinishInspection(job.status, onsite) && (
-            <View className="gap-3">
-              <Text className="text-sm text-slate-700">
-                Khách đã từ chối báo giá. Chỉ thu phí kiểm tra.
-              </Text>
-              {confirmingInspection && (
-                <Text accessibilityLiveRegion="polite" className="text-sm text-slate-700">
-                  Bạn muốn kết thúc kiểm tra và chuyển sang bước thu tiền?
-                </Text>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                disabled={!complete || saving || pending}
-                onPress={() =>
-                  confirmingInspection ? void finishInspection() : setConfirmingInspection(true)
-                }
-                className="min-h-11 items-center justify-center rounded-xl bg-sky-600 disabled:opacity-50"
-              >
-                <Text className="font-bold text-white">
-                  {confirmingInspection ? 'Xác nhận kết thúc kiểm tra' : 'Kết thúc kiểm tra'}
-                </Text>
-              </Pressable>
-              {confirmingInspection && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setConfirmingInspection(false)}
-                  className="min-h-11 items-center justify-center"
-                >
-                  <Text className="font-semibold text-slate-600">Quay lại</Text>
-                </Pressable>
-              )}
-            </View>
+          {/* HC-122: hiện checklist lúc đang làm, kể cả ca làm lại bảo hành vì báo cáo của ca đó cũng cần. */}
+          {job?.status === 'IN_PROGRESS' && (
+            <JobChecklist bookingId={bookingId} busy={saving || pending} />
           )}
           {/* Spec resale §11: phiếu kiểm định tách khỏi báo cáo hoàn thành chung. */}
           {actions?.showInspectionReport && (
@@ -461,9 +346,12 @@ function JobDetail({ bookingId }: { bookingId: string }) {
           )}
           {actions?.showCollection && (
             <CollectionCard
+              // Đổi bước thì đọc lại: khách có thể vừa trả trước trong lúc thợ đi đường hoặc đang làm.
+              key={`tien-${job?.status}`}
               bookingId={bookingId}
               ownerId={user?.id}
               attempt={collectionAttempt}
+              done={job?.status === 'WORK_DONE' || job?.status === 'COMPLETED'}
               onPaid={onPaid}
             />
           )}

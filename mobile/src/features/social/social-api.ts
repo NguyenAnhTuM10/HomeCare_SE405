@@ -5,6 +5,8 @@
 import {
   affiliateDashboardSchema,
   directMessagePageSchema,
+  directKeySchema,
+  directKeysSchema,
   directMessageSchema,
   directThreadListSchema,
   directThreadSchema,
@@ -27,6 +29,7 @@ import {
 } from '@homecare/shared';
 import { photoForm } from '@/features/technician/reports/report';
 import { api, ApiError } from '@/lib/api-client';
+import { E2eeError } from './direct-e2ee';
 import { invalidate } from '@/lib/query';
 
 const id = encodeURIComponent;
@@ -165,9 +168,24 @@ export async function sendMessage(threadId: string, body: SendDirectMessageInput
     await api(`/social/threads/${id(threadId)}/messages`, { method: 'POST', body }),
   );
 }
+export async function acceptThread(threadId: string) {
+  return directThreadSchema.parse(
+    await api(`/social/threads/${id(threadId)}/accept`, { method: 'POST' }),
+  );
+}
+export async function registerDirectKey(publicKey: string) {
+  return directKeySchema.parse(await api('/social/keys', { method: 'PUT', body: { publicKey } }));
+}
+export async function getDirectKeys(threadId: string) {
+  return directKeysSchema.parse(await api(`/social/threads/${id(threadId)}/keys`));
+}
+export const declineThread = (threadId: string) =>
+  api<void>(`/social/threads/${id(threadId)}/decline`, { method: 'POST' });
 export const markThreadRead = (threadId: string) =>
   api<void>(`/social/threads/${id(threadId)}/read`, { method: 'POST' });
 
 export function socialError(cause: unknown) {
-  return cause instanceof ApiError ? cause.message : 'Có lỗi xảy ra. Vui lòng thử lại.';
+  return cause instanceof ApiError || cause instanceof E2eeError
+    ? cause.message
+    : 'Có lỗi xảy ra. Vui lòng thử lại.';
 }

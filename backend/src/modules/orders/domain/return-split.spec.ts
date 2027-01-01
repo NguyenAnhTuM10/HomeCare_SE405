@@ -1,4 +1,5 @@
 /** Từng luật chia tiền theo bảng "Lý do trả" của market.md, số thật của hai ví dụ trong tài liệu. */
+import { returnReasonSchema, sellerReturnFee } from '@homecare/shared';
 import { returnSplits, type SplitOrder } from './return-split';
 
 const used: SplitOrder = {
@@ -23,6 +24,12 @@ describe('chia tiền khi trả hàng', () => {
       });
     },
   );
+
+  // App báo trước phí bằng sellerReturnFee, sổ trừ bằng returnSplits: hai nơi phải ra cùng một số.
+  it.each(returnReasonSchema.options)('%s: phí báo trước khớp phí bị trừ', (reason) => {
+    const cost = returnSplits[reason](used, 0).postings.find(({ debit }) => debit === 'SELLER');
+    expect(sellerReturnFee(reason, used.shipping)).toBe(cost?.amount ?? 0);
+  });
 
   it('hỏng khi giao: hãng đền người bán, quỹ trả trước, thiếu thì sàn bù', () => {
     expect(returnSplits.DAMAGED_IN_TRANSIT(used, 70_000)).toEqual({

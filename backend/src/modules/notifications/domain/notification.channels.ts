@@ -36,10 +36,19 @@ const RULES: Record<NotificationTemplate, ChannelRule> = {
   'order.paid_out': { outbound: ['PUSH'] },
   'order.commission_earned': { outbound: ['PUSH'] },
   'order.return_opened': { outbound: ['PUSH'] },
+  'order.return_charged': { outbound: ['PUSH'] },
   'order.refunded': { outbound: ['PUSH'] },
   // Bình luận mới có thể tới dồn dập nên chỉ hiện trong app; được trả lời thì đẩy ra ngoài.
   'community.commented': { outbound: [] },
   'community.replied': { outbound: ['PUSH'] },
+  'community.moderated': { outbound: ['PUSH'] },
+  // Bài mới: chỉ bạn bè (theo dõi nhau) bị đẩy ra ngoài app, người theo dõi một chiều không bị làm phiền.
+  'community.new_post': { outbound: [] },
+  'community.friend_post': { outbound: ['PUSH'] },
+  // Theo dõi mới chỉ hiện trong app; lời mời và chấp nhận cần người nhận vào trả lời.
+  'social.followed': { outbound: [] },
+  'social.message_request': { outbound: ['PUSH'] },
+  'social.request_accepted': { outbound: ['PUSH'] },
   'resale.offer_created': { outbound: ['PUSH'] },
   'resale.offer_answered': { outbound: ['PUSH'] },
   'device.maintenance_due': { outbound: ['PUSH'], preference: 'maintenanceDue' },

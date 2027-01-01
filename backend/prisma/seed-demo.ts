@@ -273,6 +273,7 @@ async function seedCommunity() {
         serviceDomain: post.serviceDomain,
         body: post.body,
         createdAt,
+        publishedAt: createdAt,
         likes: { create: post.likes.map((name) => ({ userId: find(name).id })) },
         comments: {
           create: post.comments.map((comment, index) => ({

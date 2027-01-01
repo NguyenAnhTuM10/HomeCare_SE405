@@ -29,19 +29,20 @@ Không bao giờ trả số điện thoại hay email.
 
 - `ASSIGNED`: chỉ khi có lời mời `PENDING` còn hạn của chính mình. `PUT …/decline` `{ offerExpiresAt }` để từ chối.
 - `EN_ROUTE`: trong 3 giờ trước giờ hẹn.
-- `ARRIVED`: bình thường server tự chuyển từ GPS. Báo tay chỉ khi GPS yếu, bị gắn cờ `manualArrival` cho admin duyệt.
-- `IN_PROGRESS`: vệ sinh và kiểm định bắt đầu ngay; sửa chữa phải có báo giá đã duyệt hoặc đã bị từ chối.
+- `ARRIVED`: thợ bấm lúc nào cũng được khi đang đi, không cần GPS; ở gần địa chỉ thì server tự chuyển. Lần bấm tay gắn cờ `manualArrival`: admin phải duyệt thì thợ mới báo khách vắng được.
+- `IN_PROGRESS`: bắt đầu ngay khi đến, mọi loại dịch vụ.
 - Trả việc về `PENDING_DISPATCH` phải có lý do, tính vào tỷ lệ bỏ việc.
 
 ### Khi mất mạng
 
-`EN_ROUTE`, `ARRIVED`, `IN_PROGRESS` bấm được khi mất sóng. App giữ một thao tác chờ cho mỗi việc, gửi lại mỗi 15 giây và khi vào lại khu vực thợ, qua `PUT …/progress` `{ to, expectedScheduledStart }` với cùng `Idempotency-Key`. Server so giờ hẹn để phát hiện khách đã đổi lịch, rồi kiểm lại mọi điều kiện. Nhận việc, báo giá, thu tiền vẫn cần mạng.
+`EN_ROUTE`, `ARRIVED`, `IN_PROGRESS` bấm được khi mất sóng. App giữ một thao tác chờ cho mỗi việc, gửi lại mỗi 15 giây và khi vào lại khu vực thợ, qua `PUT …/progress` `{ to, expectedScheduledStart }` với cùng `Idempotency-Key`. Server so giờ hẹn để phát hiện khách đã đổi lịch, rồi kiểm lại mọi điều kiện. Nhận việc, thu tiền vẫn cần mạng.
 
 ## 4. Tại nhà khách
 
-- **Báo giá sửa chữa:** chọn hạng mục trong khung giá, ghi chú, chụp 1 đến 6 ảnh. Hợp đồng API ở [booking-app.md](booking-app.md) mục 4. `GET …/onsite` cho app biết ngay khi khách duyệt; mất kết nối thì khóa nút và giữ bản nháp.
-- **Khách vắng:** nút chỉ hiện khi đã `ARRIVED` ít nhất 15 phút và thợ đã nhắn khách trong chat. Hủy kèm phí hủy muộn.
-- **Kiểm định đồ cũ:** thay báo giá bằng phiếu kiểm định, xem [resale.md](resale.md) mục 6.2.
+- **Giá cố định:** thợ không báo giá thêm cho vệ sinh và sửa chữa, đến nơi là làm.
+- **Khách vắng:** nút chỉ hiện khi đã `ARRIVED` ít nhất 15 phút và thợ đã nhắn khách trong chat. Thợ tự bấm đã đến thì phải chờ admin duyệt (`PUT /admin/bookings/:id/manual-arrivals/:historyId/approval`, web admin chưa có màn). Hủy kèm phí hủy muộn.
+- **Kiểm định đồ cũ:** nộp phiếu kiểm định, máy không đạt thì được báo giá sửa một lần, xem [resale.md](resale.md) mục 6.2.
+- **Khách trả trước:** thẻ Thu tiền hiện từ lúc nhận việc, ghi "Khách đã trả trước qua app, không thu tiền mặt" (`GET /payments/bookings/:id/collection` trả `PAID`). Báo xong là lịch hoàn tất.
 
 ## 5. Ảnh và báo xong
 
@@ -59,6 +60,8 @@ Không bao giờ trả số điện thoại hay email.
 
 - Tổng gồm cả khoản chờ và đang giữ; không tính tiền nạp và chi trả.
 - Hoa hồng bằng giá dịch vụ trừ phần thợ hưởng.
+- Đơn tiền mặt hiện ba số cộng lại khớp nhau: **khách đưa** = **thợ giữ** + **nộp lại HomeCare**. Phần nộp lại là hoa hồng cộng phí dịch vụ, trừ mã giảm giá HomeCare chịu. Số dư âm hiện là "Bạn đang nợ HomeCare".
+- Lối vào ở Tổng quan và Hồ sơ: **Thu nhập và công nợ** (tiền làm việc, HomeCare chi trả hằng tuần) và **Ví** (hoa hồng giới thiệu, tự rút).
 - Cảnh báo từ 80% hạn mức nợ. Nạp tiền: [technician-top-up.md](technician-top-up.md). Khách chưa trả: [customer-debts.md](customer-debts.md).
 
 ## 7. Danh sách thợ cho khách đặt lịch

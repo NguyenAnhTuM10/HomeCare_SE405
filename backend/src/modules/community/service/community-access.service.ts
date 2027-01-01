@@ -6,6 +6,7 @@ import { AppException } from '../../../common/http/app.exception';
 import type { DbClient } from '../../../common/prisma/prisma.service';
 import type { AuthenticatedUser } from '../../identity';
 import { MarketItemService } from '../../market';
+import type { ModerationTarget } from '../repository/community-moderation.repository';
 import { CommunityRepository } from '../repository/community.repository';
 
 export const missingPost = () => AppException.notFound('Không tìm thấy bài viết');
@@ -36,19 +37,26 @@ export class CommunityAccessService {
     const [card] = await this.market.cards([item], user.id);
     if (!card || card.availability === 'UNAVAILABLE')
       throw AppException.conflict('ITEM_UNAVAILABLE', 'Món này không còn hiển thị');
+    return card;
   }
 
-  recordPost(
+  recordPost(user: AuthenticatedUser, id: string, action: string, tx: DbClient) {
+    return this.record('POST', user, id, action, tx);
+  }
+
+  record(
+    target: ModerationTarget,
     user: AuthenticatedUser,
     id: string,
     action: string,
     tx: DbClient,
     metadata?: { reason: string },
   ) {
+    const entity = target === 'POST' ? 'post' : 'comment';
     return this.audit.record(
       {
-        action: `community.post_${action}`,
-        entityType: 'community_post',
+        action: `community.${entity}_${action}`,
+        entityType: `community_${entity}`,
         entityId: id,
         actorId: user.id,
         actorRole: user.role,

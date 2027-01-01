@@ -25,12 +25,20 @@ model CommunityPost {
   productId     String?        @map("product_id") @db.Uuid
   listingId     String?        @map("listing_id") @db.Uuid
   viewCount     Int            @default(0) @map("view_count")
+  // Loại hàng server tính một lần lúc đăng; bài cũ để trống và tính lúc đọc.
+  category      ResaleCategory?
   // Admin ẩn: chủ bài vẫn thấy, người khác nhận 404. Chủ bài xóa: không ai thấy nữa.
   hiddenAt      DateTime?      @map("hidden_at") @db.Timestamptz(3)
   hiddenBy      String?        @map("hidden_by") @db.Uuid
   hiddenReason  String?        @map("hidden_reason") @db.VarChar(300)
+  // Kiểm duyệt: `hiddenAt` có mà `hiddenBy` trống là hệ thống đang giữ lại chờ duyệt. `flags` là lý do bộ lọc nghi.
+  // `reviewedAt` là lúc admin quyết định gần nhất; đã duyệt rồi thì báo cáo mới không tự ẩn nữa.
+  flags         String[]       @default([])
+  reviewedAt    DateTime?      @map("reviewed_at") @db.Timestamptz(3)
   deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  // Lần đầu bài hiện với mọi người; có rồi thì không báo người theo dõi lần nữa.
+  publishedAt   DateTime?      @map("published_at") @db.Timestamptz(3)
 
   video    CommunityVideo?    @relation(fields: [videoId], references: [id])
   views    CommunityView[]
@@ -40,38 +48,65 @@ model CommunityPost {
 
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([topic, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([category, createdAt(sort: Desc), id(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])
   @@index([productId])
   @@index([listingId])
+  @@index([hiddenAt])
   @@map("community_posts")
 }
 
 model CommunityComment {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  postId     String    @map("post_id") @db.Uuid
-  authorId   String    @map("author_id") @db.Uuid
-  authorRole UserRole  @map("author_role")
-  body       String    @db.VarChar(1000)
+  id           String    @id @default(uuid(7)) @db.Uuid
+  postId       String    @map("post_id") @db.Uuid
+  authorId     String    @map("author_id") @db.Uuid
+  authorRole   UserRole  @map("author_role")
+  body         String    @db.VarChar(1000)
   // Bình luận gốc của nhánh; null là bình luận gốc. Chỉ có một tầng.
-  parentId   String?   @map("parent_id") @db.Uuid
+  parentId     String?   @map("parent_id") @db.Uuid
   // Câu trả lời đang nhắm tới, chỉ ghi khi đó không phải bình luận gốc.
-  replyToId  String?   @map("reply_to_id") @db.Uuid
+  replyToId    String?   @map("reply_to_id") @db.Uuid
   // Món đang bán được chỉ cho nhau, tối đa một (CHECK trong migration).
-  productId  String?   @map("product_id") @db.Uuid
-  listingId  String?   @map("listing_id") @db.Uuid
-  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  productId    String?   @map("product_id") @db.Uuid
+  listingId    String?   @map("listing_id") @db.Uuid
+  // Kiểm duyệt, cùng cách hiểu với bài viết.
+  hiddenAt     DateTime? @map("hidden_at") @db.Timestamptz(3)
+  hiddenBy     String?   @map("hidden_by") @db.Uuid
+  hiddenReason String?   @map("hidden_reason") @db.VarChar(300)
+  flags        String[]  @default([])
+  reviewedAt   DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  post    CommunityPost      @relation(fields: [postId], references: [id])
-  parent  CommunityComment?  @relation("CommentThread", fields: [parentId], references: [id])
-  replies CommunityComment[] @relation("CommentThread")
-  replyTo CommunityComment?  @relation("CommentReply", fields: [replyToId], references: [id])
-  answers CommunityComment[] @relation("CommentReply")
+  post    CommunityPost            @relation(fields: [postId], references: [id])
+  parent  CommunityComment?        @relation("CommentThread", fields: [parentId], references: [id])
+  replies CommunityComment[]       @relation("CommentThread")
+  replyTo CommunityComment?        @relation("CommentReply", fields: [replyToId], references: [id])
+  answers CommunityComment[]       @relation("CommentReply")
+  reports CommunityCommentReport[]
 
   @@index([postId, createdAt, id])
   @@index([parentId])
   @@index([authorId, createdAt(sort: Desc)])
+  @@index([hiddenAt])
   @@map("community_comments")
+}
+
+/// Như CommunityReport nhưng cho bình luận: mỗi người báo một lần, admin xử lý xong thì đóng.
+model CommunityCommentReport {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  commentId  String    @map("comment_id") @db.Uuid
+  reporterId String    @map("reporter_id") @db.Uuid
+  reason     String    @db.VarChar(300)
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
+  resolvedBy String?   @map("resolved_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  comment CommunityComment @relation(fields: [commentId], references: [id])
+
+  @@unique([commentId, reporterId])
+  @@index([resolvedAt, createdAt(sort: Desc)])
+  @@map("community_comment_reports")
 }
 
 /// Khóa chính ghép chặn thích hai lần ở mức database.
@@ -135,6 +170,8 @@ model CommunityView {
   postId   String   @map("post_id") @db.Uuid
   viewerId String   @map("viewer_id") @db.Uuid
   day      DateTime @db.Date
+  // Phần trăm video đã xem, giữ mức lớn nhất trong ngày; null với bài chữ hoặc app không báo.
+  watchedPercent Int? @map("watched_percent") @db.SmallInt
 
   post CommunityPost @relation(fields: [postId], references: [id])
 

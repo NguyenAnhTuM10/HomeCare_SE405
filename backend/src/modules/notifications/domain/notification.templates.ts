@@ -55,6 +55,12 @@ const formatTime = new Intl.DateTimeFormat('vi-VN', {
   year: 'numeric',
 });
 
+/** Người theo dõi và bạn bè đọc cùng một nội dung, chỉ khác kênh gửi (notification.channels). */
+const newPost = ({ name, excerpt, isVideo }: NotificationData['community.new_post']) => ({
+  title: `${name} vừa đăng ${isVideo ? 'video' : 'bài'} mới`,
+  body: excerpt,
+});
+
 const TEMPLATES: {
   [T in NotificationTemplate]: (data: NotificationData[T]) => NotificationContent;
 } = {
@@ -135,6 +141,10 @@ const TEMPLATES: {
     title: 'Có yêu cầu trả hàng',
     body: `Người mua muốn trả ${title}. Trả lời trong 48 giờ để không bị chuyển cho admin.`,
   }),
+  'order.return_charged': ({ title, amount }) => ({
+    title: 'Đã trừ phí trả hàng',
+    body: `Bạn chịu ${amount.toLocaleString('vi-VN')} đ phí giao hai chiều vì ${title} bị trả do lỗi người bán. Mở Ví để xem.`,
+  }),
   'order.refunded': ({ amount, destination }) =>
     destination === 'WALLET'
       ? {
@@ -150,9 +160,31 @@ const TEMPLATES: {
     title: `${name} đã bình luận bài của bạn`,
     body: 'Mở bài viết để đọc và trả lời.',
   }),
+  'community.moderated': ({ target, outcome, reason }) => {
+    const what = target === 'POST' ? 'Bài viết' : 'Bình luận';
+    if (outcome === 'APPROVED')
+      return { title: `${what} đã được duyệt`, body: `${what} của bạn đang hiện với mọi người.` };
+    return outcome === 'HELD'
+      ? { title: `${what} đang được xem lại`, body: `Tạm thời chỉ mình bạn thấy. Lý do: ${reason}` }
+      : { title: `${what} đã bị ẩn`, body: `Lý do: ${reason}` };
+  },
+  'community.new_post': newPost,
+  'community.friend_post': newPost,
   'community.replied': ({ name }) => ({
     title: `${name} đã trả lời bình luận của bạn`,
     body: 'Mở bài viết để đọc tiếp cuộc trò chuyện.',
+  }),
+  'social.followed': ({ name }) => ({
+    title: `${name} đã theo dõi bạn`,
+    body: 'Mở trang cá nhân để xem và theo dõi lại.',
+  }),
+  'social.message_request': ({ name }) => ({
+    title: `${name} muốn nhắn tin với bạn`,
+    body: 'Mở lời mời để đọc rồi chấp nhận hoặc từ chối.',
+  }),
+  'social.request_accepted': ({ name }) => ({
+    title: `${name} đã chấp nhận lời mời`,
+    body: 'Hai bạn nhắn tin cho nhau được rồi.',
   }),
   'device.maintenance_due': ({ deviceName }) => ({
     title: 'Đến hạn bảo trì',

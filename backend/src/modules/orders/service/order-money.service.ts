@@ -10,6 +10,7 @@ import { OrderLedger } from '../domain/ledger';
 import { isHeld } from '../domain/report-window';
 import { returnSplits, roundTrip, type SplitReason } from '../domain/return-split';
 import { assertReturnTransition } from '../domain/return.state';
+import { itemTitles } from '../mapper/order.mapper';
 import { CommissionRepository } from '../repository/commission.repository';
 import { FulfilmentRepository } from '../repository/fulfilment.repository';
 import { OrderLedgerRepository } from '../repository/order-ledger.repository';
@@ -121,6 +122,11 @@ export class OrderMoneyService {
       await this.fulfilment.updateReturn(sellerOrderId, { status: 'REFUNDED' }, tx);
     }
     await this.ledgers.save(ledger.rows, tx);
+    const charged = ledger.rows.find(({ debit }) => debit === 'SELLER');
+    if (charged) {
+      const cost = { sellerOrderId, title: itemTitles(group.orderItems), amount: charged.amount };
+      await this.history.notify(tx, group.sellerId, 'order.return_charged', cost, sellerOrderId);
+    }
     await this.returnStock(group, plan, tx);
     await this.commissions.cancelOfSellerOrder(sellerOrderId, tx);
     await this.orders.updateGroup(sellerOrderId, { heldForReturn: false }, tx);

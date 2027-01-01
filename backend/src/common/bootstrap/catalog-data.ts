@@ -151,6 +151,46 @@ export const services: Array<{
     demandLabel: 'Theo mùa',
     sortOrder: 80,
   },
+  // Combo: một thợ làm hết trong một lần hẹn, rẻ hơn đặt lẻ. App gom các mã `combo-` lên đầu nhóm Vệ sinh.
+  {
+    code: 'combo-aircon-bathroom',
+    domain: 'CLEANING',
+    title: 'Combo máy lạnh + nhà tắm',
+    subtitle: 'Vệ sinh máy lạnh và nhà tắm trong một lần hẹn',
+    description: 'Làm sạch dàn lạnh, lưới lọc, rồi khử khuẩn sàn, kính, lavabo nhà tắm.',
+    includedAreas: ['Máy lạnh', 'Lưới lọc', 'Nhà tắm'],
+    basePrice: 340_000,
+    durationMin: 135,
+    responseLabel: null,
+    demandLabel: 'Tiết kiệm 60.000đ',
+    sortOrder: 82,
+  },
+  {
+    code: 'combo-kitchen-bathroom',
+    domain: 'CLEANING',
+    title: 'Combo bếp + nhà tắm',
+    subtitle: 'Hai chỗ khó dọn nhất nhà trong một lần hẹn',
+    description: 'Tẩy dầu mỡ bếp, máy hút mùi, rồi khử khuẩn sàn, kính, lavabo nhà tắm.',
+    includedAreas: ['Bếp', 'Máy hút mùi', 'Nhà tắm'],
+    basePrice: 410_000,
+    durationMin: 165,
+    responseLabel: null,
+    demandLabel: 'Tiết kiệm 70.000đ',
+    sortOrder: 84,
+  },
+  {
+    code: 'combo-sofa-curtain',
+    domain: 'CLEANING',
+    title: 'Combo sofa + rèm thảm',
+    subtitle: 'Giặt trọn bộ phòng khách trong một lần hẹn',
+    description: 'Hút bụi sâu, giặt hơi nước sofa, nệm, rèm và thảm.',
+    includedAreas: ['Sofa', 'Nệm', 'Rèm', 'Thảm'],
+    basePrice: 590_000,
+    durationMin: 270,
+    responseLabel: null,
+    demandLabel: 'Tiết kiệm 90.000đ',
+    sortOrder: 86,
+  },
   {
     code: 'repair-electric',
     domain: 'REPAIR',
@@ -458,7 +498,7 @@ export const repairRooms = [
   'Sân thượng',
 ].map((label, i) => ({ label, sortOrder: (i + 1) * 10 }));
 
-// Khớp mock: phí sàn F 15.000đ, phí kiểm tra 45.000đ, bảo hành 8% trong 14 ngày (spec mục 10 chỉ là mặc định đề xuất).
+// Khớp mock: phí sàn F 15.000đ, phí kiểm tra 45.000đ (không còn dùng từ khi giá sửa cố định), bảo hành 8% trong 14 ngày (spec mục 10 chỉ là mặc định đề xuất).
 // Rates in basis points (800 = 8%), amounts in VND.
 export const catalogSettings: Record<CatalogSettingKey, number> = {
   PLATFORM_FEE: 15_000,

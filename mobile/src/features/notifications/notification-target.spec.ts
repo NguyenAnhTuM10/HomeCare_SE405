@@ -125,14 +125,37 @@ describe('thông báo cộng đồng và chợ', () => {
   const customer = (type: string, data: Record<string, unknown>) =>
     notificationTarget('CUSTOMER', { type, data });
 
-  it('bình luận và trả lời mở đúng bài ở nhánh của vai trò', () => {
+  it('bình luận, trả lời, bài mới mở đúng bài ở nhánh của vai trò', () => {
     const data = { postId: BOOKING, name: 'Hà T.' };
-    for (const type of ['community.commented', 'community.replied']) {
+    for (const type of [
+      'community.commented',
+      'community.replied',
+      'community.moderated',
+      'community.new_post',
+      'community.friend_post',
+    ]) {
       const params = { id: BOOKING };
       expect(customer(type, data)).toEqual({ pathname: '/customer/community/[id]', params });
       expect(notificationTarget('TECHNICIAN', { type, data })).toEqual({
         pathname: '/technician/community/[id]',
         params,
+      });
+      expect(customer(type, {})).toBeNull();
+    }
+  });
+
+  it('theo dõi mới mở trang cá nhân, lời mời và chấp nhận mở đúng cuộc trò chuyện', () => {
+    const followed = { publicId: BOOKING, name: 'Hà T.' };
+    expect(customer('social.followed', followed)).toEqual({
+      pathname: '/customer/community/u/[publicId]',
+      params: { publicId: BOOKING },
+    });
+    expect(customer('social.followed', {})).toBeNull();
+    for (const type of ['social.message_request', 'social.request_accepted']) {
+      const data = { threadId: BOOKING, name: 'Hà T.' };
+      expect(notificationTarget('TECHNICIAN', { type, data })).toEqual({
+        pathname: '/technician/community/chat/[id]',
+        params: { id: BOOKING },
       });
       expect(customer(type, {})).toBeNull();
     }
@@ -144,6 +167,7 @@ describe('thông báo cộng đồng và chợ', () => {
     ['order.delivered', '/customer/market/orders/[id]'],
     ['order.refunded', '/customer/market/orders/[id]'],
     ['order.paid_out', '/customer/community/wallet'],
+    ['order.return_charged', '/customer/community/wallet'],
     ['payment.refunded', '/customer/community/wallet'],
     ['wallet.withdrawal_paid', '/customer/community/wallet'],
     ['wallet.withdrawal_rejected', '/customer/community/wallet'],

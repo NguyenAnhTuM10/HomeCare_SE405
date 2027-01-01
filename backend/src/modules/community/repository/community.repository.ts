@@ -8,13 +8,20 @@ import { itemColumns } from '../../../common/market/item-ref';
 import { PrismaService, type DbClient } from '../../../common/prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
 import type { Position } from '../domain/community-policy';
+import { adminFilter } from './community-moderation.repository';
 
 const postOrder = [
   { createdAt: 'desc' },
   { id: 'desc' },
 ] satisfies Prisma.CommunityPostOrderByWithRelationInput[];
+/** Bình luận gốc bị ẩn thì cả nhánh trả lời ẩn theo. */
+export const shownComment = {
+  deletedAt: null,
+  hiddenAt: null,
+  OR: [{ parentId: null }, { parent: { hiddenAt: null } }],
+} satisfies Prisma.CommunityCommentWhereInput;
 const counts = {
-  select: { likes: true, comments: { where: { deletedAt: null } } },
+  select: { likes: true, comments: { where: shownComment } },
 } satisfies Prisma.CommunityPostCountOutputTypeDefaultArgs;
 
 const publiclyReady = {
@@ -40,8 +47,18 @@ export type PostRow = Prisma.CommunityPostGetPayload<{ include: typeof withVideo
 export type AdminPostRow = Prisma.CommunityPostGetPayload<{ include: typeof forAdmin }>;
 export type CommentRow = Prisma.CommunityCommentGetPayload<{ include: typeof withReplyTo }>;
 
-function visibleTo(viewerId: string) {
+export function visibleTo(viewerId: string) {
   return { OR: [{ hiddenAt: null, ...publiclyReady }, { authorId: viewerId }], deletedAt: null };
+}
+
+/** Người viết vẫn thấy bình luận đang chờ duyệt hoặc đã bị ẩn của mình, người khác thì không. */
+function commentsFor(viewerId: string): Prisma.CommunityCommentWhereInput[] {
+  return [
+    { OR: [{ hiddenAt: null }, { authorId: viewerId }] },
+    {
+      OR: [{ parentId: null }, { parent: { hiddenAt: null } }, { parent: { authorId: viewerId } }],
+    },
+  ];
 }
 
 function afterPosition(position: Position | null, direction: 'lt' | 'gt') {
@@ -90,6 +107,13 @@ export class CommunityRepository {
     });
   }
 
+  listByIds(ids: string[], viewerId: string) {
+    return this.prisma.communityPost.findMany({
+      where: { id: { in: ids }, ...visibleTo(viewerId) },
+      include: withVideo,
+    });
+  }
+
   async authorStats(authorId: string, viewerId: string) {
     const where = { authorId, ...visibleTo(viewerId) };
     const [postCount, likeCount] = await Promise.all([
@@ -110,6 +134,7 @@ export class CommunityRepository {
       where: {
         ...visibleTo(userId),
         topic: query.topic,
+        category: query.category,
         authorId: authorIds ? { in: authorIds } : undefined,
         videoId: query.kind === 'VIDEO' ? { not: null } : query.kind === 'POST' ? null : undefined,
         AND: [afterPosition(position, 'lt')],
@@ -192,12 +217,17 @@ export class CommunityRepository {
 
   listComments(
     postId: string,
+    viewerId: string,
     take: number,
     position: Position | null,
     tx: DbClient = this.prisma,
   ) {
     return tx.communityComment.findMany({
-      where: { postId, deletedAt: null, ...afterPosition(position, 'gt') },
+      where: {
+        postId,
+        deletedAt: null,
+        AND: [...commentsFor(viewerId), afterPosition(position, 'gt')],
+      },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take,
       include: withReplyTo,
@@ -206,7 +236,7 @@ export class CommunityRepository {
 
   /** Bình luận còn hiện của đúng bài này, để người khác trả lời. */
   findComment(postId: string, id: string, tx: DbClient) {
-    return tx.communityComment.findFirst({ where: { id, postId, deletedAt: null } });
+    return tx.communityComment.findFirst({ where: { id, postId, ...shownComment } });
   }
 
   createComment(data: Prisma.CommunityCommentUncheckedCreateInput, tx: DbClient) {
@@ -250,6 +280,21 @@ export class CommunityRepository {
     return post.viewCount;
   }
 
+  /** Giữ phần trăm lớn nhất trong ngày; trả mức trước đó (null là chưa báo lần nào). Bài đã khóa nên không đua. */
+  async saveWatched(postId: string, viewerId: string, day: Date, percent: number, tx: DbClient) {
+    const where = { postId_viewerId_day: { postId, viewerId, day } };
+    const row = await tx.communityView.findUnique({ where, select: { watchedPercent: true } });
+    const previous = row?.watchedPercent ?? null;
+    if (previous === null || percent > previous)
+      await tx.communityView.update({ where, data: { watchedPercent: percent } });
+    return previous;
+  }
+
+  /** Đã mở đọc một bài không phải video: chỉ để bảng tin biết là xem rồi, không tính vào lượt xem. */
+  async markRead(postId: string, viewerId: string, day: Date, tx: DbClient) {
+    await tx.communityView.createMany({ data: { postId, viewerId, day }, skipDuplicates: true });
+  }
+
   createReport(postId: string, reporterId: string, reason: string, tx: DbClient) {
     return tx.communityReport.createMany({
       data: { postId, reporterId, reason },
@@ -261,8 +306,7 @@ export class CommunityRepository {
     const where: Prisma.CommunityPostWhereInput = {
       deletedAt: null,
       ...publiclyReady,
-      ...(query.filter === 'HIDDEN' && { hiddenAt: { not: null } }),
-      ...(query.filter === 'REPORTED' && { reports: { some: { resolvedAt: null } } }),
+      ...adminFilter(query.filter),
     };
     const [rows, total] = await Promise.all([
       tx.communityPost.findMany({
@@ -275,27 +319,5 @@ export class CommunityRepository {
       tx.communityPost.count({ where }),
     ]);
     return { rows, total };
-  }
-
-  async moderate(
-    id: string,
-    adminId: string,
-    hidden: boolean,
-    reason: string,
-    now: Date,
-    tx: DbClient,
-  ) {
-    await tx.communityPost.update({
-      where: { id },
-      data: {
-        hiddenAt: hidden ? now : null,
-        hiddenBy: hidden ? adminId : null,
-        hiddenReason: hidden ? reason : null,
-      },
-    });
-    await tx.communityReport.updateMany({
-      where: { postId: id, resolvedAt: null },
-      data: { resolvedAt: now, resolvedBy: adminId },
-    });
   }
 }

@@ -9,7 +9,16 @@ import { Avatar } from '@/features/social/avatar';
 import { sendMessage, socialError } from '@/features/social/social-api';
 import { useDirectThreads } from '@/features/social/use-threads';
 
-export function ShareSheet({ post, onClose }: { post: CommunityPost; onClose: () => void }) {
+export function ShareSheet({
+  post,
+  onClose,
+  onDismiss,
+}: {
+  post: CommunityPost;
+  onClose: () => void;
+  /** Có thì hiện dòng "Không quan tâm" (bài của người khác trong "Dành cho bạn"). */
+  onDismiss?: () => void;
+}) {
   const { threads, error } = useDirectThreads();
   const [sent, setSent] = useState<string[]>([]);
   const [failed, setFailed] = useState('');
@@ -66,6 +75,16 @@ export function ShareSheet({ post, onClose }: { post: CommunityPost; onClose: ()
           )
         }
       />
+      {onDismiss && (
+        <Button
+          variant="ghost"
+          label="Không quan tâm"
+          onPress={() => {
+            onClose();
+            onDismiss();
+          }}
+        />
+      )}
     </Sheet>
   );
 }

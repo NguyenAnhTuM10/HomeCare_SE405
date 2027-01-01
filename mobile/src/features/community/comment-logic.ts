@@ -16,6 +16,10 @@ export function commentThreads(items: CommunityComment[]): CommentThread[] {
   return [...threads.values()];
 }
 
+/** Số bình luận mọi người cùng thấy: đang chờ duyệt hoặc bị ẩn thì chưa tính, khớp với số server đếm. */
+export const shownCount = (items: CommunityComment[]) =>
+  items.filter(({ moderation }) => moderation === 'VISIBLE').length;
+
 /** Xóa bình luận gốc thì cả nhánh trả lời mất theo. */
 export const withoutComment = (items: CommunityComment[], id: string) =>
   items.filter((item) => item.id !== id && item.parentId !== id);

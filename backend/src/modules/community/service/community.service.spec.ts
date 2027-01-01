@@ -6,7 +6,7 @@ import type { AuditService } from '../../../common/audit/audit.service';
 import type { OutboxService } from '../../../common/outbox/outbox.service';
 import type { DbClient, PrismaService } from '../../../common/prisma/prisma.service';
 import type { AuthenticatedUser } from '../../identity';
-import type { MarketItemService } from '../../market';
+import type { MarketInterestService, MarketItemService } from '../../market';
 import type { PeopleDirectoryService } from '../../people';
 import type { CommunityVideoService } from './community-video.service';
 import type { CommunityRepository } from '../repository/community.repository';
@@ -14,6 +14,10 @@ import type { CommunityPhotoService } from './community-photo.service';
 import { CommunityAccessService } from './community-access.service';
 import { CommunityCommentService } from './community-comment.service';
 import { CommunityPresenter } from './community-presenter.service';
+import type { CommunityPublishService } from './community-publish.service';
+import type { CommunityModerationRepository } from '../repository/community-moderation.repository';
+import type { CommunityFeedService } from './community-feed.service';
+import { CommunityScreeningService } from './community-screening.service';
 import { CommunityService } from './community.service';
 
 const user: AuthenticatedUser = { id: 'customer', role: 'CUSTOMER', sessionId: 'session' };
@@ -54,6 +58,23 @@ function setup() {
   const videos = {} as CommunityVideoService;
   const access = new CommunityAccessService(posts, market, audit as unknown as AuditService);
   const presenter = new CommunityPresenter(posts, people, market, videos);
+  const history = {
+    countStrikes: jest.fn().mockResolvedValue(0),
+    countSameBody: jest.fn().mockResolvedValue(0),
+    countOpenReports: jest.fn().mockResolvedValue(0),
+    hold: jest.fn(),
+  };
+  const moderation = history as unknown as CommunityModerationRepository;
+  const screening = new CommunityScreeningService(
+    moderation,
+    audit as unknown as AuditService,
+    outbox as unknown as OutboxService,
+  );
+  const interest = {
+    record: jest.fn(),
+    recordPost: jest.fn(),
+    forgetPost: jest.fn(),
+  } as unknown as MarketInterestService;
   const service = new CommunityService(
     prisma as unknown as PrismaService,
     posts,
@@ -62,6 +83,10 @@ function setup() {
     people,
     photos as unknown as CommunityPhotoService,
     videos,
+    screening,
+    interest,
+    {} as CommunityFeedService,
+    { publishIfVisible: jest.fn() } as unknown as CommunityPublishService,
   );
   const comments = new CommunityCommentService(
     prisma as unknown as PrismaService,
@@ -70,8 +95,11 @@ function setup() {
     presenter,
     people,
     outbox as unknown as OutboxService,
+    moderation,
+    screening,
+    interest,
   );
-  return { service, comments, repo, photos, audit, users, tx };
+  return { service, comments, history, outbox, repo, photos, audit, users, tx };
 }
 
 describe('CommunityService', () => {

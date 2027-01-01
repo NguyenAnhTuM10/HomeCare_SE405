@@ -37,9 +37,6 @@ import {
 } from '../domain/booking.state';
 import { BookingRepository } from '../repository/booking.repository';
 
-const MANUAL_ARRIVAL_WINDOW_MS = 24 * 60 * 60_000;
-const MANUAL_ARRIVAL_LIMIT = 3;
-
 type TechnicianContact = { id: string; createdAt: Date };
 
 /** Spring: @Service. Đường đi: controller và các module khác → đây → domain/booking.state (luật) → BookingRepository. */
@@ -104,12 +101,24 @@ export class BookingTransitionService {
       const { booking } = await this.apply(client, bookingId, to, actor, ctx);
       // HC-118, mục 5.8: dùng lại bảng trạng thái và lịch sử/audit/outbox cho bước SYSTEM hoàn tất.
       // Cả hai bước phải commit cùng báo cáo KTV, để cổng thanh toán không thấy WORK_DONE của ca miễn phí.
-      if (to === 'WORK_DONE' && actor.kind === 'TECHNICIAN' && isFreeRedo(booking)) {
-        return (await this.apply(client, bookingId, 'COMPLETED', { kind: 'SYSTEM' }, {})).booking;
+      // Khách đã trả qua app từ trước cũng vậy: không còn gì để thu nên xong việc là xong lịch.
+      const prepaid = booking.paymentStatus === 'PAID';
+      if (to === 'WORK_DONE' && actor.kind === 'TECHNICIAN' && (prepaid || isFreeRedo(booking))) {
+        const system = { kind: 'SYSTEM' } as const;
+        const ctx = { paymentConfirmed: prepaid };
+        return (await this.apply(client, bookingId, 'COMPLETED', system, ctx)).booking;
       }
       return booking;
     };
     return tx ? apply(tx) : this.prisma.$transaction(apply);
+  }
+
+  /**
+   * Khách trả qua app khi việc chưa xong: chỉ đánh dấu đã trả, trạng thái lịch giữ nguyên. Không tăng `version` vì
+   * lời mời thợ đang gắn với version hiện tại; tăng là lời mời đang chờ hỏng ngay.
+   */
+  markPrepaid(bookingId: string, tx: DbClient): Promise<void> {
+    return this.bookings.markPaid(bookingId, tx);
   }
 
   cancelOwned(
@@ -175,7 +184,7 @@ export class BookingTransitionService {
           'Chỉ được đổi lịch trước giờ hẹn ít nhất 2 giờ',
         );
       }
-      const scheduledStart = getBookingStart(requestedStart, now);
+      const scheduledStart = getBookingStart(requestedStart, now, this.config.get('DEMO_TOOLS'));
       if (!scheduledStart) {
         throw new AppException(
           'BOOKING_TIME_INVALID',
@@ -284,12 +293,11 @@ export class BookingTransitionService {
     ctx: TransitionContext,
     contact?: TechnicianContact | null,
   ) {
-    const isManualArrival = to === 'ARRIVED' && actor.kind === 'TECHNICIAN';
     // Keep the lock order consistent with the technician workflow.
     if (
       to === 'IN_PROGRESS' ||
       to === 'WORK_DONE' ||
-      isManualArrival ||
+      (to === 'ARRIVED' && actor.kind === 'TECHNICIAN') ||
       to === 'CANCELLED' ||
       to === 'ASSIGNED'
     ) {
@@ -318,18 +326,13 @@ export class BookingTransitionService {
       if (actor.kind === 'TECHNICIAN' && actor.id !== booking.technicianId)
         throw AppException.forbidden();
       const service = await this.catalog.getServiceSummary(booking.serviceId, tx);
-      const repair = service?.domain === 'REPAIR';
-      // Spec resale §6.2: báo giá kiểm định chỉ chặn bước báo xong.
-      const checksQuote = repair || (to === 'WORK_DONE' && service?.domain === 'INSPECTION');
-      const latest = checksQuote ? await this.bookings.latestQuote(bookingId, tx) : null;
-      if (latest?.approved === null)
-        throw AppException.conflict('BOOKING_GUARD_FAILED', 'Báo giá đang chờ khách duyệt');
-      ctx = {
-        ...ctx,
-        serviceDomain: service?.domain,
-        quoteDecided: repair && latest?.approved === true,
-        inspectionOnly: repair && latest?.approved === false,
-      };
+      // Spec resale §6.2: chỉ lượt kiểm định có báo giá sửa, và nó chỉ chặn bước báo xong.
+      if (to === 'WORK_DONE' && service?.domain === 'INSPECTION') {
+        const latest = await this.bookings.latestQuote(bookingId, tx);
+        if (latest?.approved === null)
+          throw AppException.conflict('BOOKING_GUARD_FAILED', 'Báo giá đang chờ khách duyệt');
+      }
+      ctx = { ...ctx, serviceDomain: service?.domain };
     }
     assertTransition(booking, to, actor, ctx, now);
 
@@ -338,21 +341,6 @@ export class BookingTransitionService {
       (await this.isTechnicianBusy(bookingId, ctx.technicianId!, booking, tx))
     ) {
       throw AppException.conflict('BOOKING_GUARD_FAILED', 'Kỹ thuật viên đã có lịch trùng giờ');
-    }
-
-    if (isManualArrival) {
-      const technicianId = booking.technicianId!;
-      // Serialize the quota across bookings and API replicas until the history row commits.
-      await this.bookings.lockManualArrivalQuota(technicianId, tx);
-      const since = new Date(Date.now() - MANUAL_ARRIVAL_WINDOW_MS);
-      const count = await this.bookings.countManualArrivals(technicianId, since, tx);
-      if (count >= MANUAL_ARRIVAL_LIMIT) {
-        throw new AppException(
-          'RATE_LIMITED',
-          'Đã đạt giới hạn báo đến thủ công trong 24 giờ',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
     }
 
     let noShowEvidence:
@@ -502,6 +490,10 @@ export class BookingTransitionService {
       technicianId,
       customerId: booking.customerId,
       ...(to === 'CANCELLED' ? { reasonCode: ctx.cancelReasonCode } : {}),
+      // `booking` là bản đọc trước bước này: đã PAID sẵn nghĩa là khách trả từ khi việc chưa xong.
+      ...((to === 'COMPLETED' || to === 'CANCELLED') && booking.paymentStatus === 'PAID'
+        ? { prepaid: true as const }
+        : {}),
     });
     await this.outbox.enqueue(tx, {
       type: 'booking.status_changed',

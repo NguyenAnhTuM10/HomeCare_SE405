@@ -1,14 +1,17 @@
 // Luật thuần của phần Chợ: dựng chuỗi truy vấn, kiểm khoảng giá, chữ giá, nhãn món và đường dẫn tới món.
 // Không import React hay API để test được bằng jest.
-import type {
-  HomeCategory,
-  ItemBadge,
-  ItemRef,
-  MarketItemCard,
-  MARKET_SORTS,
+import {
+  HOME_CATEGORY_LABELS,
+  type ForYouReason,
+  type HomeCategory,
+  type ItemBadge,
+  type ItemRef,
+  type MarketItemCard,
+  type MARKET_SORTS,
 } from '@homecare/shared';
 
-export type MarketSort = (typeof MARKET_SORTS)[number];
+/** FOR_YOU là cách xếp mặc định, server xếp riêng cho từng người (spec market mục 8). */
+export type MarketSort = 'FOR_YOU' | (typeof MARKET_SORTS)[number];
 export type Condition = 'ALL' | 'NEW' | 'USED';
 
 export interface MarketFilters {
@@ -25,7 +28,7 @@ export const emptyFilters: MarketFilters = {
   q: '',
   minPrice: '',
   maxPrice: '',
-  sort: 'NEWEST',
+  sort: 'FOR_YOU',
 };
 
 export const conditionLabels: Record<Condition, string> = {
@@ -34,6 +37,7 @@ export const conditionLabels: Record<Condition, string> = {
   USED: 'Đồ cũ',
 };
 export const sortLabels: Record<MarketSort, string> = {
+  FOR_YOU: 'Dành cho bạn',
   NEWEST: 'Mới đăng',
   PRICE_ASC: 'Giá thấp trước',
   PRICE_DESC: 'Giá cao trước',
@@ -61,6 +65,27 @@ export function priceRangeError(min: string, max: string) {
   return '';
 }
 
+/** Đang tìm chữ hoặc lọc giá là đã biết mình muốn gì: trả đúng kết quả, không chen gợi ý. */
+export const isForYou = ({ sort, q, minPrice, maxPrice }: MarketFilters) =>
+  sort === 'FOR_YOU' && !q.trim() && !minPrice && !maxPrice;
+
+/** Vì sao thấy món này, nói bằng lời của người xem. */
+export function reasonText(
+  reason: ForYouReason,
+  category: HomeCategory | null,
+  about: string | null = null,
+) {
+  return {
+    SIMILAR: about ? `Giống ${about}` : '',
+    INTEREST: category ? `Vì bạn quan tâm ${HOME_CATEGORY_LABELS[category].toLowerCase()}` : '',
+    FOLLOWING: 'Từ người bạn theo dõi',
+    NEARBY: 'Ở gần bạn',
+    POPULAR: 'Nhiều người mua',
+    NEW: 'Mới đăng',
+  }[reason];
+}
+
+/** Đường dẫn kèm bộ lọc, tính từ `/market`: danh sách gợi ý riêng hoặc danh sách chung. */
 export function marketSearch(filters: MarketFilters, cursor?: string | null) {
   const params: [string, string | undefined][] = [
     ['condition', filters.condition],
@@ -68,11 +93,11 @@ export function marketSearch(filters: MarketFilters, cursor?: string | null) {
     ['q', filters.q.trim().slice(0, 80) || undefined],
     ['minPrice', filters.minPrice || undefined],
     ['maxPrice', filters.maxPrice || undefined],
-    ['sort', filters.sort],
+    ['sort', isForYou(filters) ? undefined : filters.sort === 'FOR_YOU' ? 'NEWEST' : filters.sort],
     ['cursor', cursor ?? undefined],
   ];
   return (
-    '?' +
+    (isForYou(filters) ? '/for-you?' : '/items?') +
     params
       .filter((p): p is [string, string] => p[1] !== undefined)
       .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)

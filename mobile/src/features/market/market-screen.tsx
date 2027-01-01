@@ -1,5 +1,4 @@
 // Màn Chợ: ô tìm, nhóm hàng, Tất cả / Đồ mới / Đồ cũ, lọc và sắp xếp, lưới thẻ cuộn vô hạn, nút giỏ có số.
-import type { MarketItemCard } from '@homecare/shared';
 import { itemRefKey } from '@homecare/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Package, ShoppingCart, SlidersHorizontal, Store } from 'lucide-react-native';
@@ -24,11 +23,13 @@ import {
 import { CategoryTiles } from './category-tiles';
 import { FilterSheet } from './filter-sheet';
 import { ItemTile } from './item-tile';
-import { listMarket } from './market-api';
+import { listMarket, type FeedItem } from './market-api';
 import {
   conditionLabels,
   emptyFilters,
+  isForYou,
   marketSearch,
+  reasonText,
   type Condition,
   type MarketFilters,
 } from './market-logic';
@@ -36,7 +37,7 @@ import { useLoad } from '@/lib/query';
 
 const CONDITIONS = ['ALL', 'NEW', 'USED'] as const;
 
-type Page = { items: MarketItemCard[]; cursor: string | null };
+type Page = { items: FeedItem[]; cursor: string | null };
 
 export default function MarketScreen() {
   const theme = useTheme();
@@ -62,7 +63,6 @@ export default function MarketScreen() {
   const feed = useFeed(filters);
   const cart = useLoad('cart', getCart);
   const count = cart.data?.length ?? 0;
-
   const header = (
     <View style={styles.header}>
       <CategoryTiles
@@ -84,12 +84,17 @@ export default function MarketScreen() {
           label="Lọc giá và sắp xếp"
           onPress={() => setSheet(true)}
           color={
-            filters.minPrice || filters.maxPrice || filters.sort !== 'NEWEST'
+            filters.minPrice || filters.maxPrice || filters.sort !== 'FOR_YOU'
               ? 'primary'
               : 'textSecondary'
           }
         />
       </View>
+      {isForYou(filters) ? (
+        <T kind="heading" accessibilityRole="header" style={styles.title}>
+          Dành cho bạn
+        </T>
+      ) : null}
     </View>
   );
 
@@ -129,12 +134,14 @@ export default function MarketScreen() {
         </View>
         <FlatList
           data={feed.page?.items ?? []}
-          keyExtractor={(card) => itemRefKey(card.ref)}
+          keyExtractor={({ card }) => itemRefKey(card.ref)}
           numColumns={2}
           columnWrapperStyle={styles.column}
           contentContainerStyle={styles.list}
           ListHeaderComponent={header}
-          renderItem={({ item }) => <ItemTile card={item} />}
+          renderItem={({ item: { card, reason, about } }) => (
+            <ItemTile card={card} note={reason && reasonText(reason, card.category, about)} />
+          )}
           onEndReachedThreshold={0.4}
           onEndReached={feed.more}
           refreshControl={<RefreshControl refreshing={false} onRefresh={feed.reload} />}
@@ -203,11 +210,11 @@ function useFeed(filters: MarketFilters) {
   const base = first.data;
   // Giữ các trang đã cuộn khi quay lại từ trang chi tiết; đổi bộ lọc hoặc kéo làm mới thì bỏ.
   const added = extra && extra.search === base?.search ? extra.page : undefined;
-  const firstKeys = new Set(base?.items.map((c) => itemRefKey(c.ref)));
+  const firstKeys = new Set(base?.items.map((c) => itemRefKey(c.card.ref)));
   const page: Page | undefined = base && {
     items: [
       ...base.items,
-      ...(added?.items ?? []).filter((c) => !firstKeys.has(itemRefKey(c.ref))),
+      ...(added?.items ?? []).filter((c) => !firstKeys.has(itemRefKey(c.card.ref))),
     ],
     cursor: added ? added.cursor : base.nextCursor,
   };
@@ -222,13 +229,13 @@ function useFeed(filters: MarketFilters) {
     setMoreFailed(false);
     try {
       const next = await listMarket(marketSearch(filters, page.cursor));
-      const known = new Set(page.items.map((c) => itemRefKey(c.ref)));
+      const known = new Set(page.items.map((c) => itemRefKey(c.card.ref)));
       setExtra({
         search: base.search,
         page: {
           items: [
             ...(added?.items ?? []),
-            ...next.items.filter((c) => !known.has(itemRefKey(c.ref))),
+            ...next.items.filter((c) => !known.has(itemRefKey(c.card.ref))),
           ],
           cursor: next.nextCursor,
         },
@@ -260,6 +267,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     paddingHorizontal: Spacing.three,
   },
+  title: { paddingHorizontal: Spacing.three },
   flex: { flex: 1 },
   list: { paddingBottom: Spacing.five, gap: Spacing.three },
   column: { gap: Spacing.three, paddingHorizontal: Spacing.three },

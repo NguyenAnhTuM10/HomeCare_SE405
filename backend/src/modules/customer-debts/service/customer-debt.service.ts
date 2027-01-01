@@ -92,6 +92,10 @@ export class CustomerDebtService {
     return this.debts.findByBookingKind(bookingId, 'UNPAID_SERVICE', tx);
   }
 
+  findCancellationFee(bookingId: string, tx: DbClient): Promise<CustomerDebt | null> {
+    return this.debts.findByBookingKind(bookingId, 'LATE_CANCELLATION', tx);
+  }
+
   // Các lịch đã được báo nợ dịch vụ, dùng để loại khỏi danh sách KTV còn báo được.
   async findReportedBookingIds(bookingIds: string[]): Promise<Set<string>> {
     const rows = await this.debts.findBookingIdsByKind(bookingIds, 'UNPAID_SERVICE');
