@@ -167,6 +167,7 @@ describe('thông báo cộng đồng và chợ', () => {
     ['order.delivered', '/customer/market/orders/[id]'],
     ['order.refunded', '/customer/market/orders/[id]'],
     ['order.paid_out', '/customer/community/wallet'],
+    ['order.return_charged', '/customer/community/wallet'],
     ['payment.refunded', '/customer/community/wallet'],
     ['wallet.withdrawal_paid', '/customer/community/wallet'],
     ['wallet.withdrawal_rejected', '/customer/community/wallet'],

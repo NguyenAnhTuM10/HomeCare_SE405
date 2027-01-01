@@ -103,7 +103,7 @@ Migration thay enum không tương thích với phiên bản ứng dụng cũ; c
 | PENDING_DISPATCH                              | ASSIGNED         | KTV, admin           | technicianId đích; dispatchSuspended phải false; KTV chỉ nhận cho mình |
 | ASSIGNED                                      | PENDING_DISPATCH | KTV                  | reason không trắng; xóa technicianId                                   |
 | ASSIGNED                                      | EN_ROUTE         | KTV                  | now ≥ scheduledStart − 3 giờ; cho phép khởi hành muộn                  |
-| EN_ROUTE                                      | ARRIVED          | SYSTEM, KTV          | KTV phải manualArrival=true; ghi metadata                              |
+| EN_ROUTE                                      | ARRIVED          | SYSTEM, KTV          | KTV được gán bấm lúc nào cũng được; ghi manualArrival vào metadata     |
 | ARRIVED                                       | IN_PROGRESS      | KTV                  | serviceDomain=CLEANING hoặc quoteDecided=true; thiếu domain bị chặn    |
 | IN_PROGRESS                                   | WORK_DONE        | KTV                  | photosComplete=true                                                    |
 | WORK_DONE                                     | COMPLETED        | SYSTEM               | paymentConfirmed=true do payment xác thực; đặt PAID                    |
@@ -112,7 +112,7 @@ Migration thay enum không tương thích với phiên bản ứng dụng cũ; c
 
 Khách phải sở hữu customerId; KTV phải khớp technicianId, ngoại trừ tự nhận offer. Các dữ kiện báo giá, ảnh và thanh toán được module sở hữu xác minh trước khi gọi. APPLIANCE được xử lý thận trọng như sửa chữa: cần quyết định báo giá. Chờ 15 phút và liên hệ khách thuộc luồng xác minh khách vắng, chưa triển khai ở HC-18.
 
-Mã lỗi: BOOKING_INVALID_TRANSITION (cặp trạng thái không tồn tại), BOOKING_TRANSITION_FORBIDDEN (vai trò, sở hữu, báo đến tay không hợp lệ), BOOKING_REASON_REQUIRED (thiếu lý do), BOOKING_GUARD_FAILED (thiếu điều kiện), BOOKING_VERSION_CONFLICT (409, version đã đổi), NOT_FOUND (booking không tồn tại). Thứ tự kiểm tra: expectedVersion nếu có, cặp trạng thái, vai trò/sở hữu, guard.
+Mã lỗi: BOOKING_INVALID_TRANSITION (cặp trạng thái không tồn tại), BOOKING_TRANSITION_FORBIDDEN (vai trò, sở hữu), BOOKING_REASON_REQUIRED (thiếu lý do), BOOKING_GUARD_FAILED (thiếu điều kiện), BOOKING_VERSION_CONFLICT (409, version đã đổi), NOT_FOUND (booking không tồn tại). Thứ tự kiểm tra: expectedVersion nếu có, cặp trạng thái, vai trò/sở hữu, guard.
 
 ## 7. Event
 

@@ -45,7 +45,6 @@ export interface TransitionContext {
   dispatchSuspended?: boolean;
   reason?: string;
   cancelReasonCode?: CancelReasonCode;
-  manualArrival?: boolean;
   serviceDomain?: ServiceDomain;
   checkedItems?: readonly string[];
   photosComplete?: boolean;
@@ -182,11 +181,6 @@ export function requirePaymentConfirmed({ booking, ctx }: TransitionGuardInput):
   if (ctx.paymentConfirmed !== true && !isFreeRedo(booking)) guardFailed();
 }
 
-// Mục 4 dòng EN_ROUTE -> ARRIVED (TEC-2): KTV tự báo đã đến chỉ khi GPS yếu và bị gắn cờ manualArrival; bình thường do hệ thống (geofence 100 m).
-export function requireManualArrivalFlag({ ctx }: TransitionGuardInput): void {
-  if (ctx.manualArrival !== true) forbidden();
-}
-
 // Mục 4 + 5.7 dòng ARRIVED -> CANCELLED: KTV chỉ được hủy với lý do khách vắng (CUSTOMER_NO_SHOW), không hủy tùy ý.
 export function requireNoShowReason({ ctx }: TransitionGuardInput): void {
   if (ctx.cancelReasonCode !== 'CUSTOMER_NO_SHOW') guardFailed();
@@ -223,13 +217,12 @@ export const transitionRules: readonly TransitionRule[] = [
     guards: [requireOwnership, withinDepartureWindow],
   },
 
-  // Hệ thống (geofence) báo đã đến; KTV tự báo chỉ khi GPS yếu và có cờ manualArrival (actorGuards).
+  // KTV được gán bấm đã đến lúc nào cũng được (luong-nghiep-vu mục 4); vào trong 100 m mà chưa bấm thì hệ thống tự báo.
   {
     from: 'EN_ROUTE',
     to: 'ARRIVED',
     actors: ['TECHNICIAN', 'SYSTEM'],
     guards: [requireOwnership],
-    actorGuards: { TECHNICIAN: [requireManualArrivalFlag] },
   },
 
   // Bắt đầu làm: giá đã chốt lúc đặt nên không phải chờ khách duyệt gì thêm.
@@ -311,7 +304,7 @@ export function assertTransition(
   if (!rule.actors.includes(actor.kind)) forbidden();
 
   const input = { booking, to, actor, ctx, now };
-  // Thứ tự: guard chung trước, guard riêng của actor sau (vd KTV tự báo ARRIVED phải có cờ manualArrival).
+  // Thứ tự: guard chung trước, guard riêng của actor sau (vd KTV bỏ việc phải có lý do).
   for (const guard of rule.guards) guard(input);
   for (const guard of rule.actorGuards?.[actor.kind] ?? []) guard(input);
 }

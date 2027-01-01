@@ -103,7 +103,8 @@ function LastUpdate({ sent }: { sent: LastSent }) {
       {stale && <Text className="text-amber-300">Dữ liệu đã cũ hơn 2 phút.</Text>}
       {sent.accuracy !== null && sent.accuracy > 100 && (
         <Text className="text-amber-300">
-          Sai số trên 100 m nên hệ thống chưa thể tự báo đã đến.
+          Sai số trên 100 m nên hệ thống chưa thể tự báo đã đến. Tới nơi thì bạn tự bấm trong công
+          việc.
         </Text>
       )}
       {sent.mocked && (

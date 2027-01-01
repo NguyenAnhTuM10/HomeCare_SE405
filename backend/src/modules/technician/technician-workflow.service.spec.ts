@@ -22,7 +22,6 @@ type MockTransactionClient = {
   $queryRaw: jest.Mock;
   technicianProfile: { findUnique: jest.Mock };
   dispatchOffer: { findFirst: jest.Mock; updateMany: jest.Mock };
-  locationPing: { findFirst: jest.Mock };
   jobReport: { findUnique: jest.Mock; create: jest.Mock };
 };
 
@@ -48,7 +47,6 @@ describe('TechnicianWorkflowService', () => {
       technicianProfile: {
         findUnique: jest.fn().mockResolvedValue({ dispatchSuspended: false, isOnline: true }),
       },
-      locationPing: { findFirst: jest.fn().mockResolvedValue(null) },
       dispatchOffer: {
         findFirst: jest.fn().mockResolvedValue({ id: 'offer-id' }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -90,7 +88,7 @@ describe('TechnicianWorkflowService', () => {
       transitions as unknown as BookingTransitionService,
       storage as unknown as StorageService,
       { latestTechnicianContact: jest.fn() } as unknown as ChatContactService,
-      { latest: tx.locationPing.findFirst } as unknown as TrackingService,
+      {} as TrackingService,
       inspections as unknown as ResaleInspectionService,
     );
   });
@@ -232,14 +230,8 @@ describe('TechnicianWorkflowService', () => {
     expect(transitions.transition).not.toHaveBeenCalled();
   });
 
-  it('routes technician status changes through BookingTransitionService and marks manual arrival', async () => {
+  it('routes arrival through BookingTransitionService without a GPS check', async () => {
     bookingQuery.getWorkflowContext.mockResolvedValue({ technicianId, status: 'EN_ROUTE' });
-    tx.locationPing.findFirst.mockResolvedValue({
-      accuracy: 150,
-      flagged: false,
-      recordedAt: new Date(),
-      receivedAt: new Date(),
-    });
     await expect(service.transition(technicianId, bookingId, { to: 'ARRIVED' })).resolves.toEqual({
       bookingId,
       status: 'ARRIVED',
@@ -249,7 +241,7 @@ describe('TechnicianWorkflowService', () => {
       bookingId,
       'ARRIVED',
       { kind: 'TECHNICIAN', id: technicianId },
-      { manualArrival: true },
+      {},
       tx,
     );
   });

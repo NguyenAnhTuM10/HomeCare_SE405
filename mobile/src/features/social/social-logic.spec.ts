@@ -1,4 +1,11 @@
-import { commissionAmount, compactCount, keptRateLine, relationLabel } from './social-logic';
+import {
+  commissionAmount,
+  compactCount,
+  keptRateLine,
+  relationLabel,
+  salesLine,
+  walletHead,
+} from './social-logic';
 import { joinMediaUrl } from '../../lib/media-url';
 import { directTimeline, mergeDirect, splitInbox, totalUnread } from './direct-chat-state';
 import type { DirectThread } from '@homecare/shared';
@@ -33,6 +40,24 @@ describe('mức hoa hồng cũ', () => {
       'Nội dung bạn đăng trước 10/12 vẫn hưởng 15% tới 9/1, dù shop nay trả 2%.',
     );
     expect(line(0)).toContain('dù shop đã tắt hoa hồng');
+  });
+});
+
+describe('ví của người bán', () => {
+  it('số dư âm hiện thành khoản nợ có giải thích, không mang dấu trừ', () => {
+    expect(walletHead(-100_000)).toMatchObject({ amount: 100_000, label: 'Bạn đang nợ HomeCare' });
+    expect(walletHead(-100_000).hint).toContain('phí giao hàng hai chiều');
+    expect(walletHead(0)).toEqual({ amount: 0, label: 'Số dư rút được', hint: null });
+  });
+
+  it('trang Bán hàng nói rõ còn nợ hay chỉ tiền bán âm', () => {
+    const line = (available: number, sales: number) =>
+      salesLine({ available, sales: { available: sales, pending: 970_000 } });
+    expect(line(-100_000, -100_000)).toBe('Đang nợ 100.000đ phí trả hàng · Đang giữ 970.000đ');
+    expect(line(514_000, -100_000)).toBe(
+      'Tiền bán âm 100.000đ vì phí trả hàng, chưa đăng thêm món được · Đang giữ 970.000đ',
+    );
+    expect(line(870_000, 870_000)).toBe('Đã về 870.000đ · Đang giữ 970.000đ');
   });
 });
 

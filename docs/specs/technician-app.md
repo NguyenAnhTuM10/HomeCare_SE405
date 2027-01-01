@@ -29,7 +29,7 @@ Không bao giờ trả số điện thoại hay email.
 
 - `ASSIGNED`: chỉ khi có lời mời `PENDING` còn hạn của chính mình. `PUT …/decline` `{ offerExpiresAt }` để từ chối.
 - `EN_ROUTE`: trong 3 giờ trước giờ hẹn.
-- `ARRIVED`: bình thường server tự chuyển từ GPS. Báo tay chỉ khi GPS yếu, bị gắn cờ `manualArrival` cho admin duyệt.
+- `ARRIVED`: thợ bấm lúc nào cũng được khi đang đi, không cần GPS; ở gần địa chỉ thì server tự chuyển. Lần bấm tay gắn cờ `manualArrival`: admin phải duyệt thì thợ mới báo khách vắng được.
 - `IN_PROGRESS`: bắt đầu ngay khi đến, mọi loại dịch vụ.
 - Trả việc về `PENDING_DISPATCH` phải có lý do, tính vào tỷ lệ bỏ việc.
 
@@ -40,7 +40,7 @@ Không bao giờ trả số điện thoại hay email.
 ## 4. Tại nhà khách
 
 - **Giá cố định:** thợ không báo giá thêm cho vệ sinh và sửa chữa, đến nơi là làm.
-- **Khách vắng:** nút chỉ hiện khi đã `ARRIVED` ít nhất 15 phút và thợ đã nhắn khách trong chat. Hủy kèm phí hủy muộn.
+- **Khách vắng:** nút chỉ hiện khi đã `ARRIVED` ít nhất 15 phút và thợ đã nhắn khách trong chat. Thợ tự bấm đã đến thì phải chờ admin duyệt (`PUT /admin/bookings/:id/manual-arrivals/:historyId/approval`, web admin chưa có màn). Hủy kèm phí hủy muộn.
 - **Kiểm định đồ cũ:** nộp phiếu kiểm định, máy không đạt thì được báo giá sửa một lần, xem [resale.md](resale.md) mục 6.2.
 - **Khách trả trước:** thẻ Thu tiền hiện từ lúc nhận việc, ghi "Khách đã trả trước qua app, không thu tiền mặt" (`GET /payments/bookings/:id/collection` trả `PAID`). Báo xong là lịch hoàn tất.
 

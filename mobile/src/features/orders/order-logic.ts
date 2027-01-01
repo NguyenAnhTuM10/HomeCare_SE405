@@ -1,10 +1,11 @@
 // Luật thuần của giỏ và đơn: so giỏ với dữ liệu mới nhất để báo rõ từng món, chữ trạng thái, chặng bản đồ.
 // Không import React hay API để test được bằng jest.
-import type {
-  CartLine,
-  MarketItemCard,
-  SellerOrderStatus,
-  SellerOrderView,
+import {
+  sellerReturnFee,
+  type CartLine,
+  type MarketItemCard,
+  type SellerOrderStatus,
+  type SellerOrderView,
 } from '@homecare/shared';
 
 import { vnd } from '../market/market-logic';
@@ -142,6 +143,19 @@ export const returnStatusLabels = {
   REFUNDED: 'Đã hoàn tiền',
   REJECTED: 'Không được chấp nhận',
 } as const;
+
+/** Nói với người bán ai chịu phí giao của lần trả này, trước khi họ đồng ý (market.md mục 6). */
+export function returnCostLine({
+  returnRequest,
+  shipping,
+}: Pick<SellerOrderView, 'returnRequest' | 'shipping'>): string | null {
+  if (!returnRequest || returnRequest.status === 'REJECTED') return null;
+  const fee = sellerReturnFee(returnRequest.reason, shipping);
+  if (!fee) return 'Bạn không phải chịu phí giao của lần trả này.';
+  return returnRequest.status === 'REFUNDING' || returnRequest.status === 'REFUNDED'
+    ? `Đã trừ ${vnd(fee)} phí giao hai chiều vào Ví của bạn.`
+    : `Nếu nhận lại hàng, bạn chịu ${vnd(fee)} phí giao hai chiều, trừ vào Ví.`;
+}
 
 /** Còn trong hạn báo lỗi và chưa có yêu cầu. */
 export function canReturn(

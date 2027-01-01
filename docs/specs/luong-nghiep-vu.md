@@ -36,7 +36,7 @@ stateDiagram-v2
     PENDING_DISPATCH --> ASSIGNED: KTV nhận offer / admin gán
     ASSIGNED --> PENDING_DISPATCH: KTV bỏ việc
     ASSIGNED --> EN_ROUTE: KTV bắt đầu đi
-    EN_ROUTE --> ARRIVED: Geofence 100 m (server)
+    EN_ROUTE --> ARRIVED: Thợ bấm, hoặc vào trong 100 m
     ARRIVED --> IN_PROGRESS: Bắt đầu làm
     IN_PROGRESS --> WORK_DONE: KTV báo xong, đủ ảnh trước/sau
     WORK_DONE --> COMPLETED: Đã thanh toán (trả trước / IPN thành công / KTV xác nhận đã thu tiền mặt)
@@ -54,7 +54,7 @@ stateDiagram-v2
 | `PENDING_DISPATCH` | `ASSIGNED`         | KTV, admin                  | Offer còn hạn; KTV không trùng giờ (khóa theo KTV) ; KTV không bị tạm ngưng nhận việc |
 | `ASSIGNED`         | `PENDING_DISPATCH` | KTV                         | Bỏ việc có lý do; bị tính vào tỷ lệ bỏ việc; điều phối lại ưu tiên cao (BKG-8)        |
 | `ASSIGNED`         | `EN_ROUTE`         | KTV                         | Trong vòng 3 giờ trước giờ hẹn                                                        |
-| `EN_ROUTE`         | `ARRIVED`          | Hệ thống                    | Server thấy vị trí trong bán kính 100 m; báo tay chỉ khi GPS yếu và bị gắn cờ (TEC-2) |
+| `EN_ROUTE`         | `ARRIVED`          | KTV, hệ thống               | KTV bấm lúc nào cũng được, bị gắn cờ; vào trong 100 m thì server tự chuyển            |
 | `ARRIVED`          | `IN_PROGRESS`      | KTV                         | Ngay khi đến, giá đã chốt từ lúc đặt                                                  |
 | `IN_PROGRESS`      | `WORK_DONE`        | KTV                         | Đủ ảnh trước/sau chụp trong app, tải lên trong khung giờ job (TEC-1)                  |
 | `WORK_DONE`        | `COMPLETED`        | Hệ thống                    | Payment `SUCCEEDED` (trả trước thì chuyển ngay), hoặc KTV xác nhận đã thu tiền mặt    |
@@ -88,7 +88,7 @@ Trợ lý dùng **đúng các service** của luồng 5.1 (xem mục 9). Khác b
 ### 5.4 Theo dõi
 
 - Từ `EN_ROUTE`: bản đồ vị trí KTV và ETA, timeline lấy từ lịch sử trạng thái.
-- `ARRIVED` do server quyết định từ vị trí; khách nhận thông báo "Thợ đã đến".
+- `ARRIVED` do KTV bấm, hoặc server tự chuyển khi thấy vị trí trong 100 m; khách nhận thông báo "Thợ đã đến".
 - Chat khách–KTV mở từ `ASSIGNED`; số điện thoại hai bên không bao giờ hiện; tin nhắn có chuỗi giống số điện thoại hoặc link mạng xã hội bị che (TEC-3).
 
 ### 5.5 Tại nhà: giá không đổi
@@ -214,7 +214,7 @@ Một agent, hai điểm vào: màn **Đặt lịch bằng chat** và màn **H�
 | Phí hủy muộn, phần cho KTV             | 30.000đ, 80%      |
 | Chờ khách vắng                         | 15 phút           |
 | Đặt trước tối thiểu / tối đa           | 2 giờ / 30 ngày   |
-| Geofence "đã đến"                      | 100 m             |
+| Geofence tự báo "đã đến"               | 100 m             |
 | Hạn giao dịch trên cổng                | 15 phút           |
 | Hạn lịch nháp của trợ lý               | 15 phút           |
 

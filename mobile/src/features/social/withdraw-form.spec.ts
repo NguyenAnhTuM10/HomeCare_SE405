@@ -55,7 +55,7 @@ describe('biểu mẫu rút tiền', () => {
     const done = [{ status: 'PAID' }, { status: 'REJECTED' }] as WithdrawalView[];
     expect(withdrawBlocked(50_000, waiting)).toMatch(/chờ xử lý/);
     expect(withdrawBlocked(9_999, done)).toMatch(/ít nhất/);
-    expect(withdrawBlocked(-30_000, [])).toMatch(/ít nhất/);
+    expect(withdrawBlocked(-30_000, [])).toMatch(/đang nợ phí trả hàng/);
     expect(withdrawBlocked(10_000, done)).toBeNull();
   });
 });

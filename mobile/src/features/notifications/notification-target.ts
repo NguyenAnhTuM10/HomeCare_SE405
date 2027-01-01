@@ -139,6 +139,7 @@ export function notificationTarget(
       };
     case NotificationTemplate.PAYMENT_REFUNDED:
     case NotificationTemplate.ORDER_PAID_OUT:
+    case NotificationTemplate.ORDER_RETURN_CHARGED:
       return role === 'CUSTOMER' ? { pathname: '/customer/community/wallet' } : null;
     case NotificationTemplate.ORDER_COMMISSION_EARNED:
       return role === 'CUSTOMER' ? { pathname: '/customer/community/affiliate' } : null;

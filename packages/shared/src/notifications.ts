@@ -29,6 +29,8 @@ export const NotificationTemplate = {
   ORDER_PAID_OUT: 'order.paid_out',
   ORDER_COMMISSION_EARNED: 'order.commission_earned',
   ORDER_RETURN_OPENED: 'order.return_opened',
+  /** Người bán bị trừ phí giao hai chiều khi nhận lại hàng trả do lỗi của họ. */
+  ORDER_RETURN_CHARGED: 'order.return_charged',
   ORDER_REFUNDED: 'order.refunded',
   /** Cộng đồng: có người bình luận bài của mình, hoặc trả lời bình luận của mình. */
   COMMUNITY_COMMENTED: 'community.commented',
@@ -85,6 +87,7 @@ export type NotificationData = {
   /** Người giới thiệu chỉ biết số tiền và tên món, không biết ai mua. */
   'order.commission_earned': { amount: number; title: string };
   'order.return_opened': { sellerOrderId: string; title: string };
+  'order.return_charged': { sellerOrderId: string; title: string; amount: number };
   /** Thông báo cũ không có `destination` là khoản hoàn qua cổng. */
   'order.refunded': { orderId: string; amount: number; destination?: 'WALLET' | 'GATEWAY' };
   'community.commented': { postId: string; name: string };

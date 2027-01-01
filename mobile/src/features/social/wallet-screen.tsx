@@ -25,7 +25,7 @@ import {
 import { useCommunityBase } from '@/features/community/base';
 import { relativeTime } from '@/features/community/community-ui';
 import { getWallet } from './social-api';
-import { money, walletTotal } from './social-logic';
+import { money, walletHead, walletTotal } from './social-logic';
 import { useIsCreator } from './use-creator';
 import { withdrawalStatusText, withdrawBlocked } from './withdraw-form';
 import { WithdrawSheet } from './withdraw-sheet';
@@ -62,7 +62,7 @@ export function WalletScreen() {
 const entryLabels: Record<OrderWallet['entries'][number]['kind'], string> = {
   COMMISSION: 'Hoa hồng',
   SALE: 'Bán hàng',
-  RETURN_COST: 'Phí trả hàng',
+  RETURN_COST: 'Phí giao hai chiều của đơn trả',
   REFUND: 'Tiền hoàn',
   WITHDRAWAL: 'Rút tiền',
   WITHDRAWAL_RETURN: 'Trả lại ví',
@@ -73,27 +73,34 @@ function Loaded({ wallet, onChanged }: { wallet: OrderWallet; onChanged: () => v
   const creator = useIsCreator();
   const [fresh, setFresh] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
+  const head = walletHead(wallet.available);
   const blocked = withdrawBlocked(wallet.available, wallet.withdrawals);
   const [latest] = wallet.withdrawals;
   useEffect(() => {
     void read()
       .then((seen) => {
         // Rút tiền làm tổng giảm: câu "có khoản mới" phải tắt đi.
-        const gained = seen !== null && total > Number(seen);
+        // Còn nợ thì khoản chờ mới chưa phải tiền của mình, nên không ăn mừng.
+        const gained = seen !== null && total > Number(seen) && wallet.available >= 0;
         setFresh(gained);
         if (gained) sound('cash');
         return write(String(total));
       })
       .catch(() => undefined);
-  }, [total]);
+  }, [total, wallet.available]);
 
   return (
     <>
       {fresh && <Confetti />}
       <View style={styles.head}>
-        <Mascot mood={fresh ? 'cheer' : 'happy'} size={72} />
-        <CountMoney value={wallet.available} />
-        <T color="textSecondary">{fresh ? 'Có khoản mới vào ví' : 'Số dư rút được'}</T>
+        <Mascot mood={head.hint ? 'think' : fresh ? 'cheer' : 'happy'} size={72} />
+        <CountMoney value={head.amount} color={head.hint ? 'warning' : 'text'} />
+        <T color="textSecondary">{fresh ? 'Có khoản mới vào ví' : head.label}</T>
+        {head.hint ? (
+          <T kind="small" color="textSecondary" style={styles.center}>
+            {head.hint}
+          </T>
+        ) : null}
       </View>
       <Button
         label="Rút tiền về ngân hàng"
@@ -185,6 +192,11 @@ function Part({ title, part }: { title: string; part: OrderWallet['sales'] }) {
       <T kind="title" color={part.available < 0 ? 'warning' : 'text'}>
         {money(part.available)}
       </T>
+      {part.available < 0 && (
+        <T kind="small" color="textSecondary">
+          Đã trừ phí giao hai chiều của đơn bị trả
+        </T>
+      )}
       {part.pending > 0 && (
         <T kind="small" color="textSecondary">
           Đang chờ {money(part.pending)}
@@ -195,7 +207,7 @@ function Part({ title, part }: { title: string; part: OrderWallet['sales'] }) {
 }
 
 /** Số chạy tăng một lần; máy bật Giảm chuyển động thì hiện luôn. */
-function CountMoney({ value }: { value: number }) {
+function CountMoney({ value, color }: { value: number; color: 'text' | 'warning' }) {
   const reduced = useReducedMotion();
   const [shown, setShown] = useState(0);
   useEffect(() => {
@@ -208,7 +220,11 @@ function CountMoney({ value }: { value: number }) {
     }, 30);
     return () => clearInterval(timer);
   }, [reduced, value]);
-  return <T kind="title">{money(reduced ? value : shown)}</T>;
+  return (
+    <T kind="title" color={color}>
+      {money(reduced ? value : shown)}
+    </T>
+  );
 }
 
 const styles = StyleSheet.create({

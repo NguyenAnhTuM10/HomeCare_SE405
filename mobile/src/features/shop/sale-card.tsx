@@ -7,6 +7,7 @@ import { ItemPhoto } from '../market/item-tile';
 import { vnd } from '../market/market-logic';
 import {
   dateTime,
+  returnCostLine,
   returnReasonLabels,
   returnStatusLabels,
   statusLabels,
@@ -27,6 +28,7 @@ export function SaleCard({ sale, onChanged }: { sale: SellerOrderView; onChanged
   const [note, setNote] = useState('');
   const action = useAction();
   const request = sale.returnRequest;
+  const cost = returnCostLine(sale);
   const run = (work: () => Promise<void>) =>
     action.run(async () => {
       await work();
@@ -47,7 +49,7 @@ export function SaleCard({ sale, onChanged }: { sale: SellerOrderView; onChanged
       {sale.items.map((item) => (
         <OrderItemRow key={item.ref.id + item.variantId} item={item} />
       ))}
-      {sale.sellerNet !== null ? (
+      {sale.sellerNet !== null && sale.status !== 'CANCELLED' && sale.status !== 'RETURNED' ? (
         <MoneyRow label="Bạn nhận" amount={sale.sellerNet} strong />
       ) : null}
       {sale.status === 'AWAITING_PICKUP' ? (
@@ -78,6 +80,7 @@ export function SaleCard({ sale, onChanged }: { sale: SellerOrderView; onChanged
             {returnStatusLabels[request.status]}
             {request.status === 'OPEN' ? ` · Trả lời trước ${dateTime(request.respondBy)}` : ''}
           </T>
+          {cost ? <T kind="small">{cost}</T> : null}
         </>
       ) : null}
       {request?.status === 'OPEN' || request?.status === 'RETURNING' ? (

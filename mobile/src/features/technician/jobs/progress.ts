@@ -95,14 +95,6 @@ export async function enqueueProgress(owner: string, bookingId: string, body: Jo
   void flushProgress(owner);
 }
 
-// TEC-2: "đã đến" do server tự xác nhận từ GPS (trong 100 m); báo tay chỉ được nhận khi GPS yếu. Câu
-// gốc "không có quyền" khiến thợ tưởng bị khóa, nên ở đây nói rõ thợ cần làm gì tiếp.
-function rejectionMessage(to: JobProgress['to'], error: ApiError) {
-  if (to === 'ARRIVED' && error.code === 'BOOKING_TRANSITION_FORBIDDEN')
-    return 'Chưa xác nhận được bạn đang ở địa chỉ của khách. Hãy bật vị trí và giữ app mở, hệ thống sẽ tự báo đã đến khi bạn ở trong phạm vi 100 m.';
-  return 'Không thể đồng bộ công việc. ' + error.message;
-}
-
 const running = new Set<string>();
 export async function flushProgress(owner: string) {
   if (running.has(owner)) return;
@@ -138,7 +130,7 @@ export async function flushProgress(owner: string) {
           error.code === 'IDEMPOTENCY_IN_PROGRESS'
         )
           continue;
-        rejected = rejectionMessage(item.body.to, error);
+        rejected = 'Không thể đồng bộ công việc. ' + error.message;
       } finally {
         clearTimeout(timer);
       }

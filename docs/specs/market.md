@@ -101,7 +101,7 @@ Lead chốt 24/12/2026: **chỉ người làm nội dung, tức trên 50 ngườ
 - Thời hạn giữ thuộc về cả giỏ; từ lúc trả tiền xong, mọi hạn thuộc về từng đơn con.
 - Đơn con hoàn tất khi người mua xác nhận đã nhận đúng, hoặc hết hạn báo lỗi mà không có yêu cầu đang mở. Phí sàn, tiền người bán và hoa hồng chỉ ghi vào số dư lúc này.
 - Đổi ý: không hoàn phí giao đi và phí bảo vệ. Số hoàn không âm.
-- Khoản người bán phải chịu trừ vào số dư, được phép âm. Số dư âm thì không đăng thêm món mới; tiền bán sau bù vào trước.
+- Khoản người bán phải chịu trừ vào số dư, được phép âm. Số dư âm thì không đăng thêm món mới; tiền bán sau bù vào trước. Đơn bán báo trước số phí khi có yêu cầu trả hàng; lúc trừ có thông báo `order.return_charged`; đầu màn Ví hiện "Bạn đang nợ HomeCare" kèm lý do thay cho số âm.
 - Lượt bấm sau cùng không hợp lệ thì không tính hoa hồng, không lùi về lượt trước đó.
 - Hủy đồ cũ khi chưa giao: tin trở lại chợ và phiếu kiểm giữ nguyên, vì máy chưa rời tay người bán. Trả hàng sau khi giao: tin ẩn và phiếu kiểm hết hiệu lực.
 - Máy thuộc nhóm phải kiểm định không đổi được sang nhóm tự khai.

@@ -12,7 +12,7 @@ export function invalidateAddressPin(status: PinStatus, field?: keyof AddressFie
   return status === 'confirmed' && field !== 'label' ? 'changed' : status;
 }
 
-// Thợ chỉ được báo "đã đến" trong 100 m quanh ghim, nên phải nhìn thấy từng con hẻm mới cho xác nhận.
+// Ghim là chỗ thợ tìm tới và là tâm vùng 100 m để tự báo "đã đến", nên phải nhìn thấy từng con hẻm mới cho xác nhận.
 export const minConfirmZoom = 16;
 
 /** Vì sao chưa xác nhận được ghim; undefined là được phép. Chặn việc xác nhận nhầm tâm bản đồ mặc định. */

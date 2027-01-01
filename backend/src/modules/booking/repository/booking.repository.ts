@@ -753,18 +753,6 @@ export class BookingRepository {
     return result.count;
   }
 
-  async lockManualArrivalQuota(technicianId: string, tx: DbClient): Promise<void> {
-    await tx.$queryRaw`
-      SELECT pg_advisory_xact_lock(hashtextextended('manual-arrival:' || ${technicianId}::text, 0))::text
-    `;
-  }
-
-  countManualArrivals(technicianId: string, since: Date, tx: DbClient) {
-    return tx.bookingStatusHistory.count({
-      where: { ...manualArrivalHistory, actorId: technicianId, createdAt: { gte: since } },
-    });
-  }
-
   findLatestArrival(bookingId: string, tx: DbClient) {
     return tx.bookingStatusHistory.findFirst({
       where: { bookingId, from: 'EN_ROUTE', to: 'ARRIVED' },
@@ -775,7 +763,12 @@ export class BookingRepository {
 
   listPendingManualArrivals() {
     return this.prisma.bookingStatusHistory.findMany({
-      where: { ...manualArrivalHistory, manualArrivalApprovedAt: null },
+      // Chỉ đơn còn ở ARRIVED mới cần duyệt để báo khách vắng; đơn đã làm tiếp thì không chiếm chỗ trong danh sách.
+      where: {
+        ...manualArrivalHistory,
+        manualArrivalApprovedAt: null,
+        booking: { status: 'ARRIVED' },
+      },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 50,
       select: { id: true, bookingId: true, actorId: true, createdAt: true },

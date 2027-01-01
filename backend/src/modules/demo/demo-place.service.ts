@@ -3,7 +3,7 @@
  * - Máy khách: địa chỉ mặc định và các đơn mẫu của chính khách dời về chỗ đang đứng.
  * - Máy thợ: thợ phục vụ quận đó, bật nhận việc, và vị trí mới nhất là chỗ đang đứng nên điều phối xếp lên đầu.
  * Quận của hai bên cùng tính từ tọa độ bằng một hàm nên luôn khớp nhau. Chỉ đụng tới dữ liệu của người bấm; các luật
- * thật (nhận việc, xuất phát, tới trong 100 m) giữ nguyên.
+ * thật (nhận việc, xuất phát) giữ nguyên.
  */
 import { Injectable } from '@nestjs/common';
 import type { DemoPlaceInput, DemoPlaceResult } from '@homecare/shared';

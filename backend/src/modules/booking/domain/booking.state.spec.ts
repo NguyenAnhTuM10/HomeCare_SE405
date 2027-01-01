@@ -40,7 +40,6 @@ const context: TransitionContext = {
   dispatchSuspended: false,
   reason: 'Reason',
   cancelReasonCode: 'CUSTOMER_NO_SHOW',
-  manualArrival: true,
   serviceDomain: 'REPAIR',
   checkedItems: ['scope', 'result', 'cleanup'],
   photosComplete: true,
@@ -149,8 +148,8 @@ describe('booking transition matrix', () => {
       'EN_ROUTE',
       'ARRIVED',
       'TECHNICIAN',
+      { technicianId: 'T2' },
       {},
-      { manualArrival: undefined },
       'BOOKING_TRANSITION_FORBIDDEN',
     ],
     [
@@ -262,8 +261,8 @@ describe('booking transition matrix', () => {
       ),
     ).toThrow('trong vòng 3 giờ trước giờ hẹn');
   });
-  // Ngoại lệ hợp lệ: vệ sinh không cần báo giá (BKG-1); hệ thống báo ARRIVED không cần cờ manualArrival.
-  it('allows cleaning without quote and system arrival without manual flag', () => {
+  // Ngoại lệ hợp lệ: vệ sinh không cần báo giá (BKG-1); KTV và hệ thống báo ARRIVED không cần thêm điều kiện.
+  it('allows cleaning without quote and arrival from the technician or the system', () => {
     expect(() =>
       assertTransition(
         snapshot('ARRIVED'),
@@ -273,9 +272,8 @@ describe('booking transition matrix', () => {
         now,
       ),
     ).not.toThrow();
-    expect(() =>
-      assertTransition(snapshot('EN_ROUTE'), 'ARRIVED', { kind: 'SYSTEM' }, {}, now),
-    ).not.toThrow();
+    for (const actor of [{ kind: 'SYSTEM' }, { kind: 'TECHNICIAN', id: 'T1' }] as const)
+      expect(() => assertTransition(snapshot('EN_ROUTE'), 'ARRIVED', actor, {}, now)).not.toThrow();
   });
 });
 

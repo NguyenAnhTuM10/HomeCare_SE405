@@ -141,6 +141,10 @@ const TEMPLATES: {
     title: 'Có yêu cầu trả hàng',
     body: `Người mua muốn trả ${title}. Trả lời trong 48 giờ để không bị chuyển cho admin.`,
   }),
+  'order.return_charged': ({ title, amount }) => ({
+    title: 'Đã trừ phí trả hàng',
+    body: `Bạn chịu ${amount.toLocaleString('vi-VN')} đ phí giao hai chiều vì ${title} bị trả do lỗi người bán. Mở Ví để xem.`,
+  }),
   'order.refunded': ({ amount, destination }) =>
     destination === 'WALLET'
       ? {

@@ -164,15 +164,10 @@ describe('Booking transitions (real database)', () => {
     expect(await counts(b.id)).toEqual([0, 0, 0]);
     expect((await db.booking.findUniqueOrThrow({ where: { id: b.id } })).status).toBe('ASSIGNED');
   });
-  // KTV tự báo ARRIVED (GPS yếu) phải được gắn cờ manualArrival trong metadata (TEC-2).
+  // KTV tự báo ARRIVED phải được gắn cờ manualArrival trong metadata.
   it('records manual arrival metadata', async () => {
     const b = await create('EN_ROUTE');
-    await service.transition(
-      b.id,
-      'ARRIVED',
-      { kind: 'TECHNICIAN', id: technicianId },
-      { manualArrival: true },
-    );
+    await service.transition(b.id, 'ARRIVED', { kind: 'TECHNICIAN', id: technicianId }, {});
     expect(
       (await db.bookingStatusHistory.findFirstOrThrow({ where: { bookingId: b.id } })).metadata,
     ).toMatchObject({ manualArrival: true });

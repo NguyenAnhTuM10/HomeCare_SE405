@@ -73,7 +73,7 @@ Prototype (`frontend/src/features`, `legacy/`) không có màn chat. Thẻ "Thao
   3. KTV bật nhận việc; khách đặt lịch có địa chỉ ở Quận 7; KTV nhận offer.
   4. Hai bên mở chat; dòng "Realtime: …" (chỉ bản dev) phải khác nhau. Trùng thì tắt/bật mạng một máy đến khi khác.
   5. Gửi hai chiều, thấy "Đã xem"; số chưa đọc trên nút mở chat; tắt mạng một máy rồi bật lại; gửi số điện thoại / link Zalo để thấy bị ẩn; booking hủy thì chỉ đọc.
-  6. Báo khách vắng: KTV báo đến, nhắn khách, sau 15 phút bấm "Báo khách vắng mặt" thành công.
+  6. Báo khách vắng: để hệ thống tự báo đến (tự bấm thì admin phải duyệt trước), nhắn khách, sau 15 phút bấm "Báo khách vắng mặt" thành công.
 
 DoD về zod `.strict()`, `AppException`, transaction/audit/outbox không áp dụng: ticket không thêm hợp đồng và không đổi trạng thái nghiệp vụ.
 
